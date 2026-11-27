@@ -9,7 +9,8 @@
 #                                               build/iphone/console-<yyyy-MM-dd-HHmmss>.log; Ctrl+C stops it)
 #
 # The device: the one line of `xcrun devicectl list devices` whose Reality is "physical", whose State is
-# "available (paired)" and whose model is an iPhone (`(iPhoneNN,N)`). No such line, or more than one, is an error (exit
+# "available (paired)" or "connected" (a paired phone with its tunnel up: devicectl shows this while the cable is in,
+# seen 2026-11-27) and whose model is an iPhone (`(iPhoneNN,N)`). No such line, or more than one, is an error (exit
 # 1): the script never picks a simulator or guesses between two devices. DEVICES_LIST=<file> reads that list from a file
 # instead (the tests of this script: no device, two devices, a simulator only).
 #
@@ -48,9 +49,10 @@ else
   fi
 fi
 
-# The paired physical iPhones: Reality (the last column) "physical", State "available (paired)", an iPhone model id.
+# The paired physical iPhones: Reality (the last column) "physical", State "available (paired)" or "connected", an
+# iPhone model id. "connected" is matched as a whole word, so "disconnected" is not.
 matches=("${(@f)$(print -r -- "$list" | LC_ALL=C awk '
-  $NF == "physical" && /available \(paired\)/ && /\(iPhone[0-9]+,[0-9]+\)/ { print }')}")
+  $NF == "physical" && (/available \(paired\)/ || /[[:space:]]connected[[:space:]]/) && /\(iPhone[0-9]+,[0-9]+\)/ { print }')}")
 matches=(${matches:#})   # drop the empty element of no match
 
 udid_of() {
@@ -61,7 +63,7 @@ model_of() {
 }
 
 if (( ${#matches} == 0 )); then
-  print -u2 "No paired iPhone: no line of 'xcrun devicectl list devices' is physical, available (paired) and an iPhone."
+  print -u2 "No paired iPhone: no line of 'xcrun devicectl list devices' is physical, available (paired) or connected, and an iPhone."
   print -u2 "Connect the iPhone by cable (or turn on its Wi-Fi pairing), unlock it, and run this again."
   exit 1
 fi
