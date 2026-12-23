@@ -37,10 +37,14 @@ nonisolated struct UndoHistory: Sendable {
                 canJoin = false
                 return nil
             }
+            // Together the two must still be a change of that one count. A card taken off and put back without its
+            // condition, pin, printing or place is not: it stays two steps, so both can be taken back by name.
             let joined = ChangeName.of(before: step.before, after: after)
-            undoSteps[undoSteps.count - 1].name = joined
-            undoSteps[undoSteps.count - 1].changed = date
-            return joined
+            if joined.subject == subject {
+                undoSteps[undoSteps.count - 1].name = joined
+                undoSteps[undoSteps.count - 1].changed = date
+                return joined
+            }
         }
         undoSteps.append(Step(before: before, name: change, changed: date))
         if undoSteps.count > Self.limit { undoSteps.removeFirst() }

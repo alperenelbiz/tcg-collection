@@ -121,15 +121,48 @@ struct UndoHistoryTests {
         #expect(count(step.file) == 1)
     }
 
-    /// Lowered then raised again, the card's row is a new one at the end: the files differ, so the step stays.
-    @Test func minusThenPlusKeepsAStepWhenTheRowMoved() {
+    /// Takes a card off and puts it back within a second, the new entry having lost something the old one had: two
+    /// steps with their own names, and two undos give the original file back.
+    private func expectTwoSteps(_ start: GameUserFile, _ without: GameUserFile, _ back: GameUserFile,
+                                _ names: [String], sourceLocation: SourceLocation = #_sourceLocation) {
         var history = UndoHistory()
-        let start = setting(setting(GameUserFile(), 1), 1, of: fog)
-        let without = setting(start, 0)
-        let back = setting(without, 1)
         _ = history.record(before: start, after: without, at: date(0))
-        #expect(history.record(before: without, after: back, at: date(0.5))?.menu == "Change")
-        #expect(undoCount(history, from: back) == 1)
+        #expect(history.record(before: without, after: back, at: date(0.5))?.menu == names[1],
+                sourceLocation: sourceLocation)
+        let second = history.undo(from: back)
+        #expect(second?.name.menu == names[1], sourceLocation: sourceLocation)
+        let first = history.undo(from: second?.file ?? back)
+        #expect(first?.name.menu == names[0], sourceLocation: sourceLocation)
+        #expect(first?.file == start, sourceLocation: sourceLocation)
+        #expect(history.undoName == nil, sourceLocation: sourceLocation)
+    }
+
+    @Test func aRowBackWithoutItsConditionOrPlaceIsTwoSteps() {
+        var start = setting(setting(GameUserFile(), 1), 1, of: fog)
+        start.collection[0].condition = "Near Mint"
+        let without = setting(start, 0)
+        expectTwoSteps(start, without, setting(without, 1), ["Remove Anger", "Add Anger"])
+    }
+
+    @Test func aWantedCardBackWithoutItsPinIsTwoSteps() {
+        var start = GameUserFile()
+        start.wanted = [WantedEntry(cardKey: "anger", name: "Anger", count: 1, pinProductID: 7, pinFinish: "Normal")]
+        var without = start
+        without.wanted = ListRules.settingWanted(start.wanted, count: 0, cardKey: "anger", name: "Anger")
+        var back = without
+        back.wanted = ListRules.settingWanted(without.wanted, count: 1, cardKey: "anger", name: "Anger")
+        expectTwoSteps(start, without, back, ["Remove Anger from Wanted", "Add Anger to Wanted"])
+    }
+
+    @Test func aDeckCardBackWithoutItsPrintingIsTwoSteps() {
+        var start = GameUserFile()
+        let card = DeckCard(cardKey: "anger", name: "Anger", section: "deck", count: 1, productID: 7)
+        start.decks = [Deck(id: "d", name: "Wind", format: "constructed", active: false, cards: [card])]
+        var without = start
+        without.decks[0] = DeckRules.setting(start.decks[0], count: 0, cardKey: "anger", name: "Anger", section: "deck")
+        var back = without
+        back.decks[0] = DeckRules.setting(without.decks[0], count: 1, cardKey: "anger", name: "Anger", section: "deck")
+        expectTwoSteps(start, without, back, ["Remove Anger from Wind", "Add Anger to Wind"])
     }
 
     @Test func undoThenRedoGivesTheFileBack() throws {
