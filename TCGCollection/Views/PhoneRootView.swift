@@ -76,6 +76,7 @@ struct PhoneRootView: View {
             last = [PhoneTabs.tab(of: model.screen): model.screen]
         }
         .background { DeckMemoryKeeper(memory: decks) }
+        .background { UndoGestureKeeper() }
         // Final fix wave item 3: a deck deleted elsewhere leaves the Decks tab's last screen, so a tap on Decks shows the
         // deck list, not "This deck was removed.".
         .onChange(of: model.library.decks(game: model.gameID).map(\.id)) { _, ids in
@@ -101,9 +102,11 @@ struct PhoneRootView: View {
         PhoneTabs.tab(of: model.screen) == tab ? model.screen : PhoneTabs.screen(for: tab, last: last)
     }
 
-    /// A tab's stacks, with the status line above the tab bar.
+    /// A tab's stacks, with the message after a change over their bottom and the status line above the tab bar.
     private func tabContent(_ tab: PhoneTab) -> some View {
         stacks(of: shown(in: tab))
+            // Around the stack, so it stays over pushed pages; before the inset, so it stands above the status line.
+            .overlay(alignment: .bottom) { ChangeMessageView() }
             .safeAreaInset(edge: .bottom, spacing: 0) { PhoneStatusLine() }
     }
 
@@ -166,6 +169,42 @@ struct PhoneRootView: View {
             }
             .id("\(game)|\(id)")
         }
+    }
+}
+
+/// Keeps the scene's `UndoManager` mirroring the library's newest step of the game on screen, for shake and the
+/// three-finger swipe (`UndoGesture`). A view of its own, so a change does not compute the root's body again.
+private struct UndoGestureKeeper: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.undoManager) private var manager
+    @State private var gesture = UndoGesture()
+
+    /// What a sync follows. `changes` goes up at every change, undo and redo, so two steps of one name are told apart;
+    /// the names also go away without one (another device's change ends the steps).
+    private struct Key: Equatable {
+        let manager: ObjectIdentifier?
+        let game: String
+        let changes: Int
+        let undoName: ChangeName?
+        let redoName: ChangeName?
+    }
+
+    /// No name under a sheet: `AppModel.undo` does nothing there, and the manager would still use up its action.
+    private var key: Key {
+        let library = model.library, game = model.gameID, covered = model.showsSheet
+        return Key(manager: manager.map(ObjectIdentifier.init), game: game, changes: library.changesSaid,
+                   undoName: covered ? nil : library.undoName(game: game),
+                   redoName: covered ? nil : library.redoName(game: game))
+    }
+
+    var body: some View {
+        let key = key
+        Color.clear
+            .accessibilityHidden(true)
+            .onChange(of: key, initial: true) {
+                gesture.sync(manager, undoName: key.undoName, redoName: key.redoName,
+                             undo: { model.undo() }, redo: { model.redo() })
+            }
     }
 }
 

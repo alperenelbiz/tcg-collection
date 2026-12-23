@@ -109,16 +109,20 @@ struct UndoHistoryTests {
         #expect(history.undo(from: start) == nil)
     }
 
-    /// The click after a dropped step does not join the older step of the same card underneath.
+    /// The click after a dropped step does not join the older step of the same card underneath. The condition keeps the
+    /// first two changes apart although they are fast; the last count differs from the start's, so it would join the
+    /// first step if nothing forbade it.
     @Test func theClickAfterADroppedStepIsItsOwnStep() throws {
         var history = UndoHistory()
-        let one = record([1], at: [0], from: GameUserFile(), in: &history)
-        // A second step of the same card, two seconds later, then taken back at once.
-        let last = record([2, 1, 2], at: [2, 2.1, 2.2], from: one, in: &history)
+        var start = setting(GameUserFile(), 1)
+        start.collection[0].condition = "Near Mint"
+        let back = record([0, 1], at: [0, 0.5], from: start, in: &history)
+        #expect(undoCount(history, from: back) == 2)
+        let last = record([0, 2], at: [0.6, 0.7], from: back, in: &history)
         #expect(undoCount(history, from: last) == 2)
         let popped = history.undo(from: last)
         let step = try #require(popped)
-        #expect(count(step.file) == 1)
+        #expect(count(step.file) == 0)
     }
 
     /// Takes a card off and puts it back within a second, the new entry having lost something the old one had: two
@@ -188,6 +192,7 @@ struct UndoHistoryTests {
         let one = record([1], at: [0], from: GameUserFile(), in: &history)
         let poppedUndo = history.undo(from: one)
         let undone = try #require(poppedUndo)
+        #expect(history.redoName != nil)
         record([2], at: [5], from: undone.file, in: &history)
         #expect(history.redoName == nil)
     }
