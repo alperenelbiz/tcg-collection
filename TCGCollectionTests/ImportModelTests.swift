@@ -80,6 +80,32 @@ struct ImportModelTests {
         #expect(file.collection[1] == CollectionRow(productID: 555, finish: "Normal", count: 2, condition: "Mint", name: "Only Here"))
     }
 
+    /// The import is named by the printings it changed: new, changed and removed ones, not a kept row.
+    @Test func anImportIsOneUndoStep() async throws {
+        let (library, folder) = try await library()
+        let before = library.rows(game: "riftbound")
+        let csv = Data("""
+            Product ID,TCGplayer Id,Product Line,Set Name,Product Name,Title,Number,Rarity,Condition,Printing,Total Quantity
+            721334,1,Riftbound: League of Legends Trading Card Game,Origins,Dockside Lock-Up,,136/167,Epic,Near Mint,Foil,3
+            721337,2,Riftbound: League of Legends Trading Card Game,Origins,"Kai'Sa, Rebel",,063/167,Rare,Near Mint,Normal,3
+            """.utf8)
+        let model = importing(csv, library: library, reader: try await catalog())
+        await model.prepare()
+        #expect(model.apply() != nil)
+        #expect(library.undoName(game: "riftbound")?.menu == "Import of 2 Cards")
+        #expect(library.undo(game: "riftbound")); await library.flush()
+        #expect(library.rows(game: "riftbound") == before)
+        #expect(library.undoName(game: "riftbound") == nil)
+        let file = try GameUserFile(data: Data(contentsOf: folder.appending(path: "riftbound.json")))
+        #expect(file.collection == before)
+
+        let removing = importing(csv, library: library, reader: try await catalog())
+        await removing.prepare()
+        removing.setAllMissing(remove: true, game: "riftbound")
+        #expect(removing.apply() != nil)
+        #expect(library.undoName(game: "riftbound")?.menu == "Import of 3 Cards")
+    }
+
     @Test func removeAllThenApplyRemovesTheMissingRow() async throws {
         let (library, _) = try await library()
         let model = importing(try fixture("collection-riftbound.csv"), library: library, reader: try await catalog())

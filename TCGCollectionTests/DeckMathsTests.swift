@@ -200,8 +200,8 @@ struct DeckMathsTests {
         #expect(shown(twin, []) == nil)
     }
 
-    /// The line shows that printing, and the cell's price is that printing's own cheapest finish price; the totals keep
-    /// the card's cheapest price (card-level).
+    /// The line shows that printing, and the cell's price is that printing's own cheapest finish price; the
+    /// deck's worth adds those up, and the missing copies keep the card's cheapest price (card-level).
     @Test func aLineShowsItsPrintingsOwnPrice() {
         var twin = card("twin", "main", 2)
         twin.productID = 1
@@ -214,7 +214,7 @@ struct DeckMathsTests {
         #expect(line?.shown?.productID == 1)
         #expect(line?.shownPrice == ShownPrice(amount: 4, isLow: false))
         #expect(line?.price == ShownPrice(amount: 1.5, isLow: false))
-        #expect(DeckMaths.totals(view) == "2 cards · 2 missing · $3.00 to complete")
+        #expect(DeckMaths.totals(view) == "2 cards · $8.00 total · 2 missing · $3.00 to complete")
         // A printing owned: shown when none is stored.
         let owned = DeckMaths.sections(deck([card("twin", "main", 1)]), format: yugioh.format("standard"), game: yugioh,
                                        printings: printings, ownedByCard: ["twin": 1], ownedByPrinting: [3: 1],
@@ -481,7 +481,7 @@ struct DeckMathsTests {
                             printings: printings, owned: ["a": 1, "b": 2],
                             prices: [1: ShownPrice(amount: 1.5, isLow: false), 2: ShownPrice(amount: 100, isLow: false),
                                      3: ShownPrice(amount: 2, isLow: true)])
-        #expect(DeckMaths.totals(view) == "6 cards · 3 missing · $5.00 to complete")
+        #expect(DeckMaths.totals(view) == "6 cards · $206.50 total · 3 missing · $5.00 to complete")
     }
 
     /// Cards without a price are counted after the sum (`CollectionList.priceTail`); once each, over two lines.
@@ -491,8 +491,27 @@ struct DeckMathsTests {
         let theDeck = deck([card("a", "main", 2), card("b", "main", 3), card("b", "side", 1)])
         let some = sections(theDeck, game: yugioh, printings: printings,
                             prices: [1: ShownPrice(amount: 1.25, isLow: false)])
-        #expect(DeckMaths.totals(some) == "6 cards · 6 missing · $2.50 to complete + 1 without a price")
+        // Said once, beside the worth; the missing part says it itself when the worth is held back.
+        #expect(DeckMaths.totals(some) == "6 cards · $2.50 total + 1 without a price · 6 missing · $2.50 to complete")
+        #expect(DeckMaths.totals(some, showsWorth: false) == "6 cards · 6 missing · $2.50 to complete + 1 without a price")
+        let owned = sections(theDeck, game: yugioh, printings: printings, owned: ["a": 2],
+                             prices: [1: ShownPrice(amount: 1.25, isLow: false)])
+        #expect(DeckMaths.totals(owned) == "6 cards · $2.50 total + 1 without a price · 4 missing")
         let none = sections(theDeck, game: yugioh, printings: printings)
         #expect(DeckMaths.totals(none) == "6 cards · 6 missing · 2 without a price")
+    }
+
+    /// The worth is said of a deck that misses nothing too, basics and every section in it, at the price each cell shows
+    /// (here the printing owned, not the cheapest).
+    @Test func totalsSayWhatTheWholeDeckIsWorth() {
+        let printings = ["a": [product(id: 1, game: "yu-gi-oh", name: "A"), product(id: 2, game: "yu-gi-oh", name: "A")],
+                         "b": [product(id: 3, game: "yu-gi-oh", name: "B")]]
+        let prices = [1: 1.0, 2: 10.0, 3: 0.25]
+        let view = DeckMaths.sections(deck([card("a", "main", 3), card("b", "side", 2)]), format: yugioh.format("standard"),
+                                      game: yugioh, printings: printings, ownedByCard: ["a": 3, "b": 2],
+                                      ownedByPrinting: [2: 3, 3: 2], isBasic: notBasic, kindOf: { _ in nil },
+                                      price: { list in list.compactMap { prices[$0.productID] }.min()
+                                          .map { ShownPrice(amount: $0, isLow: false) } })
+        #expect(DeckMaths.totals(view) == "5 cards · $30.50 total")
     }
 }

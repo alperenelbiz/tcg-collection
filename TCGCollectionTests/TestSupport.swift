@@ -133,7 +133,7 @@ actor FakeArchive {
         calls.append(day)
         await log?.add("archive \(day)")
         guard let name = files[day] else { return false }
-        try FileManager.default.copyItem(at: fixtureURL(name), to: file)
+        try serveFixture(name, to: file)
         return true
     }
 }

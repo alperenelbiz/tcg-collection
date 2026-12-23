@@ -1084,4 +1084,101 @@ struct GameUserFileTests {
         #expect(back.collection.map(\.count) == [3]); #expect(back.profile == file.profile)
         #expect(profilePart(String(decoding: try back.data(), as: UTF8.self)) == profilePart(oursText))
     }
+
+    // MARK: Undo: a file put back keeps today's profile
+
+    private func parsed(_ json: String) throws -> GameUserFile { try GameUserFile(data: Data(json.utf8)) }
+
+    @Test func withProfileKeepsTheListsAndTakesTheProfile() throws {
+        let old = try parsed(#"{"version":1,"later":[1],"#
+            + #""collection":[{"productID":7,"finish":"Normal","count":2,"condition":"","name":"Anger","mine":1}],"#
+            + #""profile":{"followed":true,"player":true,"collector":true,"note":"kept"}}"#)
+        var now = try parsed(#"{"version":1,"collection":[]}"#)
+        now.profile.player = false
+        let result = old.withProfile(of: now)
+        #expect(result.collection == old.collection)
+        #expect(result.profile == GameProfile(followed: true, player: false, collector: true))
+        let written = try #require(try JSONSerialization.jsonObject(with: result.data()) as? [String: Any])
+        #expect((written["later"] as? [Int]) == [1])
+        #expect((written["collection"] as? [[String: Any]])?.first?["mine"] as? Int == 1)
+        let profile = try #require(written["profile"] as? [String: Any])
+        #expect(profile["player"] as? Bool == false)
+        #expect(profile["note"] as? String == "kept")
+    }
+
+    @Test func withProfileOfAnUnchangedProfileWritesNothingNew() throws {
+        for json in [#"{"version":1,"collection":[]}"#, #"{"version":1,"collection":[],"profile":{"player":"no"}}"#] {
+            let file = try parsed(json)
+            #expect(try file.withProfile(of: file).data() == file.data(), "\(json)")
+        }
+    }
+
+    /// Changed and changed back is still a change since the read; so is a key only the other file has.
+    @Test func withProfileWritesAProfileTheOtherFileWrites() throws {
+        let file = try parsed(#"{"version":1,"collection":[]}"#)
+        var toggled = file
+        toggled.profile.player = false
+        toggled.profile.player = true
+        #expect(try profileValue(file.withProfile(of: toggled)) != nil)
+        let written = try parsed(#"{"version":1,"profile":{"followed":true,"player":true,"collector":true}}"#)
+        #expect(try profileValue(file.withProfile(of: written)) != nil)
+    }
+
+    /// The other file was read again (nothing changed since its read) and differs from what this one was read with.
+    @Test func withProfileWritesAProfileThatDiffersFromThisFilesOwn() throws {
+        let old = try parsed(#"{"version":1,"profile":{"player":false}}"#)
+        let now = try parsed(#"{"version":1,"profile":{"collector":false}}"#)
+        let result = old.withProfile(of: now)
+        #expect(try GameUserFile(data: result.data()).profile
+                == GameProfile(followed: true, player: true, collector: false))
+    }
+
+    // MARK: Our own write read back (undo)
+
+    /// A changed count needs nothing of the new read: the file in memory can stay, so its undo steps share one raw graph.
+    /// What a removal, a new list key or a cleared unreadable key leaves behind in the raw graph would be written later.
+    @Test func whetherAFileReadBackAddsNothing() throws {
+        let data = Data(#"""
+            {"version":1,"collection":[{"productID":7,"finish":"Normal","count":3,"condition":"","name":"A","x":1}],
+             "decks":[{"id":"d1","name":"Wind","format":"","active":false,
+                       "cards":[{"cardKey":"a","name":"A","section":"main","count":2}]}]}
+            """#.utf8)
+        func addsNothing(_ edit: (inout GameUserFile) -> Void) throws -> Bool {
+            var file = try GameUserFile(data: data)
+            edit(&file)
+            return try file.isSame(readBack: GameUserFile(data: file.data()))
+        }
+        #expect(try addsNothing { _ in })
+        #expect(try addsNothing { $0.collection[0].count = 9 })
+        #expect(try addsNothing { $0.collection.append(.init(productID: 8, finish: "Foil", count: 1, condition: "", name: "B")) })
+        #expect(try addsNothing { $0.decks[0].cards[0].count = 1 })
+        #expect(try !addsNothing { $0.collection = [] })
+        #expect(try !addsNothing { $0.decks = [] })
+        #expect(try !addsNothing { $0.decks[0].cards = [] })
+        // A second line of the card could take the first one's object once that is gone.
+        #expect(try !addsNothing { $0.decks[0].cards.append(.init(cardKey: "a", name: "A", section: "side", count: 1)) })
+        #expect(try !addsNothing { $0.wanted = [.init(cardKey: "b", name: "B", count: 1)] })
+        #expect(try !addsNothing { $0.setProfile(.all, writesKey: true) })
+        #expect(try !addsNothing { $0.decks[0].name = " " })                    // reads back as "Deck"
+        // The notes since the read: an unreadable pin cleared, an answer removed (and given again).
+        let notes = Data(#"""
+            {"version":1,"wanted":[{"cardKey":"c","name":"C","count":2,"pinProductID":"x"}],
+             "sharing":[{"cardKey":"a","shared":true}]}
+            """#.utf8)
+        let answers = try GameUserFile(data: notes).sharing
+        let edits: [(inout GameUserFile) -> Void] = [
+            { $0.setPin(nil, cardKey: "c") }, { $0.sharing = []; $0.sharing = answers },
+        ]
+        for edit in edits {
+            var file = try GameUserFile(data: notes)
+            #expect(try file.isSame(readBack: GameUserFile(data: file.data())))
+            edit(&file)
+            #expect(try !file.isSame(readBack: GameUserFile(data: file.data())))
+        }
+        // An unreadable printing can be replaced without a note: such a file never stays.
+        let printing = Data(#"""
+            {"version":1,"decks":[{"id":"d1","cards":[{"cardKey":"a","section":"main","count":2,"productID":"y"}]}]}
+            """#.utf8)
+        #expect(try !GameUserFile(data: printing).isSame(readBack: GameUserFile(data: printing)))
+    }
 }

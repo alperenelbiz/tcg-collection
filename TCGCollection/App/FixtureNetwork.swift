@@ -45,7 +45,9 @@ nonisolated struct FileArchiveClient: ArchiveFetching {
         do {
             try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? fm.removeItem(at: temporary)
-            try fm.copyItem(at: directory.appending(path: names[0]), to: temporary)
+            // Written, not copied: a copy keeps the fixture's old date, and the launch's clean-up could remove it as a file
+            // cut short in an earlier run (`ArchiveGate.cleanUp`).
+            try Data(contentsOf: directory.appending(path: names[0])).write(to: temporary)
             try? fm.removeItem(at: file)
             try fm.moveItem(at: temporary, to: file)
         } catch {

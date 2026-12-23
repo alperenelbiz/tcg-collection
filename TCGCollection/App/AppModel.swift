@@ -173,6 +173,8 @@ final class AppModel {
     var gameID: String {
         didSet {
             defaults.set(gameID, forKey: Self.gameKey)
+            // The old game's message goes for good; an import has already changed the game it switches to.
+            if gameID != oldValue, library.lastChange?.game == oldValue { dismissChangeMessage() }
             // A deck belongs to one game: another game opens the Collection. G8: so does Sets of a game without the
             // collector role.
             if gameID != oldValue, case .deck = screen { screen = .collection }
@@ -354,6 +356,11 @@ final class AppModel {
     var pasting: PasteDeckModel?
     /// Wanted's "Decisions (n)…" asked for the sheet "Sharing decisions" (`SharingSheet`, E7).
     var showsSharing = false
+    /// The dialogs and sheets open whose state is a view's own (`View.coversUndo`), one id each.
+    var coveringDialogs: Set<UUID> = []
+    /// Something is presented over the root, so the iPhone's undo gesture must not change what lies under it. Wider than
+    /// `showsSheet`, which also gates imports and the Sold dialog's reopening.
+    var coversUndo: Bool { showsSheet || asksBackfill || !coveringDialogs.isEmpty }
     /// Each game's names for a paste's unknown names, kept for the run per catalog version (final fix B1).
     @ObservationIgnored private(set) lazy var pasteNames = PasteNames(container: reader.modelContainer)
     /// "Paste a deck…" of the New Deck sheet: the name and format typed there. The paste sheet opens with them once the New
@@ -397,6 +404,22 @@ final class AppModel {
     @ObservationIgnored var beforeImportRead: (@MainActor (URL) async -> Void)?
     /// How long a status notice stays (`say`). Tests shorten it.
     @ObservationIgnored var noticeDuration = Duration.seconds(20)
+    /// The change whose message has left (its time is over, or the game was switched): `changeMessage`.
+    var dismissedChange: Int?
+    /// How long the message of a change stays, asked at each change. Tests shorten it.
+    @ObservationIgnored var messageTime: () -> Duration = { AppModel.messageDuration(voiceOver: AppModel.voiceOverIsOn) }
+    /// The change whose message takes clicks by now (`messageTakesClicks`).
+    var clickableChange: Int?
+    /// How long after a change its message lets clicks through: it may come up over the `+` just clicked, and the second of
+    /// two fast clicks must not press Undo. Tests shorten it.
+    @ObservationIgnored var messageClickDelay = Duration.seconds(1)
+    /// True while a sheet or a system dialog is on any window, also one no flag of the model knows (Delete Deck, Sold,
+    /// Export, the save panel). Tests inject their own.
+    @ObservationIgnored var dialogIsOpen: () -> Bool = { AppModel.aWindowHasADialog }
+    /// The focused text's side of Undo and Redo (`TextUndoWatcher`, the Mac).
+    var textUndo = TextUndo()
+    /// `UserLibrary.changesSaid` when a person last typed; nil: not in this run.
+    var typedAfterChange: Int?
 
     #if DEBUG
     nonisolated static let isDebugBuild = true
@@ -1627,6 +1650,7 @@ final class AppModel {
         StepLog.note(.launch(platform: .mac, build: Self.isDebugBuild ? .debug : .release))
         #endif
         watchSaleNotices()
+        watchChangeMessage()
         watchHistoryChanges()
         watchBackfillGates()
         readSetIndexFiles()

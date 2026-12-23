@@ -15,6 +15,8 @@ struct RootView: View {
     @State private var sets = SetsMemory()
     /// Each deck page's search, pages and last join, for the life of this window.
     @State private var decks = DeckMemory()
+    /// Whether the sidebar shows: the message after a change stands in it.
+    @State private var columns = NavigationSplitViewVisibility.automatic
 
     var body: some View {
         #if os(iOS)
@@ -29,8 +31,8 @@ struct RootView: View {
     /// The Mac's window: the sidebar and one screen at a time.
     private var splitView: some View {
         @Bindable var model = model
-        return NavigationSplitView {
-            Sidebar(screen: model.screen)
+        return NavigationSplitView(columnVisibility: $columns) {
+            Sidebar(screen: model.screen, showsMessage: columns != .detailOnly)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
         } detail: {
             // One screen at a time: a hidden screen would still fill the toolbar (its menus, search field and title).
@@ -83,6 +85,17 @@ struct RootView: View {
         // A deck deleted (here, or on another device) drops its kept state at once. A view of its own reads the decks, so a
         // change of the library does not compute this body again.
         .background { DeckMemoryKeeper(memory: decks) }
+        #if os(macOS)
+        // Undo changes cards only from such a window (`TextUndoWatcher`).
+        .background { MainWindowMark() }
+        #endif
+        // The message after a change is at the foot of the sidebar, where it covers nothing: over the content it lay on the
+        // `−` beside the `+` just clicked. With the sidebar hidden it lies over the content, for want of another place. Over
+        // the split view, not in its detail column: on macOS 27 a page pushed on a stack takes the place of everything in
+        // the column, an overlay around the stack too.
+        .overlay(alignment: .bottom) {
+            if columns == .detailOnly { ChangeMessageView() }
+        }
     }
 }
 
@@ -185,8 +198,12 @@ private struct Sidebar: View {
     /// The catalog read of every active deck of the game, for the rows' missing counts (A14, D7): one join for all rows.
     @State private var activeDecks = DeckJoin()
 
-    init(screen: Screen) {
+    /// Whether the message after a change stands here (the sidebar shows).
+    private let showsMessage: Bool
+
+    init(screen: Screen, showsMessage: Bool) {
         _selection = State(initialValue: screen)
+        self.showsMessage = showsMessage
     }
 
     var body: some View {
@@ -197,6 +214,7 @@ private struct Sidebar: View {
                 #if DEBUG && os(macOS)
                 .capturableSidebar()
                 #endif
+            if showsMessage { ChangeMessageView(inSidebar: true) }
             // A view of its own: a status change redraws only it, not the list and its decks (final fix B9).
             SidebarStatus()
         }

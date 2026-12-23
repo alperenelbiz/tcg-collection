@@ -126,7 +126,7 @@ final class DecksFlowTests: UITestCase {
         for heading in ["Units", "Gear", "Runes"] {
             XCTAssertTrue(element(app, "deck-screen").staticTexts[heading].exists, "no group heading \(heading)")
         }
-        XCTAssertTrue(waitUntil { self.title.contains("16 cards · 1 missing") }, title)
+        XCTAssertTrue(waitUntil { self.title.contains("16 cards · ") && self.title.contains(" · 1 missing") }, title)
         XCTAssertEqual(text(element(app, "sidebar-decks-unreadable")), "1 deck cannot be read.")
         // Final fix B8: the card this build cannot read is named under the totals.
         XCTAssertEqual(text(element(app, "deck-unreadable-cards")), "1 card of this deck cannot be read.")

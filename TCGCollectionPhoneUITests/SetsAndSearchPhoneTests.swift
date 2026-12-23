@@ -178,8 +178,9 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
         let totals = element(app, "catalog-totals")
         XCTAssertTrue(waitUntil(timeout: 10) { totals.exists && self.text(totals) == "1 card" }, text(totals))
         shot("search-01")
-        // The keyboard can cover the cell: dismiss it first.
-        if app.keyboards.firstMatch.exists { app.buttons["Search"].firstMatch.tap() }
+        // The keyboard can cover the cell: dismiss it first. With a hardware keyboard connected it is there, below the screen.
+        let key = app.keyboards.buttons["Search"].firstMatch
+        if key.exists, key.isHittable { key.tap() }
         XCTAssertTrue(waitUntil(timeout: 10) { calm.isHittable }, "Calm Rune is not hittable")
         calm.tap()
         XCTAssertTrue(element(app, "card-page").waitForExistence(timeout: 10), "no card page")

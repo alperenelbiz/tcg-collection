@@ -36,6 +36,17 @@ struct FixtureNetworkTests {
         #expect(rows == 21)
     }
 
+    /// The launch's clean-up judges a file by its date: what a fixture client serves is dated as a download, not as the
+    /// fixture.
+    @Test func aServedArchiveIsDatedNow() async throws {
+        let folder = tempDir(), began = Date()
+        let served = folder.appending(path: "prices-2030-05-05.ppmd.7z")
+        #expect(try await FileArchiveClient(directory: fixturesDirectory()).download(day: "2030-05-05", to: served))
+        let faked = folder.appending(path: "prices-2026-01-02.ppmd.7z")
+        #expect(try await FakeArchive().download(day: "2026-01-02", to: faked))
+        for file in [served, faked] { #expect(try sizeAndDate(file).date >= began) }
+    }
+
     @Test func fetcherServesTheIndexAndAPicture() async throws {
         let fetcher = FileFetcher(directory: fixturesDirectory())
         let (index, s1) = try await fetcher.data(from: URL(string: "https://db.ygoprodeck.com/api/v7/cardinfo.php")!)

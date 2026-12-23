@@ -61,6 +61,7 @@ struct TCGCollectionApp: App {
                     .task {
                         #if os(macOS)
                         appDelegate.library = model.library
+                        appDelegate.watchTextUndo(model)
                         #endif
                         // Every window calls it; the model runs the sync once, and a closing window does not stop it.
                         await model.start()
@@ -105,6 +106,9 @@ struct TCGCollectionApp: App {
             #endif
         }
         .commands {
+            #if os(macOS)
+            CommandGroup(replacing: .undoRedo) { UndoCommands(model: model) }
+            #endif
             CommandGroup(after: .appSettings) {
                 // While the first-run question is open, it closes first (`askForFolder`).
                 Button("Collection Folder…") { model?.askForFolder() }
@@ -185,8 +189,14 @@ struct TCGCollectionApp: App {
 /// Quitting waits until every queued write of the user files is done (at most 10 s), so the last change reaches the file.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var library: UserLibrary?
+    private var textUndo: TextUndoWatcher?
     /// True from the first answer to a `.terminateLater` until the app quits: it is answered once.
     private var answered = false
+
+    /// Every window calls it; the first call starts the one watcher of the app.
+    func watchTextUndo(_ model: AppModel) {
+        if textUndo == nil { textUndo = TextUndoWatcher(model: model) }
+    }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let library, library.hasPendingWork else { return .terminateNow }

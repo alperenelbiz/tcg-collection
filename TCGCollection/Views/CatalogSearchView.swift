@@ -204,6 +204,7 @@ struct CatalogSearchView: View {
                     }
                 }
             }
+            .coversUndo(confirmReset)
             .confirmationDialog("The catalog on this Mac is set aside and downloaded again. About 1,100 requests and 205 MB. If its sets were already fetched today, the download starts tomorrow.",
                                 isPresented: $confirmReset, titleVisibility: .visible) {
                 Button("Reset the catalog") { model.requestCatalogReset() }

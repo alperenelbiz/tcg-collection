@@ -362,6 +362,7 @@ private struct PDFSharing: ViewModifier {
                     model.pdfSaveEnded(.failure(error))
                 }
             }
+            .coversUndo(shared != nil)
             .sheet(item: $shared, onDismiss: { export.made = nil }) { file in
                 ActivitySheet(url: file.url) { error in
                     shared = nil

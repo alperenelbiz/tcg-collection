@@ -420,7 +420,9 @@ final class ImportModel: Identifiable {
         let applied = Applied(gameID: first, games: changed, summary: summary, counts: written)
         for comparison in games {
             let rows = library.rows(game: comparison.gameID)
-            library.replace(game: comparison.gameID, rows: CollectionImport.apply(comparison, to: rows, remove: remove))
+            let made = counts(comparison)
+            library.replace(game: comparison.gameID, rows: CollectionImport.apply(comparison, to: rows, remove: remove),
+                            name: .imported(cards: made.new + made.changed + made.removed))
         }
         // Our own change: the sheet closes on it, and must not call it a change made elsewhere meanwhile.
         comparedVersion = library.version

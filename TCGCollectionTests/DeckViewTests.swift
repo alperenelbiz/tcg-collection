@@ -39,6 +39,21 @@ struct DeckViewTests {
                  missing: missing, price: nil)
     }
 
+    /// The deck's worth waits while the page says the catalog is still downloading: cards not read yet would be left
+    /// out of it. After a failed read the last one is complete, so it stays.
+    @Test func theWorthWaitsForTheCatalog() {
+        var priced = line(count: 2, missing: 0)
+        priced.shownPrice = ShownPrice(amount: 1.5, isLow: false)
+        let group = DeckGroup(name: "Units", lines: [priced])
+        let format = riftbound.format("standard")
+        let section = DeckSectionView(section: format.sections.first { $0.id == "main" }!, count: 2, groups: [group],
+                                      warning: nil)
+        func totals(_ note: String?) -> String { DeckPage.totals(DeckContent(sections: [section], note: note)) }
+        #expect(totals(nil) == "2 cards · $3.00 total")
+        #expect(totals(CollectionList.catalogUnreadableKept) == "2 cards · $3.00 total")
+        #expect(totals(CollectionList.catalogDownloading) == "2 cards")
+    }
+
     /// A57, D13 (phase 6A feedback 1, F2): a list row's price column: the shown printing's price, "No price" for a printing
     /// without one, and nothing for a card without a printing (its label still says "no price").
     @Test func aListRowsPriceColumn() {
