@@ -200,13 +200,13 @@ nonisolated enum DeckMaths {
         }
     }
 
-    /// `60 cards · 7 missing · $41.50 to complete`: the cards, the missing copies and their price (missing × the card's
-    /// cheapest price; a low price counts as its amount). Cards with missing copies and no price are counted after it
-    /// (`CollectionList.priceTail`): `… · $10.24 to complete + 1 without a price`, or `… · 2 without a price`. `60 cards`
-    /// when nothing is missing.
+    /// `60 cards · $96.20 total · 7 missing · $41.50 to complete`: the cards, what the whole deck is worth (`worth`), the
+    /// missing copies and their price (missing × the card's cheapest price; a low price counts as its amount). Cards with missing copies and no price are counted after it
+    /// (`CollectionList.priceTail`): `… · $10.24 to complete + 1 without a price`, or `… · 2 without a price`. Nothing is
+    /// said of missing copies when there are none, nor of the worth when no card has a price.
     static func totals(_ sections: [DeckSectionView]) -> String {
         let cards = sections.reduce(0) { $0 + $1.count }
-        let head = "\(cards) \(cards == 1 ? "card" : "cards")"
+        let head = ["\(cards) \(cards == 1 ? "card" : "cards")", worth(sections)].compactMap { $0 }.joined(separator: " · ")
         let lines = sections.flatMap { $0.groups.flatMap(\.lines) }.filter { $0.missing > 0 }
         let missing = lines.reduce(0) { $0 + $1.missing }
         guard missing > 0 else { return head }
@@ -216,6 +216,18 @@ nonisolated enum DeckMaths {
         let money = CollectionList.priceTail(sum: sum, unpriced: 0).map { "\($0) to complete" }
         let tail = [money, CollectionList.priceTail(sum: nil, unpriced: unpriced)].compactMap { $0 }.joined(separator: " + ")
         return [head, "\(missing) missing", tail].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// `$96.20 total`: every copy of the deck, owned or not, at the price under its card (`DeckLine.shownPrice`), so the sum
+    /// is the one a person gets by adding up the page. Cards without a price are counted after it: `$96.20 total + 2
+    /// without a price`. Nil when no card has a price.
+    private static func worth(_ sections: [DeckSectionView]) -> String? {
+        let lines = sections.flatMap { $0.groups.flatMap(\.lines) }
+        let priced = lines.compactMap { line in line.shownPrice.map { $0.amount * Double(line.card.count) } }
+        guard !priced.isEmpty else { return nil }
+        let unpriced = Set(lines.filter { $0.shownPrice == nil }.map(\.card.cardKey)).count
+        let sum = CardFacts.priceText(ShownPrice(amount: priced.reduce(0, +), isLow: false)) + " total"
+        return sum + (CollectionList.priceTail(sum: nil, unpriced: unpriced).map { " + \($0)" } ?? "")
     }
 
     /// The warning of a count that breaks its bound says which way (final fix B2). With `sizes` (E10, the allowed sizes:
