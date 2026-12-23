@@ -34,6 +34,7 @@ struct RootSheets: ViewModifier {
         } message: {
             Text(model.backfillDialog?.message ?? "")
         }
+        .coversUndo(confirmRebuild)
         .confirmationDialog(Self.rebuildQuestion, isPresented: $confirmRebuild, titleVisibility: .visible) {
             Button("Rebuild catalog") { Task { await model.refresh(rebuild: true) } }
         }

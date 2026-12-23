@@ -302,7 +302,8 @@ final class DecksPhoneTests: PhoneUITestCase {
         XCTAssertTrue(plus.exists, "no row control")
         assertOnScreen(plus)
         assertOnScreen(app.buttons["deck-cell-minus-kai sa rebel-main"].firstMatch)
-        XCTAssertGreaterThanOrEqual(plus.frame.height, 44, "the row's + is no touch target: \(plus.frame)")
+        // Half a point of room: a frame can read 43.99999999999994.
+        XCTAssertGreaterThanOrEqual(plus.frame.height, 43.5, "the row's + is no touch target: \(plus.frame)")
         // The control is on the row's second line, right of the count; the row's first line is above it.
         XCTAssertLessThan(kaisa.frame.minY, plus.frame.minY, "the control is not on the second line")
         shot("decks-list-phone-01")
