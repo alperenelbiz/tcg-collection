@@ -182,7 +182,7 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
         let key = app.keyboards.buttons["Search"].firstMatch
         if key.exists, key.isHittable { key.tap() }
         XCTAssertTrue(waitUntil(timeout: 10) { calm.isHittable }, "Calm Rune is not hittable")
-        calm.tap()
+        openPage(calm)
         XCTAssertTrue(element(app, "card-page").waitForExistence(timeout: 10), "no card page")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(waitUntil(timeout: 10) { !self.element(app, "card-page").exists }, "the card page stays")

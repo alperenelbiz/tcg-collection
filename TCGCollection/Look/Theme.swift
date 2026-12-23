@@ -123,6 +123,8 @@ nonisolated enum Theme {
     /// The picture of the card panel: above the name on the Mac, left of it on the iPhone.
     #if os(iOS)
     static let panelPictureWidth: CGFloat = 84
+    /// A touch target in the card sheet: 44 pt on the screen, also on a 375 pt wide iPhone (`touchTarget`).
+    static let sheetTouchTarget: CGFloat = 46
     #else
     static let panelPictureWidth: CGFloat = 168
     #endif

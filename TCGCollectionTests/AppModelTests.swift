@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import TCGCollection2
 
@@ -1462,6 +1463,84 @@ struct AppModelTests {
     }
 
     // MARK: The deck page's view (phase 6A feedback 1, A58)
+
+    // MARK: The iPhone's card sheet
+
+    private var docksideSelection: CardSelection {
+        CardSelection(id: "dockside", product: product(id: 721334, name: "Dockside Lock-Up"), cardKey: "dockside lock up",
+                      name: "Dockside Lock-Up", finish: "Normal", offersPrintings: false)
+    }
+
+    /// iOS shows one sheet at a time and drops a second: what opens one waits until the card sheet is off the screen.
+    @MainActor @Test func anActionWaitsForTheCardSheetToClose() {
+        let model = model(["app", "-store", tempRoot().path, "-offline", "YES"])
+        var ran: [String] = []
+        model.showCard(docksideSelection)
+        model.cardSheetOnScreen = true
+        model.afterCardSheet { ran.append("first") }
+        #expect(model.cardSheet == nil, "it does not close")
+        #expect(ran == [])
+        // Still moving away.
+        model.afterCardSheet { ran.append("second") }
+        #expect(ran == [])
+        model.cardSheetClosed()
+        #expect(ran == ["first", "second"])
+        model.cardSheetClosed()
+        #expect(ran == ["first", "second"], "it ran again")
+    }
+
+    @MainActor @Test func anActionWithNoCardSheetRunsAtOnce() {
+        let model = model(["app", "-store", tempRoot().path, "-offline", "YES"])
+        var ran = false
+        model.afterCardSheet { ran = true }
+        #expect(ran)
+    }
+
+    /// Another card is the person's last word: what waited for the sheet to go is dropped with the going.
+    @MainActor @Test func anotherCardDropsWhatWaited() {
+        let model = model(["app", "-store", tempRoot().path, "-offline", "YES"])
+        var ran = false
+        model.showCard(docksideSelection)
+        model.cardSheetOnScreen = true
+        model.afterCardSheet { ran = true }
+        model.showCard(docksideSelection)
+        #expect(model.cardSheet == docksideSelection)
+        model.cardSheet = nil
+        model.cardSheetClosed()
+        #expect(!ran)
+    }
+
+    @MainActor @Test func aGameSwitchClosesTheCardSheet() {
+        let model = model(["app", "-store", tempRoot().path, "-game", "riftbound", "-offline", "YES"])
+        model.showCard(docksideSelection)
+        model.gameID = "riftbound"
+        #expect(model.cardSheet != nil, "the same game")
+        model.gameID = "cyberpunk"
+        #expect(model.cardSheet == nil)
+        model.showCard(docksideSelection)
+        model.screen = .wanted
+        #expect(model.cardSheet == nil, "another screen")
+    }
+
+    @MainActor @Test func theModelsOwnSheetsWaitForTheCardSheet() async {
+        let model = model(["app", "-store", tempRoot().path, "-game", "riftbound", "-offline", "YES"])
+        await model.library.load()
+        func waits(_ name: String, _ open: () -> Void, isOpen: () -> Bool, close: () -> Void) {
+            model.showCard(docksideSelection)
+            model.cardSheetOnScreen = true
+            #expect(!model.showsSheet, "\(name): the list under the card sheet is in use")
+            open()
+            #expect(!isOpen() && model.cardSheet == nil, "\(name) opened under the card sheet")
+            model.cardSheetClosed()
+            #expect(isOpen(), "\(name) did not open")
+            close()
+        }
+        waits("Settings", model.openSettings, isOpen: { model.showsSettings }) { model.showsSettings = false }
+        waits("New Deck", { model.openNewDeck(game: "riftbound") }, isOpen: { model.showsNewDeck }) { model.showsNewDeck = false }
+        waits("Paste", { model.pasteDeck(into: nil) }, isOpen: { model.pasting != nil }) { model.pasting = nil }
+        waits("Import CSV", model.chooseCSVFile, isOpen: { model.choosesCSVFile }) { model.choosesCSVFile = false }
+        waits("The folder", model.askForFolder, isOpen: { model.showsFolderSheet }) { model.showsFolderSheet = false }
+    }
 
     /// The inspector is open the first time, then as it was left on this device; `-inspector` is for one launch only.
     @MainActor @Test func theInspectorIsKeptInThePreferences() {

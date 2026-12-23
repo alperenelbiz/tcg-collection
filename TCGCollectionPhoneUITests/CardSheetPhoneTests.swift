@@ -1,0 +1,248 @@
+import XCTest
+
+/// Efficiency step 2 on the iPhone: a tap on a card opens its sheet over the lower half, and the list above stays usable.
+final class CardSheetPhoneTests: PhoneUITestCase {
+    private static let foil = "collection-cell-721334-Foil", normal = "collection-cell-721334-Normal"
+    private static let kaisa = "collection-cell-721337-Normal", rune = "collection-cell-722282-Normal"
+
+    private static let file = """
+        {"version": 1,
+         "collection": [{"productID": 721334, "finish": "Normal", "count": 1, "condition": "", "name": "Dockside Lock-Up"},
+                        {"productID": 721334, "finish": "Foil", "count": 2, "condition": "", "name": "Dockside Lock-Up"},
+                        {"productID": 721337, "finish": "Normal", "count": 1, "condition": "", "name": "Kai'Sa, Rebel"},
+                        {"productID": 721337, "finish": "Foil", "count": 1, "condition": "", "name": "Kai'Sa, Rebel"},
+                        {"productID": 722282, "finish": "Foil", "count": 1, "condition": "", "name": "Calm Rune (R02a)"},
+                        {"productID": 722282, "finish": "Normal", "count": 3, "condition": "", "name": "Calm Rune (R02a)"}],
+         "forSale": [{"productID": 721334, "finish": "Foil", "count": 1, "name": "Dockside Lock-Up"}],
+         "wanted": [{"cardKey": "calm rune", "name": "Calm Rune", "count": 2}],
+         "decks": [{"id": "rb1", "name": "Wind", "format": "standard", "active": false,
+                    "cards": [{"cardKey": "kai sa rebel", "name": "Kai'Sa, Rebel", "section": "main", "count": 1}]}]}
+        """
+
+    /// By name, two in a row: Calm Rune Foil and Normal, Dockside Lock-Up Foil and Normal, Kai'Sa Foil and Normal.
+    private func launchLists(screen: String = "collection", extra: [String] = []) -> XCUIApplication {
+        launch(extra: ["-screen", screen] + extra, prepare: { root in
+            let folder = root.appending(path: "user", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data(Self.file.utf8).write(to: folder.appending(path: "riftbound.json"))
+        })
+    }
+
+    private func tab(_ app: XCUIApplication, _ title: String) -> XCUIElement { app.tabBars.buttons[title].firstMatch }
+    private func sheet(_ app: XCUIApplication) -> XCUIElement { element(app, "card-panel") }
+
+    /// Taps the cell and waits for its card in the sheet.
+    private func select(_ app: XCUIApplication, _ cell: String, title: String, file: StaticString = #filePath,
+                        line: UInt = #line) {
+        let button = app.buttons[cell].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 30), "no \(cell)", file: file, line: line)
+        XCTAssertTrue(waitUntil(timeout: 20) { button.isHittable }, "\(cell) is not hittable", file: file, line: line)
+        tapVisible(app, button)
+        waitForTitle(app, title, file: file, line: line)
+    }
+
+    /// Taps the cell where it shows: its middle can lie under the top bars, the tab bar or the sheet.
+    private func tapVisible(_ app: XCUIApplication, _ cell: XCUIElement) {
+        let screen = app.windows.firstMatch, frame = cell.frame
+        let bottom = sheet(app).exists ? screen.frame.midY - 30 : screen.frame.maxY - 120
+        let y = min(max(frame.midY, 200), bottom)
+        screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: y)).tap()
+    }
+
+    private func waitForTitle(_ app: XCUIApplication, _ title: String, file: StaticString = #filePath, line: UInt = #line) {
+        let shown = app.staticTexts["card-panel-title"].firstMatch
+        XCTAssertTrue(waitUntil(timeout: 10) { shown.exists && self.text(shown) == title },
+                      "\(shown.exists ? text(shown) : "no sheet"), not \(title)", file: file, line: line)
+    }
+
+    private func close(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        app.buttons["card-panel-close"].firstMatch.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { !self.sheet(app).exists }, "Close left the sheet", file: file, line: line)
+    }
+
+    /// Scrolls the sheet until the control is whole inside the screen, and above the buttons at the sheet's foot.
+    private func reveal(_ app: XCUIApplication, _ identifier: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let target = app.buttons[identifier].firstMatch, screen = app.windows.firstMatch.frame
+        XCTAssertTrue(target.waitForExistence(timeout: 5), "no \(identifier)", file: file, line: line)
+        let foot = app.buttons["card-panel-page"].firstMatch
+        func bottom() -> CGFloat {
+            let isCount = identifier.contains("-plus") && foot.exists && foot.frame.minY > screen.midY
+            return isCount ? min(foot.frame.minY, screen.maxY - 20) : screen.maxY - 20
+        }
+        for _ in 0..<12 where !target.isHittable || target.frame.maxY > bottom() {
+            let panel = sheet(app)
+            panel.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.7))
+                .press(forDuration: 0.05, thenDragTo: panel.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4)))
+        }
+        XCTAssertTrue(target.isHittable, "\(identifier) is out of reach: \(target.frame)", file: file, line: line)
+        return target
+    }
+
+    func testATapOpensTheSheetAndPlusAdds() {
+        let app = launchLists()
+        select(app, Self.foil, title: "Dockside Lock-Up")
+        XCTAssertTrue(app.buttons[Self.foil].firstMatch.isSelected, "the cell is not selected")
+        XCTAssertFalse(element(app, "card-page").exists, "a tap opened the page")
+        XCTAssertGreaterThan(app.staticTexts["card-panel-title"].firstMatch.frame.minY, app.windows.firstMatch.frame.midY * 0.8,
+                             "the sheet covers the upper half")
+        let undo = app.buttons["card-panel-undo"].firstMatch
+        XCTAssertFalse(reveal(app, "card-panel-page").frame.isEmpty)
+        XCTAssertFalse(undo.isEnabled, "Undo is on with nothing to undo")
+        let plus = app.buttons["count-plus-Foil"].firstMatch
+        XCTAssertGreaterThanOrEqual(plus.frame.height, 44 - 0.5)
+        XCTAssertGreaterThanOrEqual(plus.frame.width, 44 - 0.5)
+        plus.tap()
+        let cell = app.buttons[Self.foil].firstMatch
+        XCTAssertTrue(waitUntil(timeout: 10) { cell.label.contains("×3") }, cell.label)
+        XCTAssertEqual(text(app.staticTexts["count-value-Foil"].firstMatch), "3")
+        XCTAssertFalse(element(app, "change-message").exists, "the message lies under the sheet")
+        XCTAssertEqual(cell.frame.minX, 16, accuracy: 1, "the list moved sideways")
+        shot("card-sheet-01-selected")
+        XCTAssertTrue(undo.isEnabled)
+        XCTAssertEqual(undo.label, "Undo Add Dockside Lock-Up")
+        undo.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { cell.label.contains("×2") }, cell.label)
+        close(app)
+        XCTAssertFalse(cell.isSelected, "a selection without its sheet")
+        XCTAssertEqual(cell.frame.minX, 16, accuracy: 1, "the list moved sideways")
+    }
+
+    func testAnotherCardChangesTheOpenSheet() {
+        let app = launchLists()
+        select(app, "collection-cell-722282-Foil", title: "Calm Rune (R02a)")
+        let other = app.buttons[Self.rune].firstMatch
+        XCTAssertTrue(other.isHittable, "the list is not usable")
+        tapVisible(app, other)
+        XCTAssertTrue(waitUntil(timeout: 10) { other.isSelected && !app.buttons["collection-cell-722282-Foil"].firstMatch.isSelected })
+        // The list scrolls above the sheet; a card further down is one tap away.
+        let window = app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
+            .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)))
+        XCTAssertTrue(sheet(app).exists, "a scroll of the list closed the sheet")
+        select(app, Self.foil, title: "Dockside Lock-Up")
+        XCTAssertEqual(app.staticTexts.matching(identifier: "card-panel-title").count, 1, "a second sheet")
+        shot("card-sheet-02-another-card")
+        close(app)
+        XCTAssertFalse(sheet(app).exists)
+    }
+
+    func testTheSelectedCardStaysAboveTheSheet() {
+        let app = launchLists()
+        let cell = app.buttons[Self.normal].firstMatch
+        XCTAssertTrue(cell.waitForExistence(timeout: 30))
+        let before = cell.frame
+        XCTAssertGreaterThan(before.maxY, app.windows.firstMatch.frame.midY + 40, "the test's cell is not in the lower half")
+        select(app, Self.normal, title: "Dockside Lock-Up")
+        let title = app.staticTexts["card-panel-title"].firstMatch
+        XCTAssertTrue(waitUntil(timeout: 10) { cell.frame.maxY <= title.frame.minY }, "the cell ends at \(cell.frame.maxY), under the sheet")
+        XCTAssertGreaterThan(cell.frame.maxY, title.frame.minY - 120, "it scrolled further than needed: \(cell.frame)")
+        shot("card-sheet-03-above-the-sheet")
+        // The last card of the list too.
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
+            .press(forDuration: 0.05, thenDragTo: app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)))
+        let last = app.buttons[Self.kaisa].firstMatch
+        XCTAssertTrue(waitUntil(timeout: 10) { last.isHittable }, "the end of the list stays under the sheet")
+        tapVisible(app, last)
+        XCTAssertTrue(waitUntil(timeout: 10) { last.isSelected && last.frame.maxY <= title.frame.minY }, "\(last.frame)")
+    }
+
+    /// Review Focus 4: each opens what it says, once the card sheet is gone.
+    func testOtherSheetsOpenFromTheCardSheet() {
+        let app = launchLists()
+        select(app, "collection-cell-722282-Foil", title: "Calm Rune (R02a)")
+        app.buttons["settings-button"].firstMatch.tap()
+        let done = app.buttons["settings-done"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 5), "the gear opened nothing")
+        XCTAssertFalse(sheet(app).exists)
+        done.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { !done.exists })
+        XCTAssertEqual(app.buttons["collection-cell-722282-Foil"].firstMatch.frame.minX, 16, accuracy: 1, "the list moved sideways")
+
+        select(app, "collection-cell-722282-Foil", title: "Calm Rune (R02a)")
+        reveal(app, "card-add-to-deck").tap()
+        let newDeck = app.buttons["New Deck…"].firstMatch
+        XCTAssertTrue(newDeck.waitForExistence(timeout: 5), "no New Deck… in the menu")
+        newDeck.tap()
+        XCTAssertTrue(element(app, "new-deck-sheet").waitForExistence(timeout: 5), "New Deck… opened nothing")
+        app.buttons["new-deck-cancel"].firstMatch.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { !self.element(app, "new-deck-sheet").exists })
+
+        select(app, "collection-cell-722282-Foil", title: "Calm Rune (R02a)")
+        app.buttons["collection-more"].firstMatch.tap()
+        let importCSV = app.buttons["collection-import"].firstMatch
+        XCTAssertTrue(importCSV.waitForExistence(timeout: 5))
+        importCSV.tap()
+        let cancel = app.buttons["Cancel"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10), "Files did not open")
+        shot("card-sheet-04-files")
+        cancel.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { !cancel.exists })
+
+        app.segmentedControls.firstMatch.buttons["For Sale"].tap()
+        select(app, "for-sale-cell-721334-Foil", title: "Dockside Lock-Up")
+        let sold = app.buttons["for-sale-sold-721334-Foil"].firstMatch
+        XCTAssertTrue(waitUntil(timeout: 10) { sold.isHittable }, "Sold lies under the sheet: \(sold.frame)")
+        sold.tap()
+        XCTAssertTrue(app.buttons["Sold 1"].firstMatch.waitForExistence(timeout: 5), "Sold asked nothing")
+        XCTAssertFalse(sheet(app).exists)
+        XCTAssertEqual(app.buttons["for-sale-cell-721334-Foil"].firstMatch.frame.minX, 16, accuracy: 1, "the list moved sideways")
+        shot("card-sheet-05-sold")
+    }
+
+    func testTheCardPageFromTheSheet() {
+        let app = launchLists()
+        let cell = app.buttons["collection-cell-722282-Foil"].firstMatch
+        XCTAssertTrue(cell.waitForExistence(timeout: 30))
+        XCTAssertTrue(waitUntil(timeout: 20) { cell.isHittable })
+        openPage(cell)
+        XCTAssertTrue(element(app, "card-page").waitForExistence(timeout: 10), "no card page")
+        XCTAssertTrue(waitUntil(timeout: 10) { !self.sheet(app).exists }, "the sheet lies over the card's own page")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { cell.isHittable }, "Back did not show the list")
+        XCTAssertFalse(sheet(app).exists, "the sheet came back with the list")
+    }
+
+    func testEveryPhoneListOpensTheSheet() {
+        let app = launchLists(screen: "for-sale")
+        select(app, "for-sale-cell-721334-Foil", title: "Dockside Lock-Up")
+        close(app)
+        tab(app, "Wanted").tap()
+        select(app, "wanted-cell-calm rune", title: "Calm Rune")
+        shot("card-sheet-06-wanted")
+        close(app)
+        tab(app, "Search").tap()
+        select(app, "card-cell-calm rune", title: "Calm Rune")
+        close(app)
+        tab(app, "Sets").tap()
+        let row = app.buttons["sets-row-24819"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        row.tap()
+        select(app, "set-cell-721337-Normal", title: "Kai'Sa, Rebel")
+        // Leaving the page takes its sheet along.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { !self.sheet(app).exists }, "the sheet of a page that is gone")
+        tab(app, "Decks").tap()
+        element(app, "sidebar-deck-rb1").tap()
+        select(app, "deck-cell-kai sa rebel-main", title: "Kai'Sa, Rebel")
+        shot("card-sheet-07-deck")
+        app.buttons["deck-more"].firstMatch.tap()
+        let add = app.buttons["deck-add-cards"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { !self.sheet(app).exists }, "the deck's card lies over Add cards")
+        select(app, "card-cell-calm rune", title: "Calm Rune")
+        XCTAssertTrue(element(app, "deck-add-screen").exists)
+    }
+
+    func testTheSheetAtTheLargestTextSize() {
+        let app = launchLists(extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        select(app, Self.foil, title: "Dockside Lock-Up")
+        shot("card-sheet-08-largest-text")
+        for control in ["count-plus-Normal", "count-plus-Foil", "sale-plus-Normal", "sale-plus-Foil", "wanted-plus",
+                        "card-add-to-deck", "card-panel-page"] {
+            let target = reveal(app, control)
+            XCTAssertLessThanOrEqual(target.frame.maxX, app.windows.firstMatch.frame.maxX + 0.5, "\(control): \(target.frame)")
+        }
+        shot("card-sheet-09-largest-text-end")
+    }
+}

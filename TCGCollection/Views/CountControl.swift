@@ -73,16 +73,31 @@ struct CountControl: View {
     }
 }
 
+#if os(iOS)
+extension EnvironmentValues {
+    /// The side of a touch target. The card sheet sets a larger one: iOS draws a half-height sheet a little smaller than
+    /// it is (386 of 402 pt on the iPhone 17), and its controls with it.
+    @Entry var touchTarget: CGFloat = CountControl.height
+}
+#endif
+
 /// A `−` or `+` of `CountControl`: the symbol in `text` on the field, `faint` when disabled, dimmed while pressed. No fill
 /// of its own and no accent: the field is the control.
 private struct StepStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
+    #if os(iOS)
+    @Environment(\.touchTarget) private var target
+    #endif
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(isEnabled ? Theme.text : Theme.faint)
             .opacity(configuration.isPressed ? 0.6 : 1)
+            #if os(iOS)
+            .frame(width: target, height: target)
+            #else
             .frame(width: CountControl.stepWidth, height: CountControl.height)
+            #endif
             .contentShape(Rectangle())
     }
 }
@@ -94,6 +109,9 @@ struct FieldButtonStyle: ButtonStyle {
     /// The field takes the width it is given (the card panel's two buttons share a row).
     var fills = false
     @Environment(\.isEnabled) private var isEnabled
+    #if os(iOS)
+    @Environment(\.touchTarget) private var target
+    #endif
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -104,7 +122,7 @@ struct FieldButtonStyle: ButtonStyle {
             .frame(maxWidth: fills ? .infinity : nil)
             #if os(iOS)
             // At least a touch target; a label that wraps makes it taller.
-            .frame(minHeight: CountControl.height)
+            .frame(minHeight: target)
             #else
             .frame(height: CountControl.height)
             #endif

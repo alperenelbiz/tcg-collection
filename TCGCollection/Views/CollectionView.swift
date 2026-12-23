@@ -168,9 +168,9 @@ struct CollectionView: View {
                         }
                     }
                 }
-                .scrollPosition(id: $state.scrolledTo, anchor: .top)
+                .keepsPlace($state.scrolledTo)
                 .accessibilityIdentifier("collection-gallery")
-                .selectionKeys(shown, selected: $state.selected) { listed?.selection(of: $0, game: state.gameID) }
+                .followsSelection(shown, selected: $state.selected) { listed?.selection(of: $0, game: state.gameID) }
             }
         }
     }

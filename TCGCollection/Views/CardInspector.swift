@@ -1,16 +1,16 @@
 import SwiftUI
 
 extension View {
-    /// The Mac's inspector beside a list: the card panel of its selected card. On the iPhone nothing here: the card's sheet
-    /// is the root's.
+    /// The card panel of a list's selected card: on the Mac an inspector beside the list, on the iPhone the root's sheet
+    /// (`CardSheetLink`).
     ///
-    /// On the list, inside its navigation stack, so a card page pushed on the stack takes the column's place and Back
+    /// The Mac: on the list, inside its navigation stack, so a card page pushed on the stack takes the column's place and Back
     /// brings it back (macOS 27, probed 2026-12-23). After the list's insets and its identifier: the panel is beside them.
     @ViewBuilder func cardInspector(_ selected: Binding<CardSelection?>) -> some View {
         #if os(macOS)
         modifier(CardInspector(selected: selected))
         #else
-        self
+        modifier(CardSheetLink(selected: selected))
         #endif
     }
 }

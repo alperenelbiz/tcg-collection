@@ -175,6 +175,7 @@ final class AppModel {
             defaults.set(gameID, forKey: Self.gameKey)
             // The old game's message goes for good; an import has already changed the game it switches to.
             if gameID != oldValue, library.lastChange?.game == oldValue { dismissChangeMessage() }
+            if gameID != oldValue, cardSheet != nil { cardSheet = nil }
             // A deck belongs to one game: another game opens the Collection. G8: so does Sets of a game without the
             // collector role.
             if gameID != oldValue, case .deck = screen { screen = .collection }
@@ -187,7 +188,10 @@ final class AppModel {
     /// launch; a new root opens on the Collection. The sidebar sets it (a person's click: the screen comes back with the
     /// pages it kept); code switches with `showRoot(of:)`.
     var screen: Screen {
-        didSet { defaults.set(screen.storedValue, forKey: Self.screenKey) }
+        didSet {
+            defaults.set(screen.storedValue, forKey: Self.screenKey)
+            if screen != oldValue, cardSheet != nil { cardSheet = nil }
+        }
     }
     /// Screens that a switch made by code opened (`showRoot(of:)`) and whose pages have not changed since: they show their
     /// root, not the pages kept from an earlier visit (`Binding.kept(on:in:)`).
@@ -313,6 +317,16 @@ final class AppModel {
     @ObservationIgnored var settingsOnScreen = false
     /// "Choose a folder…" in Settings: the folder sheet opens once Settings has gone (`settingsClosed`).
     @ObservationIgnored private var folderAfterSettings = false
+    /// The iPhone: the card whose sheet lies over the list; nil while it is closed. No part of `showsSheet`: the list above
+    /// it stays in use.
+    var cardSheet: CardSelection?
+    /// From the sheet's appearance until its `onDismiss` (`cardSheetClosed`): iOS shows one sheet at a time and drops a
+    /// second, also while the first one moves away.
+    @ObservationIgnored var cardSheetOnScreen = false
+    /// The room the open sheet takes from the list, at its lower height.
+    var cardSheetHeight: CGFloat = 0
+    /// What waits for the card sheet to go (`afterCardSheet`).
+    @ObservationIgnored private var afterSheet: [@MainActor () -> Void] = []
     /// G11: the first-run question (which games, which roles) is to be answered: the folder was read, it is new (no game file
     /// of any known game) and this run asks (`Onboarding.isDue`). Decided only when a folder's read has ended (the launch's
     /// load, a folder switch: `decideOnboarding`), never by a reload or during a read, so the owner's folder never sees it
@@ -1221,14 +1235,16 @@ final class AppModel {
         onboardingDue = due
         // Phase 6A: the iPhone's Settings closes first; the question opens once it has gone (`settingsClosed`).
         if due, showsSettings { showsSettings = false }
+        if due, cardSheet != nil { cardSheet = nil }
         showsOnboarding = due && !folderSheetUp
         onboardingProblem = nil
         onboardingWrote = []
     }
 
-    /// The folder sheet is on screen or asked for (or, on the iPhone, the Settings sheet is): the onboarding sheet waits.
+    /// The folder sheet is on screen or asked for (or, on the iPhone, the Settings sheet or a card's sheet is): the
+    /// onboarding sheet waits.
     private var folderSheetUp: Bool {
-        folderSheetOnScreen || needsUserFolder || showsFolderSheet || showsSettings || settingsOnScreen
+        folderSheetOnScreen || needsUserFolder || showsFolderSheet || showsSettings || settingsOnScreen || cardSheetOnScreen
     }
 
     /// The folder sheet has gone (its `onDismiss`): the onboarding sheet opens now when it is due.
@@ -1248,15 +1264,41 @@ final class AppModel {
             folderAfterSettings = true
             showsSettings = false
         } else {
-            showsFolderSheet = true
+            afterCardSheet { self.showsFolderSheet = true }
         }
+    }
+
+    // MARK: The iPhone's card sheet
+
+    /// Opens a card's sheet, or changes the open one to this card. What waited for it to go is dropped: the card was asked
+    /// for last.
+    func showCard(_ selection: CardSelection) {
+        afterSheet = []
+        cardSheet = selection
+    }
+
+    /// Runs what opens another sheet, a dialog or a page: at once with no card sheet on screen (always on the Mac), else the
+    /// card sheet closes and it runs once that has gone.
+    func afterCardSheet(_ action: @escaping @MainActor () -> Void) {
+        guard cardSheet != nil || cardSheetOnScreen else { return action() }
+        afterSheet.append(action)
+        cardSheet = nil
+    }
+
+    /// The card sheet has gone (its `onDismiss`).
+    func cardSheetClosed() {
+        cardSheetOnScreen = false
+        let waiting = afterSheet
+        afterSheet = []
+        for action in waiting { action() }
+        if onboardingDue, !folderSheetUp { showsOnboarding = true }
     }
 
     /// Phase 6A (A54): the iPhone's gear. Settings opens only while no other sheet is open or due (the folder sheet, the
     /// first-run question, an import, a deck sheet…): two sheets of one window never show at once.
     func openSettings() {
         guard !showsSheet else { return }
-        showsSettings = true
+        afterCardSheet { self.showsSettings = true }
     }
 
     /// The iPhone's Settings sheet has gone (its `onDismiss`): the folder sheet "Choose a folder…" asked for opens now,
@@ -1396,7 +1438,7 @@ final class AppModel {
     /// read, so an import is never left pending behind another sheet.
     func chooseCSVFile() {
         guard canStartImport, !choosesCSVFile else { return }
-        choosesCSVFile = true
+        afterCardSheet { self.choosesCSVFile = true }
     }
 
     /// One import at a time: none is open, no file is being read for one, and no other sheet is open.
@@ -1476,19 +1518,22 @@ final class AppModel {
         guard pasting == nil, importing == nil, !needsUserFolder, !showsFolderSheet, !onboardingDue,
               GameSections.showsDecks(profile(of: gameID)) else { return }
         let game = Games.game(gameID)
-        pasting = PasteDeckModel(gameID: gameID, deckID: deckID, name: name, format: format, text: text, library: library,
+        let paste = PasteDeckModel(gameID: gameID, deckID: deckID, name: name, format: format, text: text, library: library,
                                  reader: reader,
                                  catalogSettled: { [weak self] game in self?.catalogSettled(game: game) ?? false },
                                  ygoType: { [weak self] name in game?.pictures == .ygoprodeck ? self?.ygoType(cardName: name) : nil },
                                  names: pasteNames,
                                  catalogVersion: { [weak self] in self?.catalogVersion ?? 0 })
+        afterCardSheet { self.pasting = paste }
     }
 
     /// "New Deck…" (the sidebar; a card page's "Add to deck" with its `card`): the sheet, bound to `game` (A5).
     func openNewDeck(game: String, card: DeckCardToAdd? = nil) {
-        newDeckGame = game
-        newDeckCard = card
-        showsNewDeck = true
+        afterCardSheet {
+            self.newDeckGame = game
+            self.newDeckCard = card
+            self.showsNewDeck = true
+        }
     }
 
     /// The New Deck sheet has gone: it forgets its game and card.

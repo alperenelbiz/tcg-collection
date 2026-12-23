@@ -110,7 +110,7 @@ final class SettingsPhoneTests: PhoneUITestCase {
         let cell = app.buttons["card-cell-dockside lock up"].firstMatch
         XCTAssertTrue(cell.waitForExistence(timeout: 30), "no catalog cell")
         XCTAssertTrue(waitUntil(timeout: 30) { cell.isHittable }, "the catalog cell is not hittable")
-        cell.tap()
+        openPage(cell)
         XCTAssertTrue(element(app, "card-page").waitForExistence(timeout: 10), "no card page")
         let plus = app.buttons["count-plus-Normal"].firstMatch
         XCTAssertTrue(plus.waitForExistence(timeout: 10), "no count control")

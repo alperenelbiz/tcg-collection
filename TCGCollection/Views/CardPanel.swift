@@ -69,19 +69,40 @@ struct CardPanel: View {
                     CountsLockedLine(text: locked)
                         .padding(.top, Theme.tableRowSpacing)
                 }
-                rule
-                buttons(printings, locked: locked != nil)
+                if !pinsButtons {
+                    rule
+                    buttons(printings, locked: locked != nil)
+                }
             }
             .font(Theme.panelFont)
             .foregroundStyle(Theme.text)
             .padding(Theme.margin)
+            // Room for the sheet's grabber.
+            .padding(.top, pinsButtons ? Theme.lineGap * 2 : 0)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if pinsButtons {
+                buttons(printings, locked: locked != nil)
+                    .padding(Theme.margin)
+                    .background(Theme.surface)
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("card-panel")
         .task(id: ReadKey(game: game, cardKey: selection.cardKey, catalogVersion: model.catalogVersion)) {
             await catalog.read(selection, reader: model.reader)
         }
+    }
+
+    /// The half-height sheet is shorter than the panel: its buttons stay in sight and the counts scroll above them. Not at
+    /// the largest text sizes, where the buttons alone would fill it.
+    private var pinsButtons: Bool {
+        #if os(iOS)
+        !typeSize.isAccessibilitySize
+        #else
+        false
+        #endif
     }
 
     // MARK: The card
@@ -94,6 +115,10 @@ struct CardPanel: View {
                 texts
                 if let price = Self.price(selection, prices: model.prices) { priceText(price) }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Close", systemImage: "xmark") { model.cardSheet = nil }
+                .buttonStyle(RoundButtonStyle())
+                .accessibilityIdentifier("card-panel-close")
         }
         #else
         VStack(alignment: .leading, spacing: Theme.lineGap) {
@@ -297,6 +322,14 @@ struct CardPanel: View {
                                                   : AnyLayout(HStackLayout(spacing: Theme.lineGap * 2))
         let style = FieldButtonStyle(font: Theme.panelFont, fills: true)
         return layout {
+            #if os(iOS)
+            // The message after a change, and its Undo, would lie under the sheet.
+            let step = model.library.undoName(game: selection.gameID)
+            Button(step.map { "Undo \($0.menu)" } ?? "Undo", systemImage: "arrow.uturn.backward") { model.undo() }
+                .buttonStyle(RoundButtonStyle())
+                .disabled(step == nil)
+                .accessibilityIdentifier("card-panel-undo")
+            #endif
             if let product = selection.product, GameSections.showsDecks(model.profile(of: selection.gameID)),
                let game = Games.game(selection.gameID) {
                 // The card's kind, and with it a new deck's section, comes from all its printings.
@@ -352,6 +385,25 @@ struct CardPanel: View {
         return CollectionRules.copies(rows.filter { ids.contains($0.productID) })
     }
 }
+
+#if os(iOS)
+/// A symbol in a `raised` circle, a touch target: the sheet's Close and Undo.
+private struct RoundButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.touchTarget) private var target
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .labelStyle(.iconOnly)
+            .font(Theme.bodyFont)
+            .foregroundStyle(isEnabled ? Theme.text : Theme.faint)
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .frame(width: target, height: target)
+            .background(Theme.raised, in: Circle())
+            .contentShape(Circle())
+    }
+}
+#endif
 
 /// A count control sends the count it shows ± 1. Two clicks before the next render would both send the same number, so the
 /// step goes onto the library's current count.

@@ -77,7 +77,7 @@ extension AppModel {
     func askBackfill() {
         guard canAskBackfill else { return }
         backfillAskCount = missingDays.count
-        asksBackfill = true
+        afterCardSheet { self.asksBackfill = true }
     }
 
     /// The dialog's title and message, from the count taken when it opened; nil before.

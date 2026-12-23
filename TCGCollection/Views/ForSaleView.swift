@@ -148,9 +148,9 @@ struct ForSaleView: View {
                         }
                     }
                 }
-                .scrollPosition(id: $state.scrolledTo, anchor: .top)
+                .keepsPlace($state.scrolledTo)
                 .accessibilityIdentifier("for-sale-gallery")
-                .selectionKeys(shown, selected: $state.selected) { listed?.selection(of: $0, game: state.gameID) }
+                .followsSelection(shown, selected: $state.selected) { listed?.selection(of: $0, game: state.gameID) }
             }
         }
     }
@@ -207,8 +207,10 @@ struct ForSaleView: View {
     /// "Sold" on one line (its width is its word's).
     private func soldButton(_ entry: CollectionEntry, suffix: String) -> some View {
         Button("Sold") {
-            sold.ask(key: entry.id, name: entry.name, forSale: entry.row.count,
-                     message: soldMessage(entry, forSale: entry.row.count))
+            model.afterCardSheet {
+                sold.ask(key: entry.id, name: entry.name, forSale: entry.row.count,
+                         message: soldMessage(entry, forSale: entry.row.count))
+            }
         }
             .buttonStyle(FieldButtonStyle())
             .lineLimit(1)

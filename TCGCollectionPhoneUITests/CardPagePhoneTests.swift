@@ -18,7 +18,7 @@ final class CardPagePhoneTests: PhoneUITestCase {
         let cell = app.buttons["card-cell-\(cardKey)"].firstMatch
         XCTAssertTrue(cell.waitForExistence(timeout: 30), "no catalog cell \(cardKey)", file: file, line: line)
         XCTAssertTrue(waitUntil(timeout: 30) { cell.isHittable }, "the catalog cell is not hittable", file: file, line: line)
-        cell.tap()
+        openPage(cell, file: file, line: line)
         XCTAssertTrue(element(app, "card-page").waitForExistence(timeout: 10), "no card page", file: file, line: line)
     }
 
@@ -27,7 +27,7 @@ final class CardPagePhoneTests: PhoneUITestCase {
         let button = app.buttons[cell].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 30), "no \(cell)", file: file, line: line)
         XCTAssertTrue(waitUntil(timeout: 30) { button.isHittable }, "\(cell) is not hittable", file: file, line: line)
-        button.tap()
+        openPage(button, file: file, line: line)
         XCTAssertTrue(element(app, "card-page").waitForExistence(timeout: 10), "no card page", file: file, line: line)
     }
 

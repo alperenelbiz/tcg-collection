@@ -315,8 +315,8 @@ final class DecksPhoneTests: PhoneUITestCase {
         }, "\(storedDeckCards(game: "riftbound"))")
         XCTAssertTrue(waitUntil(timeout: 10) { kaisa.label.hasPrefix("Kai'Sa, Rebel, ×3 · 3 missing, ") }, kaisa.label)
 
-        // A row's tap opens the card page.
-        kaisa.tap()
+        // A row's tap opens the card's sheet, and that the card page.
+        openPage(kaisa)
         XCTAssertTrue(element(app, "card-page").waitForExistence(timeout: 10), "a list row opens no card page")
     }
 

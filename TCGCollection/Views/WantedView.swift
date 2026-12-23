@@ -183,7 +183,7 @@ struct WantedView: View {
         let library = model.library, game = state.gameID
         state.sharingNeeds = WantedList.needs(decks: model.decksInPlay(game: game), sharing: library.sharing(game: game),
                                               read: state.join.read).values.filter { pending.contains($0.cardKey) }
-        model.showsSharing = true
+        model.afterCardSheet { model.showsSharing = true }
     }
 
     /// The PDF of the whole list, whatever the search text and the sort (it orders by price itself, C10).
@@ -214,9 +214,9 @@ struct WantedView: View {
                         ForEach(shown) { card in cell(card, listed: listed, canChange: canChange) }
                     }
                 }
-                .scrollPosition(id: $state.scrolledTo, anchor: .top)
+                .keepsPlace($state.scrolledTo)
                 .accessibilityIdentifier("wanted-gallery")
-                .selectionKeys(shown, selected: $state.selected) { listed.selection(of: $0, game: state.gameID) }
+                .followsSelection(shown, selected: $state.selected) { listed.selection(of: $0, game: state.gameID) }
             } else {
                 EmptyMessage(sentence: "No card matches \"\(state.text)\".")
             }

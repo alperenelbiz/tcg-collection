@@ -654,7 +654,7 @@ struct DeckView: View {
         }
         .accessibilityIdentifier("deck-gallery")
         // `+` and `-` count the deck's copies here, under the cells: the keys change no owned count.
-        .selectionKeys(groups.flatMap(\.lines), groups: groups.map(\.lines.count), columns: mode == .list ? 1 : nil,
+        .followsSelection(groups.flatMap(\.lines), groups: groups.map(\.lines.count), columns: mode == .list ? 1 : nil,
                        selected: $state.selected, changesOwned: false) { $0.selection }
     }
 
@@ -796,12 +796,15 @@ struct DeckView: View {
     @ViewBuilder
     private func deckMenuItems(_ deck: Deck?, game: GameDefinition, kinds: [String: CardKind]) -> some View {
         let library = model.library, gameID = state.gameID, deckID = state.deckID
-        Button("Rename…") { state.renaming = true }
+        Button("Rename…") { model.afterCardSheet { state.renaming = true } }
             .accessibilityIdentifier("deck-rename")
         // A80: the deck as text, taken now. It follows the menu's state (off while the game cannot change; the page then
         // shows no deck anyway).
         Button("Export…") {
-            if let deck { state.exporting = DeckExportContent(deckName: deck.name, text: DeckExport.text(deck, format: game.format(deck.format))) }
+            if let deck {
+                let content = DeckExportContent(deckName: deck.name, text: DeckExport.text(deck, format: game.format(deck.format)))
+                model.afterCardSheet { state.exporting = content }
+            }
         }
             .disabled(deck == nil)
             .accessibilityIdentifier("deck-export")
@@ -836,7 +839,7 @@ struct DeckView: View {
             .disabled(DeckPage.movedIndex(of: deckID, in: decks, by: 1) == nil)
             .accessibilityIdentifier("deck-move-down")
         Divider()
-        Button("Delete Deck…") { state.confirmsDelete = true }
+        Button("Delete Deck…") { model.afterCardSheet { state.confirmsDelete = true } }
             .accessibilityIdentifier("deck-delete")
     }
 }

@@ -25,7 +25,7 @@ final class UndoPhoneTests: PhoneUITestCase {
         let cell = app.buttons["collection-cell-\(Self.dockside)-Normal"].firstMatch
         XCTAssertTrue(cell.waitForExistence(timeout: 30), "no Collection cell")
         XCTAssertTrue(waitUntil(timeout: 30) { cell.isHittable }, "the cell is not hittable")
-        cell.tap()
+        openPage(cell)
         XCTAssertTrue(element(app, "card-page").waitForExistence(timeout: 10), "no card page")
         let owned = app.staticTexts["card-owned"].firstMatch
         XCTAssertTrue(waitUntil(timeout: 20) { self.text(owned) == "In your collection: 1" }, text(owned))

@@ -310,7 +310,7 @@ struct SetPageView: View {
                         }
                     }
                 }
-                .selectionKeys(shown, selected: $state.selected) { selection(of: $0) }
+                .followsSelection(shown, selected: $state.selected) { selection(of: $0) }
             }
         }
     }

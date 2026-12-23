@@ -78,6 +78,15 @@ class PhoneUITestCase: XCTestCase {
         app.descendants(matching: .any)[identifier]
     }
 
+    /// Opens the page of a list's card: a tap opens the card's sheet, whose "Card page" goes on.
+    func openPage(_ cell: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        cell.tap()
+        guard let page = app?.buttons["card-panel-page"].firstMatch else { return }
+        XCTAssertTrue(page.waitForExistence(timeout: 10), "no card sheet", file: file, line: line)
+        XCTAssertTrue(waitUntil(timeout: 5) { page.isHittable }, "Card page is out of reach", file: file, line: line)
+        page.tap()
+    }
+
     /// The text of a static text (its `value`; a selectable text keeps it in an inner static text), else its label.
     func text(_ element: XCUIElement) -> String {
         let inner = element.staticTexts.firstMatch

@@ -1,0 +1,111 @@
+#if os(iOS)
+import SwiftUI
+
+extension View {
+    /// The iPhone's card sheet, on the root: one for every list, so another card changes the open sheet. `openPage` puts a
+    /// page on the stack of the screen shown.
+    func cardSheet(openPage: @escaping (CardPage) -> Void) -> some View {
+        modifier(CardSheetPresenter(openPage: openPage))
+    }
+}
+
+private struct CardSheetPresenter: ViewModifier {
+    let openPage: (CardPage) -> Void
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        // Not `sheet(item:)`: a new item closes the sheet and opens another.
+        content.sheet(isPresented: Binding(get: { model.cardSheet != nil }, set: { if !$0 { model.cardSheet = nil } }),
+                      onDismiss: { model.cardSheetClosed() }) {
+            CardSheet()
+                // The sheet goes first: it would lie over the page.
+                .environment(\.openCardPage) { page in model.afterCardSheet { openPage(page) } }
+                .environment(\.touchTarget, Theme.sheetTouchTarget)
+                .environment(model)
+                .preferredColorScheme(.dark)
+                .onAppear { model.cardSheetOnScreen = true }
+        }
+    }
+}
+
+/// The card panel over the lower half of the screen. The list above stays usable, until the sheet is dragged up.
+private struct CardSheet: View {
+    @Environment(AppModel.self) private var model
+    @State private var detent = PresentationDetent.medium
+    /// Shown while the sheet moves away: its card is nil by then.
+    @State private var last: CardSelection?
+
+    var body: some View {
+        Group {
+            if let selection = model.cardSheet ?? last {
+                CardPanel(selection: selection) { model.cardSheet = $0 }
+                    // Another card starts at the panel's top.
+                    .id("\(selection.gameID)|\(selection.id)")
+            }
+        }
+        .onChange(of: model.cardSheet, initial: true) { _, now in if let now { last = now } }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom } action: {
+            if detent == .medium { model.cardSheetHeight = $0 }
+        }
+        .presentationDetents([.medium, .large], selection: $detent)
+        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+        // A drag inside scrolls the counts; the grabber makes the sheet taller.
+        .presentationContentInteraction(.scrolls)
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Theme.surface)
+    }
+}
+
+/// Ties a list's selection to the root's sheet: a selected card opens it, and no card stays selected without it. A list
+/// that goes away (a page pushed over it, Back, another tab, another game) takes its sheet along.
+struct CardSheetLink: ViewModifier {
+    @Binding var selected: CardSelection?
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: selected) { _, now in
+                if let now, now != model.cardSheet { model.showCard(now) }
+            }
+            .onChange(of: model.cardSheet) { _, now in
+                // The same card on another printing, chosen in the sheet, or no card.
+                if selected != nil { selected = now?.id == selected?.id ? now : nil }
+            }
+            .onDisappear {
+                guard selected != nil else { return }
+                selected = nil
+                model.cardSheet = nil
+            }
+    }
+}
+
+/// Room for the sheet under a list's last cards, and the selected card in sight above it.
+struct RoomForCardSheet<Cell: Identifiable>: ViewModifier {
+    let cells: [Cell]
+    let selected: CardSelection?
+    let selection: (Cell) -> CardSelection?
+    @Environment(AppModel.self) private var model
+    /// The tab bar's room, which the list leaves free already.
+    @State private var below: CGFloat = 0
+
+    private struct Room: Equatable {
+        let card: String?
+        let height: CGFloat
+    }
+
+    func body(content: Content) -> some View {
+        let room = Room(card: selected?.id, height: selected == nil ? 0 : max(0, model.cardSheetHeight - below))
+        ScrollViewReader { reader in
+            content
+                .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { below = $0 }
+                // 0 and not nil: on iOS 27 the list came back 16 pt to the left after nil.
+                .contentMargins(.bottom, room.height, for: .scrollContent)
+                .onChange(of: room) { _, room in
+                    guard let card = room.card, room.height > 0,
+                          let cell = cells.first(where: { selection($0)?.id == card }) else { return }
+                    withAnimation { reader.scrollTo(cell.id, anchor: .bottom) }
+                }
+        }
+    }
+}
+#endif

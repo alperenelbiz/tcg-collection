@@ -173,10 +173,10 @@ struct CatalogSearchView: View {
                     }
                 }
             }
-            .scrollPosition(id: $state.scrolledTo, anchor: .top)
+            .keepsPlace($state.scrolledTo)
             .accessibilityIdentifier("gallery")
             // In a deck's search the counts under the cells are the deck's: the keys change no owned count there.
-            .selectionKeys(state.cards ?? [], selected: $state.selected, changesOwned: deckID == nil) { selection(of: $0) }
+            .followsSelection(state.cards ?? [], selected: $state.selected, changesOwned: deckID == nil) { selection(of: $0) }
         }
     }
 

@@ -85,6 +85,7 @@ struct PhoneRootView: View {
         // E8: the count of pending cards of the game on screen, from the root's join (the Mac's sidebar does the same).
         .background { PendingWatcher(activeDecks: activeDecks) }
         .activeDecksJoin(activeDecks, model: model)
+        .cardSheet { open($0) }
         // A54: Settings, a sheet of this window like the others: it opens only while no other sheet is open or due
         // (`openSettings`), and the folder sheet or the first-run question it hands over to opens once it has gone
         // (`settingsClosed`).
@@ -95,6 +96,23 @@ struct PhoneRootView: View {
                 .onAppear { model.settingsOnScreen = true }
         }
         .rootSheets(confirmRebuild: $confirmRebuild)
+    }
+
+    /// Opens a card's page on the stack of the screen shown, from its sheet.
+    private func open(_ page: CardPage) {
+        let game = model.gameID, screen = model.screen
+        let path: Binding<NavigationPath>
+        switch screen {
+        case .collection: path = Bindable(collection.state(game: game)).path
+        case .forSale: path = Bindable(forSale.state(game: game)).path
+        case .wanted: path = Bindable(wanted.state(game: game)).path
+        case .sets: path = Bindable(sets.state(game: game)).path
+        case .allCards: path = Bindable(catalog.state(game: game, search: model.options.search)).path
+        case .deck(let id): path = Bindable(decks.state(game: game, deck: id)).path
+        // The deck list shows no card.
+        case .decks: return
+        }
+        path.kept(on: screen, in: model).wrappedValue.append(page)
     }
 
     /// The screen a tab shows: the model's screen when it belongs to the tab, else the tab's last screen (or root).

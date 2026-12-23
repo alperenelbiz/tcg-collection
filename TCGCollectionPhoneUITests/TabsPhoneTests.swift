@@ -66,7 +66,7 @@ final class TabsPhoneTests: PhoneUITestCase {
         let cell = app.buttons["wanted-cell-dockside lock up"].firstMatch
         XCTAssertTrue(cell.waitForExistence(timeout: 30), "no Wanted cell")
         XCTAssertTrue(waitUntil(timeout: 30) { cell.isHittable }, "the Wanted cell is not hittable")
-        cell.tap()
+        openPage(cell)
         XCTAssertTrue(element(app, "card-page").waitForExistence(timeout: 10), "no card page")
         tab(app, "Collection").tap()
         XCTAssertTrue(element(app, "collection-screen").waitForExistence(timeout: 10), "no Collection")
@@ -103,7 +103,7 @@ final class TabsPhoneTests: PhoneUITestCase {
         let cell = app.buttons["collection-cell-721334-Normal"].firstMatch
         XCTAssertTrue(cell.waitForExistence(timeout: 30), "no Collection cell")
         XCTAssertTrue(waitUntil(timeout: 30) { cell.isHittable }, "the Collection cell is not hittable")
-        cell.tap()
+        openPage(cell)
         XCTAssertTrue(element(app, "card-page").waitForExistence(timeout: 10), "no card page")
         tab(app, "Wanted").tap()
         XCTAssertTrue(element(app, "wanted-screen").waitForExistence(timeout: 10), "no Wanted")

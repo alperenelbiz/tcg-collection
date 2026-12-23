@@ -1,6 +1,15 @@
 import SwiftUI
 
-/// A list's cell: a press selects its card. On the Mac a double-click opens the card's page, and does not hold up the
+private struct KeepsPlace<ID: Hashable>: ViewModifier {
+    @Binding var place: ID?
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content.scrollPosition(id: $place, anchor: model.cardSheet == nil ? .top : .bottom)
+    }
+}
+
+/// A list's cell: a press selects its card, which the card panel then shows. On the Mac a double-click opens the card's page, and does not hold up the
 /// click: the first of the two has already selected. The caller gives the label and the identifier.
 struct SelectableCell<Content: View>: View {
     let selection: CardSelection
@@ -8,15 +17,16 @@ struct SelectableCell<Content: View>: View {
     let select: (CardSelection) -> Void
     @ViewBuilder let content: Content
 
-    @Environment(\.openCardPage) private var openCardPage
     #if os(macOS)
+    @Environment(\.openCardPage) private var openCardPage
     @Environment(\.galleryKeys) private var keys
     #endif
 
     var body: some View {
         #if os(iOS)
-        Button { openCardPage(selection.page) } label: { content }
+        Button { select(selection) } label: { content }
             .buttonStyle(.plain)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
         #else
         Button {
             select(selection)
@@ -46,12 +56,19 @@ extension EnvironmentValues {
 #endif
 
 extension View {
-    /// On a gallery's scroll view, the Mac's keys while the gallery has the focus: the arrows move the selection, Return
+    /// A list's place, kept with its state. Under the iPhone's card sheet it is counted from the bottom, where the selected
+    /// card stands: SwiftUI puts the place back at every change of the list's margins.
+    func keepsPlace<ID: Hashable>(_ place: Binding<ID?>) -> some View {
+        modifier(KeepsPlace(place: place))
+    }
+
+    /// On a gallery's scroll view. The iPhone: room for the card sheet, with the selected card in sight above it
+    /// (`RoomForCardSheet`). The Mac: its keys while the gallery has the focus: the arrows move the selection, Return
     /// opens the card's page, `+` and `-` change the owned copies of the selected printing (not where a list counts
     /// something else: `changesOwned`). A click on a card gives it the focus; a text field keeps its own keys.
     /// `groups`: the sizes of the grids of a page that has several; `columns`: 1 for rows, nil for a grid's own number. `selection` is nil for a cell that cannot be selected
     /// (still pending): the arrows pass over it.
-    @ViewBuilder func selectionKeys<Cell: Identifiable>(
+    @ViewBuilder func followsSelection<Cell: Identifiable>(
         _ cells: [Cell], groups: [Int]? = nil, columns: Int? = nil, selected: Binding<CardSelection?>, changesOwned: Bool = true,
         selection: @escaping (Cell) -> CardSelection?
     ) -> some View {
@@ -59,7 +76,7 @@ extension View {
         modifier(SelectionKeys(cells: cells, groups: groups ?? [cells.count], fixedColumns: columns, selected: selected, changesOwned: changesOwned,
                                selection: selection))
         #else
-        self
+        modifier(RoomForCardSheet(cells: cells, selected: selected.wrappedValue, selection: selection))
         #endif
     }
 }

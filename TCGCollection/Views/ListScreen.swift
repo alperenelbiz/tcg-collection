@@ -381,7 +381,8 @@ private struct PDFSharing: ViewModifier {
             .onChange(of: export.made, initial: true) { _, made in
                 guard let made, shared == nil else { return }
                 do {
-                    shared = SharedPDF(url: try PDFShareFile.write(made))
+                    let file = SharedPDF(url: try PDFShareFile.write(made))
+                    model.afterCardSheet { shared = file }
                 } catch {
                     export.made = nil
                     model.pdfSaveEnded(.failure(error))

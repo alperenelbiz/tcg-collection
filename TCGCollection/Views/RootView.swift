@@ -458,7 +458,7 @@ struct LibraryLines: View {
                         .lineLimit(3)
                         .accessibilityIdentifier("collection-problem")
                     if library.folderIsMissing, model.userFolderSetup.canChoose {
-                        Button("Choose the folder…") { model.showsFolderSheet = true }
+                        Button("Choose the folder…") { model.afterCardSheet { model.showsFolderSheet = true } }
                             .accessibilityIdentifier("collection-choose-folder")
                     }
                 }

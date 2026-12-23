@@ -11,7 +11,8 @@ struct ChangeMessageView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let message = model.changeMessage
+        // It would lie under the iPhone's card sheet, which has its own Undo.
+        let message = model.cardSheet == nil ? model.changeMessage : nil
         ZStack {
             if let message {
                 bar(message)
