@@ -8,10 +8,9 @@ enum UndoCommand {
 
     /// Cmd-Z and Shift-Cmd-Z; nil for any other key.
     init?(_ event: NSEvent) {
-        // The character without its modifiers is not a Latin one on every keyboard; the one Cmd gives is.
-        guard [event.characters, event.charactersIgnoringModifiers].contains(where: { $0?.lowercased() == "z" }) else {
-            return nil
-        }
+        // The character Cmd gives: a "z" also on a Russian or an Arabic keyboard. The one without modifiers is not, and on
+        // "Dvorak – QWERTY ⌘" it is the "z" of another key.
+        guard event.characters?.lowercased() == "z" else { return nil }
         switch event.modifierFlags.intersection([.command, .shift, .option, .control]) {
         case .command: self = .undo
         case [.command, .shift]: self = .redo
@@ -114,9 +113,11 @@ final class TextUndoWatcher {
 
     static func state(keyWindow: NSWindow?, dialogOpen: Bool) -> TextUndo {
         // Only a text that can be typed in: a selectable text may share the window's undo manager.
-        let text = (keyWindow?.firstResponder as? NSTextView).flatMap { $0.isEditable ? $0.undoManager : nil }
+        let focused = keyWindow?.firstResponder as? NSTextView
+        let text = focused.flatMap { $0.isEditable ? $0.undoManager : nil }
         return TextUndo(canUndo: text?.canUndo ?? false, canRedo: text?.canRedo ?? false, dialogOpen: dialogOpen,
-                        mainWindowIsKey: keyWindow.map(MainWindowMark.isMain) ?? false)
+                        mainWindowIsKey: keyWindow.map(MainWindowMark.isMain) ?? false,
+                        isComposing: focused?.hasMarkedText() ?? false)
     }
 }
 #endif

@@ -106,7 +106,7 @@ extension AppModel {
     private var textIsNewer: Bool { typedAfterChange == library.changesSaid }
 
     private func step(_ name: ChangeName?) -> ChangeName? {
-        showsSheet || textUndo.dialogOpen || !textUndo.mainWindowIsKey ? nil : name
+        showsSheet || textUndo.dialogOpen || !textUndo.mainWindowIsKey || textUndo.isComposing ? nil : name
     }
 
     var undoTarget: UndoTarget {

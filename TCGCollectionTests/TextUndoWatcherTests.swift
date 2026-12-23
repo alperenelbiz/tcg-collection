@@ -68,6 +68,35 @@ import Testing
         #expect(try UndoCommand(z([.maskCommand, .maskAlternate])) == nil)
     }
 
+    /// "Dvorak – QWERTY ⌘": Cmd changes the letters, so the key that types "z" is Cmd-/ and Cmd-Z is the key that types ";".
+    @Test func theCharacterCmdGivesDecides() throws {
+        func key(_ characters: String, plain: String) throws -> NSEvent {
+            try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+                                          windowNumber: 0, context: nil, characters: characters,
+                                          charactersIgnoringModifiers: plain, isARepeat: false, keyCode: 0))
+        }
+        #expect(try UndoCommand(key("/", plain: "z")) == nil)
+        #expect(try UndoCommand(key("z", plain: ";")) == .undo)
+        #expect(try UndoCommand(key("z", plain: "я")) == .undo)                            // Russian
+    }
+
+    /// An input method is composing in the focused text: Cmd-Z is not for the card added before.
+    @Test func noCardIsUndoneWhileTextIsComposed() async throws {
+        let model = await model()
+        model.library.setCount(1, game: "riftbound", key: PrintingKey(productID: 7, finish: "Normal"), name: "Anger")
+        let main = window(Color.clear.background { MainWindowMark() })
+        let text = NSTextView(frame: CGRect(x: 0, y: 0, width: 100, height: 40))
+        try #require(main.contentView).addSubview(text)
+        #expect(main.makeFirstResponder(text))
+        text.setMarkedText("か", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: 0, length: 0))
+        #expect(text.hasMarkedText())
+        #expect(try !TextUndoWatcher.handle(z(.maskCommand), model: model, keyWindow: main))
+        #expect(model.library.rows(game: "riftbound").count == 1)
+        text.unmarkText()
+        #expect(try TextUndoWatcher.handle(z(.maskCommand), model: model, keyWindow: main))
+        #expect(model.library.rows(game: "riftbound").isEmpty)
+    }
+
     /// Typing in a sheet of the app (New Deck, Rename, the paste editor): each key acts at once, whatever the menu shows,
     /// and the card added before stays.
     @Test(arguments: [true, false]) func theKeysUndoTypingInASheetAndNoCard(field: Bool) async throws {
