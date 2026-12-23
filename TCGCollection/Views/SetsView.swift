@@ -145,6 +145,7 @@ typealias SetsMemory = ScreenMemory<SetsScreenState>
 /// field (name or abbreviation). A click opens the set's page in this screen's own navigation stack.
 struct SetsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openCardPage) private var openCardPage
     @Bindable var state: SetsScreenState
 
     var body: some View {
@@ -170,6 +171,7 @@ struct SetsView: View {
                 SetPageView(state: page, name: rows.first { $0.id == target.groupID }?.set.name ?? "")
                     .safeAreaInset(edge: .top, spacing: 0) { LibraryLines(inSidebar: false) }
                     .cardInspector(Bindable(page).selected)
+                    .environment(\.openCardPage, openCardPage)
             }
             .navigationTitle("Sets")
             #if os(macOS)

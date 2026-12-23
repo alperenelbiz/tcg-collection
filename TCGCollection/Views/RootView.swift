@@ -121,26 +121,12 @@ struct CatalogStack: View {
 
     var body: some View {
         NavigationStack(path: $state.path.kept(on: .allCards, in: model)) {
-            CatalogSearchView(state: state)
-                .toolbar {
-                    // The Mac's Catalog menu. Phase 6A: on the iPhone its actions are in Settings (A54), so the bar keeps
-                    // room for the filters and the gear.
-                    #if os(macOS)
-                    ToolbarItem {
-                        Menu("Catalog") {
-                            Button("Refresh") { Task { await model.refresh(rebuild: false) } }
-                            Button("Rebuild catalog…") { confirmRebuild = true }
-                            Button(MissingDays.menuTitle) { model.askBackfill() }
-                                .disabled(!model.canAskBackfill)
-                                .accessibilityIdentifier("catalog-download-history")
-                        }
-                        // Not with a store in memory (`storeFailure`): a sync would do nothing there.
-                        .disabled(model.options.offline || model.status.isSyncing || model.storeFailure != nil)
-                        .accessibilityIdentifier("catalog-menu")
-                    }
-                    #endif
-                }
+            // Phase 6A: on the iPhone the Catalog menu's actions are in Settings (A54), so the bar keeps room for the filters
+            // and the gear.
+            CatalogSearchView(state: state, confirmRebuild: $confirmRebuild)
                 .cardInspector($state.selected)
+                // The library's lines are in the Mac's sidebar here.
+                .cardDestinations(lines: false)
                 #if os(iOS)
                 // Phase 6A: the game menu and the gear, as on every tab's root.
                 .phoneRootToolbar()
@@ -187,7 +173,7 @@ struct ListStack<Content: View>: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            content
+            content.cardDestinations()
         }
         .opensCardPages(on: $path)
     }

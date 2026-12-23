@@ -306,6 +306,9 @@ final class SelectionFlowTests: UITestCase {
         cell.click()
         let menu = element(app, "card-panel-printing")
         XCTAssertTrue(menu.waitForExistence(timeout: 5), "no menu for a card with two printings")
+        XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == 'card-panel-printing' AND label != ''")).count, 1, "VoiceOver reads the menu more than once")
+        XCTAssertEqual(menu.label.isEmpty ? menu.title : menu.label, "2 printings")
         let facts = element(app, "card-panel-facts")
         let starlightFirst = text(facts).contains("Starlight")
         let other = starlightFirst ? "Super Rare" : "Starlight Rare"
@@ -345,5 +348,59 @@ final class SelectionFlowTests: UITestCase {
         shot("select-15-left-the-catalog")
         XCTAssertTrue(waitUntil { (try? self.storedCollection(game: "riftbound"))
                 == [StoredRow(productID: 999999, finish: "Normal", count: 1, name: "Gone Card")] })
+    }
+
+    /// A game switch makes every stack anew. Each list, a second deck, and the pages with cards of their own (a set, Add
+    /// cards) still open a card's page, not SwiftUI's empty one.
+    func testEveryListOpensAPageAfterAGameSwitch() throws {
+        let app = try launch(game: "cyberpunk", extra: ["-screen", "collection"]) { _ in
+            try self.writeUserFile(game: "riftbound", json: """
+            {"version": 1,
+             "collection": [{"productID": 721334, "finish": "Foil", "count": 2, "condition": "", "name": "Dockside Lock-Up"},
+                            {"productID": 999999, "finish": "Normal", "count": 1, "condition": "", "name": "Gone Card"}],
+             "forSale": [{"productID": 721334, "finish": "Foil", "count": 1, "name": "Dockside Lock-Up"}],
+             "wanted": [{"cardKey": "calm rune", "name": "Calm Rune", "count": 2},
+                        {"cardKey": "gone wish", "name": "Gone Wish", "count": 1}],
+             "decks": [{"id": "rb1", "name": "Wind", "format": "standard", "active": false,
+                        "cards": [{"cardKey": "kai sa rebel", "name": "Kai'Sa, Rebel", "section": "main", "count": 1}]},
+                       {"id": "rb2", "name": "Cheap", "format": "standard", "active": false,
+                        "cards": [{"cardKey": "dockside lock up", "name": "Dockside Lock-Up", "section": "main", "count": 1}]}]}
+            """)
+        }
+        XCTAssertTrue(waitUntilSynced(app))
+        element(app, "game-picker").click()
+        XCTAssertTrue(app.menuItems["Riftbound"].firstMatch.waitForExistence(timeout: 5))
+        app.menuItems["Riftbound"].firstMatch.click()
+
+        func open(_ cell: String, title: String, line: UInt = #line) {
+            let button = app.buttons[cell]
+            XCTAssertTrue(button.waitForExistence(timeout: 10), "no \(cell)", line: line)
+            openPage(button)
+            let shown = app.staticTexts["card-title"]
+            XCTAssertTrue(shown.waitForExistence(timeout: 5), "no page from \(cell)", line: line)
+            XCTAssertTrue(waitUntil { self.text(shown) == title }, "\(cell) opened \(text(shown))", line: line)
+            goBack(app)
+            XCTAssertTrue(button.waitForExistence(timeout: 5), "Back from \(cell)", line: line)
+        }
+        open(Self.foil, title: "Dockside Lock-Up")
+        open("collection-cell-999999-Normal", title: "Gone Card")
+        element(app, "sidebar-wanted").click()
+        open("wanted-cell-calm rune", title: "Calm Rune")
+        open("wanted-cell-gone wish", title: "Gone Wish")
+        element(app, "sidebar-for-sale").click()
+        open("for-sale-cell-721334-Foil", title: "Dockside Lock-Up")
+        element(app, "sidebar-all-cards").click()
+        open("card-cell-calm rune", title: "Calm Rune")
+        element(app, "sidebar-sets").click()
+        XCTAssertTrue(element(app, "sets-row-24819").waitForExistence(timeout: 10))
+        element(app, "sets-row-24819").click()
+        open("set-cell-721337-Normal", title: "Kai'Sa, Rebel")
+        element(app, "sidebar-deck-rb1").click()
+        open("deck-cell-kai sa rebel-main", title: "Kai'Sa, Rebel")
+        element(app, "sidebar-deck-rb2").click()
+        open("deck-cell-dockside lock up-main", title: "Dockside Lock-Up")
+        element(app, "deck-add-cards").click()
+        XCTAssertTrue(element(app, "deck-add-screen").waitForExistence(timeout: 10))
+        open("card-cell-calm rune", title: "Calm Rune")
     }
 }

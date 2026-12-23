@@ -1464,6 +1464,36 @@ struct AppModelTests {
 
     // MARK: The deck page's view (phase 6A feedback 1, A58)
 
+    #if os(macOS)
+    /// A page opens after a game switch as before it. The switch makes a new stack in the same place; a page declared under
+    /// the list's inspector was unknown to that stack, which then showed SwiftUI's empty page (seen 2026-12-23).
+    @MainActor @Test func aPageOpensAfterAGameSwitch() async throws {
+        let model = model(["app", "-store", tempRoot().path, "-game", "riftbound", "-screen", "all-cards"])
+        await model.start()
+        let hosting = NSHostingController(rootView: RootView().environment(model))
+        hosting.sceneBridgingOptions = .all                      // the page's title is the window's
+        let window = NSWindow(contentViewController: hosting)
+        window.setFrame(CGRect(x: -3000, y: -3000, width: 900, height: 450), display: true)
+        window.orderBack(nil)
+        defer { window.close() }
+        func title(_ expected: String) async -> String {
+            for _ in 0..<50 where window.title != expected { try? await Task.sleep(for: .milliseconds(100)) }
+            return window.title
+        }
+        let dockside = CardTarget(gameID: "riftbound", cardKey: "dockside lock up", startProductID: nil)
+        #expect(await title("Riftbound") == "Riftbound")
+        model.pendingCard = dockside
+        #expect(await title("Dockside Lock-Up") == "Dockside Lock-Up", "no page before the switch")
+
+        model.gameID = "cyberpunk"
+        #expect(await title("Cyberpunk TCG") == "Cyberpunk TCG")
+        model.gameID = "riftbound"
+        #expect(await title("Riftbound") == "Riftbound")
+        model.pendingCard = dockside
+        #expect(await title("Dockside Lock-Up") == "Dockside Lock-Up", "no page after the switch")
+    }
+    #endif
+
     // MARK: The iPhone's card sheet
 
     private var docksideSelection: CardSelection {

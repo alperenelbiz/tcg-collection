@@ -74,6 +74,8 @@ struct CatalogSearchView: View {
     @Bindable var state: CatalogScreenState
     /// The deck "Add cards" adds to; nil for All cards.
     var deckID: String? = nil
+    /// "Rebuild catalog…" asked for its question: All cards has the Mac's Catalog menu. Nil: no menu.
+    var confirmRebuild: Binding<Bool>? = nil
     @State private var sets: [SetRecord] = []
     @State private var confirmReset = false
 
@@ -90,6 +92,7 @@ struct CatalogSearchView: View {
                     if state.filtersOn > 0 {
                         ClearFiltersButton(identifier: "catalog-clear-filters") { state.clearFilters() }
                     }
+                    if let confirmRebuild { CatalogMenu(confirmRebuild: confirmRebuild) }
                     InspectorToggle()
                 }
             }
@@ -136,7 +139,6 @@ struct CatalogSearchView: View {
         } else {
             view
                 .navigationTitle(model.game.name)
-                .navigationDestination(for: CardTarget.self) { CardPageView(cardKey: $0.cardKey, startProductID: $0.startProductID) }
         }
     }
 
@@ -380,3 +382,29 @@ private struct FilterMenu<Value: Hashable>: View {
         .accessibilityIdentifier("filter-\(title.lowercased())")
     }
 }
+
+#if os(macOS)
+/// The Mac's Catalog menu: Refresh, Rebuild catalog…, Download Price History…. A symbol beside the card panel's: the two
+/// share one field of the toolbar, and at 900 pt the search field keeps its room.
+private struct CatalogMenu: View {
+    @Binding var confirmRebuild: Bool
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Menu {
+            Button("Refresh") { Task { await model.refresh(rebuild: false) } }
+            Button("Rebuild catalog…") { confirmRebuild = true }
+            Button(MissingDays.menuTitle) { model.askBackfill() }
+                .disabled(!model.canAskBackfill)
+                .accessibilityIdentifier("catalog-download-history")
+        } label: {
+            ToolbarMenuLabel(title: "Catalog", symbol: "arrow.clockwise")
+        }
+        .menuIndicator(.hidden)
+        .help("Catalog")
+        // Not with a store in memory (`storeFailure`): a sync would do nothing there.
+        .disabled(model.options.offline || model.status.isSyncing || model.storeFailure != nil)
+        .accessibilityIdentifier("catalog-menu")
+    }
+}
+#endif

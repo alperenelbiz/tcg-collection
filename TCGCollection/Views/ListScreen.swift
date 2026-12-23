@@ -157,8 +157,8 @@ enum ListPhase {
 
 extension View {
     /// The frame of a list screen: the catalog's line (`note`, identifier `<name>-catalog-note`) and the library's lines
-    /// above the content, the ground, the identifier `<name>-screen`, and the pages it pushes. The library's lines are on
-    /// the screen and on its pages; the sidebar shows them only on other screens (`Screen.isList`).
+    /// above the content, the ground, and the identifier `<name>-screen`. The library's lines are on the screen and on the
+    /// pages it opens (`cardDestinations`); the sidebar shows them only on other screens (`Screen.isList`).
     func listScreen(_ name: String, note: String?) -> some View {
         frame(maxWidth: .infinity, maxHeight: .infinity)
             .safeAreaInset(edge: .top, spacing: 0) { CatalogNote(text: note, identifier: "\(name)-catalog-note") }
@@ -166,14 +166,22 @@ extension View {
             .background { Theme.ground.ignoresSafeArea() }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("\(name)-screen")
-            .navigationDestination(for: CardTarget.self) { target in
-                CardPageView(cardKey: target.cardKey, startProductID: target.startProductID)
-                    .safeAreaInset(edge: .top, spacing: 0) { LibraryLines(inSidebar: false) }
-            }
-            .navigationDestination(for: UnknownPrinting.self) { printing in
-                UnknownPrintingPage(printing: printing)
-                    .safeAreaInset(edge: .top, spacing: 0) { LibraryLines(inSidebar: false) }
-            }
+    }
+
+    /// The pages a card opens (`CardPage`), on the root of a stack. `lines`: the library's lines stand on them too.
+    ///
+    /// Outside `cardInspector`, as every page of a stack must be: on macOS 27 a stack made in place of another (`.id`: a
+    /// game switch, another deck) does not know the pages declared under an inspector, and shows an empty page for them.
+    func cardDestinations(lines: Bool = true) -> some View {
+        navigationDestination(for: CardTarget.self) { target in
+            CardPageView(cardKey: target.cardKey, startProductID: target.startProductID).libraryLines(lines)
+        }
+        .navigationDestination(for: UnknownPrinting.self) { UnknownPrintingPage(printing: $0).libraryLines(lines) }
+        .navigationDestination(for: UnknownCard.self) { UnknownCardPage(card: $0).libraryLines(lines) }
+    }
+
+    private func libraryLines(_ shown: Bool) -> some View {
+        safeAreaInset(edge: .top, spacing: 0) { if shown { LibraryLines(inSidebar: false) } }
     }
 }
 

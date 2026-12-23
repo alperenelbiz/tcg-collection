@@ -202,6 +202,31 @@ final class CardSheetPhoneTests: PhoneUITestCase {
         XCTAssertFalse(sheet(app).exists, "the sheet came back with the list")
     }
 
+    /// A game switch makes every stack anew; a set's page has cards of its own.
+    func testAPageOpensAfterAGameSwitch() {
+        let app = launchLists()
+        for game in ["cyberpunk", "riftbound"] {
+            app.buttons["game-menu"].firstMatch.tap()
+            let item = app.buttons["game-menu-\(game)"].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5), "no \(game) in the game menu")
+            item.tap()
+            XCTAssertTrue(waitUntil(timeout: 10) { !item.exists })
+        }
+        let cell = app.buttons["collection-cell-722282-Foil"].firstMatch
+        XCTAssertTrue(cell.waitForExistence(timeout: 30))
+        openPage(cell)
+        let title = app.staticTexts["card-title"].firstMatch
+        XCTAssertTrue(waitUntil(timeout: 10) { title.exists && self.text(title) == "Calm Rune" }, "no page after the switch")
+        tab(app, "Sets").tap()
+        let row = app.buttons["sets-row-24819"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        row.tap()
+        let card = app.buttons["set-cell-721337-Normal"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        openPage(card)
+        XCTAssertTrue(waitUntil(timeout: 10) { title.exists && self.text(title) == "Kai'Sa, Rebel" }, "no page from a set")
+    }
+
     func testEveryPhoneListOpensTheSheet() {
         let app = launchLists(screen: "for-sale")
         select(app, "for-sale-cell-721334-Foil", title: "Dockside Lock-Up")

@@ -181,17 +181,22 @@ struct CardPanel: View {
             .pickerStyle(.inline)
             .labelsHidden()
         } label: {
-            HStack(spacing: Theme.tableRowSpacing) {
-                Text("\(printings.count) printings")
-                Image(systemName: "chevron.up.chevron.down")
-                    .imageScale(.small)
-                    .foregroundStyle(Theme.muted)
-            }
+            Text("\(printings.count) printings")
+                .padding(.trailing, Theme.margin)
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
         .buttonStyle(FieldButtonStyle(font: Theme.panelFont))
         .fixedSize()
+        // Not in the label: the Mac makes a second menu button of an image there, and VoiceOver reads both.
+        .overlay(alignment: .trailing) {
+            Image(systemName: "chevron.up.chevron.down")
+                .imageScale(.small)
+                .foregroundStyle(Theme.muted)
+                .padding(.trailing, Theme.lineGap * 2)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
         .accessibilityIdentifier("card-panel-printing")
     }
 

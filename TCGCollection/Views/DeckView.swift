@@ -469,6 +469,7 @@ final class DeckMemory {
 /// change (spec 5.3).
 struct DeckView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openCardPage) private var openCardPage
     @Bindable var state: DeckScreenState
 
     var body: some View {
@@ -538,10 +539,12 @@ struct DeckView: View {
             }
             #endif
             .cardInspector($state.selected)
+            // Outside the inspector: see `cardDestinations`.
             .navigationDestination(for: DeckSearch.self) { _ in
                 CatalogSearchView(state: state.search, deckID: state.deckID)
                     .safeAreaInset(edge: .top, spacing: 0) { LibraryLines(inSidebar: false) }
                     .cardInspector(Bindable(state.search).selected)
+                    .environment(\.openCardPage, openCardPage)
             }
             .task(id: join) {
                 if deck != nil { await state.join.run(join, cardKeys: keys, model: model) }

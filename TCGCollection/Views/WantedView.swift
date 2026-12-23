@@ -122,10 +122,6 @@ struct WantedView: View {
         let pending = phase == .list ? all.filter(\.pending).count : 0
         content(phase, shown: shown, listed: listed)
             .listScreen("wanted", note: phase == .list ? listed?.note : nil)
-            .navigationDestination(for: UnknownCard.self) { card in
-                UnknownCardPage(card: card)
-                    .safeAreaInset(edge: .top, spacing: 0) { LibraryLines(inSidebar: false) }
-            }
             .navigationTitle("Wanted")
             #if os(macOS)
             .navigationSubtitle(phase != .list ? "" : state.searching ? WantedList.totals(shown, of: all) : WantedList.totals(all))
