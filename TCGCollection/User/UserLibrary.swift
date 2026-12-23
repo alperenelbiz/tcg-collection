@@ -1,6 +1,14 @@
 import Foundation
 import Observation
 
+/// What the message after a change says, and whether it offers Undo.
+nonisolated struct LibraryChange: Equatable, Sendable {
+    let id: Int
+    let game: String
+    let text: String
+    let canUndo: Bool
+}
+
 /// What the user owns, wants, has for sale and sold, and the user's decks, per game, in memory, kept in the user folder as one `<game id>.json`
 /// per game. Every change goes through it: memory first, then the whole game file, written on one serial path in the
 /// order of the changes.
@@ -13,6 +21,9 @@ import Observation
 ///   folder that a reload finds gone is said the same way; memory keeps its rows until a reload finds the folder back.
 /// - When another device changed a file (the watcher), the file is read again on the same serial path. A write of ours
 ///   that is still queued for that game goes first, then the file is read again: the last writer wins on disk.
+/// - Each change but the profile's is an undo step of its game (`UndoHistory`), a whole earlier file. Such a file knows
+///   nothing of what another device wrote since, so a read of other bytes than this app last read or wrote ends the
+///   game's steps.
 @Observable
 final class UserLibrary {
     private(set) var folder: URL?
@@ -42,9 +53,15 @@ final class UserLibrary {
     /// True when `load` found no folder at `folder`, or a reload found it gone: changes are refused until another folder
     /// is used, or (gone after the load) until a reload finds it back.
     private(set) var folderIsMissing = false
+    /// The last change, undo or redo made here, for the message; its `id` goes up each time. Nil again when the game's
+    /// steps end, when the folder is switched, and when fast clicks end where they began. An undo gives "Undid: Add
+    /// Anger" with `canUndo` false; a redo says the change again.
+    private(set) var lastChange: LibraryChange?
 
     /// Each game's file as read or changed here. No entry: the game has no file yet (or it is refused).
     private var files: [String: GameUserFile] = [:]
+    /// Each game's undo and redo steps. They hold only while the file on disk is the one this app last read or wrote.
+    private var histories: [String: UndoHistory] = [:]
     /// Per game, the decks of its file as read that this build cannot parse (kept whole, not listed). A change keeps them
     /// (`GameUserFile` writes them back), so the count changes only with a read.
     private var unreadableDeckCounts: [String: Int] = [:]
@@ -107,6 +124,11 @@ final class UserLibrary {
     @ObservationIgnored private let timeZone: TimeZone
     /// The copies `saleNotice` counts.
     @ObservationIgnored private var copiesOffSale = 0
+    /// The bytes of each game's file as last read or written here; no entry: no file known. A reload that reads other
+    /// bytes reads what another writer wrote. Bytes, not lists: a key this app does not know is a change too.
+    @ObservationIgnored private var diskBytes: [String: Data] = [:]
+    /// The `id` of the last `lastChange`.
+    @ObservationIgnored private var changesSaid = 0
     /// Games whose memory holds a sale that no write has saved yet: a refused write of such a game drops a sale.
     @ObservationIgnored private var unsavedSales: Set<String> = []
     /// Games whose state in memory started from no file (a change with no file of the game read): their next write creates
@@ -287,8 +309,9 @@ final class UserLibrary {
     }
 
     /// Refused as `setCount` is. The CSV import's write: a printing it removes or lowers leaves the For Sale list too.
-    func replace(game: String, rows: [CollectionRow]) {
-        change(game) { $0.collection = rows }
+    /// `name` nil: the undo step is named from what changed.
+    func replace(game: String, rows: [CollectionRow], name: ChangeName? = nil) {
+        change(game, name: name) { $0.collection = rows }
     }
 
     /// Refused as `setCount` is. 0 removes the card from the list.
@@ -403,15 +426,18 @@ final class UserLibrary {
     /// same profile writes nothing (a file without `profile` keeps its bytes), except over a `profile` this build could not
     /// read, which it replaces (`GameUserFile.setProfile`). `writesKey` (onboarding's "Continue", G11): the `profile` key is
     /// written also when the profile is all on, so a game without a file gets one and the folder is no longer new.
+    /// Not an undo step: an undo leaves the profile as it is.
     func setProfile(_ profile: GameProfile, game: String, writesKey: Bool = false) {
-        if change(game, { $0.setProfile(profile, writesKey: writesKey) }) { unsavedProfiles.insert(game) }
+        if change(game, records: false, { $0.setProfile(profile, writesKey: writesKey) }) { unsavedProfiles.insert(game) }
     }
 
     /// Memory first, then a write of the whole file is queued. Refused without a trace when the game cannot change.
     /// `edit` changes the game's file in place; a for-sale count it leaves over its owned count is lowered in the same
     /// change (C8). False when refused, or when the edit changed nothing the file holds (nothing is written then).
+    /// `records`: the change becomes an undo step, called `name` (nil: from what changed).
     @discardableResult
-    private func change(_ game: String, _ edit: (inout GameUserFile) -> Void) -> Bool {
+    private func change(_ game: String, records: Bool = true, name: ChangeName? = nil,
+                        _ edit: (inout GameUserFile) -> Void) -> Bool {
         // Only a known game (`canChange`): its id becomes a file name.
         guard canChange(game: game), let folder else { return false }
         let current = files[game] ?? GameUserFile()
@@ -422,6 +448,10 @@ final class UserLibrary {
         addToSaleNotice(clampForSale(&file))
         if files[game] == nil { creates.insert(game) }
         files[game] = file
+        if records {
+            let step = histories[game, default: UndoHistory()].record(before: current, after: file, name: name, at: now())
+            if let step { say(step.done, game: game, canUndo: true) } else { lastChange = nil }
+        }
         version += 1
         let number = changes[game, default: 0] + 1
         changes[game] = number
@@ -465,14 +495,18 @@ final class UserLibrary {
         #endif
         guard folder == target, let folder, let file = files[game] else { return }
         let error: (any Error)?
+        var bytes: Data?
         do {
-            error = await Self.store(try file.data(), at: folder.appending(path: "\(game).json"),
+            let data = try file.data()
+            bytes = data
+            error = await Self.store(data, at: folder.appending(path: "\(game).json"),
                                      creating: creates.contains(game), cloudOnly: cloudOnly)
         } catch let encoding {
             error = encoding
         }
         guard let error else {
             creates.remove(game)
+            diskBytes[game] = bytes
             writeFailures[game] = nil
             // The whole state is on disk, every sale and profile in it too.
             unsavedSales.remove(game)
@@ -485,6 +519,7 @@ final class UserLibrary {
             // reads the game from disk, so it holds the real file; the change is said once.
             let shownBefore = shown(game)
             files[game] = nil
+            endSteps(of: game)
             creates.remove(game)
             writeFailures[game] = nil
             unsavedSales.remove(game)
@@ -500,6 +535,7 @@ final class UserLibrary {
             // The file on disk must not be replaced (item 5): the game is read-only for this run, as a refused file at load.
             let shownBefore = shown(game)
             files[game] = nil
+            endSteps(of: game)
             refused[game] = Self.refusedText("\(game).json", refusal)
             writeFailures[game] = nil
             if !shown(game).hasSameLists(as: shownBefore) { version += 1 }
@@ -522,6 +558,63 @@ final class UserLibrary {
         unsavedProfileNotice = "The change was not saved: \(problem)"
     }
 
+    // MARK: Undo
+
+    /// What `undo` would take back; nil with nothing to undo, and while the game cannot change (`canChange`).
+    func undoName(game: String) -> ChangeName? { canChange(game: game) ? histories[game]?.undoName : nil }
+
+    /// What `redo` would make again; nil as `undoName` is.
+    func redoName(game: String) -> ChangeName? { canChange(game: game) ? histories[game]?.redoName : nil }
+
+    /// Takes the game's last change back, in one write under the rules of every change. The profile stays as it is now.
+    /// False (nothing changes) when `undoName` is nil.
+    @discardableResult
+    func undo(game: String) -> Bool {
+        guard let name = putBack(game, { $0.undo(from: $1) }) else { return false }
+        say("Undid: \(name.menu)", game: game, canUndo: false)
+        return true
+    }
+
+    /// Makes the change taken back last again, as `undo` does. False when `redoName` is nil.
+    @discardableResult
+    func redo(game: String) -> Bool {
+        let records = sold(game: game).count
+        guard let name = putBack(game, { $0.redo(from: $1) }) else { return false }
+        // A sale again, not saved yet. An undo leaves the game in the set: it may hold another unsaved sale.
+        if sold(game: game).count > records { unsavedSales.insert(game) }
+        say(name.done, game: game, canUndo: true)
+        return true
+    }
+
+    /// Replaces the game's file by the one `take` gives for the file in memory. Its for-sale counts were clamped when it
+    /// was in memory, so no `saleNotice` comes of it.
+    private func putBack(_ game: String, _ take: (inout UndoHistory, GameUserFile) -> (file: GameUserFile, name: ChangeName)?)
+        -> ChangeName? {
+        guard canChange(game: game), var history = histories[game], let current = files[game],
+              let step = take(&history, current),
+              change(game, records: false, { $0 = step.file.withProfile(of: current) }) else { return nil }
+        histories[game] = history
+        return step.name
+    }
+
+    private func say(_ text: String, game: String, canUndo: Bool) {
+        changesSaid += 1
+        lastChange = LibraryChange(id: changesSaid, game: game, text: text, canUndo: canUndo)
+    }
+
+    /// The game's steps no longer follow from its file: another writer changed it, or a change was dropped.
+    private func endSteps(of game: String) {
+        histories[game] = nil
+        if lastChange?.game == game { lastChange = nil }
+    }
+
+    /// A load or a folder switch: every file is read afresh.
+    private func forgetFiles() {
+        histories = [:]
+        diskBytes = [:]
+        lastChange = nil
+    }
+
     // MARK: Loading and reloading
 
     /// Reads every game's file of `folder` (conflicts settled first) and starts watching it. A missing folder is said;
@@ -541,6 +634,7 @@ final class UserLibrary {
         guard generation == loadGeneration, self.folder == folder else { return }
         watcher?.stop()
         files = [:]
+        forgetFiles()
         unreadableDeckCounts = [:]
         refused = [:]
         writeFailures = [:]
@@ -697,6 +791,7 @@ final class UserLibrary {
         isLoaded = false
         loadGeneration += 1
         files = [:]
+        forgetFiles()
         unreadableDeckCounts = [:]
         refused = [:]
         writeFailures = [:]
@@ -724,6 +819,7 @@ final class UserLibrary {
         for game in creates where writeFailures[game] != nil {
             let shownBefore = shown(game)
             files[game] = nil
+            endSteps(of: game)
             writeFailures[game] = nil
             creates.remove(game)
             unsavedSales.remove(game)
@@ -793,6 +889,9 @@ final class UserLibrary {
         let folderThere = FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory) && isDirectory.boolValue
         if folderIsMissing == folderThere { folderIsMissing = !folderThere }
         guard folderThere else { return }
+        // Another device changed or deleted the file: an undo past it would write over that. Our own write read back has
+        // the bytes we wrote; a file that is missing and was never known is no change.
+        if result.bytes != diskBytes[game] { endSteps(of: game) }
         let shownBefore = shown(game)
         apply(result, to: game)
         if !shown(game).hasSameLists(as: shownBefore) { version += 1 }
@@ -804,6 +903,7 @@ final class UserLibrary {
     /// until the next change of the game writes the lowered list. A refused file is not shown, so not clamped.
     private func apply(_ result: GameRead, to game: String) {
         unreadableDeckCounts[game] = result.unreadableDecks
+        diskBytes[game] = result.bytes
         switch result.content {
         case .file(var file):
             // A65: a game file that was only in iCloud is read now.
@@ -861,6 +961,8 @@ final class UserLibrary {
     private nonisolated struct GameRead: Sendable {
         enum Content: Sendable { case file(GameUserFile), missing, refused(String) }
         var content: Content
+        /// The file's bytes, also of a refused one; nil when there is no file, or it could not be read at all.
+        var bytes: Data?
         var backup: URL?
         var conflictFailure: String?
         /// The elements of the file's `decks` that `GameUserFile` did not parse.
@@ -880,9 +982,11 @@ final class UserLibrary {
             conflictFailure = "Two devices changed \(name) and the older version could not be saved (\(error.localizedDescription))."
         }
         let content: GameRead.Content
+        var bytes: Data?
         var unreadableDecks = 0
         do {
             if let data = try UserFiles.read(url, cloudOnly: cloudOnly) {
+                bytes = data
                 let file = try GameUserFile(data: data)
                 content = .file(file)
                 unreadableDecks = Self.deckElements(in: data) - file.decks.count
@@ -896,7 +1000,7 @@ final class UserLibrary {
         } catch {
             content = .refused(refusedText(name, .notRewritable(newerVersion: false)))
         }
-        return GameRead(content: content, backup: backup, conflictFailure: conflictFailure,
+        return GameRead(content: content, bytes: bytes, backup: backup, conflictFailure: conflictFailure,
                         unreadableDecks: max(0, unreadableDecks))
     }
 
