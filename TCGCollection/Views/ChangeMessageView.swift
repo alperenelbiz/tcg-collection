@@ -37,8 +37,15 @@ struct ChangeMessageView: View {
         .font(Theme.bodyFont)
         .foregroundStyle(Theme.text)
         .frame(height: Theme.messageHeight)
-        .background(Theme.raised, in: Capsule())
-        .overlay { Capsule().strokeBorder(Theme.messageOutline, lineWidth: 1) }
+        // The outline is the rim of a capsule under an inset one: a stroked capsule showed stray lines at its two ends in
+        // window pictures (2026-12-23).
+        .background {
+            ZStack {
+                Capsule().fill(Theme.raised)
+                Capsule().fill(Theme.messageOutline)
+                Capsule().fill(Theme.raised).padding(1)
+            }
+        }
         // The whole shape takes the click, so none falls through to a card under it.
         .contentShape(Capsule())
         .allowsHitTesting(model.messageTakesClicks)
