@@ -10,6 +10,8 @@ nonisolated struct CollectionEntry: Sendable, Identifiable, Equatable {
     let price: ShownPrice?
     /// The copies of this card over all its rows, for the playset filter. A row of an unknown product counts only itself.
     let copiesOfCard: Int
+    /// The set's code (`BLB`); "" when it has none.
+    var setCode = ""
 
     var id: PrintingKey { row.key }
 
@@ -28,6 +30,15 @@ nonisolated struct CollectionEntry: Sendable, Identifiable, Equatable {
     var countText: String {
         let count = "×\(row.count)"
         return row.finish.caseInsensitiveCompare("Normal") == .orderedSame ? count : "\(count) · \(row.finish)"
+    }
+
+    /// The set in a narrow column: its code, else its name.
+    var setText: String { setCode.isEmpty ? setName : setCode }
+
+    /// The card's type in a narrow column: the words of the Type filter ("Artifact Creature"), else the type as printed.
+    var typeText: String {
+        guard let product else { return "" }
+        return product.typeFacets.isEmpty ? product.cardType : product.typeFacets.joined(separator: " ")
     }
 
     /// What VoiceOver and the UI tests read for a cell: name, count, finish (Normal too), set (when known) and price.
@@ -73,13 +84,14 @@ nonisolated enum CollectionCellLink: Equatable {
 nonisolated enum CollectionList {
     /// One entry per row, in the order of `rows`. `price` is asked for each printing.
     static func entries(rows: [CollectionRow], products: [Int: ProductRecord], setNames: [Int: String],
-                        price: (PrintingKey) -> ShownPrice?) -> [CollectionEntry] {
+                        setCodes: [Int: String] = [:], price: (PrintingKey) -> ShownPrice?) -> [CollectionEntry] {
         let perCard = CollectionRules.copiesPerCard(rows) { products[$0]?.searchKey }
         return rows.map { row in
             let product = products[row.productID]
             return CollectionEntry(row: row, product: product, setName: product.flatMap { setNames[$0.groupID] } ?? "",
                                    price: price(row.key),
-                                   copiesOfCard: product.flatMap { perCard[$0.searchKey] } ?? row.count)
+                                   copiesOfCard: product.flatMap { perCard[$0.searchKey] } ?? row.count,
+                                   setCode: product.flatMap { setCodes[$0.groupID] } ?? "")
         }
     }
 
@@ -169,9 +181,15 @@ nonisolated enum CollectionList {
     /// entries: the rows alone have neither, and the choice would hide every row (it stays stored).
     static func shown(_ content: CollectionContent, text: String, groupID: Int?, rarity: String?, price: PriceFilter,
                       playset: CollectionRules.PlaysetFilter, playsetSize: Int, sort: CollectionSort) -> [CollectionEntry] {
-        sorted(filtered(content.entries, text: text, groupID: content.joined ? groupID : nil,
-                        rarity: content.joined ? rarity : nil, price: price, playset: playset, playsetSize: playsetSize),
-               by: sort)
+        sorted(matching(content, text: text, groupID: groupID, rarity: rarity, price: price, playset: playset,
+                        playsetSize: playsetSize), by: sort)
+    }
+
+    /// `shown` before it is sorted.
+    static func matching(_ content: CollectionContent, text: String, groupID: Int?, rarity: String?, price: PriceFilter,
+                         playset: CollectionRules.PlaysetFilter, playsetSize: Int) -> [CollectionEntry] {
+        filtered(content.entries, text: text, groupID: content.joined ? groupID : nil,
+                 rarity: content.joined ? rarity : nil, price: price, playset: playset, playsetSize: playsetSize)
     }
 
     /// A Set or Rarity choice, or nil ("All") when the collection no longer has that value. Only on a settled catalog:

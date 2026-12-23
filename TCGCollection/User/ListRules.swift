@@ -39,10 +39,13 @@ nonisolated enum ListRules {
     /// C8: every for-sale count over its printing's owned count is lowered to it (removed at 0). `lost` is the number of
     /// copies taken off the list.
     static func clamped(_ list: [SaleEntry], to collection: [CollectionRow]) -> (list: [SaleEntry], lost: Int) {
+        guard !list.isEmpty else { return (list, 0) }
+        // Not one search per entry: a bulk action can put thousands of cards on the list.
+        let counts = Dictionary(collection.map { ($0.key, $0.count) }, uniquingKeysWith: { first, _ in first })
         var lost = 0
         var result: [SaleEntry] = []
         for var entry in list {
-            let owned = CollectionRules.count(collection, for: entry.key)
+            let owned = counts[entry.key] ?? 0
             if entry.count > owned {
                 lost += entry.count - owned
                 entry.count = owned
