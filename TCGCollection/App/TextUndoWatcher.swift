@@ -2,31 +2,58 @@
 import AppKit
 import SwiftUI
 
-/// Edit › Undo and Redo, in place of the system's. A view of its own, so a change redraws only these two items.
+/// Undo or Redo, as the Edit menu and the keyboard give them.
+enum UndoCommand {
+    case undo, redo
+
+    /// Cmd-Z and Shift-Cmd-Z; nil for any other key.
+    init?(_ event: NSEvent) {
+        // The character without its modifiers is not a Latin one on every keyboard; the one Cmd gives is.
+        guard [event.characters, event.charactersIgnoringModifiers].contains(where: { $0?.lowercased() == "z" }) else {
+            return nil
+        }
+        switch event.modifierFlags.intersection([.command, .shift, .option, .control]) {
+        case .command: self = .undo
+        case [.command, .shift]: self = .redo
+        default: return nil
+        }
+    }
+
+    /// False when there is nothing to take back.
+    @discardableResult func run(_ model: AppModel, keyWindow: NSWindow?) -> Bool {
+        switch self == .undo ? model.undoTarget : model.redoTarget {
+        case .text:
+            // From the focused text up to its window, which answers with that text's undo manager.
+            keyWindow?.firstResponder?.tryToPerform(Selector((self == .undo ? "undo:" : "redo:")), with: nil)
+            // The text was changed last now. A search field does not always post that change.
+            model.textWasTyped()
+        case .library:
+            if self == .undo { model.undo() } else { model.redo() }
+        case .none:
+            return false
+        }
+        return true
+    }
+}
+
+/// Edit › Undo and Redo, in place of the system's. A view of its own, so a change redraws only these two items. They serve
+/// the click; the keys shown beside them are handled by `TextUndoWatcher`.
 struct UndoCommands: View {
     let model: AppModel?
 
     var body: some View {
         // `UndoTarget.none` in full: a bare `.none` here would be the Optional's.
         let undo = model?.undoTarget ?? UndoTarget.none, redo = model?.redoTarget ?? UndoTarget.none
-        Button(model?.undoTitle ?? "Undo") { run(model?.undoTarget, text: "undo:") { model?.undo() } }
+        Button(model?.undoTitle ?? "Undo") { run(.undo) }
             .keyboardShortcut("z", modifiers: .command)
             .disabled(undo == .none)
-        Button(model?.redoTitle ?? "Redo") { run(model?.redoTarget, text: "redo:") { model?.redo() } }
+        Button(model?.redoTitle ?? "Redo") { run(.redo) }
             .keyboardShortcut("z", modifiers: [.command, .shift])
             .disabled(redo == .none)
     }
 
-    private func run(_ target: UndoTarget?, text action: String, library: () -> Void) {
-        switch target {
-        case .text:
-            // The window answers it with the undo manager of its focused text, as for the system's own command.
-            NSApp.sendAction(Selector((action)), to: nil, from: nil)
-            // The text was changed last now. A search field does not always post that change.
-            model?.textWasTyped()
-        case .library: library()
-        case .some(.none), nil: break
-        }
+    private func run(_ command: UndoCommand) {
+        if let model { command.run(model, keyWindow: NSApp.keyWindow) }
     }
 }
 
@@ -48,12 +75,12 @@ struct MainWindowMark: NSViewRepresentable {
     }
 }
 
-/// Keeps the Undo and Redo commands true at the two moments they are used: before a Cmd key is handled, and when the
-/// menu bar opens. AppKit posts nothing when a text's undo manager or the keyboard focus changes, so both are read then.
+/// Keeps the Undo and Redo commands true at the two moments they are used: when their key is pressed and when the menu bar
+/// opens. AppKit posts nothing when a text's undo manager or the keyboard focus changes, so both are read then.
 ///
-/// A key also needs the Edit menu itself brought up to date: on macOS 27 SwiftUI writes a command's title and its
-/// `disabled` into the menu item only when the menu is about to open (probed 2026-12-23: 5 s after the change the item
-/// was still off, and Cmd-Z did nothing).
+/// It carries out the keys itself, before the menu sees them: on macOS 27 SwiftUI writes a command's `disabled` into its menu
+/// item only when the menu opens, and later than the key that changed it, so an item left off swallowed Cmd-Z (probed
+/// 2026-12-23; `menuNeedsUpdate` of the menu's delegate brought it up to date only sometimes).
 final class TextUndoWatcher {
     private let model: AppModel
 
@@ -65,33 +92,31 @@ final class TextUndoWatcher {
         NotificationCenter.default.addObserver(self, selector: #selector(menuWillShow),
                                                name: NSMenu.didBeginTrackingNotification, object: nil)
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            if event.modifierFlags.contains(.command) {
-                self?.read()
-                self?.updateEditMenu()
-            }
-            return event
+            guard let self else { return event }
+            return Self.handle(event, model: self.model, keyWindow: NSApp.keyWindow) ? nil : event
         }
     }
 
-    @objc private func textDidChange() { model.textWasTyped() }
-    @objc private func menuWillShow() { read() }
+    /// True when the event was Undo or Redo and there was something to take back.
+    static func handle(_ event: NSEvent, model: AppModel, keyWindow: NSWindow?) -> Bool {
+        guard let command = UndoCommand(event) else { return false }
+        read(model, keyWindow: keyWindow)
+        return command.run(model, keyWindow: keyWindow)
+    }
 
-    private func read() {
-        let now = Self.state(keyWindow: NSApp.keyWindow, dialogOpen: model.dialogIsOpen())
+    private static func read(_ model: AppModel, keyWindow: NSWindow?) {
+        let now = state(keyWindow: keyWindow, dialogOpen: model.dialogIsOpen())
         if model.textUndo != now { model.textUndo = now }
     }
+
+    @objc private func textDidChange() { model.textWasTyped() }
+    @objc private func menuWillShow() { Self.read(model, keyWindow: NSApp.keyWindow) }
 
     static func state(keyWindow: NSWindow?, dialogOpen: Bool) -> TextUndo {
         // Only a text that can be typed in: a selectable text may share the window's undo manager.
         let text = (keyWindow?.firstResponder as? NSTextView).flatMap { $0.isEditable ? $0.undoManager : nil }
         return TextUndo(canUndo: text?.canUndo ?? false, canRedo: text?.canRedo ?? false, dialogOpen: dialogOpen,
                         mainWindowIsKey: keyWindow.map(MainWindowMark.isMain) ?? false)
-    }
-
-    private func updateEditMenu() {
-        let menus = NSApp.mainMenu?.items.compactMap(\.submenu) ?? []
-        guard let edit = menus.first(where: { $0.items.contains { $0.keyEquivalent.lowercased() == "z" } }) else { return }
-        edit.delegate?.menuNeedsUpdate?(edit)
     }
 }
 #endif

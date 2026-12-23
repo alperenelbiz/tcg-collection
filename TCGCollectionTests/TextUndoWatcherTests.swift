@@ -42,5 +42,78 @@ import Testing
         text.isEditable = false
         #expect(!TextUndoWatcher.state(keyWindow: settings, dialogOpen: false).canUndo)
     }
+
+    // MARK: The keys
+
+    private func model() async -> AppModel {
+        let root = FileManager.default.temporaryDirectory.appending(path: "tcg-keys-\(UUID().uuidString)")
+        let model = AppModel(options: .init(arguments: ["app", "-store", root.path, "-offline", "YES", "-game", "riftbound"]),
+                             catalogClient: NoNetwork(), archiveClient: NoNetwork(), fetcher: NoNetwork())
+        await model.start()
+        return model
+    }
+
+    /// Z as the window server sends it.
+    private func z(_ flags: CGEventFlags) throws -> NSEvent {
+        let event = try #require(CGEvent(keyboardEventSource: nil, virtualKey: 6, keyDown: true))
+        event.flags = flags
+        return try #require(NSEvent(cgEvent: event))
+    }
+
+    @Test func onlyCmdZAndShiftCmdZAreTheCommands() throws {
+        #expect(try UndoCommand(z(.maskCommand)) == .undo)
+        #expect(try UndoCommand(z([.maskCommand, .maskAlphaShift])) == .undo)              // Caps Lock
+        #expect(try UndoCommand(z([.maskCommand, .maskShift])) == .redo)
+        #expect(try UndoCommand(z([])) == nil)
+        #expect(try UndoCommand(z([.maskCommand, .maskAlternate])) == nil)
+    }
+
+    /// Typing in a sheet of the app (New Deck, Rename, the paste editor): each key acts at once, whatever the menu shows,
+    /// and the card added before stays.
+    @Test(arguments: [true, false]) func theKeysUndoTypingInASheetAndNoCard(field: Bool) async throws {
+        let model = await model()
+        let anger = PrintingKey(productID: 7, finish: "Normal")
+        model.library.setCount(1, game: "riftbound", key: anger, name: "Anger")
+        model.showsNewDeck = true
+
+        let sheet = window(Text(""))
+        let editor: NSTextView
+        if field {
+            let name = NSTextField(string: "Wind")                             // edited in the window's field editor
+            sheet.contentView = name
+            sheet.makeFirstResponder(name)
+            editor = try #require(sheet.firstResponder as? NSTextView)
+        } else {
+            editor = NSTextView(frame: CGRect(x: 0, y: 0, width: 100, height: 40))
+            editor.allowsUndo = true
+            editor.string = "Wind"
+            sheet.contentView = editor
+            sheet.makeFirstResponder(editor)
+        }
+        editor.insertText("y", replacementRange: NSRange(location: 4, length: 0))
+        #expect(editor.string == "Windy")
+        for _ in 0..<2 {
+            #expect(try TextUndoWatcher.handle(z(.maskCommand), model: model, keyWindow: sheet))
+            #expect(editor.string == "Wind")
+            #expect(try TextUndoWatcher.handle(z([.maskCommand, .maskShift]), model: model, keyWindow: sheet))
+            #expect(editor.string == "Windy")
+        }
+        #expect(try TextUndoWatcher.handle(z(.maskCommand), model: model, keyWindow: sheet))
+        #expect(try !TextUndoWatcher.handle(z(.maskCommand), model: model, keyWindow: sheet))   // nothing typed is left
+        #expect(editor.string == "Wind")
+        #expect(model.library.rows(game: "riftbound").first?.count == 1)
+    }
+
+    @Test func theKeyUndoesACardInAMainWindow() async throws {
+        let model = await model()
+        model.library.setCount(1, game: "riftbound", key: PrintingKey(productID: 7, finish: "Normal"), name: "Anger")
+        let main = window(Color.clear.background { MainWindowMark() })
+        #expect(try !TextUndoWatcher.handle(z(.maskCommand), model: model, keyWindow: window(Text("Settings"))))
+        #expect(model.library.rows(game: "riftbound").count == 1)
+        #expect(try TextUndoWatcher.handle(z(.maskCommand), model: model, keyWindow: main))
+        #expect(model.library.rows(game: "riftbound").isEmpty)
+        #expect(try TextUndoWatcher.handle(z([.maskCommand, .maskShift]), model: model, keyWindow: main))
+        #expect(model.library.rows(game: "riftbound").count == 1)
+    }
 }
 #endif
