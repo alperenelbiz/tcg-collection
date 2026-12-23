@@ -127,8 +127,8 @@ final class UserLibrary {
     /// The bytes of each game's file as last read or written here; no entry: no file known. A reload that reads other
     /// bytes reads what another writer wrote. Bytes, not lists: a key this app does not know is a change too.
     @ObservationIgnored private var diskBytes: [String: Data] = [:]
-    /// The `id` of the last `lastChange`.
-    @ObservationIgnored private var changesSaid = 0
+    /// The `id` of the last `lastChange`, kept when that one is taken away.
+    private(set) var changesSaid = 0
     /// Games whose memory holds a sale that no write has saved yet: a refused write of such a game drops a sale.
     @ObservationIgnored private var unsavedSales: Set<String> = []
     /// Games whose state in memory started from no file (a change with no file of the game read): their next write creates

@@ -15,6 +15,9 @@ struct RootView: View {
     @State private var sets = SetsMemory()
     /// Each deck page's search, pages and last join, for the life of this window.
     @State private var decks = DeckMemory()
+    /// The sidebar's state and width: the message after a change stands in the middle of the column beside it.
+    @State private var columns = NavigationSplitViewVisibility.automatic
+    @State private var sidebarWidth: CGFloat = 0
 
     var body: some View {
         #if os(iOS)
@@ -29,9 +32,10 @@ struct RootView: View {
     /// The Mac's window: the sidebar and one screen at a time.
     private var splitView: some View {
         @Bindable var model = model
-        return NavigationSplitView {
+        return NavigationSplitView(columnVisibility: $columns) {
             Sidebar(screen: model.screen)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sidebarWidth = $0 }
         } detail: {
             // One screen at a time: a hidden screen would still fill the toolbar (its menus, search field and title).
             // Each screen keeps what it showed (`collection`, `wanted`, `forSale`, `catalog`), so a visit to another one
@@ -83,6 +87,12 @@ struct RootView: View {
         // A deck deleted (here, or on another device) drops its kept state at once. A view of its own reads the decks, so a
         // change of the library does not compute this body again.
         .background { DeckMemoryKeeper(memory: decks) }
+        // Over the split view, not in its detail column: on macOS 27 a page pushed on a stack takes the place of
+        // everything in the column, an overlay around the stack too, and most changes are made on a card's page.
+        .overlay(alignment: .bottom) {
+            ChangeMessageView()
+                .padding(.leading, columns == .detailOnly ? 0 : sidebarWidth)
+        }
     }
 }
 

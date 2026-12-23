@@ -1,0 +1,147 @@
+import Foundation
+import Testing
+@testable import TCGCollection2
+
+/// Undo in the app's model (efficiency step 1): the message after a change, and what the menu's commands act on.
+@MainActor @Suite(.timeLimit(.minutes(1))) struct AppModelUndoTests {
+    private static let rift = "riftbound"
+    private static let anger = PrintingKey(productID: 7, finish: "Normal")
+
+    /// A started model without network on a folder of its own, with Riftbound on screen; `message` is how long the
+    /// message stays.
+    private func model(message: Duration = .seconds(60)) async -> AppModel {
+        let root = FileManager.default.temporaryDirectory.appending(path: "tcg-undo-\(UUID().uuidString)")
+        let model = AppModel(options: .init(arguments: ["app", "-store", root.path, "-offline", "YES", "-game", Self.rift]),
+                             catalogClient: NoNetwork(), archiveClient: NoNetwork(), fetcher: NoNetwork())
+        model.messageTime = { message }
+        await model.start()
+        return model
+    }
+
+    private func addAnger(_ model: AppModel, to count: Int = 1, game: String = rift) {
+        model.library.setCount(count, game: game, key: Self.anger, name: "Anger")
+    }
+
+    private func count(_ model: AppModel, game: String = rift) -> Int {
+        model.library.rows(game: game).first { $0.key == Self.anger }?.count ?? 0
+    }
+
+    private func waitUntilGone(_ model: AppModel) async throws {
+        while model.changeMessage != nil { try await Task.sleep(for: .milliseconds(5)) }
+    }
+
+    // MARK: The message
+
+    @Test func theMessageShowsAChangeAndLeaves() async throws {
+        let model = await model(message: .milliseconds(200))
+        #expect(model.changeMessage == nil)
+        addAnger(model)
+        #expect(model.changeMessage?.text == "Added Anger" && model.changeMessage?.canUndo == true)
+        try await waitUntilGone(model)
+        #expect(model.library.lastChange != nil && model.library.undoName(game: Self.rift) != nil)   // only the message left
+    }
+
+    /// The second change comes when most of the first one's time is over: its message outlives the first one's end.
+    @Test func aSecondChangeStartsTheTimeAgain() async throws {
+        let model = await model(message: .milliseconds(600))
+        let clock = ContinuousClock()
+        addAnger(model)
+        try await Task.sleep(for: .milliseconds(400))
+        model.library.setWanted(1, game: Self.rift, cardKey: "calm", name: "Calm")
+        let second = clock.now
+        #expect(model.changeMessage?.text == "Added Calm to Wanted")
+        try await waitUntilGone(model)
+        #expect(clock.now - second >= .milliseconds(590))
+    }
+
+    @Test func aGameSwitchHidesTheMessage() async {
+        let model = await model()
+        addAnger(model)
+        #expect(model.changeMessage != nil)
+        model.gameID = "yu-gi-oh"
+        #expect(model.changeMessage == nil)
+        model.gameID = Self.rift
+        #expect(model.changeMessage == nil)                                    // it does not come back
+    }
+
+    /// An import changes its game first and then shows it.
+    @Test func aChangeOfTheGameSwitchedToIsShown() async {
+        let model = await model()
+        addAnger(model, game: "yu-gi-oh")
+        #expect(model.changeMessage == nil)
+        model.gameID = "yu-gi-oh"
+        #expect(model.changeMessage?.text == "Added Anger")
+    }
+
+    @Test func anOpenSheetHidesTheMessage() async {
+        let model = await model()
+        addAnger(model)
+        model.showsNewDeck = true
+        #expect(model.changeMessage == nil)
+        model.showsNewDeck = false
+        #expect(model.changeMessage != nil)
+    }
+
+    @Test func dismissingTheMessageKeepsTheStep() async {
+        let model = await model()
+        addAnger(model)
+        model.dismissChangeMessage()
+        #expect(model.changeMessage == nil && model.library.undoName(game: Self.rift) != nil)
+    }
+
+    @Test func theMessageStaysLongerWithVoiceOver() {
+        #expect(AppModel.messageDuration(voiceOver: false) == .seconds(6))
+        #expect(AppModel.messageDuration(voiceOver: true) == .seconds(20))
+    }
+
+    // MARK: The commands
+
+    @Test func undoActsOnTheGameOnScreen() async {
+        let model = await model()
+        addAnger(model)
+        addAnger(model, game: "yu-gi-oh")
+        model.undo()
+        #expect(count(model) == 0 && count(model, game: "yu-gi-oh") == 1)
+        #expect(model.changeMessage?.text == "Undid: Add Anger" && model.changeMessage?.canUndo == false)
+        model.redo()
+        #expect(count(model) == 1 && count(model, game: "yu-gi-oh") == 1)
+    }
+
+    @Test func nothingIsUndoneUnderASheet() async {
+        let model = await model()
+        addAnger(model)
+        model.showsNewDeck = true
+        model.undo()
+        #expect(count(model) == 1)
+        #expect(model.undoTarget == .none)
+        model.textUndo.canUndo = true                                          // a field of the sheet
+        #expect(model.undoTarget == .text)
+        model.showsNewDeck = false
+        model.textUndo.dialogOpen = true                                       // a dialog the model does not know
+        #expect(model.undoTarget == .text)
+        model.undo()
+        model.textUndo.canUndo = false
+        #expect(model.undoTarget == .none)
+    }
+
+    /// Review Focus 4: typing, a card, typing again.
+    @Test func theLastOfTextAndCardIsUndoneFirst() async {
+        let model = await model()
+        #expect(model.undoTarget == .none && model.redoTarget == .none)
+        model.textWasTyped()
+        model.textUndo.canUndo = true
+        #expect(model.undoTarget == .text && model.undoTitle == "Undo")
+        addAnger(model)
+        #expect(model.undoTarget == .library && model.undoTitle == "Undo Add Anger")
+        model.textWasTyped()
+        #expect(model.undoTarget == .text)
+        model.library.setWanted(1, game: Self.rift, cardKey: "calm", name: "Calm")
+        #expect(model.undoTarget == .library)
+        model.undo()
+        #expect(model.redoTarget == .library && model.redoTitle == "Redo Add Calm to Wanted")
+        model.textUndo.canRedo = true
+        #expect(model.redoTarget == .library)
+        model.textWasTyped()
+        #expect(model.redoTarget == .text && model.redoTitle == "Redo")
+    }
+}

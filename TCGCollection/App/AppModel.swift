@@ -173,6 +173,8 @@ final class AppModel {
     var gameID: String {
         didSet {
             defaults.set(gameID, forKey: Self.gameKey)
+            // The old game's message goes for good; an import has already changed the game it switches to.
+            if gameID != oldValue, library.lastChange?.game == oldValue { dismissChangeMessage() }
             // A deck belongs to one game: another game opens the Collection. G8: so does Sets of a game without the
             // collector role.
             if gameID != oldValue, case .deck = screen { screen = .collection }
@@ -397,6 +399,14 @@ final class AppModel {
     @ObservationIgnored var beforeImportRead: (@MainActor (URL) async -> Void)?
     /// How long a status notice stays (`say`). Tests shorten it.
     @ObservationIgnored var noticeDuration = Duration.seconds(20)
+    /// The change whose message has left (its time is over, or the game was switched): `changeMessage`.
+    var dismissedChange: Int?
+    /// How long the message of a change stays, asked at each change. Tests shorten it.
+    @ObservationIgnored var messageTime: () -> Duration = { AppModel.messageDuration(voiceOver: AppModel.voiceOverIsOn) }
+    /// The focused text's side of Undo and Redo (`TextUndoWatcher`, the Mac).
+    var textUndo = TextUndo()
+    /// `UserLibrary.changesSaid` when a person last typed; nil: not in this run.
+    var typedAfterChange: Int?
 
     #if DEBUG
     nonisolated static let isDebugBuild = true
@@ -1627,6 +1637,7 @@ final class AppModel {
         StepLog.note(.launch(platform: .mac, build: Self.isDebugBuild ? .debug : .release))
         #endif
         watchSaleNotices()
+        watchChangeMessage()
         watchHistoryChanges()
         watchBackfillGates()
         readSetIndexFiles()

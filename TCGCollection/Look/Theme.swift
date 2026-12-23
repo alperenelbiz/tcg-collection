@@ -98,6 +98,14 @@ nonisolated enum Theme {
     #endif
     static let deckRowPictureRadius: CGFloat = 3
     static let deckRowGap: CGFloat = 12
+    /// The message after a change (`ChangeMessageView`): its height (a touch target on the iPhone; its corners are half of
+    /// it) and its distance from the bottom of the content.
+    #if os(iOS)
+    static let messageHeight: CGFloat = 48
+    #else
+    static let messageHeight: CGFloat = 36
+    #endif
+    static let messageGap: CGFloat = 16
     static let chartLineWidth: CGFloat = 2
     static let chartDot: CGFloat = 6
 
