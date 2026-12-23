@@ -365,6 +365,10 @@ nonisolated struct GameUserFile: Sendable, Equatable {
     /// change and write. It cannot when its raw graph holds what `other`'s does not: the object of an entry that is gone
     /// (the entry added again would get its unknown keys back), a key not read any more (the notes since the read), or a
     /// list whose key was not there yet. Then `other` is taken, and the next one can stay again.
+    /// A deck's cards must be the raw ones exactly: a card without an object of its own takes one of a line of the same
+    /// card that is gone (`rawCardObjects`), so a line new since the read could take it at a later change. Every other
+    /// entry only ever gets the object of its own key. An unreadable printing can be replaced without a note (its line
+    /// taken away and added again), so a file read with one never stays.
     func isSame(readBack other: GameUserFile) -> Bool {
         func allThere<Key: Hashable>(_ objects: [Key: [String: Any]], _ keys: [Key]) -> Bool {
             Set(objects.keys).isSubset(of: keys)
@@ -372,7 +376,7 @@ nonisolated struct GameUserFile: Sendable, Equatable {
         let lists = [("wanted", wanted.isEmpty), ("forSale", forSale.isEmpty), ("sold", sold.isEmpty),
                      ("decks", decks.isEmpty), ("sharing", sharing.isEmpty)]
         return hasSameLists(as: other)
-            && pinsChanged.isEmpty && printingsChanged.isEmpty && sharingRemoved.isEmpty && !profileChanged
+            && !raw.hasUnreadablePrintings && pinsChanged.isEmpty && sharingRemoved.isEmpty && !profileChanged
             && lists.allSatisfy { key, isEmpty in isEmpty || raw.object[key] != nil }
             && allThere(raw.collection.objects, collection.map(\.key))
             && allThere(raw.wanted.objects, wanted.map(\.cardKey))
@@ -381,7 +385,7 @@ nonisolated struct GameUserFile: Sendable, Equatable {
             && allThere(raw.sharing.objects, sharing.map(\.cardKey))
             && allThere(raw.decks.objects, decks.map(\.id))
             && decks.allSatisfy { deck in
-                Set(raw.deckCards[deck.id]?.objects.map(\.key) ?? []).isSubset(of: deck.cards.map(\.key))
+                Set(raw.deckCards[deck.id]?.objects.map(\.key) ?? []) == Set(deck.cards.map(\.key))
             }
     }
 

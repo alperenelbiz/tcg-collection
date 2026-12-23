@@ -580,14 +580,7 @@ final class UserLibrary {
     /// False (nothing changes) when `undoName` is nil.
     @discardableResult
     func undo(game: String) -> Bool {
-        let undone = shown(game)
         guard let name = putBack(game, { $0.undo(from: $1) }) else { return false }
-        // An owned count that changed without a sale: only the clamp took copies off sale with it (C8).
-        let file = shown(game)
-        if undone.collection != file.collection, undone.sold == file.sold {
-            let copies = { (file: GameUserFile) in file.forSale.reduce(0) { $0 + $1.count } }
-            addToSaleNotice(copies(undone) - copies(file), game: game)
-        }
         say("Undid: \(name.menu)", game: game, canUndo: false)
         return true
     }
@@ -604,13 +597,19 @@ final class UserLibrary {
     }
 
     /// Replaces the game's file by the one `take` gives for the file in memory. Its for-sale counts were clamped when it
-    /// was in memory, so no `saleNotice` comes of it.
+    /// was in memory, so the clamp says nothing of it; the copies the step's own clamp took off sale are taken out of
+    /// `saleNotice` by an undo and said again by a redo.
     private func putBack(_ game: String, _ take: (inout UndoHistory, GameUserFile) -> (file: GameUserFile, name: ChangeName)?)
         -> ChangeName? {
         guard canChange(game: game), var history = histories[game], let current = files[game],
               let step = take(&history, current),
               change(game, records: false, { $0 = step.file.withProfile(of: current) }) else { return nil }
         histories[game] = history
+        // An owned count that changed without a sale: only the clamp took copies off sale with it (C8).
+        if current.collection != step.file.collection, current.sold == step.file.sold {
+            let copies = { (file: GameUserFile) in file.forSale.reduce(0) { $0 + $1.count } }
+            addToSaleNotice(copies(current) - copies(step.file), game: game)
+        }
         return step.name
     }
 

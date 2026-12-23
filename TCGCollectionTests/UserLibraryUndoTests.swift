@@ -268,6 +268,32 @@ import Testing
         #expect(lib.saleNotice == "1 copy is no longer for sale.")
     }
 
+    /// A redo takes the copies off sale again and says so, as the change did; so the undo after it takes back only its own.
+    @Test func aRedoSaysTheSaleNoticeAgain() async throws {
+        let (lib, _, _) = try await library(Self.full)
+        lib.setForSale(3, game: Self.rift, key: Self.anger, name: "Anger")      // 3 owned, 3 for sale
+        addAnger(lib, to: 2); addAnger(lib, to: 1)
+        #expect(lib.saleNotice == "2 copies are no longer for sale.")
+        lib.undo(game: Self.rift)
+        #expect(lib.saleNotice == "1 copy is no longer for sale.")
+        lib.redo(game: Self.rift)
+        #expect(lib.saleNotice == "2 copies are no longer for sale.")
+        lib.undo(game: Self.rift)
+        #expect(lib.saleNotice == "1 copy is no longer for sale.")
+        lib.undo(game: Self.rift)
+        #expect(lib.saleNotice == nil)
+    }
+
+    /// A redone sale or a list change by hand took no copy off sale on its own account.
+    @Test func aRedoneSaleSaysNoSaleNotice() async throws {
+        let (lib, _, _) = try await library(Self.full)
+        lib.sell(1, game: Self.rift, key: Self.anger, price: nil)
+        lib.setForSale(0, game: Self.rift, key: Self.anger, name: "Anger")
+        lib.undo(game: Self.rift); lib.undo(game: Self.rift)
+        lib.redo(game: Self.rift); lib.redo(game: Self.rift)
+        #expect(lib.saleNotice == nil)
+    }
+
     // MARK: Another device
 
     /// Review Focus 1.
@@ -366,20 +392,57 @@ import Testing
     /// The echo of our own write may leave the file in memory only where that changes nothing that is written later: the
     /// same later edits, made by a library that has read our file from disk, write the same bytes.
     @Test(arguments: Edit.allCases) func anEchoChangesNothingThatIsWrittenLater(_ first: Edit) async throws {
-        for second in Edit.allCases {
-            let watcher = FakeWatcher()
-            let (lib, _, file) = try await library(Self.odd, watcher: watcher)
-            first.make(in: lib); await lib.flush()
-            let (fresh, _, freshFile) = try await library(Data(contentsOf: file))
-            await watcher.fire(file)
-            // After the second, what brings an entry back that either of the two took away.
-            for edit in [second, .moreAnger, .forSale, .wantCalm, .card, .answer, .allRoles] {
-                edit.make(in: lib); await lib.flush()
-                edit.make(in: fresh); await fresh.flush()
-                let written = try Data(contentsOf: file), expected = try Data(contentsOf: freshFile)
-                #expect(written == expected, "\(first), \(second), \(edit)")
-            }
+        let watcher = FakeWatcher()
+        let (lib, _, file) = try await library(Self.odd, watcher: watcher)
+        first.make(in: lib); await lib.flush()
+        let (fresh, _, freshFile) = try await library(Data(contentsOf: file))
+        await watcher.fire(file)
+        // What brings an entry back that the first took away (`EchoRandomTests` goes further, without the library).
+        for edit in [Edit.moreAnger, .forSale, .wantCalm, .card, .answer, .allRoles] {
+            edit.make(in: lib); await lib.flush()
+            edit.make(in: fresh); await fresh.flush()
+            let written = try Data(contentsOf: file), expected = try Data(contentsOf: freshFile)
+            #expect(written == expected, "\(first), \(edit)")
         }
+    }
+
+    /// The lines of one card in two sections of a deck, through the library: `edits` with an echo after `echoAfter` of
+    /// them, beside a library that has read the file from disk at that moment.
+    private func expectSameBytes(_ data: Data, _ edits: [(Deck) -> Deck], echoAfter: Int) async throws {
+        let watcher = FakeWatcher()
+        let (lib, _, file) = try await library(data, watcher: watcher)
+        func make(_ edits: ArraySlice<(Deck) -> Deck>, in lib: UserLibrary) async {
+            for edit in edits { lib.changeDeck(game: Self.rift, id: "d1", edit) }
+            await lib.flush()
+        }
+        await make(edits[..<echoAfter], in: lib)
+        let (fresh, _, freshFile) = try await library(Data(contentsOf: file))
+        await watcher.fire(file)
+        for lib in [lib, fresh] { await make(edits[echoAfter...], in: lib) }
+        #expect(try String(decoding: Data(contentsOf: file), as: UTF8.self)
+                == String(decoding: Data(contentsOf: freshFile), as: UTF8.self))
+    }
+
+    /// "Add one to" makes a second line of the card; the first line's object must not go to it later.
+    @Test func aSecondLineOfACardNeverTakesTheFirstOnesKeys() async throws {
+        let add = { (deck: Deck) in DeckRules.addingOne(deck, cardKey: "anger", name: "Anger", section: "side") }
+        let move = { (deck: Deck) in DeckRules.moving(deck, cardKey: "anger", from: "main", to: "side") }
+        let remove = { (deck: Deck) in DeckRules.setting(deck, count: 0, cardKey: "anger", name: "", section: "main") }
+        // Also without the unreadable printing, whose rule alone would do.
+        let readable = String(decoding: Self.odd, as: UTF8.self).replacing(#""productID":"y""#, with: #""productID":3"#)
+        for data in [Self.odd, Data(readable.utf8)] {
+            try await expectSameBytes(data, [add, move], echoAfter: 1)
+            try await expectSameBytes(data, [add, remove], echoAfter: 1)
+        }
+    }
+
+    /// An unreadable printing replaced by taking the line away and adding it with a printing does not come back.
+    @Test func anUnreadablePrintingReplacedByANewLineStaysGone() async throws {
+        let remove = { (deck: Deck) in DeckRules.setting(deck, count: 0, cardKey: "anger", name: "", section: "main") }
+        func add(_ productID: Int?) -> (Deck) -> Deck {
+            { DeckRules.addingOne($0, cardKey: "anger", name: "Anger", section: "main", productID: productID) }
+        }
+        try await expectSameBytes(Self.odd, [remove, add(5), remove, add(nil)], echoAfter: 2)
     }
 
     /// An unreadable pin cleared, a deck with a duplicate deleted and an answer removed, then the echo and one more change.

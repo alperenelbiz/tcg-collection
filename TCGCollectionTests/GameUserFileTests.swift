@@ -1155,19 +1155,19 @@ struct GameUserFileTests {
         #expect(try !addsNothing { $0.collection = [] })
         #expect(try !addsNothing { $0.decks = [] })
         #expect(try !addsNothing { $0.decks[0].cards = [] })
+        // A second line of the card could take the first one's object once that is gone.
+        #expect(try !addsNothing { $0.decks[0].cards.append(.init(cardKey: "a", name: "A", section: "side", count: 1)) })
         #expect(try !addsNothing { $0.wanted = [.init(cardKey: "b", name: "B", count: 1)] })
         #expect(try !addsNothing { $0.setProfile(.all, writesKey: true) })
         #expect(try !addsNothing { $0.decks[0].name = " " })                    // reads back as "Deck"
-        // The notes since the read: an unreadable pin or printing cleared, an answer removed (and given again).
+        // The notes since the read: an unreadable pin cleared, an answer removed (and given again).
         let notes = Data(#"""
             {"version":1,"wanted":[{"cardKey":"c","name":"C","count":2,"pinProductID":"x"}],
-             "decks":[{"id":"d1","cards":[{"cardKey":"a","name":"A","section":"main","count":2,"productID":"y"}]}],
              "sharing":[{"cardKey":"a","shared":true}]}
             """#.utf8)
-        let key = DeckCardKey(cardKey: "a", section: "main"), answers = try GameUserFile(data: notes).sharing
+        let answers = try GameUserFile(data: notes).sharing
         let edits: [(inout GameUserFile) -> Void] = [
-            { $0.setPin(nil, cardKey: "c") }, { $0.setPrinting(nil, deck: "d1", key: key) },
-            { $0.sharing = []; $0.sharing = answers },
+            { $0.setPin(nil, cardKey: "c") }, { $0.sharing = []; $0.sharing = answers },
         ]
         for edit in edits {
             var file = try GameUserFile(data: notes)
@@ -1175,5 +1175,10 @@ struct GameUserFileTests {
             edit(&file)
             #expect(try !file.isSame(readBack: GameUserFile(data: file.data())))
         }
+        // An unreadable printing can be replaced without a note: such a file never stays.
+        let printing = Data(#"""
+            {"version":1,"decks":[{"id":"d1","cards":[{"cardKey":"a","section":"main","count":2,"productID":"y"}]}]}
+            """#.utf8)
+        #expect(try !GameUserFile(data: printing).isSame(readBack: GameUserFile(data: printing)))
     }
 }
