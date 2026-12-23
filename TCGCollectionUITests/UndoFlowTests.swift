@@ -185,70 +185,77 @@ final class UndoFlowTests: UITestCase {
         }, "\(String(describing: try? storedUserFile(game: "riftbound")))")
     }
 
-    /// Review Focus 5: a long deck list in the 450 pt window; the row beside the message takes the click on its `+`.
+    /// Review Focus 5: the message stands in the sidebar, beside everything a click can change: `+`, then `−` on the same
+    /// control while the message shows.
     func testTheMessageCoversNoControl() throws {
-        let cards = (10..<30).map { #"{"cardKey": "card \#($0)", "name": "Card \#($0)", "section": "main", "count": 1}"# }
         let app = try launch(game: "riftbound", extra: ["-screen", "deck:rb1"]) { _ in
-            try self.writeUserFile(game: "riftbound", json: """
-            {"version": 1, "decks": [{"id": "rb1", "name": "Wind", "format": "standard", "active": false,
-                                      "cards": [\(cards.joined(separator: ","))]}]}
-            """)
+            try self.writeUserFile(game: "riftbound", json: Self.emptyDeck)
         }
-        let list = element(app, "deck-view-list")
-        XCTAssertTrue(list.waitForExistence(timeout: 20))
-        XCTAssertTrue(waitUntilSynced(app))
-        list.click()
-        XCTAssertTrue(element(app, "deck-cell-plus-card 10-main").waitForExistence(timeout: 10))
-        // The rows scroll by less than their height until one stands beside the message; each look makes a new message.
-        var beside: SnapshotElement?, message = CGRect.zero
-        for _ in 0..<6 where beside == nil {
-            let pluses = elementsInOrder(app, ElementMatch(.any, "identifier BEGINSWITH 'deck-cell-plus-'"))
-            let window = app.windows.firstMatch.frame
-            let visible = try XCTUnwrap(pluses.first { $0.frame.minY > window.midY && $0.frame.maxY < window.maxY - 60 })
-            element(app, visible.identifier).click()
-            XCTAssertTrue(element(app, "change-message").waitForExistence(timeout: 5))
-            message = element(app, "change-message").frame
-            beside = pluses.first { $0.frame.minY >= message.minY && $0.frame.maxY <= message.maxY }
-            if beside == nil { element(app, "deck-screen").scroll(byDeltaX: 0, deltaY: -10) }
-        }
-        let plus = try XCTUnwrap(beside, "no row stood beside the message at \(message)")
-        XCTAssertFalse(message.intersects(plus.frame), "the message lies over \(plus.identifier)")
-        XCTAssertEqual(message.height, 36, accuracy: 1)
-        let value = plus.identifier.replacingOccurrences(of: "-plus-", with: "-value-")
-        let before = try XCTUnwrap(Int(text(element(app, value))))
-        shot("undo-05-beside-a-control")
-        element(app, plus.identifier).click()
-        waitForText(app, value, "\(before + 1)")
-        XCTAssertTrue(element(app, "change-message").exists, "the message had left before the click")
+        let plus = try openAddCards(app)
+        plus.click()
+        waitForText(app, "deck-add-value-\(Self.dockside)", "1")
+        let message = element(app, "change-message")
+        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        XCTAssertLessThanOrEqual(message.frame.maxX, element(app, "deck-add-screen").frame.minX + 1, "it lies over the content")
+        XCTAssertLessThanOrEqual(message.frame.maxY, element(app, "status-line").frame.minY + 1, "it lies over the status line")
+        shot("undo-05-in-the-sidebar")
+        element(app, "deck-add-minus-\(Self.dockside)").click()
+        waitForText(app, "deck-add-value-\(Self.dockside)", "0")
     }
 
-    /// In a deck's search the message comes over the middle card's count control. A second fast click on `+` still adds a
-    /// copy, and does not press the message's Undo.
+    /// With the sidebar hidden the message comes over the content, here over the middle card's count control. A second fast
+    /// click on `+` still adds a copy, and does not press the message's Undo.
     func testTwoFastClicksUnderTheMessageAddTwoCopies() throws {
         let app = try launch(game: "riftbound", extra: ["-screen", "deck:rb1"]) { _ in
-            try self.writeUserFile(game: "riftbound", json: """
-            {"version": 1, "decks": [{"id": "rb1", "name": "Wind", "format": "standard", "active": false, "cards": []}]}
-            """)
+            try self.writeUserFile(game: "riftbound", json: Self.emptyDeck)
         }
+        addTeardownBlock { @MainActor in
+            if app.state == .runningForeground { self.showSidebar(app, true) }
+        }
+        let plus = try openAddCards(app)
+        showSidebar(app, false)
+        let window = app.windows.firstMatch
+        func point(_ frame: CGRect) -> XCUICoordinate {
+            // A point of the window: a click on the element would first look whether something covers it.
+            window.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: frame.midX - window.frame.minX, dy: frame.midY - window.frame.minY))
+        }
+        let place = point(plus.frame)
+        place.click()
+        place.click()
+        waitForText(app, "deck-add-value-\(Self.dockside)", "2")
+        XCTAssertTrue(element(app, "change-message").exists, "no message without the sidebar")
+        shot("undo-06-over-the-content")
+        clickMessageUndo(app)
+        XCTAssertTrue(waitUntil { self.text(self.element(app, "deck-add-value-\(Self.dockside)")) != "2" }, "Undo did nothing")
+        showSidebar(app, true)
+    }
+
+    /// Shows or hides the sidebar with the system's button, first in the bar. AppKit keeps that choice in the Debug app's
+    /// own preferences, not in the test's root: a test that hides it must show it again for the tests after it.
+    private func showSidebar(_ app: XCUIApplication, _ shows: Bool, file: StaticString = #filePath, line: UInt = #line) {
+        let row = element(app, "sidebar-collection")
+        guard row.exists != shows else { return }
+        app.toolbars.buttons.element(boundBy: 0).click()
+        XCTAssertTrue(waitUntil { row.exists == shows }, "the sidebar did not change", file: file, line: line)
+    }
+
+    private static let emptyDeck = """
+    {"version": 1, "decks": [{"id": "rb1", "name": "Wind", "format": "standard", "active": false, "cards": []}]}
+    """
+
+    /// The empty deck's card search; gives Dockside Lock-Up's `+`.
+    private func openAddCards(_ app: XCUIApplication) throws -> XCUIElement {
         let add = element(app, "deck-empty-add-cards")
         XCTAssertTrue(add.waitForExistence(timeout: 20))
+        // A run that was stopped may have left it hidden.
+        showSidebar(app, true)
         XCTAssertTrue(waitUntilSynced(app))
         add.click()
         let plus = element(app, "deck-add-plus-\(Self.dockside)")
         XCTAssertTrue(plus.waitForExistence(timeout: 10))
         XCTAssertTrue(waitUntil { plus.isEnabled })
-        let frame = plus.frame, window = app.windows.firstMatch
-        // A point of the window: a click on the element would first look whether something covers it.
-        let point = window.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: frame.midX - window.frame.minX, dy: frame.midY - window.frame.minY))
-        point.click()
-        point.click()
-        waitForText(app, "deck-add-value-\(Self.dockside)", "2")
-        let message = element(app, "change-message")
-        XCTAssertTrue(message.exists && message.frame.intersects(frame), "the message does not cover the control")
-        shot("undo-06-over-a-control")
-        clickMessageUndo(app)
-        XCTAssertTrue(waitUntil { self.text(self.element(app, "deck-add-value-\(Self.dockside)")) != "2" }, "Undo did nothing")
+        return plus
     }
 
     /// The Settings window shows no card: Cmd-Z there changes none. Back in the main window it does.

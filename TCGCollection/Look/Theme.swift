@@ -108,6 +108,8 @@ nonisolated enum Theme {
     static let messageHeight: CGFloat = 36
     #endif
     static let messageGap: CGFloat = 16
+    /// Beside the message and inside it, at the foot of the Mac's sidebar.
+    static let messageSidebarMargin: CGFloat = 10
     static let chartLineWidth: CGFloat = 2
     static let chartDot: CGFloat = 6
 
