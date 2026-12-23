@@ -31,12 +31,20 @@ nonisolated enum Theme {
 
     // MARK: Sizes (points)
 
-    /// The gallery: adaptive columns of at least this width.
-    static let cellMinWidth: CGFloat = 150
-    /// Between two gallery columns. The iPhone (phase 6A, "The look on the iPhone"): 12 pt, so two columns of about
-    /// 179 pt fit the iPhone 17.
+    /// The gallery: adaptive columns of at least this width. The iPhone: a count control (116 pt) fits under the cell, and
+    /// three columns a 402 pt wide screen; where no control is, three columns fit every iPhone (`plainCellMinWidth`). At the
+    /// accessibility text sizes two (`largeTextCellMinWidth`).
     #if os(iOS)
-    static let columnGap: CGFloat = 12
+    static let cellMinWidth: CGFloat = 116
+    static let plainCellMinWidth: CGFloat = 100
+    static let largeTextCellMinWidth: CGFloat = 150
+    #else
+    static let cellMinWidth: CGFloat = 150
+    static let plainCellMinWidth = cellMinWidth
+    #endif
+    /// Between two gallery columns.
+    #if os(iOS)
+    static let columnGap: CGFloat = 10
     #else
     static let columnGap: CGFloat = 16
     #endif
@@ -99,6 +107,13 @@ nonisolated enum Theme {
     static let deckRowPictureHeight: CGFloat = 40
     #else
     static let deckRowPictureHeight: CGFloat = 32
+    #endif
+    /// The picture in a row of the Mac's Collection table.
+    static let tablePictureHeight: CGFloat = 26
+    /// The iPhone's Collection list: a row's picture, and its height: a line of text and the count control under it.
+    #if os(iOS)
+    static let listPictureHeight: CGFloat = 64
+    static let listRowHeight: CGFloat = 66
     #endif
     static let deckRowPictureRadius: CGFloat = 3
     static let deckRowGap: CGFloat = 12

@@ -157,7 +157,7 @@ struct CatalogSearchView: View {
             .accessibilityIdentifier("empty-state")
         } else {
             ScrollView {
-                GalleryGrid {
+                GalleryGrid(minimum: deckID == nil ? Theme.plainCellMinWidth : Theme.cellMinWidth) {
                     if let cards = state.cards {
                         ForEach(cards) { card in
                             if let deckID {

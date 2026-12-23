@@ -13,7 +13,7 @@ import Testing
 
     // MARK: The window
 
-    @MainActor private final class Host {
+    @MainActor final class Host {
         let window: NSWindow
 
         init(_ view: some View, model: AppModel, height: CGFloat = 600) {
@@ -27,10 +27,10 @@ import Testing
         }
 
         /// `x`, `y` from the window's top left.
-        func click(_ x: CGFloat, _ y: CGFloat, times: Int = 1) async {
+        func click(_ x: CGFloat, _ y: CGFloat, times: Int = 1, modifiers: NSEvent.ModifierFlags = []) async {
             for count in 1...times {
                 for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                    let event = NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: window.frame.height - y), modifierFlags: [],
+                    let event = NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: window.frame.height - y), modifierFlags: modifiers,
                                                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                                    context: nil, eventNumber: 0, clickCount: count, pressure: 1)!
                     NSApp.postEvent(event, atStart: false)
@@ -40,10 +40,10 @@ import Testing
             try? await Task.sleep(for: .milliseconds(400))
         }
 
-        func press(_ characters: String, code: UInt16) async {
+        func press(_ characters: String, code: UInt16, modifiers: NSEvent.ModifierFlags = []) async {
             let arrow = code >= 123 && code <= 126
             for type in [NSEvent.EventType.keyDown, .keyUp] {
-                let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: arrow ? [.numericPad, .function] : [],
+                let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: arrow ? modifiers.union([.numericPad, .function]) : modifiers,
                                              timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                              context: nil, characters: characters, charactersIgnoringModifiers: characters,
                                              isARepeat: false, keyCode: code)!
@@ -61,7 +61,7 @@ import Testing
     }
 
     /// True as soon as `condition` holds, for 6 s at most.
-    private func soon(_ condition: () -> Bool) async -> Bool {
+    func soon(_ condition: () -> Bool) async -> Bool {
         for _ in 0..<60 {
             if condition() { return true }
             try? await Task.sleep(for: .milliseconds(100))
@@ -70,7 +70,7 @@ import Testing
     }
 
     /// The model on the fixtures of one game, synced; `user` is its game file.
-    private func model(_ game: String, category: Int, screen: String, user: String) async throws -> AppModel {
+    func model(_ game: String, category: Int, screen: String, user: String) async throws -> AppModel {
         let root = tempRoot()
         let folder = AppPaths.userTestRoot(root)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -86,7 +86,7 @@ import Testing
 
     /// A list in its stack, as `RootView` puts it there: beside a sidebar (hidden here). Without the split view a pushed page
     /// inherits the stack's environment, and the page tests below pass with the fault they are for.
-    private struct Stack<List: View>: View {
+    struct Stack<List: View>: View {
         @Binding var path: NavigationPath
         let screen: Screen
         @ViewBuilder let list: List
@@ -103,7 +103,7 @@ import Testing
         }
     }
 
-    private func stack(_ path: Binding<NavigationPath>, on screen: Screen, @ViewBuilder _ list: () -> some View) -> some View {
+    func stack(_ path: Binding<NavigationPath>, on screen: Screen, @ViewBuilder _ list: () -> some View) -> some View {
         Stack(path: path, screen: screen, list: list)
     }
 
