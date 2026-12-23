@@ -22,7 +22,7 @@ nonisolated enum DeckFocus: Hashable, Sendable {
 /// part of it. Made from the deck page's sections (all of them, not the searched ones), whose missing copies already follow
 /// the shared copies (`DeckNeeds`). Pure.
 nonisolated struct DeckSummary: Equatable, Sendable {
-    /// A count against its size rule: "49" and "of 100 · 51 to go".
+    /// A section's count against its size: "Runes", 13, "of 12 · 1 too many".
     struct Goal: Equatable, Sendable, Identifiable {
         let id: String
         let name: String
@@ -66,18 +66,18 @@ nonisolated struct DeckSummary: Equatable, Sendable {
         let main = game.defaultSection(format: format, kind: CardKind(group: CardKind.other, flags: []))
         let numbers = DeckMaths.numbers(sections)
         let sizes = Self.sizes(sections, format: format)
-        let needed = sizes.filter { $0.minimum > 0 && !$0.isInner }
+        let needed = sizes.filter { !$0.isOptional && !$0.isInner }
         let toGo = needed.reduce(0) { $0 + $1.toGo }
         if needed.count == 1, let only = needed.first {
             count = only.count
-            text = only.text
-            parts = sizes.filter { $0.minimum == 0 && !$0.isInner && $0.count > 0 }.map(\.goal)
+            text = only.text(saysToGo: true)
+            parts = sizes.filter { $0.isOptional && $0.count > 0 }.map(\.goal)
         } else {
             let excess = sizes.filter { !$0.isInner }.reduce(0) { $0 + $1.excess }
             count = numbers.cards
             text = [numbers.cards == 1 ? "card" : "cards", toGo > 0 ? "\(toGo) to go" : nil,
                     excess > 0 ? "\(excess) too many" : nil].compactMap { $0 }.joined(separator: " · ")
-            parts = sizes.filter { $0.minimum > 0 || $0.count > 0 }.map(\.goal)
+            parts = sizes.filter { !$0.isOptional || $0.count > 0 }.map(\.goal)
         }
         let goal = needed.reduce(0) { $0 + $1.minimum }
         progress = goal == 0 ? 1 : 1 - Double(toGo) / Double(goal)
@@ -98,7 +98,10 @@ nonisolated struct DeckSummary: Equatable, Sendable {
             }
         }
         warnings = numbers.cards == 0 ? [] : sections.compactMap { section in
-            section.warning.map { "\(section.section.name): \($0)" }
+            // A total's warning brings its own name: "Commander deck: needs 100 cards".
+            section.warning.map { text in
+                format.totals.contains { text.hasPrefix("\($0.name): ") } ? text : "\(section.section.name): \(text)"
+            }
         }
         let spokenParts = parts.map { "\($0.name) \($0.count) \($0.text)" }
         let said = ["\(count) \(text)"] + spokenParts + [price.map { "\($0) total" }, priceNote.map { String($0.dropFirst(2)) },
@@ -133,6 +136,8 @@ nonisolated struct DeckSummary: Equatable, Sendable {
         let max: Int?
         /// A section that a total counts too: it has its own part, and its cards are the total's.
         var isInner = false
+        /// Nobody has to fill the section: it is named only with cards, and the deck is full without it.
+        var isOptional = false
         /// Cards still needed, and cards too many. Of a total also what its sections lack by themselves: 40 cards without
         /// a Champion still need one.
         var toGo = 0
@@ -140,7 +145,8 @@ nonisolated struct DeckSummary: Equatable, Sendable {
 
         var minimum: Int { min ?? 0 }
 
-        var text: String {
+        /// "of 100 · 51 to go". A part leaves the second half out: five of them share a few lines.
+        func text(saysToGo: Bool) -> String {
             let rule = switch (min, max) {
             case let (low?, high?) where low == high: "of \(low)"
             case let (low?, high?): "of \(low)–\(high)"
@@ -149,10 +155,10 @@ nonisolated struct DeckSummary: Equatable, Sendable {
             case (nil, nil): count == 1 ? "card" : "cards"
             }
             let short = max == nil ? 0 : Swift.max(0, minimum - count), over = max.map { Swift.max(0, count - $0) } ?? 0
-            return rule + (short > 0 ? " · \(short) to go" : "") + (over > 0 ? " · \(over) too many" : "")
+            return rule + (short > 0 && saysToGo ? " · \(short) to go" : "") + (over > 0 ? " · \(over) too many" : "")
         }
 
-        var goal: Goal { Goal(id: id, name: name, count: count, text: text) }
+        var goal: Goal { Goal(id: id, name: name, count: count, text: text(saysToGo: false)) }
     }
 
     /// The sizes in the format's order; a total stands at its last section, which it replaces when that one has no rule of
@@ -174,6 +180,7 @@ nonisolated struct DeckSummary: Equatable, Sendable {
                 ? size(id: section.id, name: section.name, count: view.count, min: section.min, max: section.max)
                 : size(id: section.id, name: section.name, count: view.count, min: next, max: next)
             own.isInner = total != nil
+            own.isOptional = total == nil && (section.min ?? section.sizes.min() ?? 0) == 0
             if total == nil || own.min != nil || own.max != nil { result.append(own) }
             if let total, total.sections.last == section.id {
                 var all = size(id: "total-\(section.id)", name: total.name, count: count(total.sections), min: total.min, max: total.max)
