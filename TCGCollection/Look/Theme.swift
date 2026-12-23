@@ -24,6 +24,8 @@ nonisolated enum Theme {
     static let accent = Color(hex: "#F2B33D")
     /// Only on a fact at risk (a row the import would remove). Never on a normal row.
     static let risk = Color(hex: "#E5484D")
+    /// The 1 pt outline of the message after a change: it may lie over a control of the same `raised` surface.
+    static let messageOutline = faint.opacity(0.35)
 
     // MARK: Sizes (points)
 

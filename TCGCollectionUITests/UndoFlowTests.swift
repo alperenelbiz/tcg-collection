@@ -21,6 +21,16 @@ final class UndoFlowTests: UITestCase {
                       "\(identifier): \(target.exists ? text(target) : "not there"), not \(expected)", file: file, line: line)
     }
 
+    /// Clicks the message's Undo. For a second after a change the message lets clicks through to what lies under it
+    /// (`AppModel.messageClickDelay`).
+    private func clickMessageUndo(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let button = element(app, "change-message-undo")
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "no Undo in the message", file: file, line: line)
+        sleep(2)
+        XCTAssertTrue(button.exists, "the message left too early", file: file, line: line)
+        button.click()
+    }
+
     private func undo(_ app: XCUIApplication) { app.typeKey("z", modifierFlags: .command) }
     private func redo(_ app: XCUIApplication) { app.typeKey("z", modifierFlags: [.command, .shift]) }
 
@@ -70,7 +80,7 @@ final class UndoFlowTests: UITestCase {
         element(app, "count-plus-Foil").click()
         waitForText(app, "change-message", "Added Dockside Lock-Up")
         shot("undo-02-message")
-        element(app, "change-message-undo").click()
+        clickMessageUndo(app)
         waitForText(app, "change-message", "Undid: Add Dockside Lock-Up")
         waitForText(app, "count-value-Foil", "0")
         XCTAssertFalse(element(app, "change-message-undo").exists, "Undo beside what was undone")
@@ -143,7 +153,7 @@ final class UndoFlowTests: UITestCase {
         app.menuItems["Rename…"].firstMatch.click()
         let field = element(app, "deck-rename-field")
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        XCTAssertFalse(element(app, "change-message").exists, "the message shows under a sheet")
+        XCTAssertTrue(waitUntil(timeout: 3) { !self.element(app, "change-message").exists }, "the message shows under a sheet")
         field.click()
         field.typeText("y")
         XCTAssertTrue(waitUntil { self.text(field).count == 5 }, text(field))
@@ -210,5 +220,51 @@ final class UndoFlowTests: UITestCase {
         element(app, plus.identifier).click()
         waitForText(app, value, "\(before + 1)")
         XCTAssertTrue(element(app, "change-message").exists, "the message had left before the click")
+    }
+
+    /// In a deck's search the message comes over the middle card's count control. A second fast click on `+` still adds a
+    /// copy, and does not press the message's Undo.
+    func testTwoFastClicksUnderTheMessageAddTwoCopies() throws {
+        let app = try launch(game: "riftbound", extra: ["-screen", "deck:rb1"]) { _ in
+            try self.writeUserFile(game: "riftbound", json: """
+            {"version": 1, "decks": [{"id": "rb1", "name": "Wind", "format": "standard", "active": false, "cards": []}]}
+            """)
+        }
+        let add = element(app, "deck-empty-add-cards")
+        XCTAssertTrue(add.waitForExistence(timeout: 20))
+        XCTAssertTrue(waitUntilSynced(app))
+        add.click()
+        let plus = element(app, "deck-add-plus-\(Self.dockside)")
+        XCTAssertTrue(plus.waitForExistence(timeout: 10))
+        XCTAssertTrue(waitUntil { plus.isEnabled })
+        let frame = plus.frame, window = app.windows.firstMatch
+        // A point of the window: a click on the element would first look whether something covers it.
+        let point = window.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX - window.frame.minX, dy: frame.midY - window.frame.minY))
+        point.click()
+        point.click()
+        waitForText(app, "deck-add-value-\(Self.dockside)", "2")
+        let message = element(app, "change-message")
+        XCTAssertTrue(message.exists && message.frame.intersects(frame), "the message does not cover the control")
+        shot("undo-06-over-a-control")
+        clickMessageUndo(app)
+        XCTAssertTrue(waitUntil { self.text(self.element(app, "deck-add-value-\(Self.dockside)")) != "2" }, "Undo did nothing")
+    }
+
+    /// The Settings window shows no card: Cmd-Z there changes none. Back in the main window it does.
+    func testCmdZInSettingsChangesNoCard() throws {
+        let app = launch(game: "riftbound")
+        openDockside(app)
+        element(app, "count-plus-Foil").click()
+        waitForText(app, "count-value-Foil", "1")
+        app.typeKey(",", modifierFlags: .command)
+        XCTAssertTrue(element(app, "settings-games").waitForExistence(timeout: 5))
+        undo(app)
+        sleep(1)
+        XCTAssertEqual(text(element(app, "count-value-Foil")), "1", "a card changed behind Settings")
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(waitUntil { !self.element(app, "settings-games").exists })
+        undo(app)
+        waitForText(app, "count-value-Foil", "0")
     }
 }

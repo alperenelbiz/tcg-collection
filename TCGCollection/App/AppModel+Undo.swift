@@ -16,6 +16,9 @@ extension AppModel {
 
     func dismissChangeMessage() { dismissedChange = library.lastChange?.id }
 
+    /// False for `messageClickDelay` after every change: the message lets clicks through to what lies under it.
+    var messageTakesClicks: Bool { library.lastChange.map { $0.id == clickableChange } ?? false }
+
     /// A VoiceOver user first hears the message, then has to find its button.
     nonisolated static func messageDuration(voiceOver: Bool) -> Duration { .seconds(voiceOver ? 20 : 6) }
 
@@ -38,6 +41,7 @@ extension AppModel {
                 guard let self else { return }
                 if let id, id != timed {
                     timed = id
+                    self.messageTakesClicksLater(id)
                     self.messageLeavesLater(id)
                 }
                 if let message, message.id != announced {
@@ -48,6 +52,16 @@ extension AppModel {
                     AccessibilityNotification.Announcement(text).post()
                 }
             }
+        }
+    }
+
+    /// Only this change's message: a newer one starts the time again.
+    private func messageTakesClicksLater(_ id: Int) {
+        let delay = messageClickDelay
+        Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard let self, self.library.lastChange?.id == id else { return }
+            self.clickableChange = id
         }
     }
 
@@ -63,16 +77,25 @@ extension AppModel {
 
     // MARK: The commands
 
-    /// Takes back the last change of the game on screen. Nothing while a sheet is open: its content was made from what
-    /// the game holds now.
+    /// The iPhone has one window, and its dialogs cover the message.
+    static var aWindowHasADialog: Bool {
+        #if os(macOS)
+        NSApp.windows.contains { $0.attachedSheet != nil }
+        #else
+        false
+        #endif
+    }
+
+    /// Takes back the last change of the game on screen. Nothing while a sheet or a dialog is open, on any window: it was
+    /// made from what the game holds now. The dialog is looked for here: the message's button calls this too.
     func undo() {
-        guard !showsSheet else { return }
+        guard !showsSheet, !dialogIsOpen() else { return }
         library.undo(game: gameID)
     }
 
     /// Makes the change taken back last again, as `undo`.
     func redo() {
-        guard !showsSheet else { return }
+        guard !showsSheet, !dialogIsOpen() else { return }
         library.redo(game: gameID)
     }
 
@@ -82,7 +105,9 @@ extension AppModel {
     /// Nothing was changed since the last typing.
     private var textIsNewer: Bool { typedAfterChange == library.changesSaid }
 
-    private func step(_ name: ChangeName?) -> ChangeName? { showsSheet || textUndo.dialogOpen ? nil : name }
+    private func step(_ name: ChangeName?) -> ChangeName? {
+        showsSheet || textUndo.dialogOpen || !textUndo.mainWindowIsKey ? nil : name
+    }
 
     var undoTarget: UndoTarget {
         .choose(textCanUndo: textUndo.canUndo, textIsNewer: textIsNewer, hasStep: step(library.undoName(game: gameID)) != nil)

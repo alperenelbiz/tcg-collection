@@ -30,6 +30,24 @@ struct UndoCommands: View {
     }
 }
 
+/// Marks the window it is in as a main window of the app, one that shows a game (`RootView` holds it). A window's title
+/// and class do not tell it from Settings.
+struct MainWindowMark: NSViewRepresentable {
+    private static let windows = NSHashTable<NSWindow>.weakObjects()
+
+    static func isMain(_ window: NSWindow) -> Bool { windows.contains(window) }
+
+    func makeNSView(context: Context) -> NSView { MarkView() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    private final class MarkView: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let window { MainWindowMark.windows.add(window) }
+        }
+    }
+}
+
 /// Keeps the Undo and Redo commands true at the two moments they are used: before a Cmd key is handled, and when the
 /// menu bar opens. AppKit posts nothing when a text's undo manager or the keyboard focus changes, so both are read then.
 ///
@@ -59,11 +77,15 @@ final class TextUndoWatcher {
     @objc private func menuWillShow() { read() }
 
     private func read() {
-        // Only a text that can be typed in: a selectable text may share the window's undo manager.
-        let text = (NSApp.keyWindow?.firstResponder as? NSTextView).flatMap { $0.isEditable ? $0.undoManager : nil }
-        let now = TextUndo(canUndo: text?.canUndo ?? false, canRedo: text?.canRedo ?? false,
-                           dialogOpen: NSApp.windows.contains { $0.attachedSheet != nil })
+        let now = Self.state(keyWindow: NSApp.keyWindow, dialogOpen: model.dialogIsOpen())
         if model.textUndo != now { model.textUndo = now }
+    }
+
+    static func state(keyWindow: NSWindow?, dialogOpen: Bool) -> TextUndo {
+        // Only a text that can be typed in: a selectable text may share the window's undo manager.
+        let text = (keyWindow?.firstResponder as? NSTextView).flatMap { $0.isEditable ? $0.undoManager : nil }
+        return TextUndo(canUndo: text?.canUndo ?? false, canRedo: text?.canRedo ?? false, dialogOpen: dialogOpen,
+                        mainWindowIsKey: keyWindow.map(MainWindowMark.isMain) ?? false)
     }
 
     private func updateEditMenu() {

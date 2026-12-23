@@ -403,6 +403,14 @@ final class AppModel {
     var dismissedChange: Int?
     /// How long the message of a change stays, asked at each change. Tests shorten it.
     @ObservationIgnored var messageTime: () -> Duration = { AppModel.messageDuration(voiceOver: AppModel.voiceOverIsOn) }
+    /// The change whose message takes clicks by now (`messageTakesClicks`).
+    var clickableChange: Int?
+    /// How long after a change its message lets clicks through: it may come up over the `+` just clicked, and the second of
+    /// two fast clicks must not press Undo. Tests shorten it.
+    @ObservationIgnored var messageClickDelay = Duration.seconds(1)
+    /// True while a sheet or a system dialog is on any window, also one no flag of the model knows (Delete Deck, Sold,
+    /// Export, the save panel). Tests inject their own.
+    @ObservationIgnored var dialogIsOpen: () -> Bool = { AppModel.aWindowHasADialog }
     /// The focused text's side of Undo and Redo (`TextUndoWatcher`, the Mac).
     var textUndo = TextUndo()
     /// `UserLibrary.changesSaid` when a person last typed; nil: not in this run.

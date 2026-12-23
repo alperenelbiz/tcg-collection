@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// What the last change did, and "Undo", for a few seconds at the bottom of the screen (`AppModel.changeMessage`):
-/// flat `raised`, no glass, no shadow. It lies over the content and takes clicks only inside its own shape.
+/// flat `raised` with a thin outline, no glass, no shadow. It lies over the content and takes clicks only inside its own
+/// shape, and none right after a change (`AppModel.messageTakesClicks`).
 struct ChangeMessageView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -37,8 +38,10 @@ struct ChangeMessageView: View {
         .foregroundStyle(Theme.text)
         .frame(height: Theme.messageHeight)
         .background(Theme.raised, in: Capsule())
+        .overlay { Capsule().strokeBorder(Theme.messageOutline, lineWidth: 1) }
         // The whole shape takes the click, so none falls through to a card under it.
         .contentShape(Capsule())
+        .allowsHitTesting(model.messageTakesClicks)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("change-message")
     }

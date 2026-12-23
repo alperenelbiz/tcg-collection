@@ -22,4 +22,7 @@ nonisolated struct TextUndo: Equatable {
     var canRedo = false
     /// A sheet or a system dialog is on a window, also one the model has no flag for ("Delete Wind?", a save panel).
     var dialogOpen = false
+    /// The window with the keyboard focus shows the game: not Settings, and not no window (all closed or minimised). Only
+    /// there may a command change a card, where the change is seen. True until the watcher has read it.
+    var mainWindowIsKey = true
 }

@@ -94,6 +94,27 @@ import Testing
         #expect(AppModel.messageDuration(voiceOver: true) == .seconds(20))
     }
 
+    /// A second fast click on a `+` the message covers must not press Undo; each change starts that time again.
+    @Test func theMessageTakesNoClicksRightAfterAChange() async throws {
+        let model = await model()
+        model.messageClickDelay = .milliseconds(400)
+        addAnger(model)
+        #expect(model.changeMessage != nil && !model.messageTakesClicks)
+        try await Task.sleep(for: .milliseconds(250))
+        let clock = ContinuousClock(), second = clock.now
+        addAnger(model, to: 2)
+        #expect(!model.messageTakesClicks)
+        while !model.messageTakesClicks { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(clock.now - second >= .milliseconds(390))
+        #expect(model.changeMessage?.canUndo == true)
+        model.undo()                                                           // its message is a new one
+        #expect(!model.messageTakesClicks)
+    }
+
+    @Test func theMessageWaitsOneSecondForClicks() async {
+        #expect(await model().messageClickDelay == .seconds(1))
+    }
+
     // MARK: The commands
 
     @Test func undoActsOnTheGameOnScreen() async {
@@ -119,9 +140,40 @@ import Testing
         model.showsNewDeck = false
         model.textUndo.dialogOpen = true                                       // a dialog the model does not know
         #expect(model.undoTarget == .text)
-        model.undo()
         model.textUndo.canUndo = false
         #expect(model.undoTarget == .none)
+    }
+
+    /// The message's button in a second window, under a system dialog of the first: the dialog is looked for at the call,
+    /// not as the last Cmd key saw it.
+    @Test func nothingIsUndoneOrRedoneUnderADialog() async {
+        let model = await model()
+        addAnger(model)
+        model.dialogIsOpen = { true }
+        #expect(!model.textUndo.dialogOpen)
+        model.undo()
+        #expect(count(model) == 1)
+        model.dialogIsOpen = { false }
+        model.undo()
+        #expect(count(model) == 0)
+        model.dialogIsOpen = { true }
+        model.redo()
+        #expect(count(model) == 0)
+    }
+
+    /// The Settings window, or no window at all: a change there is not seen, so only text is undone.
+    @Test func aCardIsUndoneOnlyFromAMainWindow() async {
+        let model = await model()
+        addAnger(model)
+        model.textUndo.mainWindowIsKey = false
+        #expect(model.undoTarget == .none && model.undoTitle == "Undo")
+        model.textUndo.canUndo = true
+        #expect(model.undoTarget == .text)
+        model.textUndo = TextUndo()
+        #expect(model.undoTarget == .library)
+        model.undo()
+        model.textUndo.mainWindowIsKey = false
+        #expect(model.redoTarget == .none && model.redoTitle == "Redo")
     }
 
     /// Review Focus 4: typing, a card, typing again.

@@ -87,6 +87,10 @@ struct RootView: View {
         // A deck deleted (here, or on another device) drops its kept state at once. A view of its own reads the decks, so a
         // change of the library does not compute this body again.
         .background { DeckMemoryKeeper(memory: decks) }
+        #if os(macOS)
+        // Undo changes cards only from such a window (`TextUndoWatcher`).
+        .background { MainWindowMark() }
+        #endif
         // Over the split view, not in its detail column: on macOS 27 a page pushed on a stack takes the place of
         // everything in the column, an overlay around the stack too, and most changes are made on a card's page.
         .overlay(alignment: .bottom) {
