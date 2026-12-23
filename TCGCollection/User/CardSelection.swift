@@ -16,8 +16,10 @@ nonisolated struct CardSelection: Hashable, Sendable {
     let cardKey: String
     /// The cell's name: what the panel shows until the catalog has answered, and for a card that left the catalog.
     let name: String
-    /// Nil for a wanted card that left the catalog.
+    /// The printing shown; nil for a wanted card that left the catalog.
     let productID: Int?
+    /// The printing as the cell had it, so the panel shows it at once; nil when it left the catalog.
+    let product: ProductRecord?
     /// The cell's finish; nil where a cell is a card.
     let finish: String?
     /// The cell stands for a card, not for one printing (All cards, Wanted, a deck's search): the panel has a menu of the
@@ -25,12 +27,40 @@ nonisolated struct CardSelection: Hashable, Sendable {
     let offersPrintings: Bool
     let page: CardPage
 
+    /// A cell of a printing or a card that the catalog has.
+    init(id: String, product: ProductRecord, cardKey: String, name: String, finish: String?, offersPrintings: Bool) {
+        self.init(id: id, gameID: product.gameID, cardKey: cardKey, name: name, productID: product.productID, product: product,
+                  finish: finish, offersPrintings: offersPrintings,
+                  page: .card(CardTarget(gameID: product.gameID, cardKey: cardKey, startProductID: product.productID)))
+    }
+
+    init(id: String, unknownPrinting printing: UnknownPrinting) {
+        self.init(id: id, gameID: printing.gameID, cardKey: "", name: printing.name, productID: printing.key.productID,
+                  product: nil, finish: printing.key.finish, offersPrintings: false, page: .unknownPrinting(printing))
+    }
+
+    init(id: String, unknownCard card: UnknownCard) {
+        self.init(id: id, gameID: card.gameID, cardKey: card.cardKey, name: card.name, productID: nil, product: nil,
+                  finish: nil, offersPrintings: false, page: .unknownCard(card))
+    }
+
+    private init(id: String, gameID: String, cardKey: String, name: String, productID: Int?, product: ProductRecord?,
+                 finish: String?, offersPrintings: Bool, page: CardPage) {
+        self.id = id
+        self.gameID = gameID
+        self.cardKey = cardKey
+        self.name = name
+        self.productID = productID
+        self.product = product
+        self.finish = finish
+        self.offersPrintings = offersPrintings
+        self.page = page
+    }
+
     /// The same cell on another printing of its card, chosen in the panel: the counts, the keys and the card page then mean
     /// that printing.
-    func showing(printing productID: Int) -> CardSelection {
-        CardSelection(id: id, gameID: gameID, cardKey: cardKey, name: name, productID: productID, finish: nil,
-                      offersPrintings: offersPrintings,
-                      page: .card(CardTarget(gameID: gameID, cardKey: cardKey, startProductID: productID)))
+    func showing(_ printing: ProductRecord) -> CardSelection {
+        CardSelection(id: id, product: printing, cardKey: cardKey, name: name, finish: nil, offersPrintings: offersPrintings)
     }
 }
 

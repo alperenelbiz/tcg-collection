@@ -23,10 +23,9 @@ struct CardSelectionTests {
     }
 
     @Test func anotherPrintingKeepsTheCell() {
-        let cell = CardSelection(id: "twin", gameID: "riftbound", cardKey: "twin", name: "Twin", productID: 1, finish: "Foil",
-                                 offersPrintings: true,
-                                 page: .card(CardTarget(gameID: "riftbound", cardKey: "twin", startProductID: 1)))
-        let other = cell.showing(printing: 2)
+        let cell = CardSelection(id: "twin", product: product(id: 1, name: "Twin"), cardKey: "twin", name: "Twin",
+                                 finish: "Foil", offersPrintings: true)
+        let other = cell.showing(product(id: 2, name: "Twin (Borderless)"))
         #expect(other.id == cell.id)
         #expect(other.productID == 2)
         #expect(other.finish == nil)

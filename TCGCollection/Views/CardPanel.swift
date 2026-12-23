@@ -1,0 +1,373 @@
+import SwiftUI
+
+/// What the catalog says of the selected card beyond its cell: every printing of it and the set names.
+@Observable
+final class CardPanelRead {
+    private struct Key: Equatable {
+        let game: String
+        let cardKey: String
+    }
+
+    /// Of the card read last. Read them through `printings(of:)`: for a moment the panel shows the next card already.
+    private(set) var printings: [ProductRecord]?
+    private(set) var setNames: [Int: String] = [:]
+    private var read: Key?
+    @ObservationIgnored private var asked: Key?
+
+    /// Every printing of the selection's card, newest set first; nil until they are read, or when they cannot be.
+    func printings(of selection: CardSelection) -> [ProductRecord]? {
+        read == Key(game: selection.gameID, cardKey: selection.cardKey) ? printings : nil
+    }
+
+    func read(_ selection: CardSelection, reader: CatalogStore) async {
+        await read(selection) {
+            (try await reader.printings(game: selection.gameID, cardKey: selection.cardKey),
+             try await reader.sets(game: selection.gameID))
+        }
+    }
+
+    /// A read overtaken by a newer selection stores nothing. A printing that left the catalog has no card to look up.
+    func read(_ selection: CardSelection, from catalog: () async throws -> ([ProductRecord], [SetRecord])) async {
+        let key = Key(game: selection.gameID, cardKey: selection.cardKey)
+        asked = key
+        guard selection.product != nil, let (found, sets) = try? await catalog(), asked == key else { return }
+        printings = found
+        setNames = Dictionary(sets.map { ($0.groupID, $0.name) }, uniquingKeysWith: { first, _ in first })
+        read = key
+    }
+}
+
+/// The counts of a list's selected card, to change them where the card is seen: the Mac's inspector and the iPhone's sheet
+/// show it. The pin, the lines per deck and the sharing answers are on the card page only.
+struct CardPanel: View {
+    let selection: CardSelection
+    /// Another printing was chosen: the list's selection becomes it.
+    let choose: (CardSelection) -> Void
+
+    @Environment(AppModel.self) private var model
+    @Environment(\.openCardPage) private var openCardPage
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var catalog = CardPanelRead()
+
+    private struct ReadKey: Equatable {
+        let game: String
+        let cardKey: String
+        let catalogVersion: Int
+    }
+
+    var body: some View {
+        let library = model.library, game = selection.gameID
+        // A refused file reads as no rows: its counts are not known, so none is shown (not a false 0).
+        let locked = library.countsLocked(game: game)
+        let printings = catalog.printings(of: selection)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                header(printings)
+                counts(locked: locked != nil, printings: printings)
+                    .disabled(locked != nil)
+                if let locked {
+                    CountsLockedLine(text: locked)
+                        .padding(.top, Theme.tableRowSpacing)
+                }
+                rule
+                buttons(printings, locked: locked != nil)
+            }
+            .font(Theme.panelFont)
+            .foregroundStyle(Theme.text)
+            .padding(Theme.margin)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("card-panel")
+        .task(id: ReadKey(game: game, cardKey: selection.cardKey, catalogVersion: model.catalogVersion)) {
+            await catalog.read(selection, reader: model.reader)
+        }
+    }
+
+    // MARK: The card
+
+    @ViewBuilder private func header(_ printings: [ProductRecord]?) -> some View {
+        #if os(iOS)
+        HStack(alignment: .top, spacing: Theme.margin) {
+            picture
+            VStack(alignment: .leading, spacing: Theme.lineGap) {
+                texts
+                if let price = Self.price(selection, prices: model.prices) { priceText(price) }
+            }
+        }
+        #else
+        VStack(alignment: .leading, spacing: Theme.lineGap) {
+            picture
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, Theme.lineGap * 2)
+            texts
+        }
+        #endif
+        if selection.offersPrintings, let printings, printings.count > 1 {
+            printingMenu(printings)
+                .padding(.top, Theme.lineGap * 2)
+        }
+    }
+
+    /// Nothing for a card that left the catalog: there is no picture to wait for.
+    @ViewBuilder private var picture: some View {
+        if let product = selection.product {
+            CardImage(product: product, size: .cell)
+                .frame(width: Theme.panelPictureWidth)
+                .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder private var texts: some View {
+        Text(selection.name)
+            .font(Theme.panelTitleFont)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("card-panel-title")
+        Group {
+            if let product = selection.product {
+                if let set = catalog.setNames[product.groupID], !set.isEmpty {
+                    Text(set)
+                        .accessibilityIdentifier("card-panel-set")
+                }
+                Text(Self.facts(product))
+                    .accessibilityIdentifier("card-panel-facts")
+            } else {
+                Text(selection.productID == nil ? "This card is not in the catalog any more."
+                                                : "This printing is not in the catalog any more.")
+                    .accessibilityIdentifier("card-panel-facts")
+            }
+        }
+        .foregroundStyle(Theme.muted)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func printingMenu(_ printings: [ProductRecord]) -> some View {
+        Menu {
+            Picker("Printing", selection: Binding(get: { selection.productID ?? 0 }, set: { id in
+                if id != selection.productID, let printing = printings.first(where: { $0.productID == id }) {
+                    choose(selection.showing(printing))
+                }
+            })) {
+                ForEach(printings, id: \.productID) { printing in
+                    Text(Self.printingName(printing, set: catalog.setNames[printing.groupID] ?? "")).tag(printing.productID)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HStack(spacing: Theme.tableRowSpacing) {
+                Text("\(printings.count) printings")
+                Image(systemName: "chevron.up.chevron.down")
+                    .imageScale(.small)
+                    .foregroundStyle(Theme.muted)
+            }
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(FieldButtonStyle(font: Theme.panelFont))
+        .fixedSize()
+        .accessibilityIdentifier("card-panel-printing")
+    }
+
+    private func priceText(_ price: ShownPrice) -> some View {
+        Text(CardFacts.priceText(price))
+            .fontWeight(.semibold)
+            .monospacedDigit()
+            .accessibilityIdentifier("card-panel-price")
+    }
+
+    // MARK: The counts
+
+    @ViewBuilder private func counts(locked: Bool, printings: [ProductRecord]?) -> some View {
+        let library = model.library, game = selection.gameID
+        if let id = selection.productID {
+            let rows = library.rows(game: game).filter { $0.productID == id }
+            let sale = library.forSale(game: game).filter { $0.productID == id }
+            let finishes = Self.finishes(selection, prices: model.prices, rows: rows, sale: sale)
+            let owned = Dictionary(rows.map { ($0.finish, $0.count) }, uniquingKeysWith: +)
+            let forSale = Dictionary(sale.map { ($0.finish, $0.count) }, uniquingKeysWith: +)
+            #if os(macOS)
+            HStack(alignment: .firstTextBaseline, spacing: Theme.lineGap) {
+                Text(locked ? "—" : String(CollectionRules.copies(rows)))
+                    .font(Theme.pageTitleFont)
+                    .monospacedDigit()
+                    .accessibilityIdentifier("card-panel-owned")
+                Text("owned")
+                    .foregroundStyle(Theme.muted)
+                Spacer(minLength: Theme.lineGap)
+                if let price = Self.price(selection, prices: model.prices) { priceText(price) }
+            }
+            .padding(.top, Theme.ruleSpacing)
+            #endif
+            rule
+            ForEach(finishes, id: \.self) { finish in
+                if finish != finishes.first { rowGap }
+                let count = owned[finish, default: 0]
+                row(finish, identifier: "card-finish-\(finish)") {
+                    CountControl(count: locked ? nil : count, label: finish, font: Theme.panelFont) {
+                        library.addCopies($0 - count, game: game, key: PrintingKey(productID: id, finish: finish), name: savedName)
+                    }
+                }
+            }
+            rule
+            ForEach(CardPanelRules.forSaleRows(finishes: finishes, owned: owned, forSale: forSale), id: \.finish) { line in
+                let count = forSale[line.finish, default: 0]
+                row(line.title) {
+                    CountControl(count: locked ? nil : count, label: "\(line.finish) for sale",
+                                 maximum: owned[line.finish, default: 0], prefix: "sale", key: line.finish,
+                                 font: Theme.panelFont) {
+                        library.addForSale($0 - count, game: game, key: PrintingKey(productID: id, finish: line.finish),
+                                           name: savedName)
+                    }
+                }
+                rowGap
+            }
+        } else {
+            rule
+        }
+        // A printing that left the catalog names no card to want.
+        if !selection.cardKey.isEmpty { wantedRow(locked: locked, printings: printings) }
+    }
+
+    @ViewBuilder private func wantedRow(locked: Bool, printings: [ProductRecord]?) -> some View {
+        let library = model.library, game = selection.gameID, key = selection.cardKey
+        let count = library.wantedCount(game: game, cardKey: key)
+        // The decks' part needs every printing: the copies owned of the card.
+        let forDecks: String? = if !locked, let printings, let definition = Games.game(game) {
+            WantedLine.decksText(key, decks: model.decksInPlay(game: game), sharing: library.sharing(game: game),
+                                 owned: Self.ownedCopies(printings, rows: library.rows(game: game)),
+                                 isBasic: DeckMaths.isBasic(game: definition, printings: [key: printings])(key),
+                                 hasPrinting: true)
+        } else { nil }
+        row("Wanted", note: forDecks) {
+            CountControl(count: locked ? nil : count, label: "wanted", prefix: "wanted", key: "",
+                         spoken: (remove: "Want one fewer", add: "Want one more"), font: Theme.panelFont) {
+                library.addWanted($0 - count, game: game, cardKey: key, name: selection.product?.cardName ?? selection.name)
+            }
+        }
+    }
+
+    /// A name at the left, its control at the right; at the largest text sizes the control is under the name.
+    private func row(_ title: String, identifier: String? = nil, note: String? = nil,
+                     @ViewBuilder control: () -> some View) -> some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.lineGap))
+                                                  : AnyLayout(HStackLayout(spacing: Theme.deckRowGap))
+        return layout {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier(identifier ?? "", isEnabled: identifier != nil)
+                if let note {
+                    Text(note)
+                        .font(Theme.panelLineFont)
+                        .foregroundStyle(Theme.muted)
+                        .accessibilityIdentifier("wanted-for-decks")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            control()
+        }
+    }
+
+    /// Between two rows: a line on the iPhone, whose rows are tall; room on the Mac.
+    @ViewBuilder private var rowGap: some View {
+        #if os(iOS)
+        rule
+        #else
+        Color.clear.frame(height: Theme.tableRowSpacing * 2)
+        #endif
+    }
+
+    @ViewBuilder private var rule: some View {
+        #if os(iOS)
+        Theme.rule
+            .frame(height: 1)
+            .padding(.vertical, Theme.tableRowSpacing)
+            .accessibilityHidden(true)
+        #else
+        RuleLine()
+        #endif
+    }
+
+    // MARK: The buttons
+
+    private func buttons(_ printings: [ProductRecord]?, locked: Bool) -> some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: Theme.lineGap * 2))
+                                                  : AnyLayout(HStackLayout(spacing: Theme.lineGap * 2))
+        let style = FieldButtonStyle(font: Theme.panelFont, fills: true)
+        return layout {
+            if let product = selection.product, GameSections.showsDecks(model.profile(of: selection.gameID)),
+               let game = Games.game(selection.gameID) {
+                // The card's kind, and with it a new deck's section, comes from all its printings.
+                AddToDeckMenu(gameID: game.id, card: DeckCardToAdd(cardKey: selection.cardKey, name: product.cardName,
+                                                                   kind: model.deckKind(game: game, printings: printings ?? [product]),
+                                                                   productID: product.productID)) {
+                    Text("Add to deck").lineLimit(1)
+                }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(style)
+                .disabled(locked || printings == nil)
+            }
+            Button { openCardPage(selection.page) } label: { Text("Card page").lineLimit(1) }
+                .buttonStyle(style)
+                .accessibilityIdentifier("card-panel-page")
+        }
+    }
+
+    /// Saved in a new row, as the card page saves it: the printing's own name.
+    private var savedName: String { selection.product?.name ?? selection.name }
+
+    // MARK: Pure parts
+
+    /// `21 · Rare · Creature`, without what the printing lacks.
+    static func facts(_ product: ProductRecord) -> String {
+        [product.number, product.rarity, product.cardType].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    static func printingName(_ product: ProductRecord, set: String) -> String {
+        [set, product.number, product.rarity].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// The finish lines of the card page (B5); a printing that left the catalog has at least the cell's.
+    static func finishes(_ selection: CardSelection, prices: PriceTable, rows: [CollectionRow], sale: [SaleEntry]) -> [String] {
+        let offered: [String] = if let product = selection.product {
+            prices.prices(game: selection.gameID, productID: product.productID).map(\.finish)
+        } else {
+            [selection.finish].compactMap { $0 }
+        }
+        return CollectionRules.finishes(priced: offered, owned: rows.map(\.finish) + sale.map(\.finish))
+    }
+
+    /// The price of the cell's finish; the printing's cheapest where a cell is a card, or its pinned finish has none.
+    static func price(_ selection: CardSelection, prices: PriceTable) -> ShownPrice? {
+        guard let id = selection.product?.productID else { return nil }
+        let own = selection.finish.flatMap { prices.shown(game: selection.gameID, key: PrintingKey(productID: id, finish: $0)) }
+        if own == nil, selection.finish == nil || selection.offersPrintings {
+            return prices.cheapest(game: selection.gameID, productIDs: [id])
+        }
+        return own
+    }
+
+    static func ownedCopies(_ printings: [ProductRecord], rows: [CollectionRow]) -> Int {
+        let ids = Set(printings.map(\.productID))
+        return CollectionRules.copies(rows.filter { ids.contains($0.productID) })
+    }
+}
+
+/// A count control sends the count it shows ± 1. Two clicks before the next render would both send the same number, so the
+/// step goes onto the library's current count.
+extension UserLibrary {
+    func addCopies(_ delta: Int, game: String, key: PrintingKey, name: String) {
+        setCount(count(game: game, key: key) + delta, game: game, key: key, name: name)
+    }
+
+    func addForSale(_ delta: Int, game: String, key: PrintingKey, name: String) {
+        setForSale(forSaleCount(game: game, key: key) + delta, game: game, key: key, name: name)
+    }
+
+    func addWanted(_ delta: Int, game: String, cardKey: String, name: String) {
+        setWanted(wantedCount(game: game, cardKey: cardKey) + delta, game: game, cardKey: cardKey, name: name)
+    }
+}

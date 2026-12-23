@@ -617,7 +617,8 @@ struct DeckLines: View {
             if let sharing = DeckPage.sharingLine(need) {
                 sharingLine(sharing)
             }
-            addMenu(decks, game: game)
+            AddToDeckMenu(gameID: gameID, card: card)
+                .fixedSize()
         }
         .font(Theme.bodyFont)
         .disabled(locked)
@@ -663,31 +664,6 @@ struct DeckLines: View {
             .accessibilityIdentifier(identifier)
     }
 
-    private func addMenu(_ decks: [Deck], game: GameDefinition) -> some View {
-        Menu("Add to deck") {
-            // A78: each deck is a submenu of its format's sections; a click adds one copy to that section.
-            ForEach(decks) { deck in
-                Menu(deck.name) {
-                    ForEach(game.format(deck.format).sections) { section in
-                        Button(section.name) {
-                            model.library.changeDeck(game: gameID, id: deck.id) {
-                                DeckRules.addingOne($0, cardKey: card.cardKey, name: card.name, section: section.id,
-                                                    productID: card.productID)
-                            }
-                        }
-                        .accessibilityIdentifier("card-add-to-deck-\(deck.id)-\(section.id)")
-                    }
-                }
-                .accessibilityIdentifier("card-add-to-deck-\(deck.id)")
-            }
-            if !decks.isEmpty { Divider() }
-            Button("New Deck…") { model.openNewDeck(game: gameID, card: card) }
-            .accessibilityIdentifier("card-add-to-deck-new")
-        }
-        .fixedSize()
-        .accessibilityIdentifier("card-add-to-deck")
-    }
-
     /// A18: "Any printing" when the line is stored on the page's printing (clears it, also a value this build cannot read),
     /// else "Use this printing" (stores it). It keeps its width.
     private func printingButton(_ line: DeckCardLine, page: Int) -> some View {
@@ -712,6 +688,47 @@ struct DeckLines: View {
             guard let now = deck.cards.first(where: { $0.cardKey == card.cardKey && $0.section == line.section }) else { return deck }
             return DeckRules.setting(deck, count: now.count + delta, cardKey: card.cardKey, name: now.name, section: line.section)
         }
+    }
+}
+
+/// "Add to deck" (A78): each deck of the game is a submenu of its format's sections, and a click adds one copy to that
+/// section, on `card`'s printing when the line is new there; then "New Deck…". `label` is how the button looks.
+struct AddToDeckMenu<Label: View>: View {
+    let gameID: String
+    let card: DeckCardToAdd
+    @ViewBuilder let label: Label
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let game = Games.game(gameID) ?? Games.all[0], decks = model.decksInPlay(game: gameID)
+        Menu {
+            ForEach(decks) { deck in
+                Menu(deck.name) {
+                    ForEach(game.format(deck.format).sections) { section in
+                        Button(section.name) {
+                            model.library.changeDeck(game: gameID, id: deck.id) {
+                                DeckRules.addingOne($0, cardKey: card.cardKey, name: card.name, section: section.id,
+                                                    productID: card.productID)
+                            }
+                        }
+                        .accessibilityIdentifier("card-add-to-deck-\(deck.id)-\(section.id)")
+                    }
+                }
+                .accessibilityIdentifier("card-add-to-deck-\(deck.id)")
+            }
+            if !decks.isEmpty { Divider() }
+            Button("New Deck…") { model.openNewDeck(game: gameID, card: card) }
+                .accessibilityIdentifier("card-add-to-deck-new")
+        } label: {
+            label
+        }
+        .accessibilityIdentifier("card-add-to-deck")
+    }
+}
+
+extension AddToDeckMenu where Label == Text {
+    init(gameID: String, card: DeckCardToAdd) {
+        self.init(gameID: gameID, card: card) { Text("Add to deck") }
     }
 }
 

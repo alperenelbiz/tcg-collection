@@ -20,8 +20,10 @@ nonisolated enum Theme {
     static let muted = Color(hex: "#B4B4B4")
     /// Meta, placeholders, the status line.
     static let faint = Color(hex: "#949494")
-    /// The selected sidebar row and the default button of a sheet. Nowhere else.
+    /// What is selected (the sidebar's row, a list's card) and the default button of a sheet. Nowhere else.
     static let accent = Color(hex: "#F2B33D")
+    /// The fill of a selected list row: its texts keep their colours on it.
+    static let selectedRow = accent.opacity(0.18)
     /// Only on a fact at risk (a row the import would remove). Never on a normal row.
     static let risk = Color(hex: "#E5484D")
     /// The 1 pt outline of the message after a change: it may lie over a control of the same `raised` surface.
@@ -110,6 +112,19 @@ nonisolated enum Theme {
     static let messageGap: CGFloat = 16
     /// Beside the message and inside it, at the foot of the Mac's sidebar.
     static let messageSidebarMargin: CGFloat = 10
+    /// The selected card: a ring of this width around its picture.
+    static let selectionRing: CGFloat = 3
+    /// The Mac's inspector as it opens first, and how far it can be dragged. At 300 pt a 900 pt window with the sidebar
+    /// still has two gallery columns, also beside a scroll bar that takes room.
+    static let inspectorWidth: CGFloat = 300
+    static let inspectorMinWidth: CGFloat = 260
+    static let inspectorMaxWidth: CGFloat = 420
+    /// The picture of the card panel: above the name on the Mac, left of it on the iPhone.
+    #if os(iOS)
+    static let panelPictureWidth: CGFloat = 84
+    #else
+    static let panelPictureWidth: CGFloat = 168
+    #endif
     static let chartLineWidth: CGFloat = 2
     static let chartDot: CGFloat = 6
 
@@ -135,6 +150,10 @@ nonisolated enum Theme {
     static let lineFont = Font.system(size: 13)
     /// Labels over values, the status line. Nothing is smaller.
     static let labelFont = Font.system(size: 12)
+    /// The card sheet: the sizes of `sheetTitleFont`, `bodyFont` and `lineFont` as text styles, which follow Dynamic Type.
+    static let panelTitleFont = Font.headline
+    static let panelFont = Font.subheadline
+    static let panelLineFont = Font.footnote
     #else
     /// A section of a sheet (a game in the import sheet).
     static let sectionFont = Font.system(size: 13, weight: .semibold)
@@ -144,6 +163,10 @@ nonisolated enum Theme {
     static let lineFont = Font.system(size: 12)
     /// Labels over values, the status line. Nothing is smaller.
     static let labelFont = Font.system(size: 11)
+    /// The inspector.
+    static let panelTitleFont = sheetTitleFont
+    static let panelFont = bodyFont
+    static let panelLineFont = lineFont
     #endif
 
     // MARK: Colour arithmetic

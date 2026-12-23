@@ -16,6 +16,7 @@ struct CountControl: View {
     let key: String
     /// What VoiceOver reads for `−` and `+`; nil: "Remove one <label>", "Add one <label>".
     let spoken: (remove: String, add: String)?
+    let font: Font
     let set: (Int) -> Void
 
     /// The field's height; a text button beside it (`FieldButtonStyle`) has the same. The iPhone: 44 pt, a touch target
@@ -35,13 +36,14 @@ struct CountControl: View {
     private static let numberWidth: CGFloat = 28
 
     init(count: Int?, label: String, maximum: Int? = nil, prefix: String = "count", key: String? = nil,
-         spoken: (remove: String, add: String)? = nil, set: @escaping (Int) -> Void) {
+         spoken: (remove: String, add: String)? = nil, font: Font = Theme.bodyFont, set: @escaping (Int) -> Void) {
         self.count = count
         self.label = label
         self.maximum = maximum
         self.prefix = prefix
         self.key = key ?? label
         self.spoken = spoken
+        self.font = font
         self.set = set
     }
 
@@ -57,7 +59,7 @@ struct CountControl: View {
             step("+", name: spoken?.add ?? "Add one \(label)", identifier: "\(prefix)-plus\(suffix)", to: (count ?? 0) + 1)
                 .disabled(count == nil || maximum.map { (count ?? 0) >= $0 } == true)
         }
-        .font(Theme.bodyFont)
+        .font(font)
         .monospacedDigit()
         .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.pictureRadius))
         .fixedSize()
@@ -88,14 +90,18 @@ private struct StepStyle: ButtonStyle {
 /// A text button beside a `CountControl` (For Sale's "Sold"): its label in `text` on a `raised` field as high as the
 /// control, `faint` when disabled, dimmed while pressed. No border, no badge, no accent.
 struct FieldButtonStyle: ButtonStyle {
+    var font = Theme.bodyFont
+    /// The field takes the width it is given (the card panel's two buttons share a row).
+    var fills = false
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(Theme.bodyFont)
+            .font(font)
             .foregroundStyle(isEnabled ? Theme.text : Theme.faint)
             .opacity(configuration.isPressed ? 0.6 : 1)
             .padding(.horizontal, 10)
+            .frame(maxWidth: fills ? .infinity : nil)
             #if os(iOS)
             // At least a touch target; a label that wraps makes it taller.
             .frame(minHeight: CountControl.height)
