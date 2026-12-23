@@ -13,7 +13,7 @@ import Testing
 
     // MARK: The window
 
-    @MainActor private final class Host {
+    @MainActor final class Host {
         let window: NSWindow
 
         init(_ view: some View, model: AppModel, height: CGFloat = 600) {
@@ -61,7 +61,7 @@ import Testing
     }
 
     /// True as soon as `condition` holds, for 6 s at most.
-    private func soon(_ condition: () -> Bool) async -> Bool {
+    func soon(_ condition: () -> Bool) async -> Bool {
         for _ in 0..<60 {
             if condition() { return true }
             try? await Task.sleep(for: .milliseconds(100))
@@ -70,7 +70,7 @@ import Testing
     }
 
     /// The model on the fixtures of one game, synced; `user` is its game file.
-    private func model(_ game: String, category: Int, screen: String, user: String) async throws -> AppModel {
+    func model(_ game: String, category: Int, screen: String, user: String) async throws -> AppModel {
         let root = tempRoot()
         let folder = AppPaths.userTestRoot(root)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -86,7 +86,7 @@ import Testing
 
     /// A list in its stack, as `RootView` puts it there: beside a sidebar (hidden here). Without the split view a pushed page
     /// inherits the stack's environment, and the page tests below pass with the fault they are for.
-    private struct Stack<List: View>: View {
+    struct Stack<List: View>: View {
         @Binding var path: NavigationPath
         let screen: Screen
         @ViewBuilder let list: List
@@ -103,7 +103,7 @@ import Testing
         }
     }
 
-    private func stack(_ path: Binding<NavigationPath>, on screen: Screen, @ViewBuilder _ list: () -> some View) -> some View {
+    func stack(_ path: Binding<NavigationPath>, on screen: Screen, @ViewBuilder _ list: () -> some View) -> some View {
         Stack(path: path, screen: screen, list: list)
     }
 
@@ -281,21 +281,20 @@ import Testing
         let state = DeckScreenState(gameID: "riftbound", deckID: "d")
         let host = Host(stack(Bindable(state).path, on: .deck("d")) { DeckView(state: state) }, model: model)
         defer { host.window.close() }
-        try await Task.sleep(for: .milliseconds(500))
-        state.path.append(DeckSearch(deckID: "d"))
         #expect(await soon { state.search.cards?.isEmpty == false })
         try await Task.sleep(for: .milliseconds(700))
-        await host.click(100, 200, times: 2)
-        #expect(state.search.selected != nil, "the click hit no card")
-        #expect(await soon { state.path.count == 2 }, "a double-click in Add cards opened nothing")
+        // The search pane's first picture.
+        await host.click(80, 200, times: 2)
+        #expect(state.selected?.offersPrintings == true, "the click hit no card")
+        #expect(await soon { state.path.count == 1 }, "a double-click in the card search opened nothing")
     }
 
     // MARK: The whole window: the focus and the toolbar
 
-    private func window(_ model: AppModel) -> Host { Host(RootView(), model: model, height: 450) }
+    func window(_ model: AppModel) -> Host { Host(RootView(), model: model, height: 450) }
 
     /// The sidebar's list, a table for AppKit.
-    private func sidebar(_ host: Host) -> NSTableView? {
+    func sidebar(_ host: Host) -> NSTableView? {
         func table(in view: NSView) -> NSTableView? {
             (view as? NSTableView) ?? view.subviews.lazy.compactMap { table(in: $0) }.first
         }

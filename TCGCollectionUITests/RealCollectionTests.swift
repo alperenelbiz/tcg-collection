@@ -1379,8 +1379,6 @@ final class RealCollectionTests: UITestCase {
                           "the file does not hold \(searched.count) cards: \(self.storedDecks())")
         }
         shot("real-deck-1-search")
-        app.toolbars.buttons["Back"].firstMatch.click()
-        XCTAssertTrue(element(app, "deck-screen").waitForExistence(timeout: 10), "Back did not show the deck")
         XCTAssertTrue(waitUntil { app.windows.firstMatch.title.contains(" 5 cards") }, app.windows.firstMatch.title)
         quit(app)
         XCTAssertEqual(Set(cards(of: storedDecks()).map(\.key)), Set(searched))
@@ -1773,7 +1771,7 @@ final class RealCollectionTests: UITestCase {
     /// Searches `name` in the deck's search (the field emptied first), clicks `+` once under the cell whose label starts
     /// with the name, waits for its count 1, and returns the card key (from the cell's identifier).
     private func addFromSearch(_ app: XCUIApplication, name: String) throws -> String {
-        let field = searchField(app)
+        let field = deckSearchField(app)
         XCTAssertTrue(field.waitForExistence(timeout: 5), "no search field")
         field.click()
         field.typeKey("a", modifierFlags: .command)

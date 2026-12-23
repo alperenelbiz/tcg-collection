@@ -1673,19 +1673,53 @@ struct AppModelTests {
         let first = model(["app", "-store", root.path, "-offline", "YES"])
         let user = AppPaths.userTestRoot(root)
         let before = try userFiles(user)
-        #expect(first.deckViewMode == .gallery)
-        first.deckViewMode = .list
         #expect(first.deckViewMode == .list)
-        #expect(first.defaults.string(forKey: DeckViewMode.key) == "list")
+        #expect(first.defaults.string(forKey: DeckViewMode.key) == nil, "nobody has chosen yet")
+        first.deckViewMode = .gallery
+        #expect(first.defaults.string(forKey: DeckViewMode.key) == "gallery")
         await first.library.flush()
 
         let second = model(["app", "-store", root.path, "-offline", "YES"])
-        #expect(second.deckViewMode == .list)
-        second.deckViewMode = .gallery
+        #expect(second.deckViewMode == .gallery, "a stored choice was not kept")
+        second.deckViewMode = .list
         let third = model(["app", "-store", root.path, "-offline", "YES"])
-        #expect(third.deckViewMode == .gallery)
+        #expect(third.deckViewMode == .list)
         #expect(try Data(contentsOf: file) == Data(game.utf8))
         #expect(try userFiles(user) == before)
+    }
+
+    /// The card search beside a deck: open the first time, its state and width kept on the device; opened over the deck it is
+    /// neither kept nor a change of what is kept.
+    @MainActor @Test func theDeckSearchIsKeptInThePreferences() {
+        let root = tempRoot()
+        func search() -> DeckSearchSetting { model(["app", "-store", root.path, "-offline", "YES"]).deckSearch }
+        let first = search()
+        #expect(first.isShown && first.width == nil)
+        first.toggle()
+        first.setWidth(412)
+        #expect(!first.isShown)
+
+        let second = search()
+        #expect(!second.isShown && second.width == 412)
+        second.hasRoom = false
+        second.toggle()
+        #expect(second.isShown && second.isOver && second.wantsFocus)
+        #expect(!search().isShown, "over the deck is not kept")
+        second.toggle()
+        #expect(!second.isShown)
+        second.hasRoom = true
+        second.show()
+        #expect(second.isShown && !second.isOver)
+
+        // Closed over the deck: still wanted beside it.
+        let third = search()
+        third.hasRoom = false
+        #expect(!third.isShown)
+        third.show()
+        third.hide()
+        #expect(!third.isShown)
+        third.hasRoom = true
+        #expect(third.isShown && search().isShown)
     }
 
     /// Every file of the user folder with its bytes.

@@ -37,7 +37,9 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(gallery.waitForExistence(timeout: 10), "no deck page", file: file, line: line)
         for _ in 0..<15 {
             if target.exists, target.isHittable { return target }
-            gallery.scroll(byDeltaX: 0, deltaY: -120)
+            // By a section's title: the page's middle may be the card search's.
+            let title = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'deck-section-'")).firstMatch
+            (title.exists ? title : gallery).scroll(byDeltaX: 0, deltaY: -120)
         }
         XCTAssertTrue(target.exists && target.isHittable, "\(identifier) is not in the window", file: file, line: line)
         return target
@@ -414,16 +416,10 @@ final class DecksFlowTests: UITestCase {
 
     // MARK: Adding cards (phase 3A task 6)
 
-    /// Opens the deck's search with "Add cards" (the toolbar's, or the empty deck's) and searches `text`: the cell of
-    /// `cardKey` with its count control.
-    private func openSearch(_ app: XCUIApplication, button: String, text: String, cardKey: String,
-                            file: StaticString = #filePath, line: UInt = #line) {
-        let add = element(app, button)
-        XCTAssertTrue(add.waitForExistence(timeout: 20), "no \(button)", file: file, line: line)
-        XCTAssertTrue(waitUntil { add.isEnabled }, "\(button) stays off", file: file, line: line)
-        add.click()
+    /// Searches `text` in the card search beside the deck: the result `cardKey` with its `+`.
+    private func search(_ app: XCUIApplication, text: String, cardKey: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element(app, "deck-add-screen").waitForExistence(timeout: 10), "no search", file: file, line: line)
-        let field = searchField(app)
+        let field = deckSearchField(app)
         XCTAssertTrue(field.waitForExistence(timeout: 5), file: file, line: line)
         field.click()
         field.typeText(text)
@@ -444,8 +440,8 @@ final class DecksFlowTests: UITestCase {
         return target
     }
 
-    /// D10: the empty deck's "Add cards" → the deck's search ("Add to Rockers") → a card → `+` twice, `−` once, `+` once:
-    /// the deck's count of the card follows; Back: the cell is in its default section with `×2`; the file agrees and saves
+    /// D10: the empty deck's "Add cards" gives the search's field the keys → a card → `+` twice, one off by the context menu,
+    /// `+` once: the badge follows, and the row stands beside it in its default section with `×2`; the file agrees and saves
     /// the card's name.
     func testAddCardsFromTheDecksSearch() throws {
         let app = try launch(game: "riftbound", extra: ["-screen", "deck:rb5"]) { _ in
@@ -453,21 +449,27 @@ final class DecksFlowTests: UITestCase {
             {"version": 1, "decks": [{"id": "rb5", "name": "Rockers", "format": "standard", "active": false, "cards": []}]}
             """)
         }
-        XCTAssertTrue(element(app, "deck-add-cards").waitForExistence(timeout: 20), "no Add cards in the toolbar")
+        let add = element(app, "deck-empty-add-cards")
+        XCTAssertTrue(add.waitForExistence(timeout: 20), "no Add cards in the empty deck")
         shot("decks-19-empty-deck-add-cards")
         let key = "dockside lock up"
-        openSearch(app, button: "deck-empty-add-cards", text: "dockside", cardKey: key)
-        XCTAssertTrue(waitUntil { self.title.hasPrefix("Add to Rockers") }, title)
-        let value = element(app, "deck-add-value-\(key)")
-        XCTAssertEqual(text(value), "0")
-        XCTAssertFalse(element(app, "deck-add-minus-\(key)").isEnabled, "− is on at 0")
-        element(app, "deck-add-plus-\(key)").click()
-        element(app, "deck-add-plus-\(key)").click()
-        XCTAssertTrue(waitUntil { self.text(value) == "2" }, text(value))
-        element(app, "deck-add-minus-\(key)").click()
-        XCTAssertTrue(waitUntil { self.text(value) == "1" }, text(value))
-        element(app, "deck-add-plus-\(key)").click()
-        XCTAssertTrue(waitUntil { self.text(value) == "2" }, text(value))
+        add.click()
+        app.typeText("dockside")
+        XCTAssertTrue(waitUntil { self.deckSearchField(app).value as? String == "dockside" }, "Add cards did not give the field the keys")
+        let plus = element(app, "deck-add-plus-\(key)")
+        XCTAssertTrue(plus.waitForExistence(timeout: 10))
+        XCTAssertTrue(waitUntil { plus.isEnabled })
+        XCTAssertEqual(deckCopies(app, key), "0")
+        plus.click()
+        plus.click()
+        XCTAssertTrue(waitUntil { self.deckCopies(app, key) == "2" }, deckCopies(app, key))
+        element(app, "card-cell-\(key)").rightClick()
+        let takeOff = app.menuItems["Take One off the Deck"].firstMatch
+        XCTAssertTrue(takeOff.waitForExistence(timeout: 5))
+        takeOff.click()
+        XCTAssertTrue(waitUntil { self.deckCopies(app, key) == "1" }, deckCopies(app, key))
+        plus.click()
+        XCTAssertTrue(waitUntil { self.deckCopies(app, key) == "2" }, deckCopies(app, key))
         shot("decks-20-deck-search")
         XCTAssertTrue(waitUntil { (try? self.storedDecks(game: "riftbound"))?.first?.cards == ["\(key)|main|2"] },
                       "\(String(describing: try? storedDecks(game: "riftbound")))")
@@ -475,9 +477,8 @@ final class DecksFlowTests: UITestCase {
             as? [[String: Any]])
         XCTAssertEqual(stored.first?["name"] as? String, "Dockside Lock-Up")
 
-        app.toolbars.buttons["Back"].click()
         let cell = element(app, "deck-cell-\(key)-main")
-        XCTAssertTrue(cell.waitForExistence(timeout: 10), "no deck cell after Back")
+        XCTAssertTrue(cell.waitForExistence(timeout: 10), "no row beside the search")
         XCTAssertTrue(waitUntil { cell.label.hasPrefix("Dockside Lock-Up, ×2") }, cell.label)
         XCTAssertEqual(text(element(app, "deck-section-main")), "Main Deck · 2")
         shot("decks-21-deck-after-search")
@@ -495,13 +496,12 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(element(app, "deck-cell-swiftwind panther warrior-main").waitForExistence(timeout: 20))
         XCTAssertTrue(waitUntilSynced(app))                       // the Yu-Gi-Oh! index is read
         let key = "stardust dragon"
-        openSearch(app, button: "deck-add-cards", text: "stardust", cardKey: key)
+        search(app, text: "stardust", cardKey: key)
         element(app, "deck-add-plus-\(key)").click()
-        XCTAssertTrue(waitUntil { self.text(self.element(app, "deck-add-value-\(key)")) == "1" })
+        XCTAssertTrue(waitUntil { self.deckCopies(app, key) == "1" })
         XCTAssertTrue(waitUntil { (try? self.storedDecks(game: "yu-gi-oh"))?.first?.cards
                 == ["swiftwind panther warrior|main|1", "\(key)|extra|1"] },
                       "\(String(describing: try? storedDecks(game: "yu-gi-oh")))")
-        app.toolbars.buttons["Back"].click()
         let cell = reveal(app, "deck-cell-\(key)-extra")
         XCTAssertTrue(cell.label.hasPrefix("Stardust Dragon, ×1"), cell.label)
         XCTAssertEqual(text(element(app, "deck-section-extra")), "Extra Deck · 1")
@@ -1381,7 +1381,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(waitUntilSynced(app))
         let status = app.staticTexts["status-line"]
         XCTAssertFalse(text(status).contains("sharing decision"), text(status))
-        openSearch(app, button: "deck-empty-add-cards", text: "kai", cardKey: key)
+        search(app, text: "kai", cardKey: key)
         element(app, "deck-add-plus-\(key)").click()
         XCTAssertTrue(waitUntil { self.text(status) == "1 card needs a sharing decision." }, text(status))
         XCTAssertEqual(app.sheets.count, 0, "a dialog opened")
@@ -1397,7 +1397,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertEqual(try storedSharing(game: "riftbound"), [:], "the app answered for the user")
     }
 
-    // MARK: The list view (phase 6A feedback 1, A57, A58)
+    // MARK: The compact rows (efficiency step 5; before it the list view, A57, A58)
 
     /// Two Riftbound decks: rb1 with Kai'Sa ×2 (1 owned: 1 missing), Dockside Lock-Up ×1 (3 owned) and Calm Rune ×12 (basic,
     /// none owned); rb9 with Dockside Lock-Up ×1.
@@ -1413,10 +1413,9 @@ final class DecksFlowTests: UITestCase {
                     "cards": [{"cardKey": "dockside lock up", "name": "Dockside Lock-Up", "section": "main", "count": 1}]}]}
         """
 
-    /// A deck card's element is a list row (one line, 44 pt tall, across the column), not a gallery cell (a picture over
-    /// its texts, 150 pt wide at least).
+    /// A deck card's element is a row (one line of 26 pt), not a gallery cell (a picture over its texts).
     private func isRow(_ element: XCUIElement) -> Bool {
-        element.exists && element.frame.height < 60 && element.frame.width > 250
+        element.exists && element.frame.height < 40
     }
 
     private func isCell(_ element: XCUIElement) -> Bool {
@@ -1436,9 +1435,10 @@ final class DecksFlowTests: UITestCase {
         try Data(contentsOf: try XCTUnwrap(root).appending(path: "user/\(game).json"))
     }
 
-    /// A57, A58, Review Focus 1, 2 and 5: the toolbar's switch shows the deck as a list: each card one row with the
-    /// gallery's label; two fast `+` both count; a row's card page and Back keep the list; the search text stays across a
-    /// switch; another deck and a relaunch show the list; the switch itself writes nothing to the user folder.
+    /// The first time the deck shows its rows, each with the gallery's label; the toolbar's switch shows the gallery and the
+    /// rows again and writes nothing to the user folder; two fast `+` both count; a row's card page and Back keep the rows;
+    /// the filter's text (with the card search hidden) stays across a switch; another deck and a relaunch show the view
+    /// chosen last.
     func testTheDeckListView() throws {
         let app = try launch(game: "riftbound", extra: ["-screen", "deck:rb1"]) { _ in
             try self.writeUserFile(game: "riftbound", json: Self.listDecks)
@@ -1448,7 +1448,9 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(kaisa.waitForExistence(timeout: 20))
         XCTAssertTrue(waitUntilSynced(app))
         XCTAssertTrue(waitUntil { kaisa.label.hasPrefix("Kai'Sa, Rebel, ×2 · 1 missing, ") }, kaisa.label)
-        XCTAssertTrue(isCell(kaisa), "the first time is not the gallery: \(kaisa.frame)")
+        XCTAssertTrue(isRow(kaisa), "the first time is not the rows: \(kaisa.frame)")
+        viewSegment(app, "gallery").click()
+        XCTAssertTrue(waitUntil { self.isCell(kaisa) }, "no gallery: \(kaisa.frame)")
         let galleryLabel = kaisa.label
         let dockside = reveal(app, "deck-cell-dockside lock up-main")
         let docksideLabel = dockside.label
@@ -1481,7 +1483,7 @@ final class DecksFlowTests: UITestCase {
         for _ in 0..<6 { screen.scroll(byDeltaX: 0, deltaY: 200) }  // back to the top: Kai'Sa's row in the picture
         shot("decks-list-01")
 
-        // Review Focus 2: a row's card page, then Back: still the list.
+        // A row's card page, then Back: still the list.
         openPage(reveal(app, kaisaID))
         let page = element(app, "card-page")
         XCTAssertTrue(page.waitForExistence(timeout: 10), "a list row opens no card page")
@@ -1490,8 +1492,11 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { !page.exists }, "Back left the card page")
         XCTAssertTrue(waitUntil { self.isRow(kaisa) }, "Back left the list: \(kaisa.frame)")
 
-        // The search text stays across a switch.
+        // The deck's own filter is there without the card search; its text stays across a switch.
+        XCTAssertFalse(app.searchFields.firstMatch.exists, "two search fields")
+        element(app, "deck-search-toggle").click()
         let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "no filter without the card search")
         search.click()
         search.typeText("dock")
         XCTAssertTrue(waitUntil { !kaisa.exists }, "the search shows Kai'Sa")
@@ -1521,12 +1526,10 @@ final class DecksFlowTests: UITestCase {
         shot("decks-list-02-after-relaunch")
     }
 
-    /// Review Focus 3: a 60-character card name truncates inside its row; the price column and the row's `+` stay whole
-    /// and inside the 900 pt window.
+    /// A long card name is cut inside its row; "missing" and the row's control stay whole and inside the 900 pt window.
     func testALongNameInTheDeckList() throws {
         let long = "Vanished Cards of the Extraordinarily Long Riftbound Archive"
         XCTAssertEqual(long.count, 60)
-        // 60 characters fit the Mac's row at 900 pt; this one does not, so its name is cut.
         let longer = String(repeating: "Extraordinarily Long Name ", count: 5)
         XCTAssertEqual(longer.count, 130)
         let app = try launch(game: "riftbound", extra: ["-screen", "deck:rb2"]) { _ in
@@ -1540,24 +1543,22 @@ final class DecksFlowTests: UITestCase {
         }
         XCTAssertTrue(element(app, "deck-cell-kai sa rebel-main").waitForExistence(timeout: 20))
         XCTAssertTrue(waitUntilSynced(app))
-        viewSegment(app, "list").click()
         let row = reveal(app, "deck-cell-vanished long-main")
         XCTAssertTrue(waitUntil { self.isRow(row) }, "no list row: \(row.frame)")
         XCTAssertEqual(row.label, "\(long), ×1, no price")
+        row.hover()                                              // the row makes room for its control
         let plus = reveal(app, "deck-cell-plus-vanished long-main")
         assertInWindow(app, row)
         assertInWindow(app, plus)
         assertInWindow(app, reveal(app, "deck-cell-minus-vanished long-main"))
-        XCTAssertLessThanOrEqual(row.frame.maxX, plus.frame.minX, "the row runs under its control")
-        XCTAssertEqual(row.frame.height, 44, accuracy: 2)
-        let kaisa = reveal(app, "deck-cell-kai sa rebel-main")
-        XCTAssertEqual(kaisa.frame.maxX, row.frame.maxX, accuracy: 1, "the rows' price columns do not line up")
+        XCTAssertLessThanOrEqual(row.frame.maxX, element(app, "deck-cell-minus-vanished long-main").frame.minX,
+                                 "the row runs under its control")
+        XCTAssertEqual(row.frame.height, 26, accuracy: 2)
         let cut = reveal(app, "deck-cell-vanished longer-main"), cutPlus = reveal(app, "deck-cell-plus-vanished longer-main")
         assertInWindow(app, cut)
         assertInWindow(app, cutPlus)
-        XCTAssertEqual(cut.frame.height, 44, accuracy: 2)
-        XCTAssertEqual(cut.frame.maxX, row.frame.maxX, accuracy: 1, "a cut name pushes the price column")
-        XCTAssertLessThanOrEqual(cut.frame.maxX, cutPlus.frame.minX)
+        XCTAssertEqual(cut.frame.height, 26, accuracy: 2)
+        XCTAssertEqual(app.windows.firstMatch.frame.width, 900, accuracy: 1, "a long name widened the window")
         shot("decks-list-03-long-name")
     }
 
@@ -1574,7 +1575,6 @@ final class DecksFlowTests: UITestCase {
         }
         XCTAssertTrue(element(app, "deck-cell-kai sa rebel-main").waitForExistence(timeout: 20))
         XCTAssertTrue(waitUntilSynced(app))
-        viewSegment(app, "list").click()
         let gone = reveal(app, "deck-cell-vanished card-main")
         XCTAssertTrue(waitUntil { self.isRow(gone) }, "no list row: \(gone.frame)")
         XCTAssertTrue(waitUntil { gone.label == "Vanished Card, ×1, no price" }, gone.label)

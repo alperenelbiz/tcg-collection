@@ -19,6 +19,13 @@ final class CatalogScreenState {
     /// one batched call per search; a cell's kind comes from them (`CardKinds.deckKind`), not from its cover alone, which
     /// a filter chose. A card without an entry has no kind yet: its count control is off.
     var deckPrintings: [String: [ProductRecord]] = [:]
+    /// What `cards` were found for. The list trails the typing: a deck's search adds its first card only while they agree.
+    private(set) var searched: Searched?
+
+    struct Searched: Equatable {
+        let text: String
+        let filter: CardFilter
+    }
 
     init(gameID: String, search: String) {
         self.gameID = gameID
@@ -29,9 +36,42 @@ final class CatalogScreenState {
     /// cards with their controls off. Printings that could not be read (nil) keep the last good read: an earlier read is
     /// not overwritten, and the next appearance of the screen searches (and reads) again (final fix B9). An unchanged
     /// value is not written, so nothing redraws on a return to the screen.
-    func show(_ shown: [CardSummary], printings: [String: [ProductRecord]]?) {
+    func show(_ shown: [CardSummary], printings: [String: [ProductRecord]]?, for found: Searched? = nil) {
         if let printings, deckPrintings != printings { deckPrintings = printings }
         if cards != shown { cards = shown }
+        if searched != found { searched = found }
+    }
+
+    static let limit = 300
+
+    /// The cards of `text` and `filter`, one more than the limit when there are more. For a deck the best name comes first
+    /// (`DeckSearchOrder`), also one the limit cut off.
+    static func find(_ text: String, filter: CardFilter, game: String, forDeck: Bool, reader: CatalogStore) async -> [CardSummary] {
+        let found = (try? await reader.search(game: game, text: text, filter: filter, limit: limit + 1)) ?? []
+        guard forDeck else { return found }
+        var exact: [ProductRecord] = []
+        let key = CardName.searchKey(text)
+        if !key.isEmpty, filter == CardFilter() { exact = (try? await reader.printings(game: game, cardKey: key)) ?? [] }
+        return DeckSearchOrder.ranked(DeckSearchOrder.with(exact: exact, in: found), text: text)
+    }
+
+    /// Searches what the field and the menus say now. An overtaken search shows nothing.
+    func search(model: AppModel, forDeck: Bool) async {
+        let game = model.gameID, asked = Searched(text: text, filter: filter)
+        let found = await Self.find(asked.text, filter: asked.filter, game: game, forDeck: forDeck, reader: model.reader)
+        let empty = found.isEmpty ? (try? await model.reader.progress(game: game))?.fetched == 0 : false
+        guard !Task.isCancelled else { return }
+        let shown = Array(found.prefix(Self.limit))
+        // A deck's search: the printings of the cards shown, in one call for the whole result, off the main thread
+        // (`reader`), before the cells show, so a cell's kind is the card page's. A failed read gives nil (`show`).
+        var printings: [String: [ProductRecord]]?
+        if forDeck {
+            printings = try? await model.reader.printings(game: game, cardKeys: shown.map(\.id))
+            guard !Task.isCancelled else { return }
+        }
+        show(shown, printings: printings, for: asked)
+        hasMore = found.count > Self.limit
+        catalogEmpty = empty
     }
 
     /// How many of the three menus (Set, Rarity, Type) have a choice. The search text is not a filter.
@@ -66,7 +106,6 @@ final class CatalogMemory {
 /// <deck name>", and under every cell a `CountControl` with the deck's copies of the card over all its sections. A press on
 /// a cell selects its card; the caller puts the card panel beside it (`cardInspector`).
 struct CatalogSearchView: View {
-    private static let limit = 300
     /// Placeholder cells while the first search runs: about one window of the gallery.
     private static let placeholders = 12
 
@@ -77,7 +116,6 @@ struct CatalogSearchView: View {
     /// "Rebuild catalog…" asked for its question: All cards has the Mac's Catalog menu. Nil: no menu.
     var confirmRebuild: Binding<Bool>? = nil
     @State private var sets: [SetRecord] = []
-    @State private var confirmReset = false
 
     var body: some View {
         framed(content
@@ -146,7 +184,7 @@ struct CatalogSearchView: View {
         if let cards = state.cards, cards.isEmpty {
             Group {
                 if state.catalogEmpty {
-                    emptyCatalog
+                    EmptyCatalogMessage()
                 } else {
                     EmptyMessage(sentence: state.text.trimmingCharacters(in: .whitespaces).isEmpty
                                  ? "No card matches these filters."
@@ -201,10 +239,32 @@ struct CatalogSearchView: View {
                     price: model.prices.cheapest(game: card.cover.gameID, productIDs: card.productIDs))
     }
 
-    /// The game has no card at all. "Downloading" only while a sync runs; otherwise the reason, and a way to try again.
-    /// With no store file open (P8), the reason and a reset that the next launch does (not for a lack of disk space).
-    /// One sentence and at most one action each; the status line below the sidebar keeps the details (progress, reason).
-    @ViewBuilder private var emptyCatalog: some View {
+    private var subtitle: String {
+        guard let cards = state.cards else { return "" }
+        if state.hasMore { return "\(CatalogScreenState.limit)+ cards" }
+        return cards.count == 1 ? "1 card" : "\(cards.count) cards"
+    }
+
+    private func search() async {
+        // Debounce: a new key cancels this task while it sleeps.
+        try? await Task.sleep(for: .milliseconds(300))
+        guard !Task.isCancelled else { return }
+        await state.search(model: model, forDeck: deckID != nil)
+    }
+
+    private func loadSets() async {
+        sets = (try? await model.reader.sets(game: model.gameID)) ?? []
+    }
+}
+
+/// The game has no card at all. "Downloading" only while a sync runs; otherwise the reason, and a way to try again.
+/// With no store file open (P8), the reason and a reset that the next launch does (not for a lack of disk space).
+/// One sentence and at most one action each; the status line below the sidebar keeps the details (progress, reason).
+struct EmptyCatalogMessage: View {
+    @Environment(AppModel.self) private var model
+    @State private var confirmReset = false
+
+    var body: some View {
         if model.storeFailure != nil {
             Group {
                 if model.catalogResetRequested {
@@ -237,38 +297,6 @@ struct CatalogSearchView: View {
                 Button("Try again") { Task { await model.refresh(rebuild: false) } }
             }
         }
-    }
-
-    private var subtitle: String {
-        guard let cards = state.cards else { return "" }
-        if state.hasMore { return "\(Self.limit)+ cards" }
-        return cards.count == 1 ? "1 card" : "\(cards.count) cards"
-    }
-
-    private func search() async {
-        // Debounce: a new key cancels this task while it sleeps.
-        try? await Task.sleep(for: .milliseconds(300))
-        guard !Task.isCancelled else { return }
-        let game = model.gameID
-        // One card more than shown tells whether there are more.
-        let found = (try? await model.reader.search(game: game, text: state.text, filter: state.filter, limit: Self.limit + 1)) ?? []
-        let empty = found.isEmpty ? (try? await model.reader.progress(game: game))?.fetched == 0 : false
-        guard !Task.isCancelled else { return }
-        let shown = Array(found.prefix(Self.limit))
-        // A deck's search: the printings of the cards shown, in one call for the whole result, off the main thread
-        // (`reader`), before the cells show, so a cell's kind is the card page's. A failed read gives nil (`show`).
-        var printings: [String: [ProductRecord]]?
-        if deckID != nil {
-            printings = try? await model.reader.printings(game: game, cardKeys: shown.map(\.id))
-            guard !Task.isCancelled else { return }
-        }
-        state.show(shown, printings: printings)
-        state.hasMore = found.count > Self.limit
-        state.catalogEmpty = empty
-    }
-
-    private func loadSets() async {
-        sets = (try? await model.reader.sets(game: model.gameID)) ?? []
     }
 }
 
@@ -341,7 +369,8 @@ private struct DeckSearchField: ViewModifier {
 }
 #endif
 
-private nonisolated struct SearchKey: Equatable {
+/// What a search is run again for.
+nonisolated struct SearchKey: Equatable {
     let text: String
     let filter: CardFilter
     let catalogVersion: Int
@@ -362,7 +391,7 @@ struct ClearFiltersButton: View {
 }
 
 /// A toolbar menu that holds a picker with "All" and the choices. Its label is the title, or the choice made.
-private struct FilterMenu<Value: Hashable>: View {
+struct FilterMenu<Value: Hashable>: View {
     let title: String
     @Binding var selection: Value?
     let choices: [(value: Value, name: String)]

@@ -28,6 +28,8 @@ nonisolated enum Theme {
     static let risk = Color(hex: "#E5484D")
     /// The 1 pt outline of the message after a change: it may lie over a control of the same `raised` surface.
     static let messageOutline = faint.opacity(0.35)
+    /// The round `+` on a picture under the pointer.
+    static let addButtonHover = Color(hex: "#444446")
 
     // MARK: Sizes (points)
 
@@ -91,14 +93,21 @@ nonisolated enum Theme {
     #else
     static let chartHeight: CGFloat = 132
     #endif
-    /// The deck page's list (phase 6A feedback 1, A57): a row's height on the Mac (one line), the picture's height in a
-    /// row (card proportion 63 : 88; 32 pt on the Mac, 40 pt on the iPhone, where it spans the row's two lines), its
-    /// corner radius, and the gap between the picture and the name.
-    static let deckRowHeight: CGFloat = 44
+    /// The deck page's list. The Mac: one compact line per card, the count's column, and a column's gap. The iPhone (phase 6A
+    /// feedback 1, A57): the picture's height in a row (card proportion 63 : 88; it spans the row's two lines). Then the
+    /// picture's corner radius, and the gap between two parts of a row.
     #if os(iOS)
     static let deckRowPictureHeight: CGFloat = 40
     #else
-    static let deckRowPictureHeight: CGFloat = 32
+    static let deckRowHeight: CGFloat = 26
+    static let deckRowCountWidth: CGFloat = 26
+    /// The deck's card search: narrower cells than the gallery's, so its smallest pane has two columns; the round `+` on a
+    /// picture and the badge with the deck's copies.
+    static let deckSearchCellMinWidth: CGFloat = 112
+    static let deckSearchGap: CGFloat = 14
+    static let deckSearchButton: CGFloat = 30
+    static let deckSearchBadge: CGFloat = 26
+    static let deckSearchFieldHeight: CGFloat = 32
     #endif
     static let deckRowPictureRadius: CGFloat = 3
     static let deckRowGap: CGFloat = 12
