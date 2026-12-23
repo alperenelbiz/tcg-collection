@@ -144,13 +144,33 @@ struct ChangeNameTests {
         expect(one, three, "Mark 2 Anger for Sale", "Marked 2 Anger for sale", .forSale(normal))
     }
 
+    @Test func aLoweredForSaleCountTakesCopiesOffSale() {
+        let three = file { $0.forSale = [SaleEntry(productID: 7, finish: "Normal", count: 3, name: "Anger")] }
+        let two = file { $0.forSale = [SaleEntry(productID: 7, finish: "Normal", count: 2, name: "Anger")] }
+        expect(three, two, "Take Anger off Sale", "Took Anger off sale", .forSale(normal))
+    }
+
+    @Test func severalForSaleCountsAreAChange() {
+        let two = file {
+            $0.forSale = [SaleEntry(productID: 7, finish: "Normal", count: 1, name: "Anger"),
+                          SaleEntry(productID: 8, finish: "Foil", count: 1, name: "Anger")]
+        }
+        expect(GameUserFile(), two, "Change", "Changed")
+    }
+
     @Test func oneWantedCountIsNamed() {
         let one = file { $0.wanted = [WantedEntry(cardKey: "anger", name: "Anger", count: 1)] }
         let pinned = file {
             $0.wanted = [WantedEntry(cardKey: "anger", name: "Anger", count: 1, pinProductID: 7, pinFinish: "Normal")]
         }
-        expect(GameUserFile(), one, "Want Anger", "Added Anger to Wanted", .wanted("anger"))
-        expect(pinned, GameUserFile(), "Stop Wanting Anger", "Removed Anger from Wanted", .wanted("anger"))
+        expect(GameUserFile(), one, "Add Anger to Wanted", "Added Anger to Wanted", .wanted("anger"))
+        expect(pinned, GameUserFile(), "Remove Anger from Wanted", "Removed Anger from Wanted", .wanted("anger"))
+    }
+
+    @Test func aLoweredWantedCountIsARemoval() {
+        let three = file { $0.wanted = [WantedEntry(cardKey: "anger", name: "Anger", count: 3)] }
+        let two = file { $0.wanted = [WantedEntry(cardKey: "anger", name: "Anger", count: 2)] }
+        expect(three, two, "Remove Anger from Wanted", "Removed Anger from Wanted", .wanted("anger"))
     }
 
     @Test func aPinIsAPrintingChange() {
@@ -178,6 +198,11 @@ struct ChangeNameTests {
                "Add 1 Card", "Added 1 card", .owned(normal))
         expect(GameUserFile(), file { $0.collection = [row(normal, 3, name: "")] },
                "Add 3 Cards", "Added 3 cards", .owned(normal))
+    }
+
+    @Test func anEntryThatLostItsNameTakesTheEarlierOne() {
+        expect(file { $0.collection = [row(normal, 1)] }, file { $0.collection = [row(normal, 2, name: "")] },
+               "Add Anger", "Added Anger", .owned(normal))
     }
 
     @Test func anImportCountsItsCards() {

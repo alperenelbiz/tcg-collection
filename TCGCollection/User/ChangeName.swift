@@ -133,8 +133,8 @@ nonisolated struct ChangeName: Equatable, Sendable {
         guard changes.count == 1, let change = changes.first else { return nil }
         let cards = change.counted, subject = ChangeSubject.wanted(change.key)
         return change.isMore
-            ? ChangeName(menu: "Want \(cards.menu)", done: "Added \(cards.done) to Wanted", subject: subject)
-            : ChangeName(menu: "Stop Wanting \(cards.menu)", done: "Removed \(cards.done) from Wanted",
+            ? ChangeName(menu: "Add \(cards.menu) to Wanted", done: "Added \(cards.done) to Wanted", subject: subject)
+            : ChangeName(menu: "Remove \(cards.menu) from Wanted", done: "Removed \(cards.done) from Wanted",
                          subject: subject)
     }
 
