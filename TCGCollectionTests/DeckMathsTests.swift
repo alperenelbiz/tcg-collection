@@ -491,7 +491,12 @@ struct DeckMathsTests {
         let theDeck = deck([card("a", "main", 2), card("b", "main", 3), card("b", "side", 1)])
         let some = sections(theDeck, game: yugioh, printings: printings,
                             prices: [1: ShownPrice(amount: 1.25, isLow: false)])
-        #expect(DeckMaths.totals(some) == "6 cards · $2.50 total + 1 without a price · 6 missing · $2.50 to complete + 1 without a price")
+        // Said once, beside the worth; the missing part says it itself when the worth is held back.
+        #expect(DeckMaths.totals(some) == "6 cards · $2.50 total + 1 without a price · 6 missing · $2.50 to complete")
+        #expect(DeckMaths.totals(some, showsWorth: false) == "6 cards · 6 missing · $2.50 to complete + 1 without a price")
+        let owned = sections(theDeck, game: yugioh, printings: printings, owned: ["a": 2],
+                             prices: [1: ShownPrice(amount: 1.25, isLow: false)])
+        #expect(DeckMaths.totals(owned) == "6 cards · $2.50 total + 1 without a price · 4 missing")
         let none = sections(theDeck, game: yugioh, printings: printings)
         #expect(DeckMaths.totals(none) == "6 cards · 6 missing · 2 without a price")
     }

@@ -54,6 +54,21 @@ import Testing
         #expect(clock.now - second >= .milliseconds(590))
     }
 
+    /// What the iPhone's gesture must not undo behind: a root sheet, the 90-day dialog, a view's own dialog.
+    @Test func aDialogCoversUndo() async {
+        let model = await model()
+        #expect(!model.coversUndo)
+        let dialog = UUID()
+        model.coveringDialogs.insert(dialog)
+        #expect(model.coversUndo)
+        model.coveringDialogs.remove(dialog)
+        model.asksBackfill = true
+        #expect(model.coversUndo)
+        model.asksBackfill = false
+        model.showsSharing = true
+        #expect(model.coversUndo)
+    }
+
     @Test func aGameSwitchHidesTheMessage() async {
         let model = await model()
         addAnger(model)

@@ -103,6 +103,7 @@ struct ForSaleView: View {
             .launchPDF(state.export, screen: .forSale, ready: launchReady, model: model) { pdfJob(all) }
             // Plain buttons: selling is what the dialog is for, not a mistake to warn about (the system's destructive red
             // on its dark fill reads badly).
+            .coversUndo(sold.isOpen)
             .confirmationDialog(dialog?.title ?? "", isPresented: Binding(get: { sold.isOpen }, set: { if !$0 { sold.dismissed() } }),
                                 titleVisibility: .visible, presenting: dialog) { dialog in
                 ForEach(dialog.choices, id: \.self) { choice in

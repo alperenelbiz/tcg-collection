@@ -356,6 +356,11 @@ final class AppModel {
     var pasting: PasteDeckModel?
     /// Wanted's "Decisions (n)…" asked for the sheet "Sharing decisions" (`SharingSheet`, E7).
     var showsSharing = false
+    /// The dialogs and sheets open whose state is a view's own (`View.coversUndo`), one id each.
+    var coveringDialogs: Set<UUID> = []
+    /// Something is presented over the root, so the iPhone's undo gesture must not change what lies under it. Wider than
+    /// `showsSheet`, which also gates imports and the Sold dialog's reopening.
+    var coversUndo: Bool { showsSheet || asksBackfill || !coveringDialogs.isEmpty }
     /// Each game's names for a paste's unknown names, kept for the run per catalog version (final fix B1).
     @ObservationIgnored private(set) lazy var pasteNames = PasteNames(container: reader.modelContainer)
     /// "Paste a deck…" of the New Deck sheet: the name and format typed there. The paste sheet opens with them once the New

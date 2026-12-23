@@ -189,9 +189,10 @@ private struct UndoGestureKeeper: View {
         let redoName: ChangeName?
     }
 
-    /// No name under a sheet: `AppModel.undo` does nothing there, and the manager would still use up its action.
+    /// No name under a sheet or a dialog: the gesture must not change what lies under it, and an action the manager
+    /// runs for nothing would be used up.
     private var key: Key {
-        let library = model.library, game = model.gameID, covered = model.showsSheet
+        let library = model.library, game = model.gameID, covered = model.coversUndo
         return Key(manager: manager.map(ObjectIdentifier.init), game: game, changes: library.changesSaid,
                    undoName: covered ? nil : library.undoName(game: game),
                    redoName: covered ? nil : library.redoName(game: game))

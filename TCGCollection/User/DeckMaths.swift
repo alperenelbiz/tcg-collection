@@ -200,19 +200,23 @@ nonisolated enum DeckMaths {
         }
     }
 
-    /// `60 cards · $96.20 total · 7 missing · $41.50 to complete`: the cards, what the whole deck is worth (`worth`), the
-    /// missing copies and their price (missing × the card's cheapest price; a low price counts as its amount). Cards with missing copies and no price are counted after it
-    /// (`CollectionList.priceTail`): `… · $10.24 to complete + 1 without a price`, or `… · 2 without a price`. Nothing is
-    /// said of missing copies when there are none, nor of the worth when no card has a price.
-    static func totals(_ sections: [DeckSectionView]) -> String {
+    /// `60 cards · $96.20 total · 7 missing · $41.50 to complete`: the cards, what the whole deck is worth (`worth`; left
+    /// out with `showsWorth` false), the missing copies and their price (missing × the card's cheapest price; a low price
+    /// counts as its amount). Cards without a price are counted once: beside the worth when it is said, else after the
+    /// missing copies that have none (`CollectionList.priceTail`): `… · $10.24 to complete + 1 without a price`, or
+    /// `… · 2 without a price`. Nothing is said of missing copies when there are none, nor of the worth when no card has a
+    /// price.
+    static func totals(_ sections: [DeckSectionView], showsWorth: Bool = true) -> String {
         let cards = sections.reduce(0) { $0 + $1.count }
-        let head = ["\(cards) \(cards == 1 ? "card" : "cards")", worth(sections)].compactMap { $0 }.joined(separator: " · ")
+        let worth = showsWorth ? worth(sections) : nil
+        let head = ["\(cards) \(cards == 1 ? "card" : "cards")", worth].compactMap { $0 }.joined(separator: " · ")
         let lines = sections.flatMap { $0.groups.flatMap(\.lines) }.filter { $0.missing > 0 }
         let missing = lines.reduce(0) { $0 + $1.missing }
         guard missing > 0 else { return head }
         let priced = lines.filter { $0.price != nil }
         let sum = priced.isEmpty ? nil : priced.reduce(0.0) { $0 + ($1.price?.amount ?? 0) * Double($1.missing) }
-        let unpriced = Set(lines.filter { $0.price == nil }.map(\.card.cardKey)).count
+        // A card with no price on any printing has none under its cell either, so the worth has counted it.
+        let unpriced = worth == nil ? Set(lines.filter { $0.price == nil }.map(\.card.cardKey)).count : 0
         let money = CollectionList.priceTail(sum: sum, unpriced: 0).map { "\($0) to complete" }
         let tail = [money, CollectionList.priceTail(sum: nil, unpriced: unpriced)].compactMap { $0 }.joined(separator: " + ")
         return [head, "\(missing) missing", tail].filter { !$0.isEmpty }.joined(separator: " · ")

@@ -224,6 +224,12 @@ nonisolated enum DeckPage {
         return listed == nil ? .loading : .list
     }
 
+    /// The page's totals line. The worth waits while the page says the catalog is still downloading, so that it never
+    /// leaves out cards that are only not read yet.
+    static func totals(_ content: DeckContent) -> String {
+        DeckMaths.totals(content.sections, showsWorth: content.note != CollectionList.catalogDownloading)
+    }
+
     /// D8: `×3`, or `×3 · 2 missing`; a basic card never says "missing".
     static func countText(_ line: DeckLine) -> String {
         line.missing > 0 && !line.isBasic ? "×\(line.card.count) · \(line.missing) missing" : "×\(line.card.count)"
@@ -545,6 +551,8 @@ struct DeckView: View {
                 DeckExportSheet(deckName: content.deckName, text: content.text)
                     .preferredColorScheme(.dark)
             }
+            .coversUndo(state.exporting != nil)
+            .coversUndo(state.confirmsDelete)
             .confirmationDialog("Delete \(deck?.name ?? "this deck")?", isPresented: $state.confirmsDelete,
                                 titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
@@ -582,7 +590,7 @@ struct DeckView: View {
 
     private func subtitle(_ phase: DeckPhase, listed: DeckContent?) -> String {
         switch phase {
-        case .list: listed.map { DeckMaths.totals($0.sections) } ?? ""
+        case .list: listed.map(DeckPage.totals) ?? ""
         case .empty: "0 cards"
         default: ""
         }
