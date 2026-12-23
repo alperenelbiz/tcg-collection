@@ -416,6 +416,10 @@ final class DeckScreenState {
     var path = NavigationPath()
     var selected: CardSelection?
     let join = DeckJoin()
+    /// The button of the summary that is pressed in; the other cards are faded.
+    var focus: DeckFocus?
+    /// The iPhone's deck panel in "Add cards" shows the whole deck.
+    var panelOpen = false
     /// "Add cards": the catalog search pushed on this deck's stack (search text, filters, results), kept with the deck.
     let search: CatalogScreenState
     /// "Rename…" is open.
@@ -628,13 +632,13 @@ struct DeckView: View {
                 if shown.isEmpty {
                     EmptyMessage(sentence: "No card matches \"\(state.text)\".")
                 } else {
-                    sections(shown, deck: deck, format: game.format(deck.format))
+                    sections(shown, deck: deck, format: game.format(deck.format), summary: DeckPage.summary(listed, deck: deck, game: game))
                 }
             }
         }
     }
 
-    private func sections(_ sections: [DeckSectionView], deck: Deck, format: DeckFormat) -> some View {
+    private func sections(_ sections: [DeckSectionView], deck: Deck, format: DeckFormat, summary: DeckSummary) -> some View {
         let canChange = model.library.canChange(game: state.gameID), mode = model.deckViewMode
         let groups = sections.flatMap(\.groups)
         return ScrollView {
@@ -643,9 +647,10 @@ struct DeckView: View {
                     if index > 0 { RuleLine() }
                     DeckSectionBlock(section: section, warning: DeckPage.warning(section, deckHasCards: !deck.cards.isEmpty),
                                      mode: mode) { line in
-                        cell(line, format: format, canChange: canChange)
+                        cell(line, format: format, canChange: canChange, isFaded: summary.fades(line, focus: state.focus))
                     } row: { line in
-                        DeckListRow(line: line, format: format, canChange: canChange, selected: $state.selected) {
+                        DeckListRow(line: line, format: format, canChange: canChange,
+                                    isFaded: summary.fades(line, focus: state.focus), selected: $state.selected) {
                             step(by: $0, card: line.card)
                         }
                         .contextMenu { moveMenu(line.card, format: format, canChange: canChange) }
@@ -710,10 +715,11 @@ struct DeckView: View {
 
     /// D8: the cell, 8 pt, then one line with the card's count in its section (`−` at 1 takes the card out of the
     /// section). The control is off while the game cannot change. The context menu moves the card (D9).
-    private func cell(_ line: DeckLine, format: DeckFormat, canChange: Bool) -> some View {
+    private func cell(_ line: DeckLine, format: DeckFormat, canChange: Bool, isFaded: Bool) -> some View {
         let card = line.card, suffix = "\(card.cardKey)-\(card.section)"
         return VStack(alignment: .leading, spacing: 8) {
             DeckCell(line: line, selected: $state.selected)
+                .opacity(isFaded ? Theme.fadedOpacity : 1)
                 .accessibilityIdentifier("deck-cell-\(suffix)")
             HStack(spacing: 8) {
                 // `+` is off at 999 or more (the clamp never lowers a count; `−` always works).
@@ -766,13 +772,8 @@ struct DeckView: View {
         .disabled(!canChange)
     }
 
-    /// As on Wanted: the step goes onto the deck's current count of the card in that section, so two clicks before the
-    /// next render both count; 0 takes the card out of the section.
     private func step(by delta: Int, card: DeckCard) {
-        model.library.changeDeck(game: state.gameID, id: state.deckID) { deck in
-            let now = deck.cards.first { $0.id == card.id }?.count ?? 0
-            return DeckRules.setting(deck, count: now + delta, cardKey: card.cardKey, name: card.name, section: card.section)
-        }
+        model.stepDeckCard(card, by: delta, game: state.gameID, deck: state.deckID)
     }
 
     /// Moves the deck one step along the deck order, from the order at the click (not at the render).
@@ -850,7 +851,7 @@ struct DeckView: View {
 /// One section of the deck page: its name (15 pt semibold) and `· <count>` in `muted`, its warning right of it in `muted`
 /// (a warning is not a risk), then per group a 12 pt `muted` heading and the group's cells or rows (A58); "No cards" for an
 /// empty one.
-private struct DeckSectionBlock<Cell: View, Row: View>: View {
+struct DeckSectionBlock<Cell: View, Row: View>: View {
     let section: DeckSectionView
     let warning: String?
     /// A58: a group's cards as gallery cells (`cell`) or as list rows (`row`, A57).
@@ -945,6 +946,8 @@ struct DeckListRow: View {
     let line: DeckLine
     let format: DeckFormat
     let canChange: Bool
+    /// The summary's pressed button looks at other cards; the count control stays as it is.
+    var isFaded = false
     @Binding var selected: CardSelection?
     let step: (Int) -> Void
 
@@ -1044,6 +1047,7 @@ struct DeckListRow: View {
     /// those (no hit testing).
     @ViewBuilder
     private func cell(_ texts: some View) -> some View {
+        let texts = texts.opacity(isFaded ? Theme.fadedOpacity : 1)
         if let selection = line.selection {
             SelectableCell(selection: selection, selected: $selected) { texts }
             .accessibilityLabel(DeckPage.accessibilityText(line))
@@ -1105,6 +1109,15 @@ extension DeckLine {
 }
 
 extension AppModel {
+    /// One step of a deck line's count. As on Wanted, it goes onto the deck's current count of the card in that section, so
+    /// two clicks before the next render both count; 0 takes the card out of the section.
+    func stepDeckCard(_ card: DeckCard, by delta: Int, game: String, deck: String) {
+        library.changeDeck(game: game, id: deck) { deck in
+            let now = deck.cards.first { $0.id == card.id }?.count ?? 0
+            return DeckRules.setting(deck, count: now + delta, cardKey: card.cardKey, name: card.name, section: card.section)
+        }
+    }
+
     /// A card's kind for decks (`CardKinds.deckKind`: its first printing with a card type; for Yu-Gi-Oh! the YGOPRODeck
     /// type of this model's index first).
     func deckKind(game: GameDefinition, printings: [ProductRecord]) -> CardKind? {
