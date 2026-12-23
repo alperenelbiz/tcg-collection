@@ -235,7 +235,8 @@ struct CardPanel: View {
                 if finish != finishes.first { rowGap }
                 let count = owned[finish, default: 0]
                 row(finish, identifier: "card-finish-\(finish)") {
-                    CountControl(count: locked ? nil : count, label: finish, font: Theme.panelFont) {
+                    CountControl(count: locked ? nil : count, label: Self.controlName(selection, finish), key: finish,
+                                 font: Theme.panelFont) {
                         library.addCopies($0 - count, game: game, key: PrintingKey(productID: id, finish: finish), name: selection.savedName)
                     }
                 }
@@ -244,7 +245,7 @@ struct CardPanel: View {
             ForEach(CardPanelRules.forSaleRows(finishes: finishes, owned: owned, forSale: forSale), id: \.finish) { line in
                 let count = forSale[line.finish, default: 0]
                 row(line.title) {
-                    CountControl(count: locked ? nil : count, label: "\(line.finish) for sale",
+                    CountControl(count: locked ? nil : count, label: Self.controlName(selection, line.finish, forSale: true),
                                  maximum: owned[line.finish, default: 0], prefix: "sale", key: line.finish,
                                  font: Theme.panelFont) {
                         library.addForSale($0 - count, game: game, key: PrintingKey(productID: id, finish: line.finish),
@@ -272,7 +273,8 @@ struct CardPanel: View {
         } else { nil }
         row("Wanted", note: forDecks) {
             CountControl(count: locked ? nil : count, label: "wanted", prefix: "wanted", key: "",
-                         spoken: (remove: "Want one fewer", add: "Want one more"), font: Theme.panelFont) {
+                         spoken: (remove: "Want one fewer \(selection.name)", add: "Want one more \(selection.name)"),
+                         font: Theme.panelFont) {
                 library.addWanted($0 - count, game: game, cardKey: key, name: selection.product?.cardName ?? selection.name)
             }
         }
@@ -355,6 +357,11 @@ struct CardPanel: View {
     }
 
     // MARK: Pure parts
+
+    /// What VoiceOver reads on a count's `−` and `+` ("Add one Dockside Lock-Up, Normal"), as on the lists' cells.
+    static func controlName(_ selection: CardSelection, _ finish: String, forSale: Bool = false) -> String {
+        "\(selection.name), \(finish)" + (forSale ? ", for sale" : "")
+    }
 
     /// `21 · Rare · Creature`, without what the printing lacks.
     static func facts(_ product: ProductRecord) -> String {

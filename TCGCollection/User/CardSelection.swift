@@ -8,8 +8,8 @@ nonisolated enum CardPage: Hashable, Sendable {
 /// The card a list has selected: what the panel beside the list needs to show and change its counts. It is kept with the
 /// list's state, and outlives its cell: `−` to 0 takes a card out of the Collection, and the panel's `+` brings it back.
 nonisolated struct CardSelection: Hashable, Sendable {
-    /// The list's own id of the cell. A cell is the selected one when its id is this, whatever else changed since the click
-    /// (a new pin shows another printing in a Wanted cell).
+    /// The list's own id of the cell. A cell is the selected one when its id is this, whatever else changed since the click;
+    /// the selection then follows the cell (`following`).
     let id: String
     let gameID: String
     /// "" for a printing that left the catalog.
@@ -26,6 +26,8 @@ nonisolated struct CardSelection: Hashable, Sendable {
     /// card's other printings.
     let offersPrintings: Bool
     let page: CardPage
+    /// The printing was chosen in the panel's menu; it is not the cell's.
+    let isPicked: Bool
 
     /// A cell of a printing or a card that the catalog has.
     init(id: String, product: ProductRecord, cardKey: String, name: String, finish: String?, offersPrintings: Bool) {
@@ -45,7 +47,7 @@ nonisolated struct CardSelection: Hashable, Sendable {
     }
 
     private init(id: String, gameID: String, cardKey: String, name: String, productID: Int?, product: ProductRecord?,
-                 finish: String?, offersPrintings: Bool, page: CardPage) {
+                 finish: String?, offersPrintings: Bool, page: CardPage, isPicked: Bool = false) {
         self.id = id
         self.gameID = gameID
         self.cardKey = cardKey
@@ -55,6 +57,7 @@ nonisolated struct CardSelection: Hashable, Sendable {
         self.finish = finish
         self.offersPrintings = offersPrintings
         self.page = page
+        self.isPicked = isPicked
     }
 
     /// What a new row in the user's file is named: the printing's own name, with its bracket.
@@ -63,7 +66,23 @@ nonisolated struct CardSelection: Hashable, Sendable {
     /// The same cell on another printing of its card, chosen in the panel: the counts, the keys and the card page then mean
     /// that printing.
     func showing(_ printing: ProductRecord) -> CardSelection {
-        CardSelection(id: id, product: printing, cardKey: cardKey, name: name, finish: nil, offersPrintings: offersPrintings)
+        CardSelection(id: id, gameID: gameID, cardKey: cardKey, name: name, productID: printing.productID, product: printing,
+                      finish: nil, offersPrintings: offersPrintings,
+                      page: .card(CardTarget(gameID: gameID, cardKey: cardKey, startProductID: printing.productID)), isPicked: true)
+    }
+
+    /// The selection once its cell gives `cell`: the ring is on what the cell shows (a filter, a pin or a deck's line may
+    /// show another printing by now), so the panel and the keys must mean the same. A printing picked in the panel stays,
+    /// and so does a card whose cell is gone (nil).
+    func following(_ cell: CardSelection?) -> CardSelection {
+        guard let cell, cell.id == id, !isPicked else { return self }
+        return cell
+    }
+
+    /// What a press on `cell` selects: on the selected cell a printing picked in the panel stays.
+    static func pressing(_ cell: CardSelection, selected: CardSelection?) -> CardSelection {
+        guard let selected, selected.id == cell.id else { return cell }
+        return selected.following(cell)
     }
 }
 

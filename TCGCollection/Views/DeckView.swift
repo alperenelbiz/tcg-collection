@@ -922,7 +922,7 @@ private struct DeckCell: View {
         let cell = CardCell(content: CellContent(product: line.shown, name: line.name, left: DeckPage.countText(line),
                                                  price: line.shownPrice), selected: isSelected)
         if let selection {
-            SelectableCell(selection: selection, isSelected: isSelected, select: { selected = $0 }) { cell }
+            SelectableCell(selection: selection, selected: $selected) { cell }
                 .accessibilityLabel(DeckPage.accessibilityText(line))
         } else {
             cell
@@ -1045,7 +1045,7 @@ struct DeckListRow: View {
     @ViewBuilder
     private func cell(_ texts: some View) -> some View {
         if let selection = line.selection {
-            SelectableCell(selection: selection, isSelected: isSelected, select: { selected = $0 }) { texts }
+            SelectableCell(selection: selection, selected: $selected) { texts }
             .accessibilityLabel(DeckPage.accessibilityText(line))
             .accessibilityIdentifier("deck-cell-\(suffix)")
         } else {

@@ -189,6 +189,29 @@ final class CardSheetPhoneTests: PhoneUITestCase {
         shot("card-sheet-05-sold")
     }
 
+    /// A filter shows another printing in the selected cell: the open sheet follows.
+    func testTheOpenSheetFollowsItsCell() {
+        let app = launch(game: "yu-gi-oh", extra: ["-screen", "all-cards"])
+        func choose(_ rarity: String) {
+            app.buttons["catalog-more"].firstMatch.tap()
+            let menu = app.buttons["filter-rarity"].firstMatch
+            XCTAssertTrue(menu.waitForExistence(timeout: 5), "no Rarity in the menu")
+            menu.tap()
+            let choice = app.buttons[rarity].firstMatch
+            XCTAssertTrue(choice.waitForExistence(timeout: 5), "no \(rarity)")
+            choice.tap()
+            XCTAssertTrue(waitUntil(timeout: 10) { !choice.exists })
+        }
+        XCTAssertTrue(app.buttons["card-cell-swiftwind panther warrior"].firstMatch.waitForExistence(timeout: 30))
+        choose("Super Rare")
+        select(app, "card-cell-swiftwind panther warrior", title: "Swiftwind Panther Warrior")
+        let facts = app.staticTexts["card-panel-facts"].firstMatch
+        XCTAssertTrue(waitUntil(timeout: 10) { self.text(facts).contains("Super Rare") }, text(facts))
+        choose("Starlight Rare")
+        XCTAssertTrue(waitUntil(timeout: 10) { facts.exists && self.text(facts).contains("Starlight Rare") },
+                      facts.exists ? text(facts) : "the sheet closed")
+    }
+
     func testTheCardPageFromTheSheet() {
         let app = launchLists()
         let cell = app.buttons["collection-cell-722282-Foil"].firstMatch

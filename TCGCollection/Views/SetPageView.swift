@@ -327,7 +327,7 @@ struct SetPageView: View {
                                   left: SetMaths.leftText(count: count, finish: cell.finish), price: price)
         let selection = selection(of: cell), isSelected = selection.id == state.selected?.id
         return VStack(alignment: .leading, spacing: 8) {
-            SelectableCell(selection: selection, isSelected: isSelected, select: { state.selected = $0 }) {
+            SelectableCell(selection: selection, selected: $state.selected) {
                 CardCell(content: content, faded: SetPage.isFaded(count: count), selected: isSelected)
             }
             .accessibilityLabel(SetPage.label(name: product.name, count: count, finish: cell.finish, price: price))

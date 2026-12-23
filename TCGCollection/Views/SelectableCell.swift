@@ -1,20 +1,11 @@
 import SwiftUI
 
-private struct KeepsPlace<ID: Hashable>: ViewModifier {
-    @Binding var place: ID?
-    @Environment(AppModel.self) private var model
-
-    func body(content: Content) -> some View {
-        content.scrollPosition(id: $place, anchor: model.cardSheet == nil ? .top : .bottom)
-    }
-}
-
-/// A list's cell: a press selects its card, which the card panel then shows. On the Mac a double-click opens the card's page, and does not hold up the
-/// click: the first of the two has already selected. The caller gives the label and the identifier.
+/// A list's cell: a press selects its card, which the card panel then shows. On the Mac a double-click opens the card's page,
+/// and does not hold up the click: the first of the two has already selected. The caller gives the label and the identifier.
 struct SelectableCell<Content: View>: View {
     let selection: CardSelection
-    let isSelected: Bool
-    let select: (CardSelection) -> Void
+    /// The list's selected card.
+    @Binding var selected: CardSelection?
     @ViewBuilder let content: Content
 
     #if os(macOS)
@@ -22,21 +13,24 @@ struct SelectableCell<Content: View>: View {
     @Environment(\.galleryKeys) private var keys
     #endif
 
+    private var pressed: CardSelection { CardSelection.pressing(selection, selected: selected) }
+
     var body: some View {
+        let isSelected = selected?.id == selection.id
         #if os(iOS)
-        Button { select(selection) } label: { content }
+        Button { selected = pressed } label: { content }
             .buttonStyle(.plain)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
         #else
         Button {
-            select(selection)
+            selected = pressed
             // Not with a change of the selection: a click on the selected card brings the keys back from a text field.
             keys?.takeFocus()
         } label: { content }
             .buttonStyle(.plain)
-            .simultaneousGesture(TapGesture(count: 2).onEnded { openCardPage(selection.page) })
+            .simultaneousGesture(TapGesture(count: 2).onEnded { openCardPage(pressed.page) })
             .accessibilityAddTraits(isSelected ? .isSelected : [])
-            .accessibilityAction(named: "Card page") { openCardPage(selection.page) }
+            .accessibilityAction(named: "Card page") { openCardPage(pressed.page) }
         #endif
     }
 }
@@ -62,30 +56,69 @@ extension View {
         modifier(KeepsPlace(place: place))
     }
 
-    /// On a gallery's scroll view. The iPhone: room for the card sheet, with the selected card in sight above it
-    /// (`RoomForCardSheet`). The Mac: its keys while the gallery has the focus: the arrows move the selection, Return
-    /// opens the card's page, `+` and `-` change the owned copies of the selected printing (not where a list counts
-    /// something else: `changesOwned`). A click on a card gives it the focus; a text field keeps its own keys.
-    /// `groups`: the sizes of the grids of a page that has several; `columns`: 1 for rows, nil for a grid's own number. `selection` is nil for a cell that cannot be selected
-    /// (still pending): the arrows pass over it.
-    @ViewBuilder func followsSelection<Cell: Identifiable>(
+    /// On a gallery's scroll view. While the selected card has a cell in the list, the selection is what that cell shows.
+    /// The iPhone: room for the card sheet, with the selected card in sight above it (`RoomForCardSheet`). The Mac: its keys
+    /// while the gallery has the focus: the arrows move the selection, Return opens the card's page, `+` and `-` change the
+    /// owned copies of the selected printing (not where a list counts something else: `changesOwned`). A click on a card
+    /// gives it the focus; a text field keeps its own keys.
+    /// `groups`: the sizes of the grids of a page that has several; `columns`: 1 for rows, nil for a grid's own number.
+    /// `selection` is nil for a cell that cannot be selected (still pending): the arrows pass over it.
+    func followsSelection<Cell: Identifiable>(
         _ cells: [Cell], groups: [Int]? = nil, columns: Int? = nil, selected: Binding<CardSelection?>, changesOwned: Bool = true,
         selection: @escaping (Cell) -> CardSelection?
     ) -> some View {
-        #if os(macOS)
-        modifier(SelectionKeys(cells: cells, groups: groups ?? [cells.count], fixedColumns: columns, selected: selected, changesOwned: changesOwned,
-                               selection: selection))
-        #else
-        modifier(RoomForCardSheet(cells: cells, selected: selected.wrappedValue, selection: selection))
-        #endif
+        let now = SelectedCell(cells, selected: selected.wrappedValue, selection: selection)
+        return modifier(ListKeys(cells: cells, groups: groups, columns: columns, now: now, selected: selected,
+                                 changesOwned: changesOwned, selection: selection))
+            .onChange(of: now, initial: true) { _, now in
+                guard let old = selected.wrappedValue else { return }
+                let new = old.following(now.selection)
+                if new != old { selected.wrappedValue = new }
+            }
     }
 }
 
-#if os(macOS)
-private struct SelectionKeys<Cell: Identifiable>: ViewModifier {
+/// The cell of the selected card, as the list has it now.
+private struct SelectedCell: Equatable {
+    /// Its place among the list's cells; nil when the card has none.
+    var index: Int?
+    /// What it would select.
+    var selection: CardSelection?
+
+    init<Cell>(_ cells: [Cell], selected: CardSelection?, selection: (Cell) -> CardSelection?) {
+        guard let selected else { return }
+        for (index, cell) in cells.enumerated() {
+            if let found = selection(cell), found.id == selected.id {
+                self.index = index
+                self.selection = found
+                return
+            }
+        }
+    }
+}
+
+#if os(iOS)
+private struct ListKeys<Cell: Identifiable>: ViewModifier {
     let cells: [Cell]
-    let groups: [Int]
-    let fixedColumns: Int?
+    let groups: [Int]?
+    let columns: Int?
+    let now: SelectedCell
+    @Binding var selected: CardSelection?
+    let changesOwned: Bool
+    let selection: (Cell) -> CardSelection?
+
+    func body(content: Content) -> some View {
+        content.modifier(RoomForCardSheet(selected: selected?.id, cell: now.index.map { cells[$0].id }))
+    }
+}
+#endif
+
+#if os(macOS)
+private struct ListKeys<Cell: Identifiable>: ViewModifier {
+    let cells: [Cell]
+    let groups: [Int]?
+    let columns: Int?
+    let now: SelectedCell
     @Binding var selected: CardSelection?
     let changesOwned: Bool
     let selection: (Cell) -> CardSelection?
@@ -98,7 +131,8 @@ private struct SelectionKeys<Cell: Identifiable>: ViewModifier {
     @Environment(\.isSearching) private var searching
     @State private var asked = false
     @State private var keys = GalleryKeys()
-    /// Where the selected cell stood last: a card counted down to 0 leaves the list, and the next arrow goes on from there.
+    /// Where the selected cell stands, or stood last: a card counted down to 0 leaves the list, and the next arrow goes on
+    /// from there.
     @State private var place = 0
 
     func body(content: Content) -> some View {
@@ -110,6 +144,7 @@ private struct SelectionKeys<Cell: Identifiable>: ViewModifier {
                 .focused($focused)
                 .onKeyPress(phases: [.down, .repeat]) { press in handle(press, reader: reader) }
                 .onChange(of: focused) { _, focused in if !focused { asked = false } }
+                .onChange(of: now.index, initial: true) { _, index in if let index { place = index } }
                 .onAppear {
                     keys.takeFocus = {
                         asked = true
@@ -143,21 +178,16 @@ private struct SelectionKeys<Cell: Identifiable>: ViewModifier {
 
     private func move(_ direction: GridMove.Direction, reader: ScrollViewProxy) -> KeyPress.Result {
         guard !cells.isEmpty else { return .ignored }
-        let columns = fixedColumns ?? keys.columns
-        let from = selected.flatMap { now in cells.firstIndex { selection($0)?.id == now.id } }
-        var next: Int?
-        if from == nil, selected != nil {
-            next = min(place, cells.count - 1)
-        } else {
-            next = GridMove.index(from: from, groups: groups, columns: columns, direction)
-        }
+        let columns = columns ?? keys.columns, groups = groups ?? [cells.count], from = now.index
+        var next = from == nil && selected != nil
+            ? GridMove.index(fromLost: place, count: cells.count, direction)
+            : GridMove.index(from: from, groups: groups, columns: columns, direction)
         // Past the cells that cannot be selected, to the first one that can.
         while let index = next, selection(cells[index]) == nil {
             let further = GridMove.index(from: index, groups: groups, columns: columns, direction)
             next = further == index ? nil : further
         }
         guard let index = next, let found = selection(cells[index]) else { return .handled }
-        place = index
         if index != from { selected = found }
         reader.scrollTo(cells[index].id)
         return .handled
@@ -176,3 +206,12 @@ private struct SelectionKeys<Cell: Identifiable>: ViewModifier {
     }
 }
 #endif
+
+private struct KeepsPlace<ID: Hashable>: ViewModifier {
+    @Binding var place: ID?
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content.scrollPosition(id: $place, anchor: model.cardSheet == nil ? .top : .bottom)
+    }
+}

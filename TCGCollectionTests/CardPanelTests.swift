@@ -109,4 +109,10 @@ import Testing
         }
         #expect(CardPanel.ownedCopies([old, new], rows: rows) == 4)
     }
+
+    /// What VoiceOver reads on a control names the card: the list beside the panel has controls too.
+    @Test func theControlsNameTheCard() {
+        #expect(CardPanel.controlName(gone, "Foil") == "Old Promo, Foil")
+        #expect(CardPanel.controlName(gone, "Foil", forSale: true) == "Old Promo, Foil, for sale")
+    }
 }

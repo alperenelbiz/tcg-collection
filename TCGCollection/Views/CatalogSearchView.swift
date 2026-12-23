@@ -184,7 +184,7 @@ struct CatalogSearchView: View {
 
     private func cell(_ card: CardSummary) -> some View {
         let isSelected = card.id == state.selected?.id
-        return SelectableCell(selection: selection(of: card), isSelected: isSelected, select: { state.selected = $0 }) {
+        return SelectableCell(selection: selection(of: card), selected: $state.selected) {
             CardCell(content: cellContent(card), selected: isSelected)
         }
         .accessibilityIdentifier("card-cell-\(card.id)")

@@ -31,4 +31,36 @@ struct CardSelectionTests {
         #expect(other.finish == nil)
         #expect(other.page == .card(CardTarget(gameID: "riftbound", cardKey: "twin", startProductID: 2)))
     }
+
+    // MARK: Following the cell
+
+    private func cell(_ id: String = "twin", printing: Int) -> CardSelection {
+        CardSelection(id: id, product: product(id: printing, name: "Twin"), cardKey: "twin", name: "Twin", finish: nil,
+                      offersPrintings: true)
+    }
+
+    @Test func aSelectionIsWhatItsCellShows() {
+        #expect(cell(printing: 1).following(cell(printing: 2)) == cell(printing: 2))
+        #expect(cell(printing: 1).following(nil) == cell(printing: 1), "a card without its cell stays")
+        #expect(cell(printing: 1).following(cell("other", printing: 2)) == cell(printing: 1))
+        // A row that comes back into the catalog, and one that leaves it.
+        let gone = CardSelection(id: "twin", unknownCard: UnknownCard(gameID: "riftbound", cardKey: "twin", name: "Twin"))
+        #expect(gone.following(cell(printing: 1)) == cell(printing: 1))
+        #expect(cell(printing: 1).following(gone) == gone)
+    }
+
+    @Test func aPickedPrintingIsNotTheCells() {
+        let picked = cell(printing: 1).showing(product(id: 2, name: "Twin"))
+        #expect(picked.following(cell(printing: 1)) == picked)
+        #expect(picked.following(cell(printing: 3)) == picked)
+    }
+
+    /// A press on the selected cell keeps the printing picked in the panel; on another cell it takes that one.
+    @Test func aPressOnTheSelectedCellKeepsThePickedPrinting() {
+        let picked = cell(printing: 1).showing(product(id: 2, name: "Twin"))
+        #expect(CardSelection.pressing(cell(printing: 1), selected: picked) == picked)
+        #expect(CardSelection.pressing(cell("other", printing: 1), selected: picked) == cell("other", printing: 1))
+        #expect(CardSelection.pressing(cell(printing: 1), selected: nil) == cell(printing: 1))
+        #expect(CardSelection.pressing(cell(printing: 3), selected: cell(printing: 1)) == cell(printing: 3))
+    }
 }

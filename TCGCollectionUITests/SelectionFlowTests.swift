@@ -143,10 +143,10 @@ final class SelectionFlowTests: UITestCase {
         search.click()
         search.typeText("dockside")
         XCTAssertTrue(waitUntil { self.identifiers(app, .collectionCells) == [Self.foil, Self.normal] })
-        app.typeText("+-")
+        app.typeText("+")
         app.typeKey(.leftArrow, modifierFlags: [])
         app.typeKey(.return, modifierFlags: [])
-        XCTAssertEqual(text(search), "dockside+-")
+        XCTAssertEqual(text(search), "dockside+")
         XCTAssertEqual(text(element(app, "count-value-Normal")), "2")
         XCTAssertFalse(element(app, "card-page").exists, "Return in the search field opened a page")
         assertSelected(app, Self.normal)
@@ -166,6 +166,21 @@ final class SelectionFlowTests: UITestCase {
         assertSelected(app, Self.kaisa)
         XCTAssertTrue(waitUntil { (try? self.storedCollection(game: "riftbound"))?
                 .contains(StoredRow(productID: 721337, finish: "Normal", count: 1, name: "Kai'Sa, Rebel")) == true })
+    }
+
+    /// A card counted down to 0 leaves its place to the next one: the arrow and `+` mean that card.
+    func testTheArrowsGoOnFromACardThatIsGone() throws {
+        let app = try launchCollection()
+        app.buttons[Self.foil].click()
+        assertSelected(app, Self.foil)
+        app.typeText("-")
+        XCTAssertTrue(waitUntil { !app.buttons[Self.foil].exists }, "the cell stays")
+        app.typeKey(.rightArrow, modifierFlags: [])
+        assertSelected(app, Self.normal)
+        app.typeText("+")
+        waitForText(app, "count-value-Normal", "3")
+        XCTAssertTrue(waitUntil { app.buttons[Self.normal].label.contains("×3") }, app.buttons[Self.normal].label)
+        XCTAssertTrue(app.buttons[Self.rune].label.contains("×3"), "+ changed the first card: \(app.buttons[Self.rune].label)")
     }
 
     /// Review Focus 2.
@@ -247,7 +262,8 @@ final class SelectionFlowTests: UITestCase {
              "forSale": [{"productID": 721334, "finish": "Foil", "count": 1, "name": "Dockside Lock-Up"}],
              "wanted": [{"cardKey": "calm rune", "name": "Calm Rune", "count": 2}],
              "decks": [{"id": "rb1", "name": "Wind", "format": "standard", "active": false,
-                        "cards": [{"cardKey": "kai sa rebel", "name": "Kai'Sa, Rebel", "section": "main", "count": 1}]}]}
+                        "cards": [{"cardKey": "kai sa rebel", "name": "Kai'Sa, Rebel", "section": "main", "count": 1},
+                                  {"cardKey": "dockside lock up", "name": "Dockside Lock-Up", "section": "main", "count": 1}]}]}
             """)
         }
         XCTAssertTrue(app.buttons["for-sale-cell-721334-Foil"].waitForExistence(timeout: 30))
@@ -281,7 +297,14 @@ final class SelectionFlowTests: UITestCase {
         app.radioButtons["deck-view-list"].click()
         assertSelected(app, "deck-cell-kai sa rebel-main")
         shot("select-12-deck-list")
+        // The arrow shows that the keys reach the list.
+        app.buttons["deck-cell-kai sa rebel-main"].click()
+        app.typeKey(.downArrow, modifierFlags: [])
+        assertSelected(app, "deck-cell-dockside lock up-main")
+        app.typeKey(.upArrow, modifierFlags: [])
+        assertSelected(app, "deck-cell-kai sa rebel-main")
         app.typeText("+")
+        sleep(1)
         XCTAssertEqual(text(element(app, "card-panel-owned")), "0", "+ on a deck page changed the owned copies")
         element(app, "deck-add-cards").click()
         XCTAssertTrue(element(app, "deck-add-screen").waitForExistence(timeout: 10))
@@ -327,6 +350,30 @@ final class SelectionFlowTests: UITestCase {
         let line = app.staticTexts["card-facts-line"]
         XCTAssertTrue(line.waitForExistence(timeout: 5))
         XCTAssertTrue(waitUntil { self.text(line).contains(other) }, text(line))
+    }
+
+    /// All cards: a filter that shows another printing in the selected cell. The ring, the panel and Return mean that one.
+    func testThePanelFollowsItsCell() throws {
+        let app = launch(game: "yu-gi-oh", extra: ["-inspector", "YES"])
+        let cell = app.buttons["card-cell-swiftwind panther warrior"], facts = element(app, "card-panel-facts")
+        XCTAssertTrue(cell.waitForExistence(timeout: 30))
+        XCTAssertTrue(waitUntilSynced(app))
+        for rarity in ["Super Rare", "Starlight Rare"] {
+            element(app, "filter-rarity").click()
+            let choice = app.menuItems[rarity].firstMatch
+            XCTAssertTrue(choice.waitForExistence(timeout: 5), "no \(rarity) in the Rarity menu")
+            choice.click()
+            XCTAssertTrue(cell.waitForExistence(timeout: 5))
+            if rarity == "Super Rare" { cell.click() }
+            XCTAssertTrue(waitUntil { facts.exists && self.text(facts).contains(rarity) },
+                          "\(rarity): \(facts.exists ? text(facts) : "no panel")")
+            XCTAssertTrue(cell.isSelected)
+        }
+        cell.click()
+        app.typeKey(.return, modifierFlags: [])
+        let line = app.staticTexts["card-facts-line"]
+        XCTAssertTrue(line.waitForExistence(timeout: 5))
+        XCTAssertTrue(waitUntil { self.text(line).contains("Starlight Rare") }, text(line))
     }
 
     func testAPrintingThatLeftTheCatalogCanBeSelected() throws {

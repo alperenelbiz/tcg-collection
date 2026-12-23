@@ -54,4 +54,15 @@ struct GridMoveTests {
         #expect(move(5, .right) == 6)
         #expect(move(6, .left) == 5)
     }
+
+    /// The selected cell is gone (counted down to 0): on to the card that took its place, or back to the one before.
+    @Test func aMoveGoesOnFromTheLostCell() {
+        #expect(GridMove.index(fromLost: 2, count: 5, .right) == 2)
+        #expect(GridMove.index(fromLost: 2, count: 5, .down) == 2)
+        #expect(GridMove.index(fromLost: 2, count: 5, .left) == 1)
+        #expect(GridMove.index(fromLost: 2, count: 5, .up) == 1)
+        #expect(GridMove.index(fromLost: 0, count: 5, .left) == 0)
+        #expect(GridMove.index(fromLost: 5, count: 5, .right) == 4, "it was the last one")
+        #expect(GridMove.index(fromLost: 0, count: 0, .right) == nil)
+    }
 }

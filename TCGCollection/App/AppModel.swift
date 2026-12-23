@@ -320,13 +320,24 @@ final class AppModel {
     /// The iPhone: the card whose sheet lies over the list; nil while it is closed. No part of `showsSheet`: the list above
     /// it stays in use.
     var cardSheet: CardSelection?
-    /// From the sheet's appearance until its `onDismiss` (`cardSheetClosed`): iOS shows one sheet at a time and drops a
-    /// second, also while the first one moves away.
+    /// From the sheet's appearance until it has gone (`cardSheetClosed`). iOS shows one sheet at a time: a second one asked
+    /// for meanwhile waits behind the first, whose `onDismiss` then never runs.
     @ObservationIgnored var cardSheetOnScreen = false
     /// The room the open sheet takes from the list, at its lower height.
     var cardSheetHeight: CGFloat = 0
     /// What waits for the card sheet to go (`afterCardSheet`).
-    @ObservationIgnored private var afterSheet: [@MainActor () -> Void] = []
+    @ObservationIgnored private var afterSheet: [Waiting] = []
+
+    /// What a waiting action opens.
+    enum AfterCardSheet { case sheet, page, made }
+
+    private struct Waiting {
+        let kind: AfterCardSheet
+        /// Where it was asked for.
+        let game: String
+        let screen: Screen
+        let action: @MainActor () -> Void
+    }
     /// G11: the first-run question (which games, which roles) is to be answered: the folder was read, it is new (no game file
     /// of any known game) and this run asks (`Onboarding.isDue`). Decided only when a folder's read has ended (the launch's
     /// load, a folder switch: `decideOnboarding`), never by a reload or during a read, so the owner's folder never sees it
@@ -1271,26 +1282,30 @@ final class AppModel {
     // MARK: The iPhone's card sheet
 
     /// Opens a card's sheet, or changes the open one to this card. What waited for it to go is dropped: the card was asked
-    /// for last.
+    /// for last. A finished PDF waits on, for the next time the sheet closes.
     func showCard(_ selection: CardSelection) {
-        afterSheet = []
+        afterSheet.removeAll { $0.kind != .made }
         cardSheet = selection
     }
 
     /// Runs what opens another sheet, a dialog or a page: at once with no card sheet on screen (always on the Mac), else the
-    /// card sheet closes and it runs once that has gone.
-    func afterCardSheet(_ action: @escaping @MainActor () -> Void) {
+    /// card sheet closes and it runs once that has gone, if the game and the screen are still the same. One page at most:
+    /// the one asked for last.
+    func afterCardSheet(_ kind: AfterCardSheet = .sheet, _ action: @escaping @MainActor () -> Void) {
         guard cardSheet != nil || cardSheetOnScreen else { return action() }
-        afterSheet.append(action)
+        if kind == .page { afterSheet.removeAll { $0.kind == .page } }
+        afterSheet.append(Waiting(kind: kind, game: gameID, screen: screen, action: action))
         cardSheet = nil
     }
 
-    /// The card sheet has gone (its `onDismiss`).
+    /// The card sheet has gone. Its `onDismiss` and its content's `onDisappear` both say so: the second finds nothing left.
     func cardSheetClosed() {
         cardSheetOnScreen = false
+        // Another card was tapped while it went: its sheet comes now.
+        guard cardSheet == nil else { return }
         let waiting = afterSheet
         afterSheet = []
-        for action in waiting { action() }
+        for entry in waiting where entry.game == gameID && entry.screen == screen { entry.action() }
         if onboardingDue, !folderSheetUp { showsOnboarding = true }
     }
 
@@ -1454,17 +1469,22 @@ final class AppModel {
         let name = url.lastPathComponent
         do {
             let data = try await Self.readFile(url)
-            importing = ImportModel(data: data, fileName: name, library: library, reader: reader, prices: prices,
-                                    catalogSettled: { [weak self] game in self?.catalogSettled(game: game) ?? false })
+            open(ImportModel(data: data, fileName: name, library: library, reader: reader, prices: prices,
+                             catalogSettled: { [weak self] game in self?.catalogSettled(game: game) ?? false }))
         } catch {
-            importing = ImportModel(unreadable: error.localizedDescription, fileName: name, library: library, reader: reader)
+            open(ImportModel(unreadable: error.localizedDescription, fileName: name, library: library, reader: reader))
         }
     }
 
     /// The file panel gave no file: the import sheet says why.
     func importFailed(_ error: any Error) {
         guard canStartImport else { return }
-        importing = ImportModel(unreadable: error.localizedDescription, fileName: "CSV", library: library, reader: reader)
+        open(ImportModel(unreadable: error.localizedDescription, fileName: "CSV", library: library, reader: reader))
+    }
+
+    /// The import sheet; a card may have been tapped while the file was read.
+    private func open(_ model: ImportModel) {
+        afterCardSheet { self.importing = model }
     }
 
     @concurrent private nonisolated static func readFile(_ url: URL) async throws -> Data {

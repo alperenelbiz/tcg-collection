@@ -19,11 +19,13 @@ private struct CardSheetPresenter: ViewModifier {
                       onDismiss: { model.cardSheetClosed() }) {
             CardSheet()
                 // The sheet goes first: it would lie over the page.
-                .environment(\.openCardPage) { page in model.afterCardSheet { openPage(page) } }
+                .environment(\.openCardPage) { page in model.afterCardSheet(.page) { openPage(page) } }
                 .environment(\.touchTarget, Theme.sheetTouchTarget)
                 .environment(model)
                 .preferredColorScheme(.dark)
                 .onAppear { model.cardSheetOnScreen = true }
+                // Beside `onDismiss`: that one never comes when another sheet was asked for under this one.
+                .onDisappear { model.cardSheetClosed() }
         }
     }
 }
@@ -65,7 +67,9 @@ struct CardSheetLink: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onChange(of: selected) { _, now in
-                if let now, now != model.cardSheet { model.showCard(now) }
+                guard let now, now != model.cardSheet else { return }
+                // The same card with another printing in its cell: the open sheet follows, and nothing that waits is dropped.
+                if model.cardSheet?.id == now.id { model.cardSheet = now } else { model.showCard(now) }
             }
             .onChange(of: model.cardSheet) { _, now in
                 // The same card on another printing, chosen in the sheet, or no card.
@@ -80,10 +84,10 @@ struct CardSheetLink: ViewModifier {
 }
 
 /// Room for the sheet under a list's last cards, and the selected card in sight above it.
-struct RoomForCardSheet<Cell: Identifiable>: ViewModifier {
-    let cells: [Cell]
-    let selected: CardSelection?
-    let selection: (Cell) -> CardSelection?
+struct RoomForCardSheet<ID: Hashable>: ViewModifier {
+    /// The selected card, and its cell in the list; nil when it has none.
+    let selected: String?
+    let cell: ID?
     @Environment(AppModel.self) private var model
     /// The tab bar's room, which the list leaves free already.
     @State private var below: CGFloat = 0
@@ -94,16 +98,15 @@ struct RoomForCardSheet<Cell: Identifiable>: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        let room = Room(card: selected?.id, height: selected == nil ? 0 : max(0, model.cardSheetHeight - below))
+        let room = Room(card: selected, height: selected == nil ? 0 : max(0, model.cardSheetHeight - below))
         ScrollViewReader { reader in
             content
                 .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { below = $0 }
                 // 0 and not nil: on iOS 27 the list came back 16 pt to the left after nil.
                 .contentMargins(.bottom, room.height, for: .scrollContent)
                 .onChange(of: room) { _, room in
-                    guard let card = room.card, room.height > 0,
-                          let cell = cells.first(where: { selection($0)?.id == card }) else { return }
-                    withAnimation { reader.scrollTo(cell.id, anchor: .bottom) }
+                    guard room.height > 0, let cell else { return }
+                    withAnimation { reader.scrollTo(cell, anchor: .bottom) }
                 }
         }
     }

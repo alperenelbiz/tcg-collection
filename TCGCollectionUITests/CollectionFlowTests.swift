@@ -175,6 +175,8 @@ final class CollectionFlowTests: UITestCase {
         XCTAssertTrue(element(app, "collection-import").isHittable)
         XCTAssertTrue(waitUntil { app.windows.firstMatch.title.hasSuffix("0 copies · 0 printings") }, app.windows.firstMatch.title)
         shot("collection-11-empty-again")
+        // For 6 s after the last change the message with Undo covers half of the sidebar's last row in this small window.
+        XCTAssertTrue(waitUntil { !self.element(app, "change-message").exists }, "the message stays")
         element(app, "collection-search-catalog").click()      // "Search a card" switches the sidebar to All cards
         XCTAssertTrue(element(app, "card-cell-dockside lock up").waitForExistence(timeout: 10))
         assertAccentFill(app, row: "sidebar-all-cards")

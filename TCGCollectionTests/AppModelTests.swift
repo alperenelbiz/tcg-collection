@@ -1501,7 +1501,8 @@ struct AppModelTests {
                       name: "Dockside Lock-Up", finish: "Normal", offersPrintings: false)
     }
 
-    /// iOS shows one sheet at a time and drops a second: what opens one waits until the card sheet is off the screen.
+    /// iOS shows one sheet at a time: a second one waits behind the first, whose `onDismiss` then never runs. So what opens
+    /// one waits until the card sheet is off the screen.
     @MainActor @Test func anActionWaitsForTheCardSheetToClose() {
         let model = model(["app", "-store", tempRoot().path, "-offline", "YES"])
         var ran: [String] = []
@@ -1526,18 +1527,95 @@ struct AppModelTests {
         #expect(ran)
     }
 
-    /// Another card is the person's last word: what waited for the sheet to go is dropped with the going.
-    @MainActor @Test func anotherCardDropsWhatWaited() {
+    /// Another card is the person's last word: what waited for the sheet to go is dropped with the going. Not a finished PDF:
+    /// it is offered when the next card sheet closes.
+    @MainActor @Test func anotherCardDropsWhatWaitedButNoPDF() {
         let model = model(["app", "-store", tempRoot().path, "-offline", "YES"])
-        var ran = false
+        var ran: [String] = []
         model.showCard(docksideSelection)
         model.cardSheetOnScreen = true
-        model.afterCardSheet { ran = true }
+        model.afterCardSheet { ran.append("gear") }
+        model.afterCardSheet(.made) { ran.append("pdf") }
         model.showCard(docksideSelection)
         #expect(model.cardSheet == docksideSelection)
+        #expect(ran == [])
+        // The first sheet has gone, the next one is on its way.
+        model.cardSheetClosed()
+        #expect(ran == [])
+        model.cardSheetOnScreen = true
         model.cardSheet = nil
         model.cardSheetClosed()
-        #expect(!ran)
+        #expect(ran == ["pdf"])
+    }
+
+    /// It was asked for on another screen or in another game: it would open over the wrong one.
+    @MainActor @Test func whatWaitsIsDroppedWithItsScreen() {
+        let model = model(["app", "-store", tempRoot().path, "-game", "riftbound", "-screen", "collection", "-offline", "YES"])
+        var ran: [String] = []
+        func ask(_ name: String) {
+            model.showCard(docksideSelection)
+            model.cardSheetOnScreen = true
+            model.afterCardSheet { ran.append(name) }
+        }
+        ask("screen")
+        model.screen = .wanted
+        model.cardSheetClosed()
+        ask("game")
+        model.gameID = "cyberpunk"
+        model.cardSheetClosed()
+        #expect(ran == [])
+        ask("here")
+        model.cardSheetClosed()
+        #expect(ran == ["here"])
+    }
+
+    @MainActor @Test func aSecondCardPageReplacesTheFirst() {
+        let model = model(["app", "-store", tempRoot().path, "-offline", "YES"])
+        var ran: [String] = []
+        model.showCard(docksideSelection)
+        model.cardSheetOnScreen = true
+        model.afterCardSheet(.page) { ran.append("page 1") }
+        model.afterCardSheet(.page) { ran.append("page 2") }
+        model.cardSheetClosed()
+        #expect(ran == ["page 2"])
+    }
+
+    /// The sheet's content says it too (`onDisappear`), for the time its `onDismiss` never comes; the second call finds
+    /// nothing to do, also when another card sheet is open by then.
+    @MainActor @Test func theCardSheetClosesOnce() {
+        let model = model(["app", "-store", tempRoot().path, "-offline", "YES"])
+        var ran = 0
+        model.showCard(docksideSelection)
+        model.cardSheetOnScreen = true
+        model.afterCardSheet { ran += 1 }
+        model.cardSheetClosed()
+        model.cardSheetClosed()
+        #expect(ran == 1)
+        #expect(!model.cardSheetOnScreen)
+    }
+
+    /// An import that ends while a card sheet is open: its sheet waits for that one, in all three ways it can come.
+    @MainActor @Test func anImportWaitsForTheCardSheet() async throws {
+        let root = tempRoot()
+        let model = model(["app", "-store", root.path, "-game", "riftbound", "-offline", "YES"])
+        await model.library.load()
+        let file = root.appending(path: "a.csv")
+        try fixture("collection-riftbound.csv").write(to: file)
+        struct NoFile: Error {}
+        for name in ["a file", "an unreadable file", "no file"] {
+            model.showCard(docksideSelection)
+            model.cardSheetOnScreen = true
+            switch name {
+            case "a file": await model.importCSV(from: file)
+            case "no file": model.importFailed(NoFile())
+            default: await model.importCSV(from: root.appending(path: "none.csv"))
+            }
+            #expect(model.importing == nil, "\(name): under the card sheet")
+            #expect(model.cardSheet == nil)
+            model.cardSheetClosed()
+            #expect(model.importing != nil, "\(name): no import sheet")
+            model.importing = nil
+        }
     }
 
     @MainActor @Test func aGameSwitchClosesTheCardSheet() {

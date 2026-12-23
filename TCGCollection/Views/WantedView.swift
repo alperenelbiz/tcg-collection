@@ -312,7 +312,7 @@ struct WantedCell: View {
         let cell = CardCell(content: CellContent(product: card.shown, name: card.name, left: left, price: card.price),
                             selected: isSelected)
         if let selection {
-            SelectableCell(selection: selection, isSelected: isSelected, select: { selected = $0 }) { cell }
+            SelectableCell(selection: selection, selected: $selected) { cell }
                 .accessibilityLabel(label)
         } else {
             cell

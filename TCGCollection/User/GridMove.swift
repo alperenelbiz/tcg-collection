@@ -22,6 +22,14 @@ nonisolated enum GridMove {
         }
     }
 
+    /// The move when the selected cell has left the list, from the place where it stood: on to the cell that took its place,
+    /// back to the one before.
+    static func index(fromLost place: Int, count: Int, _ direction: Direction) -> Int? {
+        guard count > 0 else { return nil }
+        let onward = direction == .right || direction == .down
+        return min(max(onward ? place : place - 1, 0), count - 1)
+    }
+
     /// The same over a page of several grids one above the other (a deck's groups), `groups` their sizes: up from a group's
     /// first row goes to the last row of the group above, down from its last row to the first row of the group below, in
     /// the same column or that row's last cell.

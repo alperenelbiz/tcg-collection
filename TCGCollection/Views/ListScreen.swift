@@ -262,7 +262,7 @@ struct PrintingCell: View {
         let cell = CardCell(content: CellContent(product: entry.product, name: entry.name, left: entry.countText,
                                                  price: entry.price), selected: isSelected)
         if let selection {
-            SelectableCell(selection: selection, isSelected: isSelected, select: { selected = $0 }) { cell }
+            SelectableCell(selection: selection, selected: $selected) { cell }
                 .accessibilityLabel(entry.accessibilityText)
         } else {
             cell
@@ -390,7 +390,7 @@ private struct PDFSharing: ViewModifier {
                 guard let made, shared == nil else { return }
                 do {
                     let file = SharedPDF(url: try PDFShareFile.write(made))
-                    model.afterCardSheet { shared = file }
+                    model.afterCardSheet(.made) { shared = file }
                 } catch {
                     export.made = nil
                     model.pdfSaveEnded(.failure(error))
