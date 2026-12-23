@@ -1,0 +1,67 @@
+import Foundation
+
+/// The undo and redo steps of one game: whole game files, so a step puts back exactly what a change took.
+/// Memory only. It never reads a clock: the caller says when a change was made.
+nonisolated struct UndoHistory: Sendable {
+    static let limit = 100
+    /// Two changes of one count closer than this are one step: a few fast clicks are one thing to take back.
+    static let joinInterval: TimeInterval = 1
+
+    private struct Step: Sendable {
+        let before: GameUserFile
+        var name: ChangeName
+        /// When the last change of the step was made.
+        var changed: Date
+    }
+
+    private var undoSteps: [Step] = []
+    private var redoSteps: [(file: GameUserFile, name: ChangeName)] = []
+    /// Only the step the last change made may take the next one: not one an undo, a redo or a dropped step uncovered.
+    private var canJoin = false
+
+    /// Nil: nothing to undo.
+    var undoName: ChangeName? { undoSteps.last?.name }
+    var redoName: ChangeName? { redoSteps.last?.name }
+
+    /// `name` nil: made from the two files. Returns the step's name after joining; nil when a joined step ended where
+    /// it began and was dropped.
+    mutating func record(before: GameUserFile, after: GameUserFile, name: ChangeName? = nil, at date: Date)
+        -> ChangeName? {
+        redoSteps = []
+        let change = name ?? ChangeName.of(before: before, after: after)
+        if canJoin, let step = undoSteps.last, let subject = step.name.subject, subject == change.subject,
+           (0..<Self.joinInterval).contains(date.timeIntervalSince(step.changed)) {
+            // Looked for before naming: two equal files have no name of their own.
+            if step.before == after {
+                undoSteps.removeLast()
+                canJoin = false
+                return nil
+            }
+            let joined = ChangeName.of(before: step.before, after: after)
+            undoSteps[undoSteps.count - 1].name = joined
+            undoSteps[undoSteps.count - 1].changed = date
+            return joined
+        }
+        undoSteps.append(Step(before: before, name: change, changed: date))
+        if undoSteps.count > Self.limit { undoSteps.removeFirst() }
+        canJoin = true
+        return change
+    }
+
+    /// The file to put back, and what is undone; nil with nothing to undo. `current` becomes the redo state.
+    mutating func undo(from current: GameUserFile) -> (file: GameUserFile, name: ChangeName)? {
+        guard let step = undoSteps.popLast() else { return nil }
+        redoSteps.append((current, step.name))
+        canJoin = false
+        return (step.before, step.name)
+    }
+
+    /// The file to put back, and what is redone; nil with nothing to redo. `current` becomes the undo state.
+    mutating func redo(from current: GameUserFile) -> (file: GameUserFile, name: ChangeName)? {
+        guard let step = redoSteps.popLast() else { return nil }
+        // The date is never compared: `canJoin` is false until the next recorded step.
+        undoSteps.append(Step(before: current, name: step.name, changed: .distantPast))
+        canJoin = false
+        return step
+    }
+}

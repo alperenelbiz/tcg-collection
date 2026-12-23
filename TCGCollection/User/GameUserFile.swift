@@ -342,6 +342,18 @@ nonisolated struct GameUserFile: Sendable, Equatable {
         if raw.profileIsUnreadable || writesKey { profileChanged = true }
     }
 
+    /// This file with the followed state and roles of `other` (an undo never changes the profile). The profile is written
+    /// when `other` would write it, or when it is not what this file was read with: putting an earlier file back must
+    /// not put its earlier `profile` back on disk.
+    func withProfile(of other: GameUserFile) -> GameUserFile {
+        var file = self
+        file.profile = other.profile
+        // After the assignment: `profile`'s `didSet` compares with this copy's value, not with what was read.
+        file.profileChanged = other.profileChanged || other.profile != Self.profile(raw.object["profile"]).0
+            || (raw.object["profile"] == nil && other.raw.object["profile"] != nil)
+        return file
+    }
+
     /// The lists, the decks, the sharing answers and the profile are equal (what the app reads and changes); keys it does
     /// not know are not compared.
     func hasSameLists(as other: GameUserFile) -> Bool {

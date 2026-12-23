@@ -1084,4 +1084,52 @@ struct GameUserFileTests {
         #expect(back.collection.map(\.count) == [3]); #expect(back.profile == file.profile)
         #expect(profilePart(String(decoding: try back.data(), as: UTF8.self)) == profilePart(oursText))
     }
+
+    // MARK: Undo: a file put back keeps today's profile
+
+    private func parsed(_ json: String) throws -> GameUserFile { try GameUserFile(data: Data(json.utf8)) }
+
+    @Test func withProfileKeepsTheListsAndTakesTheProfile() throws {
+        let old = try parsed(#"{"version":1,"later":[1],"#
+            + #""collection":[{"productID":7,"finish":"Normal","count":2,"condition":"","name":"Anger","mine":1}],"#
+            + #""profile":{"followed":true,"player":true,"collector":true,"note":"kept"}}"#)
+        var now = try parsed(#"{"version":1,"collection":[]}"#)
+        now.profile.player = false
+        let result = old.withProfile(of: now)
+        #expect(result.collection == old.collection)
+        #expect(result.profile == GameProfile(followed: true, player: false, collector: true))
+        let written = try #require(try JSONSerialization.jsonObject(with: result.data()) as? [String: Any])
+        #expect((written["later"] as? [Int]) == [1])
+        #expect((written["collection"] as? [[String: Any]])?.first?["mine"] as? Int == 1)
+        let profile = try #require(written["profile"] as? [String: Any])
+        #expect(profile["player"] as? Bool == false)
+        #expect(profile["note"] as? String == "kept")
+    }
+
+    @Test func withProfileOfAnUnchangedProfileWritesNothingNew() throws {
+        for json in [#"{"version":1,"collection":[]}"#, #"{"version":1,"collection":[],"profile":{"player":"no"}}"#] {
+            let file = try parsed(json)
+            #expect(try file.withProfile(of: file).data() == file.data(), "\(json)")
+        }
+    }
+
+    /// Changed and changed back is still a change since the read; so is a key only the other file has.
+    @Test func withProfileWritesAProfileTheOtherFileWrites() throws {
+        let file = try parsed(#"{"version":1,"collection":[]}"#)
+        var toggled = file
+        toggled.profile.player = false
+        toggled.profile.player = true
+        #expect(try profileValue(file.withProfile(of: toggled)) != nil)
+        let written = try parsed(#"{"version":1,"profile":{"followed":true,"player":true,"collector":true}}"#)
+        #expect(try profileValue(file.withProfile(of: written)) != nil)
+    }
+
+    /// The other file was read again (nothing changed since its read) and differs from what this one was read with.
+    @Test func withProfileWritesAProfileThatDiffersFromThisFilesOwn() throws {
+        let old = try parsed(#"{"version":1,"profile":{"player":false}}"#)
+        let now = try parsed(#"{"version":1,"profile":{"collector":false}}"#)
+        let result = old.withProfile(of: now)
+        #expect(try GameUserFile(data: result.data()).profile
+                == GameProfile(followed: true, player: true, collector: false))
+    }
 }
