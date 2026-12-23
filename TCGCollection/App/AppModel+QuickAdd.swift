@@ -9,8 +9,10 @@ extension AppModel {
         QuickAddModel(library: library, prices: prices, reader: reader, defaults: defaults,
                       settled: { [unowned self] in catalogSettled(game: $0) }, version: { [unowned self] in catalogVersion },
                       setsWithCards: { [unowned self] game in
-                          // A scan still to come may bring a set.
-                          setIndexInWork(game) ? nil : setIndexes[game].map { Set($0.sets.keys) }
+                          // Only an index that is kept up to date: a scan still to come may bring a set, and without the
+                          // collector role none comes.
+                          guard GameSections.showsSets(profile(of: game)), !setIndexInWork(game) else { return nil }
+                          return setIndexes[game].map { Set($0.sets.keys) }
                       })
     }
 
