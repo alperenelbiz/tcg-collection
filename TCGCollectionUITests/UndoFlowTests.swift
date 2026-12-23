@@ -10,7 +10,7 @@ final class UndoFlowTests: UITestCase {
         let card = element(app, "card-cell-\(Self.dockside)")
         XCTAssertTrue(card.waitForExistence(timeout: 20))
         XCTAssertTrue(waitUntilSynced(app))
-        card.click()
+        openPage(card)
         XCTAssertTrue(element(app, "count-plus-Foil").waitForExistence(timeout: 10))
     }
 

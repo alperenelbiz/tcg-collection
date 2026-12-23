@@ -414,6 +414,7 @@ final class DeckScreenState {
     let deckID: String
     var text = ""
     var path = NavigationPath()
+    var selected: CardSelection?
     let join = DeckJoin()
     /// "Add cards": the catalog search pushed on this deck's stack (search text, filters, results), kept with the deck.
     let search: CatalogScreenState
@@ -463,8 +464,8 @@ final class DeckMemory {
 
 /// One deck of the selected game (D8): the totals as the window's subtitle, the "Deck" menu and one search field; then per
 /// section its title, count and warning, and per group a small heading and `CardCell`s, each with a `CountControl` under
-/// it. A click on a cell's picture or name opens the card page on the cell's shown printing (A18), in this deck's own
-/// navigation stack. A cell's context menu moves the card to another section of the format (D9). Warnings never block a
+/// it. A press on a cell's picture or name selects its card on the cell's shown printing (A18): the card panel shows its
+/// counts. A cell's context menu moves the card to another section of the format (D9). Warnings never block a
 /// change (spec 5.3).
 struct DeckView: View {
     @Environment(AppModel.self) private var model
@@ -532,12 +533,15 @@ struct DeckView: View {
                         .disabled(deck == nil || !library.canChange(game: gameID))
                         .accessibilityIdentifier("deck-paste")
                     deckMenu(deck, game: game, kinds: state.join.read?.kinds ?? [:])
+                    InspectorToggle()
                 }
             }
             #endif
+            .cardInspector($state.selected)
             .navigationDestination(for: DeckSearch.self) { _ in
                 CatalogSearchView(state: state.search, deckID: state.deckID)
                     .safeAreaInset(edge: .top, spacing: 0) { LibraryLines(inSidebar: false) }
+                    .cardInspector(Bindable(state.search).selected)
             }
             .task(id: join) {
                 if deck != nil { await state.join.run(join, cardKeys: keys, model: model) }
@@ -629,6 +633,7 @@ struct DeckView: View {
 
     private func sections(_ sections: [DeckSectionView], deck: Deck, format: DeckFormat) -> some View {
         let canChange = model.library.canChange(game: state.gameID), mode = model.deckViewMode
+        let groups = sections.flatMap(\.groups)
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
@@ -637,7 +642,7 @@ struct DeckView: View {
                                      mode: mode) { line in
                         cell(line, format: format, canChange: canChange)
                     } row: { line in
-                        DeckListRow(gameID: state.gameID, line: line, format: format, canChange: canChange) {
+                        DeckListRow(line: line, format: format, canChange: canChange, selected: $state.selected) {
                             step(by: $0, card: line.card)
                         }
                         .contextMenu { moveMenu(line.card, format: format, canChange: canChange) }
@@ -648,6 +653,9 @@ struct DeckView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityIdentifier("deck-gallery")
+        // `+` and `-` count the deck's copies here, under the cells: the keys change no owned count.
+        .selectionKeys(groups.flatMap(\.lines), groups: groups.map(\.lines.count), columns: mode == .list ? 1 : nil,
+                       selected: $state.selected, changesOwned: false) { $0.selection }
     }
 
     /// A58: the deck page's view, gallery or list, for every deck on this device (`AppModel.deckViewMode`). A switch keeps
@@ -702,7 +710,7 @@ struct DeckView: View {
     private func cell(_ line: DeckLine, format: DeckFormat, canChange: Bool) -> some View {
         let card = line.card, suffix = "\(card.cardKey)-\(card.section)"
         return VStack(alignment: .leading, spacing: 8) {
-            DeckCell(gameID: state.gameID, line: line)
+            DeckCell(line: line, selected: $state.selected)
                 .accessibilityIdentifier("deck-cell-\(suffix)")
             HStack(spacing: 8) {
                 // `+` is off at 999 or more (the clamp never lowers a count; `−` always works).
@@ -896,19 +904,19 @@ private struct DeckSectionBlock<Cell: View, Row: View>: View {
 }
 
 /// A deck cell (`CardCell`): the card's name, `×n` or `×n · 2 missing` and the shown printing's own price, on the shown
-/// printing's picture (A18: the chosen printing, else the one owned, else the cheapest). A card with a printing opens its
-/// card page on that printing; a card without one (pending, or not in
-/// the catalog, D13) opens nothing and takes no hover. The caller gives it its identifier.
+/// printing's picture (A18: the chosen printing, else the one owned, else the cheapest). A press selects a card with a
+/// printing; a card without one (pending, or not in the catalog, D13) cannot be selected and takes no hover. The caller
+/// gives it its identifier.
 private struct DeckCell: View {
-    let gameID: String
     let line: DeckLine
+    @Binding var selected: CardSelection?
 
     var body: some View {
+        let selection = line.selection, isSelected = selection != nil && selection?.id == selected?.id
         let cell = CardCell(content: CellContent(product: line.shown, name: line.name, left: DeckPage.countText(line),
-                                                 price: line.shownPrice))
-        if let shown = line.shown {
-            NavigationLink(value: CardTarget(gameID: gameID, cardKey: line.card.cardKey, startProductID: shown.productID)) { cell }
-                .buttonStyle(.plain)
+                                                 price: line.shownPrice), selected: isSelected)
+        if let selection {
+            SelectableCell(selection: selection, isSelected: isSelected, select: { selected = $0 }) { cell }
                 .accessibilityLabel(DeckPage.accessibilityText(line))
         } else {
             cell
@@ -922,16 +930,16 @@ private struct DeckCell: View {
 /// A57: one card of the deck page's list. The Mac: one line, 44 pt tall: the shown printing's small picture (A18's rule, as
 /// the cell), 12 pt, the card's name (one line, cut at the end, the free width), `×n` in `muted` with ` · k missing` in
 /// `risk` (never for a basic card), the price right-aligned in a fixed column ("No price" when none), then the count
-/// control. The picture, name, count and price are the link to the card page, `deck-cell-<cardKey>-<section>` with the
-/// gallery cell's label; a card without a printing (pending, or not in the catalog, D13) has a flat block, its saved name,
-/// no price and no "missing", no link and no hover, and its control works. Hover puts `surface` behind the row. The caller
-/// gives the context menu. `step` gets one step of the control (+1 or −1), which the caller puts onto the deck's current
+/// control. A press on the picture, name, count or price selects the card, `deck-cell-<cardKey>-<section>` with the gallery
+/// cell's label; a card without a printing (pending, or not in the catalog, D13) has a flat block, its saved name, no price
+/// and no "missing", cannot be selected, takes no hover, and its control works. Hover puts `surface` behind the row, the
+/// selection an accent tint. The caller gives the context menu. `step` gets one step of the control (+1 or −1), which the caller puts onto the deck's current
 /// count (so two fast clicks both count).
 struct DeckListRow: View {
-    let gameID: String
     let line: DeckLine
     let format: DeckFormat
     let canChange: Bool
+    @Binding var selected: CardSelection?
     let step: (Int) -> Void
 
     @State private var hovering = false
@@ -940,6 +948,7 @@ struct DeckListRow: View {
     private static let hoverPadding: CGFloat = 6
 
     private var suffix: String { "\(line.card.cardKey)-\(line.card.section)" }
+    private var isSelected: Bool { line.shown != nil && line.selection?.id == selected?.id }
 
     var body: some View {
         #if os(iOS)
@@ -950,16 +959,20 @@ struct DeckListRow: View {
     }
 
     #if os(macOS)
-    /// The Mac: one line, 44 pt: the link (picture, name, count, price), then the control; hover puts `surface` behind it.
+    /// The Mac: one line, 44 pt: the part that selects (picture, name, count, price), then the control; hover puts `surface` behind it.
     private var macRow: some View {
         HStack(spacing: Theme.deckRowGap) {
-            link(macTexts)
+            cell(macTexts)
             control
         }
         .frame(height: Theme.deckRowHeight)
         .padding(.horizontal, Self.hoverPadding)
         .background {
-            if hovering, line.shown != nil { RoundedRectangle(cornerRadius: Theme.pictureRadius).fill(Theme.surface) }
+            if isSelected {
+                RoundedRectangle(cornerRadius: Theme.pictureRadius).fill(Theme.selectedRow)
+            } else if hovering, line.shown != nil {
+                RoundedRectangle(cornerRadius: Theme.pictureRadius).fill(Theme.surface)
+            }
         }
         .onHover { hovering = $0 }
         .padding(.horizontal, -Self.hoverPadding)
@@ -974,20 +987,26 @@ struct DeckListRow: View {
                 .lineLimit(1)
                 .frame(width: Theme.tableNumberWidth, alignment: .trailing)
         }
-        // The whole row's height: the link, its click area and its accessibility frame are the row's, not the picture's.
+        // The whole row's height: the click area and its accessibility frame are the row's, not the picture's.
         .frame(maxHeight: .infinity)
         .contentShape([.interaction, .accessibility], Rectangle())
     }
     #else
     /// The iPhone (402 pt): two lines. The picture (40 pt tall) spans both; line 1 the name (one line, cut at the end) and
-    /// the price at the right; line 2 the count at the left and the control (44 pt) at the right. The link covers the
-    /// row; the control lies on top of it, so a tap on `−` or `+` never opens the card page.
+    /// the price at the right; line 2 the count at the left and the control (44 pt) at the right. The part that
+    /// selects covers the row; the control lies on top of it, so a tap on `−` or `+` never selects.
     private var phoneRow: some View {
         ZStack(alignment: .bottomTrailing) {
-            link(phoneTexts)
+            cell(phoneTexts)
             control
         }
         .padding(.vertical, 6)
+        .background {
+            if isSelected {
+                RoundedRectangle(cornerRadius: Theme.pictureRadius).fill(Theme.selectedRow)
+                    .padding(.horizontal, -Self.hoverPadding)
+            }
+        }
     }
 
     private var phoneTexts: some View {
@@ -1015,15 +1034,12 @@ struct DeckListRow: View {
             .disabled(!canChange)
     }
 
-    /// The link to the card page with the gallery cell's identifier and label; a card without a printing has no link (no
-    /// hit testing), only the identifier and the label.
+    /// The part of the row that selects, with the gallery cell's identifier and label; a card without a printing has only
+    /// those (no hit testing).
     @ViewBuilder
-    private func link(_ texts: some View) -> some View {
-        if let shown = line.shown {
-            NavigationLink(value: CardTarget(gameID: gameID, cardKey: line.card.cardKey, startProductID: shown.productID)) {
-                texts
-            }
-            .buttonStyle(.plain)
+    private func cell(_ texts: some View) -> some View {
+        if let selection = line.selection {
+            SelectableCell(selection: selection, isSelected: isSelected, select: { selected = $0 }) { texts }
             .accessibilityLabel(DeckPage.accessibilityText(line))
             .accessibilityIdentifier("deck-cell-\(suffix)")
         } else {
@@ -1069,6 +1085,15 @@ struct DeckListRow: View {
                 .font(line.shownPrice == nil ? Theme.lineFont : Theme.bodyFont)
                 .foregroundStyle(Theme.muted)
                 .monospacedDigit()
+        }
+    }
+}
+
+extension DeckLine {
+    /// The card as a deck page selects it: on its shown printing; nil without one.
+    var selection: CardSelection? {
+        shown.map {
+            CardSelection(id: id, product: $0, cardKey: card.cardKey, name: name, finish: nil, offersPrintings: false)
         }
     }
 }

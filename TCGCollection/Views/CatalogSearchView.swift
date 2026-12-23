@@ -14,6 +14,7 @@ final class CatalogScreenState {
     var catalogEmpty = false
     /// The card at the top of the gallery.
     var scrolledTo: String?
+    var selected: CardSelection?
     /// A deck's search only: every printing of each card in `cards`, in the catalog's order (newest set first), read in
     /// one batched call per search; a cell's kind comes from them (`CardKinds.deckKind`), not from its cover alone, which
     /// a filter chose. A card without an entry has no kind yet: its count control is off.
@@ -62,7 +63,8 @@ final class CatalogMemory {
 
 /// The catalog of the selected game: search field, three filter menus, and a gallery of cards. All cards shows it as its
 /// root; a deck's "Add cards" pushes it on the deck's stack with the deck as its target (`deckID`, D10): the title "Add to
-/// <deck name>", and under every cell a `CountControl` with the deck's copies of the card over all its sections.
+/// <deck name>", and under every cell a `CountControl` with the deck's copies of the card over all its sections. A press on
+/// a cell selects its card; the caller puts the card panel beside it (`cardInspector`).
 struct CatalogSearchView: View {
     private static let limit = 300
     /// Placeholder cells while the first search runs: about one window of the gallery.
@@ -88,6 +90,7 @@ struct CatalogSearchView: View {
                     if state.filtersOn > 0 {
                         ClearFiltersButton(identifier: "catalog-clear-filters") { state.clearFilters() }
                     }
+                    InspectorToggle()
                 }
             }
             #else
@@ -133,7 +136,6 @@ struct CatalogSearchView: View {
         } else {
             view
                 .navigationTitle(model.game.name)
-                .navigationDestination(for: CardSummary.self) { CardPageView(cardKey: $0.id, startProductID: nil) }
                 .navigationDestination(for: CardTarget.self) { CardPageView(cardKey: $0.cardKey, startProductID: $0.startProductID) }
         }
     }
@@ -153,17 +155,15 @@ struct CatalogSearchView: View {
             .accessibilityIdentifier("empty-state")
         } else {
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: Theme.cellMinWidth), spacing: Theme.columnGap)],
-                          spacing: Theme.rowGap) {
+                GalleryGrid {
                     if let cards = state.cards {
                         ForEach(cards) { card in
                             if let deckID {
-                                DeckAddCell(gameID: state.gameID, deckID: deckID, card: card, printings: state.deckPrintings[card.id],
-                                            content: cellContent(card))
+                                DeckAddCell(gameID: state.gameID, deckID: deckID, card: card, printings: state.deckPrintings[card.id]) {
+                                    cell(card)
+                                }
                             } else {
-                                NavigationLink(value: card) { CardCell(content: cellContent(card)) }
-                                    .buttonStyle(.plain)
-                                    .accessibilityIdentifier("card-cell-\(card.id)")
+                                cell(card)
                             }
                         }
                     } else {
@@ -172,12 +172,25 @@ struct CatalogSearchView: View {
                         ForEach(0..<Self.placeholders, id: \.self) { _ in PlaceholderCell() }
                     }
                 }
-                .scrollTargetLayout()
-                .padding(Theme.margin)
             }
             .scrollPosition(id: $state.scrolledTo, anchor: .top)
             .accessibilityIdentifier("gallery")
+            // In a deck's search the counts under the cells are the deck's: the keys change no owned count there.
+            .selectionKeys(state.cards ?? [], selected: $state.selected, changesOwned: deckID == nil) { selection(of: $0) }
         }
+    }
+
+    private func cell(_ card: CardSummary) -> some View {
+        let isSelected = card.id == state.selected?.id
+        return SelectableCell(selection: selection(of: card), isSelected: isSelected, select: { state.selected = $0 }) {
+            CardCell(content: cellContent(card), selected: isSelected)
+        }
+        .accessibilityIdentifier("card-cell-\(card.id)")
+    }
+
+    /// The card on its cover printing.
+    private func selection(of card: CardSummary) -> CardSelection {
+        CardSelection(id: card.id, product: card.cover, cardKey: card.id, name: card.name, finish: nil, offersPrintings: true)
     }
 
     /// A catalog cell: the card's cover printing, how many printings passed the filter, and the cheapest of their prices.
@@ -257,19 +270,18 @@ struct CatalogSearchView: View {
     }
 }
 
-/// A result cell of a deck's search (D10): the catalog's cell (a link to the card page on its cover printing, through the
-/// deck's stack), 8 pt, then a `CountControl` with the deck's copies of the card over all its sections. `+` adds one copy to
+/// A result cell of a deck's search (D10): the catalog's cell (`cell`), 8 pt, then a `CountControl` with the deck's copies of the card over all its sections. `+` adds one copy to
 /// the card's default section (`DeckPage.addingOne`) and is off at 999 or more there (`DeckPage.searchCount`); `−` takes one
 /// off that section first, then off the others in the format's order (`DeckPage.takingOne`). The card's kind comes from all
 /// its printings (`printings`, the search's batched read; `AppModel.deckKind`), as on its card page. Both are off while the
 /// printings are not read, the game cannot change, or the deck is gone.
-private struct DeckAddCell: View {
+private struct DeckAddCell<Cell: View>: View {
     let gameID: String
     let deckID: String
     let card: CardSummary
     /// Every printing of the card, newest set first; nil until the search has read them.
     let printings: [ProductRecord]?
-    let content: CellContent
+    @ViewBuilder let cell: Cell
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -280,11 +292,7 @@ private struct DeckAddCell: View {
         let count = deck.flatMap { deck in adding.map { DeckPage.searchCount(deck, $0, game: game) } }
         let usable = count != nil && library.canChange(game: gameID)
         VStack(alignment: .leading, spacing: 8) {
-            NavigationLink(value: CardTarget(gameID: gameID, cardKey: card.id, startProductID: card.cover.productID)) {
-                CardCell(content: content)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("card-cell-\(card.id)")
+            cell
             HStack(spacing: 8) {
                 CountControl(count: usable ? count?.copies : nil, label: card.name, maximum: count?.plusLimit,
                              prefix: "deck-add", key: card.id) { new in

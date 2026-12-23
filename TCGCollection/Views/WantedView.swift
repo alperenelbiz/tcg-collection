@@ -57,6 +57,8 @@ final class WantedScreenState: GameScreenState {
     var path = NavigationPath()
     /// The card at the top of the gallery.
     var scrolledTo: String?
+    var selected: CardSelection?
+    @ObservationIgnored let order = OrderKeeper<String>()
     let join = WantedJoin()
     /// "Make PDF…" (C10, C11): kept with the screen, so a card page opened on its stack does not stop it; the stack going
     /// away cancels it (`pdfSaving`).
@@ -70,6 +72,9 @@ final class WantedScreenState: GameScreenState {
 
     /// True when the search text has a word to match.
     var searching: Bool { !CardName.searchKey(text).isEmpty }
+
+    /// As `CollectionScreenState.orderKey`.
+    var orderKey: AnyHashable { [text, sort, join.orderKey] as [AnyHashable] }
 
     /// Final fix A1: the sheet "Sharing decisions" closed (its `onDismiss`), or Wanted went away under it (its
     /// `onDisappear`: a game switch, another screen): the model's flag and the sheet's rows go with it, so `showsSheet`
@@ -92,10 +97,10 @@ nonisolated struct UnknownCard: Hashable, Sendable {
 
 /// The cards the user wants in the selected game (C2, C5: added by hand only): the totals as the window's subtitle, one
 /// search field and the Sort menu, and a gallery of `CardCell`s, each with its wanted count under it (C6). A cell shows
-/// the card's cheapest printing and price, or the pinned printing with its set and price (C12). A click on a cell's
-/// picture or name opens the card page on that printing, in this screen's own navigation stack. The cells follow the
-/// catalog as the Collection's do: a card without a printing is pending while the game's catalog downloads (it opens
-/// nothing; its control still works), and opens the page of a card that left the catalog once the catalog is settled.
+/// the card's cheapest printing and price, or the pinned printing with its set and price (C12). A press on a cell's
+/// picture or name selects the card on that printing: the card panel shows its counts. The cells follow the catalog as the
+/// Collection's do: a card without a printing is pending while the game's catalog downloads (it cannot be selected; its
+/// control still works), and is a card that left the catalog once the catalog is settled.
 struct WantedView: View {
     @Environment(AppModel.self) private var model
     @Bindable var state: WantedScreenState
@@ -107,7 +112,8 @@ struct WantedView: View {
         let listed = state.join.content(wanted: library.wanted(game: game), decks: model.decksInPlay(game: game),
                                         sharing: library.sharing(game: game), price: WantedList.price(model.prices, game: game))
         let all = listed?.cards ?? []
-        let shown = WantedList.sorted(WantedList.filtered(all, text: state.text), by: state.sort)
+        let shown = state.order.ordered(WantedList.sorted(WantedList.filtered(all, text: state.text), by: state.sort),
+                                        for: state.orderKey)
         let phase = ListPhase.of(listing: listed.map { !$0.cards.isEmpty }, game: game, library: library)
         // The list is read (also an empty one): its PDF can be made.
         let pdfReady = phase == .list || phase == .empty
@@ -156,9 +162,11 @@ struct WantedView: View {
                     }
                     PDFButton(export: state.export, identifier: "wanted-pdf", enabled: pdfReady) { pdfJob(all) }
                     SortMenu(sort: $state.sort, identifier: "wanted-sort")
+                    InspectorToggle()
                 }
             }
             #endif
+            .cardInspector($state.selected)
             .launchPDF(state.export, screen: .wanted, ready: launchReady, model: model) { pdfJob(all) }
             .task(id: join) { await state.join.run(join, model: model) }
             .sheet(isPresented: Bindable(model).showsSharing, onDismiss: { state.endSharing(model: model) }) {
@@ -208,6 +216,7 @@ struct WantedView: View {
                 }
                 .scrollPosition(id: $state.scrolledTo, anchor: .top)
                 .accessibilityIdentifier("wanted-gallery")
+                .selectionKeys(shown, selected: $state.selected) { listed.selection(of: $0, game: state.gameID) }
             } else {
                 EmptyMessage(sentence: "No card matches \"\(state.text)\".")
             }
@@ -220,8 +229,8 @@ struct WantedView: View {
     /// more" (`PendingRow`). The controls are off while the game cannot change.
     private func cell(_ card: WantedCard, listed: WantedContent, canChange: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            WantedCell(gameID: state.gameID, card: card, left: listed.countText(for: card),
-                       label: listed.accessibilityText(for: card), link: listed.link(for: card))
+            WantedCell(card: card, left: listed.countText(for: card), label: listed.accessibilityText(for: card),
+                       selection: listed.selection(of: card, game: state.gameID), selected: $state.selected)
                 .accessibilityIdentifier("wanted-cell-\(card.id)")
             HStack(spacing: 8) {
                 CountControl(count: card.entry.count, label: "\(card.name), wanted", prefix: "wanted-cell", key: card.id,
@@ -292,32 +301,44 @@ private struct PendingRow: View {
     }
 }
 
-/// A Wanted cell (`CardCell`): the card's name, `left` (`×n`, `×n · 2 for decks`, `… · <set>` when pinned) and its price. A card with a
-/// printing opens its card page on the shown printing; one that left a settled catalog opens its small page; a pending one
-/// opens nothing and takes no hover. The caller gives it its identifier.
+/// A Wanted cell (`CardCell`): the card's name, `left` (`×n`, `×n · 2 for decks`, `… · <set>` when pinned) and its price.
+/// A press selects it; a pending one (`selection` nil) cannot be selected and takes no hover. The caller gives it its
+/// identifier.
 struct WantedCell: View {
-    let gameID: String
     let card: WantedCard
     let left: String
     let label: String
-    let link: WantedCellLink
+    let selection: CardSelection?
+    @Binding var selected: CardSelection?
 
     var body: some View {
-        let cell = CardCell(content: CellContent(product: card.shown, name: card.name, left: left, price: card.price))
-        switch (link, card.shown) {
-        case (.card, let shown?):
-            NavigationLink(value: CardTarget(gameID: gameID, cardKey: card.id, startProductID: shown.productID)) { cell }
-                .buttonStyle(.plain)
+        let isSelected = selection != nil && selection?.id == selected?.id
+        let cell = CardCell(content: CellContent(product: card.shown, name: card.name, left: left, price: card.price),
+                            selected: isSelected)
+        if let selection {
+            SelectableCell(selection: selection, isSelected: isSelected, select: { selected = $0 }) { cell }
                 .accessibilityLabel(label)
-        case (.unknownCard, _):
-            NavigationLink(value: UnknownCard(gameID: gameID, cardKey: card.id, name: card.name)) { cell }
-                .buttonStyle(.plain)
-                .accessibilityLabel(label)
-        default:
+        } else {
             cell
                 .allowsHitTesting(false)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(label)
+        }
+    }
+}
+
+extension WantedContent {
+    /// The card as the list selects it: on its shown printing, in the pin's finish when that is the pinned one. A card that
+    /// left a settled catalog keeps its saved name; nil while the card is pending.
+    func selection(of card: WantedCard, game: String) -> CardSelection? {
+        switch (link(for: card), card.shown) {
+        case (.card, let shown?):
+            return CardSelection(id: card.id, product: shown, cardKey: card.id, name: card.name,
+                                 finish: card.showsPin ? card.entry.pin?.finish : nil, offersPrintings: true)
+        case (.unknownCard, _):
+            return CardSelection(id: card.id, unknownCard: UnknownCard(gameID: game, cardKey: card.id, name: card.name))
+        default:
+            return nil
         }
     }
 }

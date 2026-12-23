@@ -144,6 +144,7 @@ final class SetPageState {
     let groupID: Int
     var filter: SetFilter = .all
     var text = ""
+    var selected: CardSelection?
     /// The set's products by id, from the last read that succeeded. Nil until one did.
     private(set) var products: [Int: ProductRecord]?
     private(set) var readKey: SetPageKey?
@@ -201,8 +202,8 @@ final class SetPageState {
 
 /// A set's page (A26, F8): the subtitle `187 of 412`, the line `$1,240.50 to complete` above a gallery of its targets
 /// in card-number order where a target the user lacks is faded, each with its owned count control. The toolbar has All /
-/// Missing / Owned and one search field (the product's name). A click on a cell's picture or name opens the card page on that
-/// printing in Sets' stack.
+/// Missing / Owned and one search field (the product's name). A press on a cell's picture or name selects that printing;
+/// the caller puts the card panel beside the page (`cardInspector`).
 struct SetPageView: View {
     @Environment(AppModel.self) private var model
     @Bindable var state: SetPageState
@@ -283,6 +284,7 @@ struct SetPageView: View {
                     .tint(Theme.faint)
                     .fixedSize()
                     .accessibilityIdentifier("set-filter")
+                    InspectorToggle()
                 }
             }
             #endif
@@ -308,8 +310,14 @@ struct SetPageView: View {
                         }
                     }
                 }
+                .selectionKeys(shown, selected: $state.selected) { selection(of: $0) }
             }
         }
+    }
+
+    private func selection(of cell: SetCell) -> CardSelection {
+        CardSelection(id: "\(cell.product.productID)|\(cell.finish)", product: cell.product, cardKey: cell.product.searchKey,
+                      name: cell.product.name, finish: cell.finish, offersPrintings: false)
     }
 
     /// F8: the cell (faded while missing), 8 pt, then its owned count control, which is never faded.
@@ -317,12 +325,11 @@ struct SetPageView: View {
         let product = cell.product, suffix = "\(product.productID)-\(cell.finish)"
         let content = CellContent(product: product, name: product.name,
                                   left: SetMaths.leftText(count: count, finish: cell.finish), price: price)
+        let selection = selection(of: cell), isSelected = selection.id == state.selected?.id
         return VStack(alignment: .leading, spacing: 8) {
-            NavigationLink(value: CardTarget(gameID: state.gameID, cardKey: product.searchKey,
-                                             startProductID: product.productID)) {
-                CardCell(content: content, faded: SetPage.isFaded(count: count))
+            SelectableCell(selection: selection, isSelected: isSelected, select: { state.selected = $0 }) {
+                CardCell(content: content, faded: SetPage.isFaded(count: count), selected: isSelected)
             }
-            .buttonStyle(.plain)
             .accessibilityLabel(SetPage.label(name: product.name, count: count, finish: cell.finish, price: price))
             .accessibilityIdentifier("set-cell-\(suffix)")
             CountControl(count: count, label: "\(product.name), \(cell.finish)", prefix: "set-cell", key: suffix) {

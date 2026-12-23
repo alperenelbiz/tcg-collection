@@ -140,6 +140,7 @@ struct CatalogStack: View {
                     }
                     #endif
                 }
+                .cardInspector($state.selected)
                 #if os(iOS)
                 // Phase 6A: the game menu and the gear, as on every tab's root.
                 .phoneRootToolbar()

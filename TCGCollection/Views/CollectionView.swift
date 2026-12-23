@@ -229,10 +229,15 @@ struct CollectionView: View {
             Button("Clear filters") { state.clearFilters() }
                 .disabled(state.filtersOn == 0)
         } label: {
-            Text(state.filtersOn == 0 ? "Filter" : "Filter (\(state.filtersOn))")
+            ToolbarMenuLabel(title: filterTitle, symbol: state.filtersOn == 0 ? "line.3.horizontal.decrease"
+                                                                             : "line.3.horizontal.decrease.circle.fill")
         }
+        .menuIndicator(.hidden)
+        .help(filterTitle)
         .accessibilityIdentifier("collection-filter")
     }
+
+    private var filterTitle: String { state.filtersOn == 0 ? "Filter" : "Filter (\(state.filtersOn))" }
 
     // MARK: The join
 

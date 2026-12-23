@@ -243,7 +243,7 @@ final class RealCollectionTests: UITestCase {
                 element(app, "collection-gallery").scroll(byDeltaX: 0, deltaY: -150)
             }
             XCTAssertTrue(cell.isHittable, "\(key) is not on screen")
-            cell.click()
+            openPage(cell)
             let salePlus = element(app, "sale-plus-\(finish)")
             XCTAssertTrue(salePlus.waitForExistence(timeout: 10), "no For sale control of \(finish) on the page of \(key)")
             let title = text(app.staticTexts["card-title"])
@@ -614,7 +614,7 @@ final class RealCollectionTests: UITestCase {
             let link = app.buttons[cell]
             guard link.waitForExistence(timeout: 10) else { continue }
             for _ in 0..<10 where !link.isHittable { element(app, "gallery").scroll(byDeltaX: 0, deltaY: -150) }
-            settled(link).click()
+            openPage(settled(link))
             let page = element(app, "card-page")
             XCTAssertTrue(page.waitForExistence(timeout: 10), "no card page", file: file, line: line)
             let owned = element(app, "card-owned")
@@ -752,7 +752,7 @@ final class RealCollectionTests: UITestCase {
         for _ in 0..<10 where !link.isHittable && gallery.waitForExistence(timeout: 10) {
             gallery.scroll(byDeltaX: 0, deltaY: -150)
         }
-        settled(link).click()
+        openPage(settled(link))
         let page = element(app, "card-page")
         XCTAssertTrue(page.waitForExistence(timeout: 10), "no card page", file: file, line: line)
         let block = element(app, "price-history")

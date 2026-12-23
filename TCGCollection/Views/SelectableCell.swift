@@ -35,7 +35,7 @@ struct SelectableCell<Content: View>: View {
 /// What a gallery and the cells and grids inside it tell each other for the keyboard.
 final class GalleryKeys {
     fileprivate(set) var takeFocus: () -> Void = {}
-    /// How many columns the grids have now (`GalleryGrid`); 1 for a list of rows.
+    /// How many columns the grids have now (`GalleryGrid`).
     var columns = 1
 }
 
@@ -49,14 +49,14 @@ extension View {
     /// On a gallery's scroll view, the Mac's keys while the gallery has the focus: the arrows move the selection, Return
     /// opens the card's page, `+` and `-` change the owned copies of the selected printing (not where a list counts
     /// something else: `changesOwned`). A click on a card gives it the focus; a text field keeps its own keys.
-    /// `groups`: the sizes of the grids of a page that has several. `selection` is nil for a cell that cannot be selected
+    /// `groups`: the sizes of the grids of a page that has several; `columns`: 1 for rows, nil for a grid's own number. `selection` is nil for a cell that cannot be selected
     /// (still pending): the arrows pass over it.
     @ViewBuilder func selectionKeys<Cell: Identifiable>(
-        _ cells: [Cell], groups: [Int]? = nil, selected: Binding<CardSelection?>, changesOwned: Bool = true,
+        _ cells: [Cell], groups: [Int]? = nil, columns: Int? = nil, selected: Binding<CardSelection?>, changesOwned: Bool = true,
         selection: @escaping (Cell) -> CardSelection?
     ) -> some View {
         #if os(macOS)
-        modifier(SelectionKeys(cells: cells, groups: groups ?? [cells.count], selected: selected, changesOwned: changesOwned,
+        modifier(SelectionKeys(cells: cells, groups: groups ?? [cells.count], fixedColumns: columns, selected: selected, changesOwned: changesOwned,
                                selection: selection))
         #else
         self
@@ -68,6 +68,7 @@ extension View {
 private struct SelectionKeys<Cell: Identifiable>: ViewModifier {
     let cells: [Cell]
     let groups: [Int]
+    let fixedColumns: Int?
     @Binding var selected: CardSelection?
     let changesOwned: Bool
     let selection: (Cell) -> CardSelection?
@@ -125,16 +126,17 @@ private struct SelectionKeys<Cell: Identifiable>: ViewModifier {
 
     private func move(_ direction: GridMove.Direction, reader: ScrollViewProxy) -> KeyPress.Result {
         guard !cells.isEmpty else { return .ignored }
+        let columns = fixedColumns ?? keys.columns
         let from = selected.flatMap { now in cells.firstIndex { selection($0)?.id == now.id } }
         var next: Int?
         if from == nil, selected != nil {
             next = min(place, cells.count - 1)
         } else {
-            next = GridMove.index(from: from, groups: groups, columns: keys.columns, direction)
+            next = GridMove.index(from: from, groups: groups, columns: columns, direction)
         }
         // Past the cells that cannot be selected, to the first one that can.
         while let index = next, selection(cells[index]) == nil {
-            let further = GridMove.index(from: index, groups: groups, columns: keys.columns, direction)
+            let further = GridMove.index(from: index, groups: groups, columns: columns, direction)
             next = further == index ? nil : further
         }
         guard let index = next, let found = selection(cells[index]) else { return .handled }

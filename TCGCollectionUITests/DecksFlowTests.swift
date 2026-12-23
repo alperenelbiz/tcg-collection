@@ -514,7 +514,7 @@ final class DecksFlowTests: UITestCase {
         let app = launch(game: "riftbound")
         let cell = element(app, "card-cell-dockside lock up")
         XCTAssertTrue(cell.waitForExistence(timeout: 20))
-        cell.click()
+        openPage(cell)
         revealOnCardPage(app, "card-add-to-deck").click()
         XCTAssertTrue(element(app, "card-page").staticTexts["Decks"].exists, "no Decks heading in a game without decks")
         let newDeck = app.menuItems["New Deck…"].firstMatch
@@ -553,7 +553,7 @@ final class DecksFlowTests: UITestCase {
         let key = "dockside lock up"
         let cell = element(app, "card-cell-\(key)")
         XCTAssertTrue(cell.waitForExistence(timeout: 20))
-        cell.click()
+        openPage(cell)
         let menu = revealOnCardPage(app, "card-add-to-deck")
         XCTAssertFalse(element(app, "deck-line-rb6-main").exists, "a line for a deck without the card")
         menu.click()
@@ -641,7 +641,7 @@ final class DecksFlowTests: UITestCase {
         let kaisa = element(app, "deck-cell-kai sa rebel-main")
         XCTAssertTrue(kaisa.waitForExistence(timeout: 20))
         XCTAssertTrue(waitUntilSynced(app))
-        kaisa.click()
+        openPage(kaisa)
         let page = element(app, "card-page")
         XCTAssertTrue(page.waitForExistence(timeout: 10), "a deck cell opens no card page")
         XCTAssertEqual(text(element(app, "card-title")), "Kai'Sa, Rebel")
@@ -656,7 +656,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { !page.exists }, "Back left the card page")
         XCTAssertTrue(element(app, "deck-screen").waitForExistence(timeout: 10))
         let vanished = reveal(app, "deck-cell-vanished card-main")
-        vanished.click()
+        openPage(vanished)
         RunLoop.current.run(until: Date().addingTimeInterval(1.5))
         XCTAssertFalse(page.exists, "a deck card without a printing opened a page")
         XCTAssertTrue(element(app, "deck-screen").exists)
@@ -947,7 +947,7 @@ final class DecksFlowTests: UITestCase {
         let w = Self.warrior
         let cell = element(app, "card-cell-\(w)")
         XCTAssertTrue(cell.waitForExistence(timeout: 20))
-        cell.click()
+        openPage(cell)
         revealOnCardPage(app, "card-add-to-deck").click()
         let wind = app.menuItems["Wind"].firstMatch
         XCTAssertTrue(wind.waitForExistence(timeout: 5))
@@ -1005,7 +1005,7 @@ final class DecksFlowTests: UITestCase {
         let cell = element(app, "card-cell-\(Self.warrior)")
         XCTAssertTrue(cell.waitForExistence(timeout: 20))
         XCTAssertTrue(waitUntilSynced(app))
-        cell.click()
+        openPage(cell)
         assertPageRarity(app, "Starlight Rare")                   // the catalog's first printing
         showPrinting(app, 719834, rarity: "Super Rare")
         revealOnCardPage(app, "card-add-to-deck").click()
@@ -1051,13 +1051,13 @@ final class DecksFlowTests: UITestCase {
         let windCell = reveal(app, "deck-cell-\(Self.warrior)-main")
         XCTAssertTrue(waitUntil { windCell.label == "Swiftwind Panther Warrior, ×1 · 1 missing, $9.00" }, windCell.label)
         shot("decks-41-deck-cell-chosen-printing")
-        windCell.click()
+        openPage(windCell)
         assertPageRarity(app, "Super Rare")
 
         element(app, "sidebar-deck-yg2").click()
         let cheapCell = reveal(app, "deck-cell-\(Self.warrior)-main")
         XCTAssertTrue(waitUntil { cheapCell.label == "Swiftwind Panther Warrior, ×1 · 1 missing, $3.10" }, cheapCell.label)
-        cheapCell.click()
+        openPage(cheapCell)
         assertPageRarity(app, "Starlight Rare")
     }
 
@@ -1077,7 +1077,7 @@ final class DecksFlowTests: UITestCase {
         let deckCell = reveal(app, "deck-cell-\(Self.warrior)-main")
         XCTAssertTrue(waitUntil { deckCell.label == "Swiftwind Panther Warrior, ×1, $9.00" }, deckCell.label)
         shot("decks-42-deck-cell-owned-printing")
-        deckCell.click()
+        openPage(deckCell)
         assertPageRarity(app, "Super Rare")
         let button = revealOnCardPage(app, "deck-line-printing-yg1-main")
         XCTAssertEqual(button.label, "Use this printing")
@@ -1093,7 +1093,7 @@ final class DecksFlowTests: UITestCase {
         app.toolbars.buttons["Back"].click()
         XCTAssertTrue(waitUntil { deckCell.label == "Swiftwind Panther Warrior, ×1, $3.10" }, deckCell.label)
 
-        deckCell.click()
+        openPage(deckCell)
         assertPageRarity(app, "Starlight Rare")
         let any = revealOnCardPage(app, "deck-line-printing-yg1-main")
         XCTAssertEqual(any.label, "Any printing")
@@ -1343,7 +1343,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(cell.waitForExistence(timeout: 20), "no deck cell")
         XCTAssertTrue(waitUntilSynced(app))
         XCTAssertFalse(element(app, "sidebar-deck-missing-rb2").exists, "a shared card leaves the second deck short")
-        cell.click()
+        openPage(cell)
         let line = settled(revealOnCardPage(app, "card-sharing-change"))
         let sharing = element(app, "card-sharing")
         XCTAssertEqual(text(sharing), "Shared between decks")
@@ -1388,7 +1388,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertFalse(element(app, "sharing-sheet").exists, "the sharing sheet opened")
         shot("decks-57-status-decision-needed")
 
-        element(app, "card-cell-\(key)").click()
+        openPage(element(app, "card-cell-\(key)"))
         let pending = settled(revealOnCardPage(app, "card-sharing-buy"))
         XCTAssertEqual(text(element(app, "card-sharing")), "Decision pending")
         assertInWindow(app, pending)
@@ -1482,7 +1482,7 @@ final class DecksFlowTests: UITestCase {
         shot("decks-list-01")
 
         // Review Focus 2: a row's card page, then Back: still the list.
-        reveal(app, kaisaID).click()
+        openPage(reveal(app, kaisaID))
         let page = element(app, "card-page")
         XCTAssertTrue(page.waitForExistence(timeout: 10), "a list row opens no card page")
         XCTAssertEqual(text(element(app, "card-title")), "Kai'Sa, Rebel")
@@ -1579,7 +1579,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { self.isRow(gone) }, "no list row: \(gone.frame)")
         XCTAssertTrue(waitUntil { gone.label == "Vanished Card, ×1, no price" }, gone.label)
         shot("decks-list-04-card-not-in-the-catalog")
-        gone.click()
+        openPage(gone)
         RunLoop.current.run(until: Date().addingTimeInterval(1.5))
         XCTAssertFalse(element(app, "card-page").exists, "a deck card without a printing opened a page")
         reveal(app, "deck-cell-plus-vanished card-main").click()

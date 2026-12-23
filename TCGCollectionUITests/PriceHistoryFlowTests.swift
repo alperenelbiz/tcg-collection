@@ -317,7 +317,7 @@ final class PriceHistoryFlowTests: UITestCase {
         let cell = element(app, "card-cell-\(cardKey)")
         XCTAssertTrue(cell.waitForExistence(timeout: 20), "no cell \(cardKey)", file: file, line: line)
         XCTAssertTrue(waitUntilSynced(app), "the sync did not end", file: file, line: line)
-        cell.click()
+        openPage(cell)
         XCTAssertTrue(element(app, "card-page").waitForExistence(timeout: 10), "no card page", file: file, line: line)
         guard let product else { return }
         let page = element(app, "card-page")

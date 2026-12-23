@@ -10,7 +10,7 @@ final class CatalogFlowTests: UITestCase {
         XCTAssertTrue(cell.waitForExistence(timeout: 20)); shot("01-gallery")
         cell.hover()                                            // the pointer rests on the cell: `surface` behind it
         shot("01-gallery-hover")
-        cell.click()
+        openPage(cell)
         XCTAssertTrue(app.descendants(matching: .any)["card-page"].waitForExistence(timeout: 10))
         XCTAssertEqual(text(app.staticTexts["card-title"]), "Kerry Eurodyne - The Last Rockerboy"); shot("02-card-page")
     }
@@ -127,7 +127,7 @@ final class CatalogFlowTests: UITestCase {
         let app = launch(game: "yu-gi-oh")
         let cell = element(app, "card-cell-swiftwind panther warrior")
         XCTAssertTrue(cell.waitForExistence(timeout: 20))
-        cell.click()
+        openPage(cell)
         let facts = app.staticTexts["card-facts-line"]
         XCTAssertTrue(facts.waitForExistence(timeout: 10))
         let before = text(facts)
@@ -159,7 +159,7 @@ final class CatalogFlowTests: UITestCase {
         shot("11-gallery-scrolled")
         let name = last.label
         gallery.scroll(byDeltaX: 0, deltaY: -120)
-        last.click()                                            // at once, no wait after the scroll
+        openPage(last)                                            // at once, no wait after the scroll
         XCTAssertTrue(element(app, "card-page").waitForExistence(timeout: 10))
         XCTAssertTrue(name.hasPrefix(text(app.staticTexts["card-title"])), "opened \(text(app.staticTexts["card-title"])), clicked \(name)")
         shot("12-card-after-scroll")

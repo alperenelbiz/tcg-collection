@@ -476,8 +476,25 @@ struct SortMenu: View {
             .pickerStyle(.inline)
             .labelsHidden()
         } label: {
-            Text("Sort")
+            ToolbarMenuLabel(title: "Sort", symbol: "arrow.up.arrow.down")
         }
+        .menuIndicator(.hidden)
+        .help("Sort")
         .accessibilityIdentifier(identifier)
+    }
+}
+
+/// The label of a menu that stands in the Mac's toolbar, where it is a symbol, and in the iPhone's "…" menu, where it is
+/// its name.
+struct ToolbarMenuLabel: View {
+    let title: String
+    let symbol: String
+
+    var body: some View {
+        #if os(iOS)
+        Text(title)
+        #else
+        Label(title, systemImage: symbol)
+        #endif
     }
 }

@@ -166,8 +166,10 @@ struct SetsView: View {
             }
             .listScreen("sets", note: nil)
             .navigationDestination(for: SetPageTarget.self) { target in
-                SetPageView(state: state.page(target.groupID), name: rows.first { $0.id == target.groupID }?.set.name ?? "")
+                let page = state.page(target.groupID)
+                SetPageView(state: page, name: rows.first { $0.id == target.groupID }?.set.name ?? "")
                     .safeAreaInset(edge: .top, spacing: 0) { LibraryLines(inSidebar: false) }
+                    .cardInspector(Bindable(page).selected)
             }
             .navigationTitle("Sets")
             #if os(macOS)
@@ -396,8 +398,10 @@ private struct SetSortMenu: View {
             .pickerStyle(.inline)
             .labelsHidden()
         } label: {
-            Text("Sort")
+            ToolbarMenuLabel(title: "Sort", symbol: "arrow.up.arrow.down")
         }
+        .menuIndicator(.hidden)
+        .help("Sort")
         .accessibilityIdentifier("sets-sort")
     }
 }

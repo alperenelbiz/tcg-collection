@@ -17,7 +17,7 @@ final class ListsFlowTests: UITestCase {
         XCTAssertTrue(waitUntilSynced(app))                     // the prices are in
         let cell = app.buttons["collection-cell-721334-Normal"]
         XCTAssertTrue(cell.waitForExistence(timeout: 20), "the cell is not a link")
-        cell.click()
+        openPage(cell)
         let plus = element(app, "sale-plus-Normal")
         XCTAssertTrue(plus.waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Owned"].exists && app.staticTexts["For sale"].exists, "no column titles")
@@ -295,7 +295,7 @@ final class ListsFlowTests: UITestCase {
         XCTAssertTrue(waitUntilSynced(app))                     // a later status line would replace the notice
         let cell = app.buttons["for-sale-cell-721334-Normal"]
         XCTAssertTrue(cell.waitForExistence(timeout: 20), "the cell is not a link")
-        cell.click()
+        openPage(cell)
         let minus = element(app, "count-minus-Normal")
         XCTAssertTrue(minus.waitForExistence(timeout: 10))
         XCTAssertEqual(text(element(app, "count-value-Normal")), "3")
@@ -339,7 +339,7 @@ final class ListsFlowTests: UITestCase {
         let card = element(app, "card-cell-dockside lock up")
         XCTAssertTrue(card.waitForExistence(timeout: 20))
         XCTAssertTrue(waitUntilSynced(app))
-        card.click()
+        openPage(card)
         let plus = element(app, "sale-plus-Normal")
         XCTAssertTrue(plus.waitForExistence(timeout: 10))
         for control in ["sale-plus-Normal", "sale-minus-Normal", "sale-plus-Foil", "sale-minus-Foil", "count-plus-Normal",
@@ -367,7 +367,7 @@ final class ListsFlowTests: UITestCase {
         let card = element(app, "card-cell-dockside lock up")
         XCTAssertTrue(card.waitForExistence(timeout: 20))
         XCTAssertTrue(waitUntilSynced(app))                     // the prices are in
-        card.click()
+        openPage(card)
         let plus = element(app, "wanted-plus")
         XCTAssertTrue(plus.waitForExistence(timeout: 10))
         XCTAssertEqual(text(element(app, "wanted-value")), "0")
@@ -418,7 +418,7 @@ final class ListsFlowTests: UITestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 20))
         XCTAssertTrue(waitUntilSynced(app))
         XCTAssertTrue(card.label.hasSuffix("$3.10"), "the fixture prices replaced the test's own: \(card.label)")
-        card.click()
+        openPage(card)
         let facts = app.staticTexts["card-facts-line"]
         XCTAssertTrue(facts.waitForExistence(timeout: 10))
         XCTAssertTrue(text(facts).contains("Starlight Rare"), text(facts))
@@ -456,7 +456,7 @@ final class ListsFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { app.windows.firstMatch.title.hasSuffix("1 copy · 1 card · $14.50") }, app.windows.firstMatch.title)
         shot("lists-22-wanted-pinned")
 
-        cell.click()                                             // the page opens on the pinned printing
+        openPage(cell)                                             // the page opens on the pinned printing
         XCTAssertTrue(waitUntil { self.text(facts).contains("Super Rare") }, text(facts))
         XCTAssertTrue(waitUntil { pin.exists && pin.label == "Any printing" }, pin.label)
         let pinned = element(app, "wanted-pinned"), unpin = element(app, "wanted-unpin")
@@ -558,7 +558,7 @@ final class ListsFlowTests: UITestCase {
         XCTAssertFalse(element(app, "wanted-catalog-note").exists, "a settled catalog has nothing to say")
         shot("lists-26-wanted-card-not-in-catalog")
 
-        cell.click()
+        openPage(cell)
         let sentence = app.staticTexts.matching(Self.showing("This card is not in the catalog any more.")).firstMatch
         XCTAssertTrue(sentence.waitForExistence(timeout: 10))
         XCTAssertEqual(text(app.staticTexts["card-title"]), "Gone Card")
@@ -593,7 +593,7 @@ final class ListsFlowTests: UITestCase {
         let rune = element(app, "card-cell-calm rune")
         XCTAssertTrue(rune.waitForExistence(timeout: 10))
         assertAccentFill(app, row: "sidebar-all-cards")
-        rune.click()
+        openPage(rune)
         let plus = element(app, "wanted-plus")
         XCTAssertTrue(plus.waitForExistence(timeout: 10))
         plus.click()
@@ -724,7 +724,7 @@ final class ListsFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { cell.label == "Dockside Lock-Up, ×3, 2 for decks, $5.12" }, cell.label)
 
         // The card page: the control is the hand-added 1, "+ 2 for decks" beside it; owning 2 takes the decks' part away.
-        cell.click()
+        openPage(cell)
         let forDecks = element(app, "wanted-for-decks")
         XCTAssertTrue(forDecks.waitForExistence(timeout: 10))
         XCTAssertEqual(text(forDecks), "+ 2 for decks")
@@ -781,7 +781,7 @@ final class ListsFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { cell.label == "Swiftwind Panther Warrior, ×1, 1 for decks, $9.00" }, cell.label)
         XCTAssertTrue(waitUntil { app.windows.firstMatch.title.hasSuffix("1 copy · 1 card · $9.00") }, app.windows.firstMatch.title)
         shot("lists-44-wanted-decks-printing")
-        cell.click()
+        openPage(cell)
         let facts = app.staticTexts["card-facts-line"]
         XCTAssertTrue(facts.waitForExistence(timeout: 10))
         XCTAssertTrue(waitUntil { self.text(facts).contains("Super Rare") }, text(facts))
@@ -809,7 +809,7 @@ final class ListsFlowTests: UITestCase {
         button.click()
         XCTAssertTrue(waitUntil(timeout: 3) { button.label.hasPrefix("Making PDF…") }, button.label)
         shot("pdf-04-for-sale-making-pdf")
-        cell.click()                                             // a card page on For Sale's own stack
+        openPage(cell)                                             // a card page on For Sale's own stack
         XCTAssertTrue(element(app, "card-page").waitForExistence(timeout: 5))
         RunLoop.current.run(until: Date().addingTimeInterval(8))   // the export's picture arrives meanwhile
         XCTAssertTrue(element(app, "card-page").exists)
@@ -865,7 +865,7 @@ final class ListsFlowTests: UITestCase {
             element(app, screen.sidebar).click()
             let cell = app.buttons[screen.cell]
             XCTAssertTrue(cell.waitForExistence(timeout: 10), "\(screen.cell) is not a link")
-            cell.click()
+            openPage(cell)
             XCTAssertTrue(page.waitForExistence(timeout: 10), "no page from \(screen.cell)")
             XCTAssertTrue(waitUntil { self.text(app.staticTexts["card-title"]) == screen.title }, text(app.staticTexts["card-title"]))
 
@@ -885,7 +885,7 @@ final class ListsFlowTests: UITestCase {
 
         // A game switch still starts afresh: For Sale's open page is gone after Cyberpunk and back.
         let saleCell = app.buttons["for-sale-cell-721334-Normal"]
-        saleCell.click()
+        openPage(saleCell)
         XCTAssertTrue(page.waitForExistence(timeout: 10))
         for name in ["Cyberpunk TCG", "Riftbound"] {
             element(app, "game-picker").click()
@@ -902,7 +902,7 @@ final class ListsFlowTests: UITestCase {
         element(app, "sidebar-collection").click()
         let ownedCell = app.buttons["collection-cell-721334-Normal"]
         XCTAssertTrue(ownedCell.waitForExistence(timeout: 10))
-        ownedCell.click()
+        openPage(ownedCell)
         XCTAssertTrue(page.waitForExistence(timeout: 10))
         element(app, "sidebar-all-cards").click()
         XCTAssertTrue(app.buttons["card-cell-dockside lock up"].waitForExistence(timeout: 10))
@@ -927,7 +927,7 @@ final class ListsFlowTests: UITestCase {
         let app = launch(game: "riftbound")
         let card = element(app, "card-cell-dockside lock up")
         XCTAssertTrue(card.waitForExistence(timeout: 20))
-        card.click()
+        openPage(card)
         let page = element(app, "card-page")
         XCTAssertTrue(page.waitForExistence(timeout: 10))
         element(app, "sidebar-wanted").click()
@@ -944,7 +944,7 @@ final class ListsFlowTests: UITestCase {
         element(app, "sidebar-all-cards").click()
         XCTAssertTrue(card.waitForExistence(timeout: 10))
         XCTAssertFalse(page.exists)
-        card.click()                                             // a page opened there is kept as before
+        openPage(card)                                             // a page opened there is kept as before
         XCTAssertTrue(page.waitForExistence(timeout: 10))
         element(app, "sidebar-wanted").click()
         XCTAssertTrue(search.waitForExistence(timeout: 10))
@@ -963,7 +963,7 @@ final class ListsFlowTests: UITestCase {
         }
         let cell = app.buttons["collection-cell-721334-Normal"]
         XCTAssertTrue(cell.waitForExistence(timeout: 20), "the cell is not a link")
-        cell.click()
+        openPage(cell)
         let page = element(app, "card-page")
         XCTAssertTrue(page.waitForExistence(timeout: 10))
         element(app, "sidebar-all-cards").click()
@@ -987,7 +987,7 @@ final class ListsFlowTests: UITestCase {
         let card = element(app, "card-cell-swiftwind panther warrior")
         XCTAssertTrue(card.waitForExistence(timeout: 20))
         XCTAssertTrue(waitUntilSynced(app))
-        card.click()
+        openPage(card)
         let facts = app.staticTexts["card-facts-line"]
         XCTAssertTrue(facts.waitForExistence(timeout: 10))
         showPrinting(app, 719834, facts: facts, rarity: "Super Rare")

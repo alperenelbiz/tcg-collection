@@ -84,7 +84,7 @@ final class ProfilesFlowTests: UITestCase {
         element(app, "sidebar-all-cards").click()
         let card = element(app, "card-cell-dockside lock up")
         XCTAssertTrue(card.waitForExistence(timeout: 10))
-        card.click()
+        openPage(card)
         XCTAssertTrue(element(app, "card-page").waitForExistence(timeout: 10))
         XCTAssertTrue(element(app, "wanted-value").waitForExistence(timeout: 10))
         XCTAssertFalse(element(app, "card-add-to-deck").exists)

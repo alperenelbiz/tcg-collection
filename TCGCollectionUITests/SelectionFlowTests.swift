@@ -235,4 +235,115 @@ final class SelectionFlowTests: UITestCase {
         XCTAssertFalse(empty.exists, "open after a relaunch")
         XCTAssertEqual(try Data(contentsOf: file), before)
     }
+
+    // MARK: The other lists
+
+    /// A click selects in every list: the panel names the card, the screen stays, no page opens.
+    func testEveryListSelects() throws {
+        let app = try launch(game: "riftbound", extra: ["-screen", "for-sale", "-inspector", "YES"]) { _ in
+            try self.writeUserFile(game: "riftbound", json: """
+            {"version": 1,
+             "collection": [{"productID": 721334, "finish": "Foil", "count": 2, "condition": "", "name": "Dockside Lock-Up"}],
+             "forSale": [{"productID": 721334, "finish": "Foil", "count": 1, "name": "Dockside Lock-Up"}],
+             "wanted": [{"cardKey": "calm rune", "name": "Calm Rune", "count": 2}],
+             "decks": [{"id": "rb1", "name": "Wind", "format": "standard", "active": false,
+                        "cards": [{"cardKey": "kai sa rebel", "name": "Kai'Sa, Rebel", "section": "main", "count": 1}]}]}
+            """)
+        }
+        XCTAssertTrue(app.buttons["for-sale-cell-721334-Foil"].waitForExistence(timeout: 30))
+        XCTAssertTrue(waitUntilSynced(app))
+
+        func select(_ cell: String, title: String, screen: String, picture: String, line: UInt = #line) {
+            let button = app.buttons[cell]
+            XCTAssertTrue(button.waitForExistence(timeout: 10), "no \(cell)", line: line)
+            button.click()
+            assertSelected(app, cell, line: line)
+            waitForText(app, "card-panel-title", title, line: line)
+            XCTAssertTrue(element(app, screen).exists, "\(screen) is gone", line: line)
+            XCTAssertFalse(element(app, "card-page").exists, "a click opened a page", line: line)
+            shot(picture)
+        }
+        select("for-sale-cell-721334-Foil", title: "Dockside Lock-Up", screen: "for-sale-screen", picture: "select-07-for-sale")
+        element(app, "sidebar-wanted").click()
+        select("wanted-cell-calm rune", title: "Calm Rune", screen: "wanted-screen", picture: "select-08-wanted")
+        XCTAssertEqual(text(element(app, "card-panel-owned")), "0")
+        element(app, "sidebar-all-cards").click()
+        select("card-cell-kai sa rebel", title: "Kai'Sa, Rebel", screen: "gallery", picture: "select-09-all-cards")
+
+        element(app, "sidebar-sets").click()
+        let row = element(app, "sets-row-24819")
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.click()
+        select("set-cell-721334-Foil", title: "Dockside Lock-Up", screen: "set-screen", picture: "select-10-set-page")
+
+        element(app, "sidebar-deck-rb1").click()
+        select("deck-cell-kai sa rebel-main", title: "Kai'Sa, Rebel", screen: "deck-screen", picture: "select-11-deck")
+        app.radioButtons["deck-view-list"].click()
+        assertSelected(app, "deck-cell-kai sa rebel-main")
+        shot("select-12-deck-list")
+        app.typeText("+")
+        XCTAssertEqual(text(element(app, "card-panel-owned")), "0", "+ on a deck page changed the owned copies")
+        element(app, "deck-add-cards").click()
+        XCTAssertTrue(element(app, "deck-add-screen").waitForExistence(timeout: 10))
+        select("card-cell-dockside lock up", title: "Dockside Lock-Up", screen: "deck-add-screen", picture: "select-13-add-cards")
+
+        // Each list keeps its own card.
+        element(app, "sidebar-wanted").click()
+        waitForText(app, "card-panel-title", "Calm Rune")
+        assertSelected(app, "wanted-cell-calm rune")
+    }
+
+    /// All cards: the menu switches the counts to another printing of the card, and "Card page" opens that one.
+    func testAnotherPrintingInThePanel() throws {
+        let app = try launch(game: "yu-gi-oh", extra: ["-inspector", "YES"]) { root in
+            try self.writePinPrices(in: root)
+            try self.writeCollection([StoredRow(productID: 719835, finish: "1st Edition", count: 3,
+                                                name: "Swiftwind Panther Warrior (Starlight Rare)")], game: "yu-gi-oh", in: root)
+        }
+        let cell = app.buttons["card-cell-swiftwind panther warrior"]
+        XCTAssertTrue(cell.waitForExistence(timeout: 30))
+        XCTAssertTrue(waitUntilSynced(app))
+        cell.click()
+        let menu = element(app, "card-panel-printing")
+        XCTAssertTrue(menu.waitForExistence(timeout: 5), "no menu for a card with two printings")
+        let facts = element(app, "card-panel-facts")
+        let starlightFirst = text(facts).contains("Starlight")
+        let other = starlightFirst ? "Super Rare" : "Starlight Rare"
+        XCTAssertEqual(text(element(app, "card-panel-owned")), starlightFirst ? "3" : "0")
+        reveal(app, "card-panel-printing")
+        menu.click()
+        let item = app.menuItems["Beyond the Brave · BETB-EN001 · \(other)"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "no \(other) in the menu")
+        item.click()
+        XCTAssertTrue(waitUntil { self.text(facts).contains(other) }, text(facts))
+        waitForText(app, "card-panel-owned", starlightFirst ? "0" : "3")
+        XCTAssertTrue(cell.isSelected)
+        shot("select-14-another-printing")
+        reveal(app, "card-panel-page")
+        element(app, "card-panel-page").click()
+        let line = app.staticTexts["card-facts-line"]
+        XCTAssertTrue(line.waitForExistence(timeout: 5))
+        XCTAssertTrue(waitUntil { self.text(line).contains(other) }, text(line))
+    }
+
+    func testAPrintingThatLeftTheCatalogCanBeSelected() throws {
+        let app = try launch(game: "riftbound", extra: ["-screen", "collection", "-inspector", "YES"]) { root in
+            try self.writeCollection([StoredRow(productID: 999999, finish: "Normal", count: 2, name: "Gone Card")],
+                                     game: "riftbound", in: root)
+        }
+        let gone = app.buttons["collection-cell-999999-Normal"]
+        XCTAssertTrue(gone.waitForExistence(timeout: 30))
+        gone.click()
+        waitForText(app, "card-panel-title", "Gone Card")
+        XCTAssertEqual(text(element(app, "card-panel-facts")), "This printing is not in the catalog any more.")
+        XCTAssertFalse(element(app, "card-panel-price").exists)
+        XCTAssertFalse(element(app, "wanted-plus").exists, "a printing without a card to want")
+        XCTAssertFalse(element(app, "card-add-to-deck").exists)
+        reveal(app, "count-minus-Normal")
+        element(app, "count-minus-Normal").click()
+        waitForText(app, "count-value-Normal", "1")
+        shot("select-15-left-the-catalog")
+        XCTAssertTrue(waitUntil { (try? self.storedCollection(game: "riftbound"))
+                == [StoredRow(productID: 999999, finish: "Normal", count: 1, name: "Gone Card")] })
+    }
 }

@@ -114,9 +114,10 @@ nonisolated enum Theme {
     static let messageSidebarMargin: CGFloat = 10
     /// The selected card: a ring of this width around its picture.
     static let selectionRing: CGFloat = 3
-    /// The Mac's inspector as it opens first, and how far it can be dragged. At 300 pt a 900 pt window with the sidebar
-    /// still has two gallery columns, also beside a scroll bar that takes room.
-    static let inspectorWidth: CGFloat = 300
+    /// The Mac's inspector as it opens first, and how far it can be dragged. At 288 pt a 900 pt window with the sidebar
+    /// keeps its width (a deck page's toolbar needs 382 pt between them, and made the window grow beside 300) and two
+    /// gallery columns.
+    static let inspectorWidth: CGFloat = 288
     static let inspectorMinWidth: CGFloat = 260
     static let inspectorMaxWidth: CGFloat = 420
     /// The picture of the card panel: above the name on the Mac, left of it on the iPhone.
