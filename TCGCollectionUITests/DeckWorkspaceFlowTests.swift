@@ -106,6 +106,25 @@ final class DeckWorkspaceFlowTests: UITestCase {
         XCTAssertEqual(pane.frame.width, dragged, accuracy: 2, "the divider's place was not kept")
     }
 
+    /// The summary counts along, and its buttons look at a part of the deck; the last missing copy ends "Missing".
+    func testTheSummaryCountsAndLooksAtAPart() throws {
+        let app = try launchDeck(Self.twoCards)
+        let summary = element(app, "deck-summary")
+        XCTAssertTrue(waitUntil { summary.label.hasPrefix("3 cards, ") && summary.label.contains(", 2 missing") }, summary.label)
+        let missing = app.buttons["deck-focus-missing"], units = app.buttons["deck-focus-type-Units"]
+        XCTAssertTrue(units.waitForExistence(timeout: 5), "no button for the units")
+        units.click()
+        XCTAssertTrue(waitUntil { units.isSelected })
+        shot("workspace-06-units")
+        missing.click()
+        XCTAssertTrue(waitUntil { missing.isSelected && !units.isSelected })
+        shot("workspace-07-missing")
+        missing.click()
+        XCTAssertTrue(waitUntil { !missing.isSelected }, "a second press did not end it")
+        element(app, "deck-cell-plus-\(Self.dockside)-main").click()
+        XCTAssertTrue(waitUntil { summary.label.hasPrefix("4 cards, ") }, summary.label)
+    }
+
     /// Beside the card panel a 900 pt window has no room for both panes: the deck shows, and the search opens over it.
     func testWithoutRoomTheSearchOpensOverTheDeck() throws {
         let app = try launchDeck(Self.twoCards, extra: ["-inspector", "YES"])

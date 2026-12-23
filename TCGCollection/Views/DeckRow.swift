@@ -17,6 +17,8 @@ struct DeckRow: View {
     let line: DeckLine
     let sectionName: String
     let canChange: Bool
+    /// The summary looks at other cards.
+    let isFaded: Bool
     let pointer: DeckPointer
     @Binding var selected: CardSelection?
     /// One step of the control, +1 or −1: the caller puts it onto the deck's current count.
@@ -94,12 +96,13 @@ struct DeckRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let missing = DeckPage.missingText(line) {
                 Text(missing)
-                    .foregroundStyle(Theme.risk)
+                    .foregroundStyle(Theme.riskText)
                     .lineLimit(1)
                     .fixedSize()
             }
         }
         .font(Theme.bodyFont)
+        .opacity(isFaded ? Theme.fadedOpacity : 1)
         .frame(maxHeight: .infinity)
         .contentShape([.interaction, .accessibility], Rectangle())
         .help(line.name)

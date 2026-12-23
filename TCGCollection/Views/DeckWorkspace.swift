@@ -5,6 +5,8 @@ import SwiftUI
 /// widths and what yields in a narrow page are `DeckLayout`'s; the search's state is `AppModel.deckSearch`.
 struct DeckWorkspace<DeckPane: View>: View {
     @Bindable var state: DeckScreenState
+    /// Always in sight: above the deck, and its header above a search that lies over the deck. Nil until the deck is read.
+    let summary: DeckSummary?
     /// The deck, for the rows' layout in the width it has.
     @ViewBuilder let deck: (DeckLayout.Deck) -> DeckPane
 
@@ -22,14 +24,29 @@ struct DeckWorkspace<DeckPane: View>: View {
             let deckWidth = isOver ? width : panes == .deck ? width : width - search - DeckLayout.dividerWidth
             HStack(spacing: 0) {
                 if panes != .deck {
-                    DeckSearchPane(deckID: state.deckID, state: state.search, entry: state.entry, selected: $state.selected, typing: $typing)
-                        .frame(width: search)
+                    VStack(spacing: 0) {
+                        if isOver, let summary {
+                            DeckSummaryHeader(summary: summary, showsParts: false)
+                                .padding([.horizontal, .top], Theme.margin)
+                        }
+                        DeckSearchPane(deckID: state.deckID, state: state.search, entry: state.entry, selected: $state.selected,
+                                       typing: $typing)
+                    }
+                    .frame(width: search)
                 }
                 if !isOver, panes != .deck {
                     divider(at: search, in: width)
                 }
                 // Under the search it keeps its place, out of sight and reach.
-                deck(DeckLayout.deck(width: deckWidth - 2 * Theme.margin, searchHidden: panes == .deck))
+                VStack(spacing: 0) {
+                    if let summary {
+                        DeckSummaryView(summary: summary, focus: $state.focus)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding([.horizontal, .top], Theme.margin)
+                    }
+                    deck(DeckLayout.deck(width: deckWidth - 2 * Theme.margin, searchHidden: panes == .deck))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
                     .frame(width: deckWidth)
                     .opacity(isOver ? 0 : 1)
                     .disabled(isOver)
@@ -105,7 +122,7 @@ struct DeckWorkspace<DeckPane: View>: View {
         let library = model.library, gameID = state.gameID
         guard library.canChange(game: gameID), let game = Games.game(gameID) else { return .handled }
         if let line = library.deck(game: gameID, id: state.deckID)?.cards.first(where: { $0.id == selected.id }) {
-            state.step(by: delta, card: line, library: library)
+            model.stepDeckCard(line, by: delta, game: gameID, deck: state.deckID)
         } else if let printings = state.search.deckPrintings[selected.id] {
             let card = DeckCardToAdd(cardKey: selected.cardKey, name: selected.name, kind: model.deckKind(game: game, printings: printings))
             library.changeDeck(game: gameID, id: state.deckID) {

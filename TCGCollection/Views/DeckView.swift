@@ -436,39 +436,6 @@ final class DeckScreenState {
         search = CatalogScreenState(gameID: gameID, search: "")
     }
 
-    /// As on Wanted: the step goes onto the deck's current count of the card in that section, so two clicks before the
-    /// next render both count; 0 takes the card out of the section.
-    func step(by delta: Int, card: DeckCard, library: UserLibrary) {
-        library.changeDeck(game: gameID, id: deckID) { deck in
-            let now = deck.cards.first { $0.id == card.id }?.count ?? 0
-            return DeckRules.setting(deck, count: now + delta, cardKey: card.cardKey, name: card.name, section: card.section)
-        }
-    }
-}
-
-/// The window's deck pages: one state per deck of the window's game. A game switch drops them all (`keep(game:)`), as
-/// `ScreenMemory` does for the lists. Not observed.
-final class DeckMemory {
-    private var gameID: String?
-    private var states: [String: DeckScreenState] = [:]
-
-    func state(game: String, deck: String) -> DeckScreenState {
-        keep(game: game)
-        gameID = game
-        if let state = states[deck] { return state }
-        let fresh = DeckScreenState(gameID: game, deckID: deck)
-        states[deck] = fresh
-        return fresh
-    }
-
-    /// The window's game is now `game`: the states of another game are dropped.
-    func keep(game: String) {
-        if gameID != nil, gameID != game {
-            states = [:]
-            gameID = nil
-        }
-    }
-
     /// The game's decks are now `ids`: the state of a deck that is gone (deleted here or elsewhere) is dropped at once,
     /// so its search, pages and join do not outlive it (final fix B9).
     func keep(decks ids: Set<String>) {
@@ -476,7 +443,7 @@ final class DeckMemory {
     }
 }
 
-/// One deck of the selected game (D8): the totals as the window's subtitle, the "Deck" menu and one search field; then per
+/// One deck of the selected game (D8): the summary above the cards (the iPhone: the totals line), the "Deck" menu; then per
 /// section its title, count and warning, and per group a small heading and `CardCell`s, each with a `CountControl` under
 /// it. A press on a cell's picture or name selects its card on the cell's shown printing (A18): the card panel shows its
 /// counts. A cell's context menu moves the card to another section of the format (D9). Warnings never block a
@@ -509,7 +476,8 @@ struct DeckView: View {
             .listScreen("deck", note: phase == .list ? listed?.note : nil)
             .navigationTitle(deck?.name ?? "Deck")
             #if os(macOS)
-            .navigationSubtitle(subtitle(phase, listed: listed))
+            // The numbers are the summary's, above the cards.
+            .navigationSubtitle(game.formats.count > 1 ? deck.map { game.format($0.format).name } ?? "" : "")
             #else
             // R3: no subtitle on the iPhone; the totals are a line above the sections.
             .listTotals(subtitle(phase, listed: listed), identifier: "deck-totals")
@@ -620,6 +588,7 @@ struct DeckView: View {
         #endif
     }
 
+    #if os(iOS)
     private func subtitle(_ phase: DeckPhase, listed: DeckContent?) -> String {
         switch phase {
         case .list: listed.map(DeckPage.totals) ?? ""
@@ -627,6 +596,7 @@ struct DeckView: View {
         default: ""
         }
     }
+    #endif
 
     /// The Mac: the card search beside the deck, while there is a deck to add to.
     @ViewBuilder
@@ -634,9 +604,10 @@ struct DeckView: View {
         #if os(macOS)
         switch phase {
         case .empty, .list:
-            DeckWorkspace(state: state) { layout in
+            let summary = deck.flatMap { deck in listed.map { DeckPage.summary($0, deck: deck, game: game) } }
+            DeckWorkspace(state: state, summary: summary) { layout in
                 if phase == .list, model.deckViewMode == .list, let deck, let listed {
-                    rows(DeckPage.filtered(listed.sections, text: state.text), deck: deck, format: game.format(deck.format), layout: layout)
+                    rows(DeckPage.filtered(listed.sections, text: state.text), deck: deck, format: game.format(deck.format), layout: layout, summary: summary)
                 } else {
                     content(phase, deck: deck, listed: listed, game: game)
                 }
@@ -652,7 +623,8 @@ struct DeckView: View {
     #if os(macOS)
     /// The compact rows.
     @ViewBuilder
-    private func rows(_ sections: [DeckSectionView], deck: Deck, format: DeckFormat, layout: DeckLayout.Deck) -> some View {
+    private func rows(_ sections: [DeckSectionView], deck: Deck, format: DeckFormat, layout: DeckLayout.Deck,
+                      summary: DeckSummary?) -> some View {
         if sections.isEmpty {
             EmptyMessage(sentence: "No card matches \"\(state.text)\".")
         } else {
@@ -662,7 +634,8 @@ struct DeckView: View {
                      owned: { line in line.shown == nil ? nil : read?.ownedByCard[line.card.cardKey] ?? 0 },
                      warning: { DeckPage.warning($0, deckHasCards: !deck.cards.isEmpty) }) { line in
                 DeckRow(line: line, sectionName: format.section(line.card.section)?.name ?? line.card.section, canChange: canChange,
-                        pointer: state.pointer, selected: $state.selected) { step(by: $0, card: line.card) }
+                        isFaded: summary?.fades(line, focus: state.focus) ?? false, pointer: state.pointer,
+                        selected: $state.selected) { step(by: $0, card: line.card) }
                     .contextMenu { moveMenu(line.card, format: format, canChange: canChange) }
             }
             // `+` and `-` are the deck's here (`DeckWorkspace`).
@@ -837,8 +810,13 @@ struct DeckView: View {
         .disabled(!canChange)
     }
 
+    /// As on Wanted: the step goes onto the deck's current count of the card in that section, so two clicks before the
+    /// next render both count; 0 takes the card out of the section.
     private func step(by delta: Int, card: DeckCard) {
-        state.step(by: delta, card: card, library: model.library)
+        model.library.changeDeck(game: state.gameID, id: state.deckID) { deck in
+            let now = deck.cards.first { $0.id == card.id }?.count ?? 0
+            return DeckRules.setting(deck, count: now + delta, cardKey: card.cardKey, name: card.name, section: card.section)
+        }
     }
 
     /// Moves the deck one step along the deck order, from the order at the click (not at the render).
