@@ -441,6 +441,9 @@ final class AppModel {
     /// True while a sheet or a system dialog is on any window, also one no flag of the model knows (Delete Deck, Sold,
     /// Export, the save panel). Tests inject their own.
     @ObservationIgnored var dialogIsOpen: () -> Bool = { AppModel.aWindowHasADialog }
+    /// True while a menu is open (the Mac, `TextUndoWatcher`): the message does not leave then. Its leaving lays the sidebar
+    /// out again, and an open context menu loses its submenu and the click in it.
+    @ObservationIgnored var menuIsOpen = false
     /// The focused text's side of Undo and Redo (`TextUndoWatcher`, the Mac).
     var textUndo = TextUndo()
     /// `UserLibrary.changesSaid` when a person last typed; nil: not in this run.
