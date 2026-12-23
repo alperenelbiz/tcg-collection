@@ -93,6 +93,13 @@ extension AppModel {
         library.undo(game: gameID)
     }
 
+    /// The message's button: `undo`, or every step the message stands for at once (`LibraryChange.steps`).
+    func undoChangeMessage() {
+        guard let change = changeMessage, change.canUndo, change.steps > 1 else { return undo() }
+        guard !showsSheet, !dialogIsOpen() else { return }
+        library.undo(game: change.game, steps: change.steps, name: change.name)
+    }
+
     /// Makes the change taken back last again, as `undo`.
     func redo() {
         guard !showsSheet, !dialogIsOpen() else { return }

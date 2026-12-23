@@ -7,6 +7,11 @@ nonisolated struct LibraryChange: Equatable, Sendable {
     let game: String
     let text: String
     let canUndo: Bool
+    /// The message's "Undo" takes this many steps back at once, called `name` (Quick Add's "5 cards added").
+    var steps = 1
+    var name: ChangeName?
+    /// "Undo last" where the message names more than one step can take back.
+    var undoTitle = "Undo"
 }
 
 /// What the user owns, wants, has for sale and sold, and the user's decks, per game, in memory, kept in the user folder as one `<game id>.json`
@@ -129,6 +134,10 @@ final class UserLibrary {
     @ObservationIgnored private var diskBytes: [String: Data] = [:]
     /// The `id` of the last `lastChange`, kept when that one is taken away.
     private(set) var changesSaid = 0
+    /// The serial of the last undo step made here, of any game (`UndoHistory`).
+    @ObservationIgnored private var stepSerial = 0
+    /// The last serial when every game's steps were ended at once (`forgetFiles`).
+    @ObservationIgnored private var forgottenThrough = 0
     /// Games whose memory holds a sale that no write has saved yet: a refused write of such a game drops a sale.
     @ObservationIgnored private var unsavedSales: Set<String> = []
     /// Games whose state in memory started from no file (a change with no file of the game read): their next write creates
@@ -449,7 +458,9 @@ final class UserLibrary {
         if files[game] == nil { creates.insert(game) }
         files[game] = file
         if records {
-            let step = histories[game, default: UndoHistory()].record(before: current, after: file, name: name, at: now())
+            stepSerial += 1
+            let step = histories[game, default: UndoHistory(lostThrough: forgottenThrough)]
+                .record(before: current, after: file, name: name, at: now(), serial: stepSerial)
             if let step {
                 say(step.done, game: game, canUndo: true)
             } else if lastChange?.game == game {
@@ -578,9 +589,10 @@ final class UserLibrary {
 
     /// Takes the game's last change back, in one write under the rules of every change. The profile stays as it is now.
     /// False (nothing changes) when `undoName` is nil.
+    /// `steps`: that many at once, in one write, called `name`.
     @discardableResult
-    func undo(game: String) -> Bool {
-        guard let name = putBack(game, { $0.undo(from: $1) }) else { return false }
+    func undo(game: String, steps: Int = 1, name: ChangeName? = nil) -> Bool {
+        guard let name = putBack(game, { $0.undo(from: $1, steps: steps, name: name) }) else { return false }
         say("Undid: \(name.menu)", game: game, canUndo: false)
         return true
     }
@@ -613,6 +625,34 @@ final class UserLibrary {
         return step.name
     }
 
+    /// Now, for `steps(game:since:)`. The next change is a step of its own.
+    func markSteps(game: String) -> Int {
+        histories[game]?.endJoin()
+        return stepSerial
+    }
+
+    /// How many of the game's steps since a mark `undo` can take back, and whether that is all of them; none while the
+    /// game cannot change.
+    func steps(game: String, since mark: Int) -> (count: Int, isComplete: Bool) {
+        guard canChange(game: game) else { return (0, false) }
+        return histories[game]?.steps(since: mark) ?? (0, forgottenThrough <= mark)
+    }
+
+    /// The message of several cards added since `mark`, for when they were added out of its sight. Its "Undo" takes all of
+    /// the steps back at once; "Undo last" one, when a step is gone.
+    func sayAdded(cards: Int, game: String, since mark: Int) {
+        let name = ChangeName.added(cards: cards), steps = steps(game: game, since: mark)
+        changesSaid += 1
+        var change = LibraryChange(id: changesSaid, game: game, text: name.done, canUndo: steps.count > 0)
+        if steps.isComplete {
+            change.steps = max(1, steps.count)
+            change.name = name
+        } else {
+            change.undoTitle = "Undo last"
+        }
+        lastChange = change
+    }
+
     private func say(_ text: String, game: String, canUndo: Bool) {
         changesSaid += 1
         lastChange = LibraryChange(id: changesSaid, game: game, text: text, canUndo: canUndo)
@@ -620,13 +660,14 @@ final class UserLibrary {
 
     /// The game's steps no longer follow from its file: another writer changed it, or a change was dropped.
     private func endSteps(of game: String) {
-        histories[game] = nil
+        histories[game] = UndoHistory(lostThrough: stepSerial)
         if lastChange?.game == game { lastChange = nil }
     }
 
     /// A load or a folder switch: every file is read afresh.
     private func forgetFiles() {
         histories = [:]
+        forgottenThrough = stepSerial
         diskBytes = [:]
         lastChange = nil
     }

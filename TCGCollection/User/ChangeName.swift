@@ -30,6 +30,11 @@ nonisolated struct ChangeName: Equatable, Sendable {
         return ChangeName(menu: "Import of \(cards.menu)", done: "Imported \(cards.done)")
     }
 
+    static func added(cards: Int) -> ChangeName {
+        let cards = counted(cards, "")
+        return ChangeName(menu: "Add \(cards.menu)", done: "\(cards.done) added")
+    }
+
     /// The order of the checks matters: a sale also lowers the owned and for-sale counts, and a lowered owned count may
     /// lower the for-sale one with it (C8), so the cause is looked for before what follows from it.
     static func of(before: GameUserFile, after: GameUserFile) -> ChangeName {
