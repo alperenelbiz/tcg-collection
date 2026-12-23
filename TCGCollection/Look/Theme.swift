@@ -26,6 +26,8 @@ nonisolated enum Theme {
     static let selectedRow = accent.opacity(0.18)
     /// Only on a fact at risk (a row the import would remove). Never on a normal row.
     static let risk = Color(hex: "#E5484D")
+    /// `risk` as small text on a `raised` or `surface` field, where `risk` itself reads at under 4.5:1.
+    static let riskText = Color(hex: "#FF8084")
     /// The 1 pt outline of the message after a change: it may lie over a control of the same `raised` surface.
     static let messageOutline = faint.opacity(0.35)
 
@@ -157,6 +159,8 @@ nonisolated enum Theme {
     static let panelTitleFont = Font.headline
     static let panelFont = Font.subheadline
     static let panelLineFont = Font.footnote
+    /// The deck summary's count of cards.
+    static let summaryCountFont = Font.title2.weight(.semibold)
     #else
     /// A section of a sheet (a game in the import sheet).
     static let sectionFont = Font.system(size: 13, weight: .semibold)
@@ -170,6 +174,8 @@ nonisolated enum Theme {
     static let panelTitleFont = sheetTitleFont
     static let panelFont = bodyFont
     static let panelLineFont = lineFont
+    /// The deck summary's count of cards.
+    static let summaryCountFont = pageTitleFont
     #endif
 
     // MARK: Colour arithmetic
