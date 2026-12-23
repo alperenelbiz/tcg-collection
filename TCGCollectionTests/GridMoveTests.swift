@@ -1,0 +1,57 @@
+import Testing
+@testable import TCGCollection2
+
+struct GridMoveTests {
+    private func move(_ from: Int?, _ direction: GridMove.Direction, count: Int = 10) -> Int? {
+        GridMove.index(from: from, count: count, columns: 4, direction)
+    }
+
+    @Test func theFirstMoveSelectsTheFirstCell() {
+        #expect(move(nil, .right) == 0)
+        #expect(move(nil, .down) == 0)
+        #expect(move(0, .right, count: 0) == nil)
+        #expect(move(nil, .right, count: 0) == nil)
+    }
+
+    @Test func sidewaysMovesRunThroughTheRows() {
+        #expect(move(3, .right) == 4)
+        #expect(move(4, .left) == 3)
+        #expect(move(0, .left) == 0)
+        #expect(move(9, .right) == 9)
+    }
+
+    @Test func upAndDownKeepTheColumn() {
+        #expect(move(5, .up) == 1)
+        #expect(move(1, .up) == 1)
+        #expect(move(5, .down) == 9)
+        #expect(move(7, .down) == 9, "the shorter last row: its last cell")
+        #expect(move(9, .down) == 9)
+    }
+
+    @Test func theColumnsAreThoseOfAnAdaptiveGrid() {
+        #expect(GridMove.columns(width: 330, minimum: 150, gap: 16) == 2)
+        #expect(GridMove.columns(width: 316, minimum: 150, gap: 16) == 2)
+        #expect(GridMove.columns(width: 315, minimum: 150, gap: 16) == 1)
+        #expect(GridMove.columns(width: 100, minimum: 150, gap: 16) == 1)
+    }
+
+    /// A deck's groups, 4 columns: 0–5 (two rows), none, 6–7, 8–12 (two rows).
+    @Test func upAndDownCrossTheGroupsOfADeck() {
+        func move(_ from: Int, _ direction: GridMove.Direction) -> Int? {
+            GridMove.index(from: from, groups: [6, 0, 2, 5], columns: 4, direction)
+        }
+        #expect(move(1, .down) == 5)
+        #expect(move(3, .down) == 5, "the group's own shorter last row first")
+        #expect(move(5, .down) == 7)
+        #expect(move(4, .down) == 6)
+        #expect(move(7, .down) == 9)
+        #expect(move(12, .down) == 12)
+        #expect(move(9, .up) == 7)
+        #expect(move(11, .up) == 7, "a shorter row above: its last cell")
+        #expect(move(7, .up) == 5)
+        #expect(move(6, .up) == 4)
+        #expect(move(2, .up) == 2)
+        #expect(move(5, .right) == 6)
+        #expect(move(6, .left) == 5)
+    }
+}
