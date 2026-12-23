@@ -16,12 +16,12 @@ import Testing
     @MainActor private final class Host {
         let window: NSWindow
 
-        init(_ view: some View, model: AppModel) {
+        init(_ view: some View, model: AppModel, height: CGFloat = 600) {
             let hosting = NSHostingController(rootView: view.environment(model))
             hosting.sceneBridgingOptions = .all                  // a page's title is the window's
             window = NSWindow(contentViewController: hosting)
             window.isReleasedWhenClosed = false
-            window.setFrame(CGRect(x: -3000, y: -3000, width: 900, height: 600), display: true)
+            window.setFrame(CGRect(x: -3000, y: -3000, width: 900, height: height), display: true)
             window.orderBack(nil)
             window.makeKey()
         }
@@ -56,6 +56,7 @@ import Testing
         func minus() async { await press("-", code: 27) }
         func plus() async { await press("+", code: 69) }
         func right() async { await press(String(UnicodeScalar(NSRightArrowFunctionKey)!), code: 124) }
+        func down() async { await press(String(UnicodeScalar(NSDownArrowFunctionKey)!), code: 125) }
         func left() async { await press(String(UnicodeScalar(NSLeftArrowFunctionKey)!), code: 123) }
     }
 
@@ -287,6 +288,74 @@ import Testing
         await host.click(100, 200, times: 2)
         #expect(state.search.selected != nil, "the click hit no card")
         #expect(await soon { state.path.count == 2 }, "a double-click in Add cards opened nothing")
+    }
+
+    // MARK: The whole window: the focus and the toolbar
+
+    private func window(_ model: AppModel) -> Host { Host(RootView(), model: model, height: 450) }
+
+    /// The sidebar's list, a table for AppKit.
+    private func sidebar(_ host: Host) -> NSTableView? {
+        func table(in view: NSView) -> NSTableView? {
+            (view as? NSTableView) ?? view.subviews.lazy.compactMap { table(in: $0) }.first
+        }
+        return host.window.contentView.flatMap { table(in: $0) }
+    }
+
+    /// With a gallery that could have the keys, the app's window gave them to the search field at launch, and at 900 pt the
+    /// Catalog menu, "Clear" and the panel's button were in the overflow. (Here the gallery itself had them.)
+    @Test func atLaunchTheSidebarHasTheKeys() async throws {
+        let model = try await model("riftbound", category: 89, screen: "all-cards", user: Self.fourRows)
+        let host = window(model)
+        defer { host.window.close() }
+        #expect(await soon { sidebar(host) != nil })
+        try await Task.sleep(for: .seconds(1))
+        #expect(host.window.firstResponder === sidebar(host), "\(String(describing: host.window.firstResponder))")
+    }
+
+    /// A gallery that had the keys leaves with its screen; the arrow keys are then the sidebar's.
+    @Test func theArrowsMoveTheSidebarAfterACardWasUsed() async throws {
+        let model = try await model("riftbound", category: 89, screen: "all-cards", user: Self.fourRows)
+        let host = window(model)
+        defer { host.window.close() }
+        try await Task.sleep(for: .seconds(2))
+        await host.click(320, 200)
+        await host.click(120, 132)
+        try #require(model.screen == .collection, "the click hit no row")
+        await host.down()
+        #expect(model.screen == .wanted, "the arrow key was lost")
+    }
+
+    /// A screen changed by code leaves the keys where they are: someone may be typing.
+    @Test func aSwitchByCodeDoesNotGiveTheSidebarTheKeys() async throws {
+        let model = try await model("riftbound", category: 89, screen: "collection", user: Self.fourRows)
+        let host = window(model)
+        defer { host.window.close() }
+        try await Task.sleep(for: .seconds(2))
+        await host.click(320, 200)
+        try #require(host.window.firstResponder !== sidebar(host), "the click hit no card")
+        model.screen = .wanted
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(host.window.firstResponder !== sidebar(host))
+    }
+
+    /// The system's own fill lies over a row's background once the selection has moved, but never over the row's content.
+    @Test func theSelectedRowsFillIsInItsContent() async throws {
+        let model = try await model("riftbound", category: 89, screen: "all-cards", user: Self.fourRows)
+        let host = window(model)
+        defer { host.window.close() }
+        try await Task.sleep(for: .seconds(2))
+        await host.click(120, 132)
+        try #require(model.screen == .collection, "the click hit no row")
+        let table = try #require(sidebar(host))
+        let content = try #require(table.view(atColumn: 0, row: table.selectedRow, makeIfNecessary: false))
+        let picture = try #require(content.bitmapImageRepForCachingDisplay(in: content.bounds))
+        content.cacheDisplay(in: content.bounds, to: picture)
+        // Right of the title, in the row's middle.
+        let color = try #require(picture.colorAt(x: picture.pixelsWide * 9 / 10, y: picture.pixelsHigh / 2)?.usingColorSpace(.sRGB))
+        let accent = try #require(NSColor(Theme.accent).usingColorSpace(.sRGB))
+        #expect(abs(color.redComponent - accent.redComponent) < 0.05 && abs(color.greenComponent - accent.greenComponent) < 0.05
+                && abs(color.blueComponent - accent.blueComponent) < 0.05 && color.alphaComponent == 1, "\(color)")
     }
 }
 #endif

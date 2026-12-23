@@ -329,8 +329,9 @@ final class SelectionFlowTests: UITestCase {
         cell.click()
         let menu = element(app, "card-panel-printing")
         XCTAssertTrue(menu.waitForExistence(timeout: 5), "no menu for a card with two printings")
-        XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(
-            format: "identifier == 'card-panel-printing' AND label != ''")).count, 1, "VoiceOver reads the menu more than once")
+        // By the identifier alone: a menu button has a title here and no label, and so had the second one of an earlier build.
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "card-panel-printing").count, 1,
+                       "VoiceOver reads the menu more than once")
         XCTAssertEqual(menu.label.isEmpty ? menu.title : menu.label, "2 printings")
         let facts = element(app, "card-panel-facts")
         let starlightFirst = text(facts).contains("Starlight")

@@ -139,7 +139,9 @@ private struct ListKeys<Cell: Identifiable>: ViewModifier {
         ScrollViewReader { reader in
             content
                 .environment(\.galleryKeys, keys)
-                .focusable(!searching || asked)
+                // Not without a selected card: at launch the system then gave the keys to the search field, which took the
+                // toolbar's room at 900 pt. With one, the keys come back with Back from a card's page.
+                .focusable(asked || (selected != nil && !searching))
                 .focusEffectDisabled()
                 .focused($focused)
                 .onKeyPress(phases: [.down, .repeat]) { press in handle(press, reader: reader) }

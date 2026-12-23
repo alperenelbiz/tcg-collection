@@ -186,6 +186,7 @@ private struct Sidebar: View {
     @State private var selection: Screen?
     /// The catalog read of every active deck of the game, for the rows' missing counts (A14, D7): one join for all rows.
     @State private var activeDecks = DeckJoin()
+    @FocusState private var focused: Bool
 
     /// Whether the message after a change stands here (the sidebar shows).
     private let showsMessage: Bool
@@ -253,19 +254,25 @@ private struct Sidebar: View {
                     .accessibilityIdentifier("sidebar-all-cards")
             }
         }
-        .onChange(of: selection) { _, new in if let new { model.screen = new } }
+        .focused($focused)
+        .onChange(of: selection) { _, new in
+            guard let new, new != model.screen else { return }
+            model.screen = new
+            // Only after a choice made here, not after a switch by code. A gallery that had the keys leaves with its screen
+            // and takes the focus this list just got along: the arrow keys were dead (macOS 27).
+            Task { focused = true }
+        }
         .activeDecksJoin(activeDecks, model: model)
         .onChange(of: model.screen) { _, new in selection = new }
     }
 
-    /// A row of the list's selection. The selected one draws its own accent fill over the system's (grey without focus,
-    /// the user's colour with a system accent other than Multicolor), so it is amber in every state; it stays the list's
-    /// real selection for the arrow keys and VoiceOver.
+    /// A row of the list's selection. The selected one draws its own accent fill over the system's (`selectionFill`), so it
+    /// is amber in every state; it stays the list's real selection for the arrow keys and VoiceOver.
     private func row(_ screen: Screen, title: String, icon: String) -> some View {
         let selected = selection == screen
         return SidebarRow(title: title, icon: icon, selected: selected)
             .tag(screen)
-            .listRowBackground(selected ? SelectionFill() : nil)
+            .selectionFill(selected)
     }
 }
 
@@ -382,17 +389,27 @@ private struct SidebarDecks: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sidebar-deck-\(deck.id)")
         .tag(screen)
-        .listRowBackground(selected ? SelectionFill() : nil)
+        .selectionFill(selected)
     }
 }
 
-/// The selected sidebar row's fill: `accent`, with the size of the system's selection on macOS 27 (measured: 10 pt in
-/// from each side, 10 pt corners, the row's full height), so none of the system's own fill shows around it.
-private struct SelectionFill: View {
-    var body: some View {
-        RoundedRectangle(cornerRadius: 10)
-            .fill(Theme.accent)
-            .padding(.horizontal, 10)
+private extension View {
+    /// The selected sidebar row's fill: `accent`, with the size of the system's selection on macOS 27 (measured: 10 pt in
+    /// from each side, 10 pt corners, the row's full height), so none of the system's own fill shows around it.
+    ///
+    /// Behind the row's content, not its `listRowBackground`: once the selection has moved, the system's fill lies over that
+    /// background (grey without the focus, the user's colour with a system accent other than Multicolor), and the row was
+    /// lighter whenever a card had the keys. The content is over both.
+    func selectionFill(_ selected: Bool) -> some View {
+        frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(Theme.accent)
+                        // The content stands 16 pt in.
+                        .padding(.horizontal, -6)
+                }
+            }
     }
 }
 
