@@ -111,7 +111,7 @@ struct AppModelHistoryTests {
         for day in days {
             let file = model.paths.archives.appending(path: ArchiveGate.archiveName(day: day))
             if !FileManager.default.fileExists(atPath: file.path) {
-                try FileManager.default.copyItem(at: fixtureURL("prices-2026-01-02.ppmd.7z"), to: file)
+                try serveFixture("prices-2026-01-02.ppmd.7z", to: file)
             }
         }
     }
@@ -1074,7 +1074,7 @@ private actor HistoryNetwork {
     func download(day: String, to file: URL) async throws -> Bool {
         archives.append(day)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try FileManager.default.copyItem(at: fixtureURL("prices-2026-01-02.ppmd.7z"), to: file)
+        try serveFixture("prices-2026-01-02.ppmd.7z", to: file)
         return true
     }
 

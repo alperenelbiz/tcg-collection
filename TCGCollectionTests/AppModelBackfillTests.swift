@@ -159,8 +159,8 @@ struct AppModelBackfillTests {
         model.startBackfill()
         try await until { await network.holding }
         #expect(model.backfillProgress?.total == 89)
-        try FileManager.default.copyItem(at: fixtureURL("prices-2026-01-02.ppmd.7z"),
-                                         to: paths.archives.appending(path: ArchiveGate.archiveName(day: "2025-12-31")))
+        try serveFixture("prices-2026-01-02.ppmd.7z",
+                         to: paths.archives.appending(path: ArchiveGate.archiveName(day: "2025-12-31")))
         await network.release()
         await model.waitForBackfill()
         #expect(await !network.calls.contains("2025-12-31"))
@@ -963,12 +963,12 @@ actor BackfillNetwork {
             throw ArchiveStoreError(underlying: CocoaError(.fileWriteOutOfSpace))   // a 200, then the move failed
         }
         if broken.contains(day) {
-            try fm.copyItem(at: fixtureURL("not-an-archive.7z"), to: file)
+            try serveFixture("not-an-archive.7z", to: file)
             completed.append(day)
             return true
         }
         guard serveAll || served.contains(day) else { return false }
-        try fm.copyItem(at: fixtureURL("prices-2026-01-02.ppmd.7z"), to: file)
+        try serveFixture("prices-2026-01-02.ppmd.7z", to: file)
         completed.append(day)
         return true
     }
