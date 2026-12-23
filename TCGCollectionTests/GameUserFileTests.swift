@@ -1132,4 +1132,48 @@ struct GameUserFileTests {
         #expect(try GameUserFile(data: result.data()).profile
                 == GameProfile(followed: true, player: true, collector: false))
     }
+
+    // MARK: Our own write read back (undo)
+
+    /// A changed count needs nothing of the new read: the file in memory can stay, so its undo steps share one raw graph.
+    /// What a removal, a new list key or a cleared unreadable key leaves behind in the raw graph would be written later.
+    @Test func whetherAFileReadBackAddsNothing() throws {
+        let data = Data(#"""
+            {"version":1,"collection":[{"productID":7,"finish":"Normal","count":3,"condition":"","name":"A","x":1}],
+             "decks":[{"id":"d1","name":"Wind","format":"","active":false,
+                       "cards":[{"cardKey":"a","name":"A","section":"main","count":2}]}]}
+            """#.utf8)
+        func addsNothing(_ edit: (inout GameUserFile) -> Void) throws -> Bool {
+            var file = try GameUserFile(data: data)
+            edit(&file)
+            return try file.isSame(readBack: GameUserFile(data: file.data()))
+        }
+        #expect(try addsNothing { _ in })
+        #expect(try addsNothing { $0.collection[0].count = 9 })
+        #expect(try addsNothing { $0.collection.append(.init(productID: 8, finish: "Foil", count: 1, condition: "", name: "B")) })
+        #expect(try addsNothing { $0.decks[0].cards[0].count = 1 })
+        #expect(try !addsNothing { $0.collection = [] })
+        #expect(try !addsNothing { $0.decks = [] })
+        #expect(try !addsNothing { $0.decks[0].cards = [] })
+        #expect(try !addsNothing { $0.wanted = [.init(cardKey: "b", name: "B", count: 1)] })
+        #expect(try !addsNothing { $0.setProfile(.all, writesKey: true) })
+        #expect(try !addsNothing { $0.decks[0].name = " " })                    // reads back as "Deck"
+        // The notes since the read: an unreadable pin or printing cleared, an answer removed (and given again).
+        let notes = Data(#"""
+            {"version":1,"wanted":[{"cardKey":"c","name":"C","count":2,"pinProductID":"x"}],
+             "decks":[{"id":"d1","cards":[{"cardKey":"a","name":"A","section":"main","count":2,"productID":"y"}]}],
+             "sharing":[{"cardKey":"a","shared":true}]}
+            """#.utf8)
+        let key = DeckCardKey(cardKey: "a", section: "main"), answers = try GameUserFile(data: notes).sharing
+        let edits: [(inout GameUserFile) -> Void] = [
+            { $0.setPin(nil, cardKey: "c") }, { $0.setPrinting(nil, deck: "d1", key: key) },
+            { $0.sharing = []; $0.sharing = answers },
+        ]
+        for edit in edits {
+            var file = try GameUserFile(data: notes)
+            #expect(try file.isSame(readBack: GameUserFile(data: file.data())))
+            edit(&file)
+            #expect(try !file.isSame(readBack: GameUserFile(data: file.data())))
+        }
+    }
 }

@@ -223,6 +223,51 @@ import Testing
         #expect(lib.undoName(game: Self.rift) == nil && lib.lastChange == nil)
     }
 
+    /// Clicks that end where they began in one game leave another game's message.
+    @Test func aDroppedStepLeavesAnotherGamesMessage() async throws {
+        let clock = UndoClock()
+        let (lib, _, _) = try await library(Self.full, clock: clock)
+        clock.step = 0.1
+        addAnger(lib, to: 4)
+        addAnger(lib, to: 1, game: "yu-gi-oh")
+        addAnger(lib, to: 3)
+        #expect(lib.undoName(game: Self.rift) == nil)
+        #expect(lib.lastChange?.game == "yu-gi-oh" && lib.lastChange?.canUndo == true)
+    }
+
+    /// C8's notice, not said yet, is about copies the undo puts back: it goes, and a later one does not count them.
+    @Test func anUndoTakesTheSaleNoticeBack() async throws {
+        let (lib, _, _) = try await library(Self.full)                          // Anger: 3 owned, 2 for sale
+        addAnger(lib, to: 1)
+        #expect(lib.saleNotice == "1 copy is no longer for sale.")
+        lib.undo(game: Self.rift)
+        #expect(lib.saleNotice == nil)
+        addAnger(lib, to: 0)
+        #expect(lib.saleNotice == "2 copies are no longer for sale.")
+    }
+
+    /// Only the undone change's copies: not another game's, not an earlier change's, and nothing for a change that took
+    /// copies off sale by hand or sold them.
+    @Test func anUndoLeavesTheOtherCopiesOfTheSaleNotice() async throws {
+        let (lib, _, _) = try await library(Self.full)
+        addAnger(lib, to: 1, game: "yu-gi-oh")
+        lib.setForSale(1, game: "yu-gi-oh", key: Self.anger, name: "Anger")
+        addAnger(lib, to: 1)
+        lib.clearSaleNotice()                                                   // said
+        addAnger(lib, to: 0, game: "yu-gi-oh")
+        lib.undo(game: Self.rift)
+        #expect(lib.saleNotice == "1 copy is no longer for sale.")
+        addAnger(lib, to: 1)
+        #expect(lib.saleNotice == "2 copies are no longer for sale.")
+        lib.setForSale(0, game: Self.rift, key: Self.anger, name: "Anger")
+        lib.undo(game: Self.rift)
+        #expect(lib.sell(1, game: Self.rift, key: Self.anger, price: nil))
+        lib.undo(game: Self.rift)
+        #expect(lib.saleNotice == "2 copies are no longer for sale.")
+        lib.undo(game: Self.rift)
+        #expect(lib.saleNotice == "1 copy is no longer for sale.")
+    }
+
     // MARK: Another device
 
     /// Review Focus 1.
@@ -267,6 +312,89 @@ import Testing
         addAnger(lib)
         #expect(lib.undo(game: Self.rift)); await lib.flush()
         #expect(try Data(contentsOf: file) == rewritten(Self.full))
+    }
+
+    /// What the file keeps for the app: unknown keys, an unreadable pin, a second deck of one id, a second answer of one
+    /// card. It has no `sold` key.
+    private static let odd = Data(#"""
+        {"version":1,"later":1,"profile":{"followed":true,"theme":"x"},
+         "collection":[{"productID":7,"finish":"Normal","count":3,"condition":"","name":"Anger","grade":"PSA 9"}],
+         "wanted":[{"cardKey":"calm","name":"Calm","count":2,"pinProductID":"x","note":"soon"}],
+         "forSale":[{"productID":7,"finish":"Normal","count":1,"name":"Anger","where":"box"}],
+         "decks":[{"id":"d1","name":"Wind","format":"standard","active":true,"colour":"red",
+                   "cards":[{"cardKey":"anger","name":"Anger","section":"main","count":2,"productID":"y","foil":true}]},
+                  {"id":"d1","name":"Second","cards":[]}],
+         "sharing":[{"cardKey":"anger","shared":true,"by":"me"},{"cardKey":"anger","shared":false}]}
+        """#.utf8)
+
+    enum Edit: CaseIterable {
+        case none, moreAnger, noAnger, clearPin, noCalm, wantCalm, noDeck, clearPrinting, moveCard, noCard, card
+        case noSale, forSale, noAnswer, answer, sell, noPlayer, allRoles, newDeck, noNewDeck
+
+        @MainActor func make(in lib: UserLibrary) {
+            let game = UserLibraryUndoTests.rift, anger = UserLibraryUndoTests.anger, line = UserLibraryUndoTests.line
+            switch self {
+            case .none: break
+            case .moreAnger: lib.setCount(5, game: game, key: anger, name: "Anger")
+            case .noAnger: lib.setCount(0, game: game, key: anger, name: "Anger")
+            case .clearPin: lib.setPin(nil, game: game, cardKey: "calm")
+            case .noCalm: lib.setWanted(0, game: game, cardKey: "calm", name: "Calm")
+            case .wantCalm: lib.setWanted(4, game: game, cardKey: "calm", name: "Calm")
+            case .noDeck: lib.removeDeck(game: game, id: "d1")
+            case .clearPrinting: lib.setDeckPrinting(nil, game: game, deck: "d1", key: line)
+            case .moveCard:
+                lib.changeDeck(game: game, id: "d1") {
+                    DeckRules.moving($0, cardKey: line.cardKey, from: line.section, to: "side")
+                }
+            case .noCard, .card:
+                lib.changeDeck(game: game, id: "d1") {
+                    DeckRules.setting($0, count: self == .card ? 1 : 0, cardKey: "anger", name: "Anger", section: "main")
+                }
+            case .noSale: lib.setForSale(0, game: game, key: anger, name: "Anger")
+            case .forSale: lib.setForSale(1, game: game, key: anger, name: "Anger")
+            case .noAnswer: lib.setShared(["anger": Bool?.none], game: game)
+            case .answer: lib.setShared(["anger": true], game: game)
+            case .sell: lib.sell(1, game: game, key: anger, price: nil)
+            case .noPlayer: lib.setProfile(GameProfile(player: false), game: game)
+            case .allRoles: lib.setProfile(.all, game: game)
+            case .newDeck: lib.addDeck(game: game, name: "New", format: "standard")
+            case .noNewDeck: lib.removeDeck(game: game, id: "new")
+            }
+        }
+    }
+
+    /// The echo of our own write may leave the file in memory only where that changes nothing that is written later: the
+    /// same later edits, made by a library that has read our file from disk, write the same bytes.
+    @Test(arguments: Edit.allCases) func anEchoChangesNothingThatIsWrittenLater(_ first: Edit) async throws {
+        for second in Edit.allCases {
+            let watcher = FakeWatcher()
+            let (lib, _, file) = try await library(Self.odd, watcher: watcher)
+            first.make(in: lib); await lib.flush()
+            let (fresh, _, freshFile) = try await library(Data(contentsOf: file))
+            await watcher.fire(file)
+            // After the second, what brings an entry back that either of the two took away.
+            for edit in [second, .moreAnger, .forSale, .wantCalm, .card, .answer, .allRoles] {
+                edit.make(in: lib); await lib.flush()
+                edit.make(in: fresh); await fresh.flush()
+                let written = try Data(contentsOf: file), expected = try Data(contentsOf: freshFile)
+                #expect(written == expected, "\(first), \(second), \(edit)")
+            }
+        }
+    }
+
+    /// An unreadable pin cleared, a deck with a duplicate deleted and an answer removed, then the echo and one more change.
+    @Test func anEchoAfterEveryNoteChangesNothingThatIsWrittenLater() async throws {
+        let watcher = FakeWatcher()
+        let (lib, _, file) = try await library(Self.odd, watcher: watcher)
+        for edit in [Edit.clearPin, .noDeck, .noAnswer] { edit.make(in: lib) }
+        await lib.flush()
+        let (fresh, _, freshFile) = try await library(Data(contentsOf: file))
+        await watcher.fire(file)
+        for lib in [lib, fresh] { addAnger(lib); await lib.flush() }
+        #expect(try Data(contentsOf: file) == Data(contentsOf: freshFile))
+        let text = String(decoding: try Data(contentsOf: file), as: UTF8.self)
+        #expect(text.contains("later") && text.contains("soon") && text.contains("PSA 9"))
+        #expect(!text.contains("pinProductID") && !text.contains("Second") && !text.contains("shared"))
     }
 
     @Test func anotherDevicesUnknownKeyEndsTheStepsToo() async throws {

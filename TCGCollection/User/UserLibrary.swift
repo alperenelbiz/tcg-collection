@@ -54,7 +54,7 @@ final class UserLibrary {
     /// is used, or (gone after the load) until a reload finds it back.
     private(set) var folderIsMissing = false
     /// The last change, undo or redo made here, for the message; its `id` goes up each time. Nil again when the game's
-    /// steps end, when the folder is switched, and when fast clicks end where they began. An undo gives "Undid: Add
+    /// steps end, when the folder is switched, and when its fast clicks end where they began. An undo gives "Undid: Add
     /// Anger" with `canUndo` false; a redo says the change again.
     private(set) var lastChange: LibraryChange?
 
@@ -122,8 +122,8 @@ final class UserLibrary {
     @ObservationIgnored private let newID: () -> String
     /// The time zone of a sold record's day.
     @ObservationIgnored private let timeZone: TimeZone
-    /// The copies `saleNotice` counts.
-    @ObservationIgnored private var copiesOffSale = 0
+    /// The copies `saleNotice` counts, per game.
+    @ObservationIgnored private var copiesOffSale: [String: Int] = [:]
     /// The bytes of each game's file as last read or written here; no entry: no file known. A reload that reads other
     /// bytes reads what another writer wrote. Bytes, not lists: a key this app does not know is a change too.
     @ObservationIgnored private var diskBytes: [String: Data] = [:]
@@ -279,7 +279,7 @@ final class UserLibrary {
 
     func clearSaleNotice() {
         saleNotice = nil
-        copiesOffSale = 0
+        copiesOffSale = [:]
     }
 
     func clearUnsavedSaleNotice() { unsavedSaleNotice = nil }
@@ -445,12 +445,16 @@ final class UserLibrary {
         edit(&file)
         // Not only the lists: a pin this build cannot read, cleared, changes what is written (B3).
         guard file != current else { return false }
-        addToSaleNotice(clampForSale(&file))
+        addToSaleNotice(clampForSale(&file), game: game)
         if files[game] == nil { creates.insert(game) }
         files[game] = file
         if records {
             let step = histories[game, default: UndoHistory()].record(before: current, after: file, name: name, at: now())
-            if let step { say(step.done, game: game, canUndo: true) } else { lastChange = nil }
+            if let step {
+                say(step.done, game: game, canUndo: true)
+            } else if lastChange?.game == game {
+                lastChange = nil
+            }
         }
         version += 1
         let number = changes[game, default: 0] + 1
@@ -467,11 +471,17 @@ final class UserLibrary {
         return lost
     }
 
-    /// Adds `lost` copies to `saleNotice` (nothing for 0).
-    private func addToSaleNotice(_ lost: Int) {
-        guard lost > 0 else { return }
-        copiesOffSale += lost
-        saleNotice = copiesOffSale == 1 ? "1 copy is no longer for sale." : "\(copiesOffSale) copies are no longer for sale."
+    /// Adds `lost` copies of the game to `saleNotice` (nothing for 0). An undo gives a negative number: the copies it puts
+    /// back, of which only those not said yet are in the notice.
+    private func addToSaleNotice(_ lost: Int, game: String) {
+        guard lost != 0 else { return }
+        copiesOffSale[game] = max(0, copiesOffSale[game, default: 0] + lost)
+        let copies = copiesOffSale.values.reduce(0, +)
+        saleNotice = switch copies {
+        case 0: nil
+        case 1: "1 copy is no longer for sale."
+        default: "\(copies) copies are no longer for sale."
+        }
     }
 
     /// `yyyy-MM-dd` of `date` in `timeZone`, in the Gregorian calendar.
@@ -570,7 +580,14 @@ final class UserLibrary {
     /// False (nothing changes) when `undoName` is nil.
     @discardableResult
     func undo(game: String) -> Bool {
+        let undone = shown(game)
         guard let name = putBack(game, { $0.undo(from: $1) }) else { return false }
+        // An owned count that changed without a sale: only the clamp took copies off sale with it (C8).
+        let file = shown(game)
+        if undone.collection != file.collection, undone.sold == file.sold {
+            let copies = { (file: GameUserFile) in file.forSale.reduce(0) { $0 + $1.count } }
+            addToSaleNotice(copies(undone) - copies(file), game: game)
+        }
         say("Undid: \(name.menu)", game: game, canUndo: false)
         return true
     }
@@ -903,6 +920,7 @@ final class UserLibrary {
     /// until the next change of the game writes the lowered list. A refused file is not shown, so not clamped.
     private func apply(_ result: GameRead, to game: String) {
         unreadableDeckCounts[game] = result.unreadableDecks
+        let isKnown = result.bytes == diskBytes[game]
         diskBytes[game] = result.bytes
         switch result.content {
         case .file(var file):
@@ -913,8 +931,9 @@ final class UserLibrary {
             // A read that changes nothing on screen (the same file read again) says nothing again. With no file of the game
             // in memory (a load, a file that was missing or refused) what it takes off is new, also when the clamp leaves
             // every list empty (B1).
-            if files[game].map({ !file.hasSameLists(as: $0) }) ?? true { addToSaleNotice(lost) }
-            files[game] = file
+            if files[game].map({ !file.hasSameLists(as: $0) }) ?? true { addToSaleNotice(lost, game: game) }
+            // Our own write read back: the file in memory stays, so that its undo steps share one raw graph.
+            if !(isKnown && files[game]?.isSame(readBack: file) == true) { files[game] = file }
             refused[game] = nil
             knownProfiles[game] = file.profile
         case .missing:
