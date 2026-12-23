@@ -113,6 +113,7 @@ struct CollectionView: View {
                         ClearFiltersButton(identifier: "collection-clear-filters") { state.clearFilters() }
                     }
                 }
+                ToolbarItem(placement: .topBarTrailing) { QuickAddButton() }
                 ToolbarItem(placement: .topBarTrailing) {
                     MoreMenu(identifier: "collection-more") {
                         importButton
@@ -130,6 +131,7 @@ struct CollectionView: View {
                         ClearFiltersButton(identifier: "collection-clear-filters") { state.clearFilters() }
                     }
                     SortMenu(sort: $state.sort, identifier: "collection-sort")
+                    QuickAddButton()
                     InspectorToggle()
                 }
             }
@@ -146,6 +148,8 @@ struct CollectionView: View {
             Color.clear
         case .empty:
             EmptyMessage(sentence: "No cards in this collection yet.") {
+                Button("Add cards by number") { model.openQuickAdd() }
+                    .accessibilityIdentifier("collection-empty-quick-add")
                 Button("Import CSV…") { model.chooseCSVFile() }
                     .accessibilityIdentifier("collection-empty-import")
                 Button("Search a card") { model.showRoot(of: .allCards) }

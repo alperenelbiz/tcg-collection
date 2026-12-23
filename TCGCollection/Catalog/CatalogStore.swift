@@ -527,6 +527,14 @@ actor CatalogStore: ModelActor {
         return found
     }
 
+    /// The products of one set, in card-number order.
+    func products(set groupID: Int, game: String) throws -> [ProductRecord] {
+        let rows = try modelContext.fetch(FetchDescriptor<CatalogProduct>(predicate: #Predicate { $0.groupID == groupID }))
+            .filter { $0.gameID == game }.map(\.record)
+        let byID = Dictionary(rows.map { ($0.productID, $0) }, uniquingKeysWith: { first, _ in first })
+        return SetOrder.sorted(byID.values.map { ($0.number, $0.name, $0.productID) }).compactMap { byID[$0] }
+    }
+
     /// The Rarity and Type menu values of a game: one scan of its products. Both lists are sorted, except for a game
     /// with a `facetOrder`: its types are only those, in that order (Magic: the current card types; rows not fetched
     /// again after rule 2 still carry old words).

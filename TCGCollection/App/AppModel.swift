@@ -176,6 +176,7 @@ final class AppModel {
             // The old game's message goes for good; an import has already changed the game it switches to.
             if gameID != oldValue, library.lastChange?.game == oldValue { dismissChangeMessage() }
             if gameID != oldValue, cardSheet != nil { cardSheet = nil }
+            if gameID != oldValue { quickAdd.close() }
             // A deck belongs to one game: another game opens the Collection. G8: so does Sets of a game without the
             // collector role.
             if gameID != oldValue, case .deck = screen { screen = .collection }
@@ -499,8 +500,25 @@ final class AppModel {
     /// The card panel beside every list, on every window: a preference of this device, as `deckViewMode`. Open the first
     /// time. `-inspector` wins at launch and is not stored.
     var inspectorOpen = true {
-        didSet { defaults.set(inspectorOpen, forKey: Self.inspectorOpenKey) }
+        didSet {
+            defaults.set(inspectorOpen, forKey: Self.inspectorOpenKey)
+            if !inspectorOpen { quickAddClosed() }
+        }
     }
+
+    // MARK: Quick Add (`AppModel+QuickAdd.swift`)
+
+    @ObservationIgnored private(set) lazy var quickAdd = makeQuickAdd()
+    /// The inspector's tab, on every list of the Mac.
+    var inspectorTab = InspectorTab.card
+    /// Goes up when Quick Add is opened, also when it was open: its field then takes the keys.
+    var quickAddAsked = 0
+    /// The inspectors on show, one id each: none on a card's page and on the Sets list.
+    @ObservationIgnored var inspectorsShown: Set<UUID> = []
+    /// The iPhone's Quick Add sheet. As the card sheet no part of `showsSheet`: undo works in it.
+    var showsQuickAdd = false
+    /// From the sheet's appearance until it has gone, as `cardSheetOnScreen`.
+    @ObservationIgnored var quickAddOnScreen = false
 
     // MARK: The 90-day download (phase 5B task 5; `AppModel+Backfill.swift`)
 
@@ -1247,6 +1265,7 @@ final class AppModel {
         // Phase 6A: the iPhone's Settings closes first; the question opens once it has gone (`settingsClosed`).
         if due, showsSettings { showsSettings = false }
         if due, cardSheet != nil { cardSheet = nil }
+        if due { showsQuickAdd = false }
         showsOnboarding = due && !folderSheetUp
         onboardingProblem = nil
         onboardingWrote = []
@@ -1256,6 +1275,7 @@ final class AppModel {
     /// onboarding sheet waits.
     private var folderSheetUp: Bool {
         folderSheetOnScreen || needsUserFolder || showsFolderSheet || showsSettings || settingsOnScreen || cardSheetOnScreen
+            || showsQuickAdd || quickAddOnScreen
     }
 
     /// The folder sheet has gone (its `onDismiss`): the onboarding sheet opens now when it is due.
@@ -1292,7 +1312,7 @@ final class AppModel {
     /// card sheet closes and it runs once that has gone, if the game and the screen are still the same. One page at most:
     /// the one asked for last.
     func afterCardSheet(_ kind: AfterCardSheet = .sheet, _ action: @escaping @MainActor () -> Void) {
-        guard cardSheet != nil || cardSheetOnScreen else { return action() }
+        guard cardSheet != nil || cardSheetOnScreen || showsQuickAdd || quickAddOnScreen else { return action() }
         if kind == .page { afterSheet.removeAll { $0.kind == .page } }
         afterSheet.append(Waiting(kind: kind, game: gameID, screen: screen, action: action))
         cardSheet = nil
@@ -1302,7 +1322,7 @@ final class AppModel {
     func cardSheetClosed() {
         cardSheetOnScreen = false
         // Another card was tapped while it went: its sheet comes now.
-        guard cardSheet == nil else { return }
+        guard cardSheet == nil, !showsQuickAdd, !quickAddOnScreen else { return }
         let waiting = afterSheet
         afterSheet = []
         for entry in waiting where entry.game == gameID && entry.screen == screen { entry.action() }

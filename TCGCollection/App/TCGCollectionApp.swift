@@ -116,6 +116,11 @@ struct TCGCollectionApp: App {
                     .disabled(model == nil)
             }
             CommandGroup(after: .newItem) {
+                #if os(macOS)
+                Button("Quick Add") { model?.openQuickAdd() }
+                    .keyboardShortcut("a", modifiers: [.command, .shift])
+                    .disabled(model == nil)
+                #endif
                 Button("Import CSV…") { model?.chooseCSVFile() }
                     .keyboardShortcut("i", modifiers: .command)
                     .disabled(model == nil)

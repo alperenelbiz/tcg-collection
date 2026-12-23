@@ -128,6 +128,15 @@ nonisolated enum Theme {
     #else
     static let panelPictureWidth: CGFloat = 168
     #endif
+    /// Quick Add: a small picture, a set's row, the Mac's field, a key of the iPhone's pad.
+    static let quickAddPictureWidth: CGFloat = 34
+    #if os(iOS)
+    static let quickAddSetRow: CGFloat = 44
+    static let quickAddKeyHeight: CGFloat = 52
+    #else
+    static let quickAddSetRow: CGFloat = 26
+    static let quickAddFieldHeight: CGFloat = 36
+    #endif
     static let chartLineWidth: CGFloat = 2
     static let chartDot: CGFloat = 6
 
