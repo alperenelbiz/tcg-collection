@@ -1,0 +1,61 @@
+import SwiftUI
+
+extension View {
+    /// The Mac's inspector beside a list: the card panel of its selected card. On the iPhone nothing here: the card's sheet
+    /// is the root's.
+    ///
+    /// On the list, inside its navigation stack, so a card page pushed on the stack takes the column's place and Back
+    /// brings it back (macOS 27, probed 2026-12-23). After the list's insets and its identifier: the panel is beside them.
+    @ViewBuilder func cardInspector(_ selected: Binding<CardSelection?>) -> some View {
+        #if os(macOS)
+        modifier(CardInspector(selected: selected))
+        #else
+        self
+        #endif
+    }
+}
+
+#if os(macOS)
+private struct CardInspector: ViewModifier {
+    @Binding var selected: CardSelection?
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content.inspector(isPresented: Bindable(model).inspectorOpen) {
+            Group {
+                if let selected {
+                    CardPanel(selection: selected) { self.selected = $0 }
+                        // Another card starts at the panel's top.
+                        .id("\(selected.gameID)|\(selected.id)")
+                } else {
+                    EmptyMessage(sentence: "Select a card to see and change its counts.", identifier: "card-panel-empty") { EmptyView() }
+                }
+            }
+            .background { Theme.surface.ignoresSafeArea() }
+            .inspectorColumnWidth(min: Theme.inspectorMinWidth, ideal: Theme.inspectorWidth, max: Theme.inspectorMaxWidth)
+        }
+    }
+}
+
+/// The last item of a list's toolbar.
+struct InspectorToggle: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Button("Card Panel", systemImage: "sidebar.trailing") { model.inspectorOpen.toggle() }
+            .help("Show or Hide the Card Panel")
+            .accessibilityIdentifier("inspector-toggle")
+    }
+}
+
+/// View › Show Card Panel. A view of its own, so a change redraws only this item.
+struct InspectorCommand: View {
+    let model: AppModel?
+
+    var body: some View {
+        Button(model?.inspectorOpen == false ? "Show Card Panel" : "Hide Card Panel") { model?.inspectorOpen.toggle() }
+            .keyboardShortcut("i", modifiers: [.command, .control])
+            .disabled(model == nil)
+    }
+}
+#endif

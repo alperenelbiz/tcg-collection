@@ -12,6 +12,8 @@ final class ForSaleScreenState: GameScreenState {
     var path = NavigationPath()
     /// The printing at the top of the gallery.
     var scrolledTo: PrintingKey?
+    var selected: CardSelection?
+    @ObservationIgnored let order = OrderKeeper<PrintingKey>()
     /// The game's collection rows joined with the catalog; the for-sale printings are laid on it.
     let join = RowsJoin()
     /// "Make PDF…" (C10, C11): kept with the screen, so a card page opened on its stack does not stop it; the stack going
@@ -24,6 +26,9 @@ final class ForSaleScreenState: GameScreenState {
 
     /// True when the search text has a word to match.
     var searching: Bool { !CardName.searchKey(text).isEmpty }
+
+    /// As `CollectionScreenState.orderKey`.
+    var orderKey: AnyHashable { [text, sort, join.orderKey] as [AnyHashable] }
 
     /// What For Sale lists: the for-sale printings on the last join (`SaleList.entries`), with the Collection's catalog
     /// states (`RowsJoin.content`: a printing the catalog lacks is pending while the game's catalog downloads); without a
@@ -43,10 +48,10 @@ typealias ForSaleMemory = ScreenMemory<ForSaleScreenState>
 
 /// The printings the user has for sale in the selected game (C3): the totals as the window's subtitle, one search field
 /// and the Sort menu (price high to low first), and a gallery of Collection cells (A10), each with its for-sale count and
-/// "Sold" under it (C6). A click on a cell's picture or name opens the card page on that printing, in this screen's own
-/// navigation stack. The cells follow the catalog as the Collection's do: a printing the catalog lacks is pending while
-/// the game's catalog downloads (it opens nothing; its controls still work), and opens the page of a printing that left
-/// the catalog once the catalog is settled.
+/// "Sold" under it (C6). A press on a cell's picture or name selects that printing: the card panel shows its counts. The
+/// cells follow the catalog as the Collection's do: a printing the catalog lacks is pending while
+/// the game's catalog downloads (it cannot be selected; its controls still work), and is a printing that left the
+/// catalog once the catalog is settled.
 struct ForSaleView: View {
     @Environment(AppModel.self) private var model
     @Bindable var state: ForSaleScreenState
@@ -61,7 +66,7 @@ struct ForSaleView: View {
         let shown = listed.map {
             CollectionList.shown($0, text: state.text, groupID: nil, rarity: nil, price: .any, playset: .any,
                                  playsetSize: model.game.playset, sort: state.sort)
-        } ?? []
+        }.map { state.order.ordered($0, for: state.orderKey) } ?? []
         let phase = ListPhase.of(listed, game: state.gameID, library: library)
         // The list is read (also an empty one): its PDF can be made.
         let pdfReady = phase == .list || phase == .empty
@@ -97,9 +102,11 @@ struct ForSaleView: View {
                 ToolbarItemGroup {
                     PDFButton(export: state.export, identifier: "for-sale-pdf", enabled: pdfReady) { pdfJob(all) }
                     SortMenu(sort: $state.sort, identifier: "for-sale-sort")
+                    InspectorToggle()
                 }
             }
             #endif
+            .cardInspector($state.selected)
             .launchPDF(state.export, screen: .forSale, ready: launchReady, model: model) { pdfJob(all) }
             // Plain buttons: selling is what the dialog is for, not a mistake to warn about (the system's destructive red
             // on its dark fill reads badly).
@@ -137,23 +144,24 @@ struct ForSaleView: View {
                 ScrollView {
                     GalleryGrid {
                         ForEach(shown) { entry in
-                            cell(entry, link: listed?.link(for: entry) ?? .none, canChange: canChange)
+                            cell(entry, selection: listed?.selection(of: entry, game: state.gameID), canChange: canChange)
                         }
                     }
                 }
                 .scrollPosition(id: $state.scrolledTo, anchor: .top)
                 .accessibilityIdentifier("for-sale-gallery")
+                .selectionKeys(shown, selected: $state.selected) { listed?.selection(of: $0, game: state.gameID) }
             }
         }
     }
 
     /// C6: the Collection's cell, 8 pt, then one line: the for-sale count (`+` off at the owned count) and "Sold". The
     /// controls are off while the game cannot change; "Sold" is off while a dialog is open.
-    private func cell(_ entry: CollectionEntry, link: CollectionCellLink, canChange: Bool) -> some View {
+    private func cell(_ entry: CollectionEntry, selection: CardSelection?, canChange: Bool) -> some View {
         let suffix = "\(entry.row.productID)-\(entry.row.finish)"
         let owned = model.library.count(game: state.gameID, key: entry.id)
         return VStack(alignment: .leading, spacing: 8) {
-            PrintingCell(gameID: state.gameID, entry: entry, link: link)
+            PrintingCell(entry: entry, selection: selection, selected: $state.selected)
                 .accessibilityIdentifier("for-sale-cell-\(suffix)")
             #if os(iOS)
             // The iPhone (phase 6A task 8): the 44 pt count control and "Sold" do not fit one line of a 179 pt cell, and

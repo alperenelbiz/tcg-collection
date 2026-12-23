@@ -51,6 +51,14 @@ nonisolated struct LaunchOptions: Sendable {
     /// pictures of the app (the README). Whole points from 1 to 10,000 each; any other value is nil.
     var windowSize: CGSize?
 
+    /// `-inspector YES|NO` (DEBUG, with `-store`): the Mac's card panel is open or closed in this launch, whatever is
+    /// stored. Any other value is ignored. Read it through `launchInspector`.
+    var inspector: Bool?
+
+    func launchInspector(isDebugBuild: Bool) -> Bool? {
+        isDebugBuild && storeRoot != nil ? inspector : nil
+    }
+
     /// The file of `-importCSV` when this run may open it: a Debug build with `-store`. Otherwise nil: the flag is ignored
     /// (fails closed, as `-fixtures` does), so it never imports into the real collection.
     func launchImport(isDebugBuild: Bool) -> URL? {
@@ -102,6 +110,7 @@ nonisolated struct LaunchOptions: Sendable {
         exportPDF = value("-exportPDF").map { URL(fileURLWithPath: $0) }
         pasteDeck = value("-pasteDeck").map { URL(fileURLWithPath: $0) }
         pictureDelay = value("-pictureDelay").flatMap { Int($0) }
+        inspector = ["YES": true, "NO": false][value("-inspector") ?? ""]
         windowSize = value("-windowSize").flatMap { text in
             let parts = text.split(separator: "x", omittingEmptySubsequences: false).map { Int($0) }
             guard parts.count == 2, let width = parts[0], let height = parts[1],

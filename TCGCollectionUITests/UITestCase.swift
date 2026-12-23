@@ -86,6 +86,8 @@ class UITestCase: XCTestCase {
         if fixtures { arguments += ["-fixtures", Self.fixturesDirectory.path] }
         if let game { arguments += ["-game", game] }
         if !extra.contains("-screen") { arguments += ["-screen", "all-cards"] }
+        // Without the card panel a list has the window's whole width, as most tests expect.
+        if !extra.contains("-inspector") { arguments += ["-inspector", "NO"] }
         let app = XCUIApplication(bundleIdentifier: Self.debugBundleID)
         app.launchArguments = arguments + extra
         self.root = root
@@ -194,6 +196,9 @@ class UITestCase: XCTestCase {
         return elements.last { $0.frame.width > 0 && window.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
             .map { element(app, $0.identifier).firstMatch }
     }
+
+    /// Opens the page of a list's card: a double-click (one click selects the card).
+    func openPage(_ cell: XCUIElement) { cell.doubleClick() }
 
     /// The `.searchable` field: SwiftUI gives it no identifier of ours on macOS, so it is found by type.
     func searchField(_ app: XCUIApplication) -> XCUIElement {

@@ -104,7 +104,7 @@ final class CollectionFlowTests: UITestCase {
         let card = element(app, "card-cell-dockside lock up")
         XCTAssertTrue(card.waitForExistence(timeout: 20))
         XCTAssertTrue(waitUntilSynced(app))                     // the prices are in: the Foil line is the price table's
-        card.click()
+        openPage(card)
         let plus = element(app, "count-plus-Foil")
         XCTAssertTrue(plus.waitForExistence(timeout: 10))
         XCTAssertEqual(text(element(app, "card-owned")), "In your collection: 0")
@@ -148,7 +148,7 @@ final class CollectionFlowTests: UITestCase {
         let cell = element(app, "collection-cell-721334-Foil")
         XCTAssertTrue(cell.waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["collection-cell-721334-Foil"].waitForExistence(timeout: 30), "the cell is not a link")
-        cell.click()
+        openPage(cell)
         let minus = element(app, "count-minus-Foil")
         XCTAssertTrue(minus.waitForExistence(timeout: 10))
         XCTAssertEqual(text(element(app, "count-value-Foil")), "2")
@@ -323,7 +323,7 @@ final class CollectionFlowTests: UITestCase {
         XCTAssertTrue(waitUntilSynced(app))
         XCTAssertTrue(waitUntil { app.buttons["collection-cell-719834-1st Edition"].exists }, "the cell is not a link")
         XCTAssertTrue(cell.label.hasPrefix("Swiftwind Panther Warrior, ×1, 1st Edition, "), cell.label)
-        cell.click()
+        openPage(cell)
         let plus = element(app, "count-plus-1st Edition")
         XCTAssertTrue(plus.waitForExistence(timeout: 10))
         // No price for either finish: "No price" in place of a price (fix round 1, item 8).
@@ -364,7 +364,7 @@ final class CollectionFlowTests: UITestCase {
         let card = element(app, "card-cell-dockside lock up")
         XCTAssertTrue(card.waitForExistence(timeout: 20))
         XCTAssertTrue(waitUntilSynced(app))
-        card.click()
+        openPage(card)
         let plus = element(app, "count-plus-Foil")
         XCTAssertTrue(plus.waitForExistence(timeout: 10))
         XCTAssertFalse(plus.isEnabled, "+ is on for a refused file")
@@ -399,7 +399,7 @@ final class CollectionFlowTests: UITestCase {
         XCTAssertEqual(gone.label, "Gone Card, ×2, Normal, no price")
         shot("collection-18-unknown-product")
 
-        gone.click()
+        openPage(gone)
         let title = app.staticTexts["card-title"]
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         XCTAssertEqual(text(title), "Gone Card")
@@ -430,7 +430,7 @@ final class CollectionFlowTests: UITestCase {
         let card = element(app, "card-cell-dockside lock up")
         XCTAssertTrue(card.waitForExistence(timeout: 20))
         XCTAssertTrue(waitUntilSynced(app))
-        card.click()
+        openPage(card)
         let plus = element(app, "count-plus-Foil")
         XCTAssertTrue(plus.waitForExistence(timeout: 10))
         plus.doubleClick()
@@ -446,7 +446,7 @@ final class CollectionFlowTests: UITestCase {
 
         app.launch()
         XCTAssertTrue(element(app, "card-cell-dockside lock up").waitForExistence(timeout: 20))
-        element(app, "card-cell-dockside lock up").click()
+        openPage(element(app, "card-cell-dockside lock up"))
         XCTAssertTrue(waitUntil { self.text(self.element(app, "count-value-Foil")) == "5" })
         XCTAssertEqual(text(element(app, "card-owned")), "In your collection: 5")
         shot("collection-21-five-after-relaunch")
@@ -488,7 +488,7 @@ final class CollectionFlowTests: UITestCase {
         // The step has ended: now the missing product is "not in the catalog any more".
         XCTAssertTrue(app.buttons["collection-cell-999999-Normal"].waitForExistence(timeout: 40), "the step did not end")
         XCTAssertFalse(element(app, "collection-catalog-note").exists)
-        app.buttons["collection-cell-999999-Normal"].click()
+        openPage(app.buttons["collection-cell-999999-Normal"])
         let sentence = NSPredicate(format: "label == %@ OR value == %@", "This printing is not in the catalog any more.",
                                    "This printing is not in the catalog any more.")
         XCTAssertTrue(app.staticTexts.matching(sentence).firstMatch.waitForExistence(timeout: 5))
@@ -514,7 +514,7 @@ final class CollectionFlowTests: UITestCase {
         XCTAssertEqual(app.staticTexts.matching(gone).count, 0)
         XCTAssertFalse(app.buttons["collection-cell-721334-Foil"].exists, "a cell is a link without a catalog")
         shot("collection-25-empty-catalog")
-        element(app, "collection-cell-721334-Foil").click()
+        openPage(element(app, "collection-cell-721334-Foil"))
         XCTAssertFalse(app.staticTexts["card-title"].waitForExistence(timeout: 2), "a cell opened a page")
         XCTAssertEqual(app.staticTexts.matching(gone).count, 0)
     }

@@ -468,6 +468,15 @@ final class AppModel {
         didSet { defaults.set(deckViewMode.rawValue, forKey: DeckViewMode.key) }
     }
 
+    // MARK: The Mac's inspector
+
+    nonisolated static let inspectorOpenKey = "inspectorOpen"
+    /// The card panel beside every list, on every window: a preference of this device, as `deckViewMode`. Open the first
+    /// time. `-inspector` wins at launch and is not stored.
+    var inspectorOpen = true {
+        didSet { defaults.set(inspectorOpen, forKey: Self.inspectorOpenKey) }
+    }
+
     // MARK: The 90-day download (phase 5B task 5; `AppModel+Backfill.swift`)
 
     /// The preference that says the user said yes to the 90-day download (A32, A48): set only by `startBackfill()` (the
@@ -599,6 +608,8 @@ final class AppModel {
         knownFollowed = defaults.stringArray(forKey: Self.followedGamesKey)
         backfillOptedIn = defaults.bool(forKey: Self.priceDaysDownloadKey)
         deckViewMode = DeckViewMode(stored: defaults.string(forKey: DeckViewMode.key))
+        inspectorOpen = options.launchInspector(isDebugBuild: Self.isDebugBuild)
+            ?? (defaults.object(forKey: Self.inspectorOpenKey) as? Bool) ?? true
         for game in Games.all {
             if let lists = FacetLists.read(paths.facets(game.id)) { facetLists[game.id] = lists }
         }

@@ -22,6 +22,18 @@ struct LaunchOptionsTests {
         }
         #expect(LaunchOptions(arguments: ["app"]).windowSize == nil)
     }
+
+    /// `-inspector YES|NO` (DEBUG, with `-store`): the card panel of this launch; anything else leaves the stored choice.
+    @Test func theInspectorFlagNeedsATestRootAndADebugBuild() {
+        func inspector(_ arguments: [String], debug: Bool = true) -> Bool? {
+            LaunchOptions(arguments: ["app"] + arguments).launchInspector(isDebugBuild: debug)
+        }
+        #expect(inspector(["-store", "/tmp/a", "-inspector", "YES"]) == true)
+        #expect(inspector(["-store", "/tmp/a", "-inspector", "NO"]) == false)
+        #expect(inspector(["-store", "/tmp/a", "-inspector", "stored"]) == nil)
+        #expect(inspector(["-inspector", "NO"]) == nil)
+        #expect(inspector(["-store", "/tmp/a", "-inspector", "NO"], debug: false) == nil)
+    }
     @Test func aFlagWithoutAValueIsIgnored() { #expect(LaunchOptions(arguments: ["app", "-game"]).game == nil) }
     @Test func parsesTheFixturesFlag() {
         #expect(LaunchOptions(arguments: ["app", "-fixtures", "/tmp/f"]).fixtures?.path == "/tmp/f")

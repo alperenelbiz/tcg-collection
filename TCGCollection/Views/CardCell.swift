@@ -13,12 +13,13 @@ nonisolated struct CellContent: Sendable {
 
 /// One cell of a gallery (the cell rule of "The look, as rules"): the picture (59:86, radius 6), 7 pt below it the name
 /// on one line, then one line with `left` in `muted` and the price right-aligned. No badge, no box, no border. Hover puts
-/// `surface` behind the cell with 6 pt padding. No cell is ever selected (a click opens its page), so it has no
-/// selection mark. The caller makes it a button or a link and gives it its identifier. `faded` (only on a set's page: a
-/// target the user lacks) draws the picture and the texts at `Theme.fadedOpacity`; the hover background stays whole.
+/// `surface` behind the cell with 6 pt padding. The selected card has an accent ring around its picture. The caller makes
+/// it a `SelectableCell` and gives it its identifier. `faded` (only on a set's page: a target the user lacks) draws the
+/// picture and the texts at `Theme.fadedOpacity`; the hover background and the ring stay whole.
 struct CardCell: View {
     let content: CellContent
     var faded = false
+    var selected = false
 
     @State private var hovering = false
 
@@ -33,6 +34,13 @@ struct CardCell: View {
         VStack(alignment: .leading, spacing: 0) {
             CardImage(product: content.product, size: .cell)
                 .opacity(opacity)
+                .overlay {
+                    if selected {
+                        RoundedRectangle(cornerRadius: Theme.pictureRadius + Theme.selectionRing)
+                            .strokeBorder(Theme.accent, lineWidth: Theme.selectionRing)
+                            .padding(-Theme.selectionRing)
+                    }
+                }
             Text(content.name)
                 .font(Theme.bodyFont)
                 .foregroundStyle(Theme.text)

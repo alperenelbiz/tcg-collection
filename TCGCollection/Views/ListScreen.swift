@@ -44,6 +44,12 @@ final class CatalogJoin<Read: Equatable & Sendable> {
     /// screen), unless it failed (`CollectionList.joinIsDue`).
     var joined: CollectionJoin?
 
+    /// What a kept order depends on besides the person's own choices (`OrderKeeper`): new catalog rows and new prices sort
+    /// the list again, a changed count does not.
+    var orderKey: AnyHashable {
+        [joined?.catalogVersion, joined?.priceDay, joined?.catalogSettled, failed, catalogHasProducts] as [AnyHashable]
+    }
+
     /// What a join of the game reads now.
     static func key(game: String, model: AppModel) -> CollectionJoin {
         CollectionJoin(game: game, libraryVersion: model.library.version, catalogVersion: model.catalogVersion,
@@ -204,6 +210,9 @@ struct GalleryGrid<Cells: View>: View {
     /// Where a cell sits in its grid row: `.top` when cells of a row may differ in height (a pending Wanted cell).
     var alignment: Alignment? = nil
     @ViewBuilder let cells: Cells
+    #if os(macOS)
+    @Environment(\.galleryKeys) private var keys
+    #endif
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: Theme.cellMinWidth), spacing: Theme.columnGap, alignment: alignment)],
@@ -211,6 +220,11 @@ struct GalleryGrid<Cells: View>: View {
             cells
         }
         .scrollTargetLayout()
+        #if os(macOS)
+        .onGeometryChange(for: Int.self) {
+            GridMove.columns(width: $0.size.width, minimum: Theme.cellMinWidth, gap: Theme.columnGap)
+        } action: { keys?.columns = $0 }
+        #endif
         .padding(padded ? Theme.margin : 0)
     }
 }
@@ -228,31 +242,42 @@ struct LoadingGallery: View {
     }
 }
 
-/// A list's cell of one printing (`CardCell`). A printing of the catalog opens its card page on that printing; one that
-/// left a settled catalog opens its small page; a pending one (`CollectionCellLink.none`) opens nothing and takes no
-/// hover. The caller gives it its identifier.
+/// A list's cell of one printing (`CardCell`): a press selects it. A pending one (`selection` nil) cannot be selected and
+/// takes no hover. The caller gives it its identifier.
 struct PrintingCell: View {
-    let gameID: String
     let entry: CollectionEntry
-    let link: CollectionCellLink
+    let selection: CardSelection?
+    @Binding var selected: CardSelection?
 
     var body: some View {
+        let isSelected = selection != nil && selection?.id == selected?.id
         let cell = CardCell(content: CellContent(product: entry.product, name: entry.name, left: entry.countText,
-                                                 price: entry.price))
-        switch (link, entry.product) {
-        case (.card, let product?):
-            NavigationLink(value: CardTarget(gameID: gameID, cardKey: entry.cardKey, startProductID: product.productID)) { cell }
-                .buttonStyle(.plain)
+                                                 price: entry.price), selected: isSelected)
+        if let selection {
+            SelectableCell(selection: selection, isSelected: isSelected, select: { selected = $0 }) { cell }
                 .accessibilityLabel(entry.accessibilityText)
-        case (.unknownPrinting, _):
-            NavigationLink(value: UnknownPrinting(gameID: gameID, key: entry.id, name: entry.name)) { cell }
-                .buttonStyle(.plain)
-                .accessibilityLabel(entry.accessibilityText)
-        default:
+        } else {
             cell
                 .allowsHitTesting(false)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(entry.accessibilityText)
+        }
+    }
+}
+
+extension CollectionContent {
+    /// The entry as a list selects it: its printing in its finish. One that left a settled catalog keeps its saved name;
+    /// nil while the entry is pending.
+    func selection(of entry: CollectionEntry, game: String) -> CardSelection? {
+        let id = "\(entry.id.productID)|\(entry.id.finish)"
+        switch (link(for: entry), entry.product) {
+        case (.card, let product?):
+            return CardSelection(id: id, product: product, cardKey: entry.cardKey, name: entry.name, finish: entry.id.finish,
+                                 offersPrintings: false)
+        case (.unknownPrinting, _):
+            return CardSelection(id: id, unknownPrinting: UnknownPrinting(gameID: game, key: entry.id, name: entry.name))
+        default:
+            return nil
         }
     }
 }

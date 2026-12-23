@@ -1463,6 +1463,19 @@ struct AppModelTests {
 
     // MARK: The deck page's view (phase 6A feedback 1, A58)
 
+    /// The inspector is open the first time, then as it was left on this device; `-inspector` is for one launch only.
+    @MainActor @Test func theInspectorIsKeptInThePreferences() {
+        let root = tempRoot(), arguments = ["app", "-store", root.path, "-offline", "YES"]
+        let first = model(arguments)
+        #expect(first.inspectorOpen)
+        #expect(!model(arguments + ["-inspector", "NO"]).inspectorOpen)
+        #expect(model(arguments).inspectorOpen, "the flag was stored")
+        first.inspectorOpen = false
+        #expect(!model(arguments).inspectorOpen)
+        #expect(model(arguments + ["-inspector", "YES"]).inspectorOpen)
+        #expect(!model(arguments).inspectorOpen, "the flag was stored")
+    }
+
     /// A58: the deck page's view is a device preference (`deckViewMode`), kept across launches on one root, and never
     /// written to the user folder.
     @MainActor @Test func theDeckViewModeIsKeptInThePreferences() async throws {

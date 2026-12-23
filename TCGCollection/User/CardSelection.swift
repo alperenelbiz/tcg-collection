@@ -57,6 +57,9 @@ nonisolated struct CardSelection: Hashable, Sendable {
         self.page = page
     }
 
+    /// What a new row in the user's file is named: the printing's own name, with its bracket.
+    var savedName: String { product?.name ?? name }
+
     /// The same cell on another printing of its card, chosen in the panel: the counts, the keys and the card page then mean
     /// that printing.
     func showing(_ printing: ProductRecord) -> CardSelection {

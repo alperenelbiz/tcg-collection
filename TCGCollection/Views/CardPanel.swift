@@ -206,7 +206,7 @@ struct CardPanel: View {
                 let count = owned[finish, default: 0]
                 row(finish, identifier: "card-finish-\(finish)") {
                     CountControl(count: locked ? nil : count, label: finish, font: Theme.panelFont) {
-                        library.addCopies($0 - count, game: game, key: PrintingKey(productID: id, finish: finish), name: savedName)
+                        library.addCopies($0 - count, game: game, key: PrintingKey(productID: id, finish: finish), name: selection.savedName)
                     }
                 }
             }
@@ -218,7 +218,7 @@ struct CardPanel: View {
                                  maximum: owned[line.finish, default: 0], prefix: "sale", key: line.finish,
                                  font: Theme.panelFont) {
                         library.addForSale($0 - count, game: game, key: PrintingKey(productID: id, finish: line.finish),
-                                           name: savedName)
+                                           name: selection.savedName)
                     }
                 }
                 rowGap
@@ -315,9 +315,6 @@ struct CardPanel: View {
                 .accessibilityIdentifier("card-panel-page")
         }
     }
-
-    /// Saved in a new row, as the card page saves it: the printing's own name.
-    private var savedName: String { selection.product?.name ?? selection.name }
 
     // MARK: Pure parts
 

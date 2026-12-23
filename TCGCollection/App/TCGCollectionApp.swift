@@ -108,6 +108,7 @@ struct TCGCollectionApp: App {
         .commands {
             #if os(macOS)
             CommandGroup(replacing: .undoRedo) { UndoCommands(model: model) }
+            CommandGroup(before: .sidebar) { InspectorCommand(model: model) }
             #endif
             CommandGroup(after: .appSettings) {
                 // While the first-run question is open, it closes first (`askForFolder`).

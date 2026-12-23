@@ -15,6 +15,8 @@ final class CollectionScreenState: GameScreenState {
     var path = NavigationPath()
     /// The printing at the top of the gallery.
     var scrolledTo: PrintingKey?
+    var selected: CardSelection?
+    @ObservationIgnored let order = OrderKeeper<PrintingKey>()
     /// The rows joined with the catalog.
     let join = RowsJoin()
     /// The Filter menu's sets (newest first) and rarities (by name): those of the owned printings only.
@@ -34,6 +36,12 @@ final class CollectionScreenState: GameScreenState {
     /// What the Collection lists (`RowsJoin.content`); nil until a join of this game has ended.
     func content(rows: [CollectionRow]) -> CollectionContent? {
         join.content(rows: rows)
+    }
+
+    /// The gallery's order holds until one of these changes: what the person sorts and searches by, and what the catalog
+    /// and the prices gave the last join.
+    var orderKey: AnyHashable {
+        [text, groupID, rarity, price, playset, sort, join.orderKey] as [AnyHashable]
     }
 
     func clearFilters() {
@@ -70,9 +78,9 @@ nonisolated struct UnknownPrinting: Hashable, Sendable {
 }
 
 /// The printings the user owns in the selected game: the totals as the window's subtitle, one search field, the Filter
-/// menu (set, rarity, price, playset) and the Sort menu, and a gallery of `CardCell`s. A click opens the card page on that
-/// printing, in this screen's own navigation stack. While the catalog has no product of the game, or cannot be read, the
-/// rows are listed by their saved names with one line that says why, and a cell opens nothing; while the game's catalog
+/// menu (set, rarity, price, playset) and the Sort menu, and a gallery of `CardCell`s. A press selects the printing: the
+/// card panel shows its counts. While the catalog has no product of the game, or cannot be read, the
+/// rows are listed by their saved names with one line that says why, and no cell can be selected; while the game's catalog
 /// is still downloading, a row whose product is not in yet is pending in the same way (`CollectionList.content`).
 struct CollectionView: View {
     @Environment(AppModel.self) private var model
@@ -85,7 +93,7 @@ struct CollectionView: View {
         let shown = listed.map {
             CollectionList.shown($0, text: state.text, groupID: state.groupID, rarity: state.rarity, price: state.price,
                                  playset: state.playset, playsetSize: model.game.playset, sort: state.sort)
-        } ?? []
+        }.map { state.order.ordered($0, for: state.orderKey) } ?? []
         let phase = ListPhase.of(listed, game: state.gameID, library: model.library)
         content(phase, shown: shown, listed: listed)
             .listScreen("collection", note: phase == .list ? listed?.note : nil)
@@ -122,9 +130,11 @@ struct CollectionView: View {
                         ClearFiltersButton(identifier: "collection-clear-filters") { state.clearFilters() }
                     }
                     SortMenu(sort: $state.sort, identifier: "collection-sort")
+                    InspectorToggle()
                 }
             }
             #endif
+            .cardInspector($state.selected)
             .task(id: RowsJoin.key(game: state.gameID, model: model)) { await joinRows() }
     }
 
@@ -152,13 +162,15 @@ struct CollectionView: View {
                 ScrollView {
                     GalleryGrid {
                         ForEach(shown) { entry in
-                            PrintingCell(gameID: state.gameID, entry: entry, link: listed?.link(for: entry) ?? .none)
+                            PrintingCell(entry: entry, selection: listed?.selection(of: entry, game: state.gameID),
+                                         selected: $state.selected)
                                 .accessibilityIdentifier("collection-cell-\(entry.row.productID)-\(entry.row.finish)")
                         }
                     }
                 }
                 .scrollPosition(id: $state.scrolledTo, anchor: .top)
                 .accessibilityIdentifier("collection-gallery")
+                .selectionKeys(shown, selected: $state.selected) { listed?.selection(of: $0, game: state.gameID) }
             }
         }
     }

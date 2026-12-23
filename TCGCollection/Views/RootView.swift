@@ -147,6 +147,7 @@ struct CatalogStack: View {
                 .safeAreaInset(edge: .top, spacing: 0) { LibraryLines(inSidebar: false, allGames: true) }
                 #endif
         }
+        .opensCardPages(on: $state.path.kept(on: .allCards, in: model))
         .task(id: model.pendingCard) {
             // The stack of the old game is still alive for a moment: only the new one takes the card.
             guard let card = model.pendingCard, card.gameID == gameID else { return }
@@ -187,6 +188,7 @@ struct ListStack<Content: View>: View {
         NavigationStack(path: $path) {
             content
         }
+        .opensCardPages(on: $path)
     }
 }
 
