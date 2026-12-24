@@ -331,6 +331,7 @@ private struct PhoneStatusLine: View {
 /// every active deck (`activeDecks`). A tap on a deck shows its page in the tab. The identifiers are the sidebar's.
 struct DeckListView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var typeSize
     let activeDecks: DeckJoin
 
     var body: some View {
@@ -341,7 +342,7 @@ struct DeckListView: View {
             ForEach(decks) { deck in
                 row(deck, missing: DeckPage.sidebarCount(deck, read: read,
                                                          available: DeckPage.available(to: deck, needs: needs, read: read)))
-                    .listRowBackground(Theme.ground)
+                    .phoneListRow()
             }
             // E6: a drag changes the deck order. Off while the game cannot change.
             .onMove(perform: library.canChange(game: game) ? { sources, destination in
@@ -350,21 +351,24 @@ struct DeckListView: View {
             } : nil)
             if let text = DeckPage.unreadableText(library.unreadableDecks(game: game)) {
                 Text(text)
-                    .font(Theme.labelFont)
+                    .font(Theme.panelLineFont)
                     .foregroundStyle(Theme.muted)
+                    .frame(minHeight: Theme.phoneRowHeight)
                     .accessibilityIdentifier("sidebar-decks-unreadable")
-                    .listRowBackground(Theme.ground)
+                    .phoneListRow()
             }
             Button {
                 model.openNewDeck(game: game)
             } label: {
-                Label("New Deck…", systemImage: "plus")
-                    .font(Theme.bodyFont)
+                Text("New Deck…")
+                    .font(Theme.panelFont)
                     .foregroundStyle(Theme.muted)
+                    .frame(maxWidth: .infinity, minHeight: Theme.phoneRowHeight, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             .disabled(!library.canChange(game: game))
             .accessibilityIdentifier("sidebar-new-deck")
-            .listRowBackground(Theme.ground)
+            .phoneListRow()
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -377,33 +381,34 @@ struct DeckListView: View {
         .accessibilityIdentifier("decks-screen")
     }
 
-    /// A deck's row: the icon and the name (one line, cut at the end), the missing count in `muted` with tabular digits,
-    /// and a chevron (the row opens a page). A container, so the count keeps its own identifier.
+    /// A deck's row: its name (one line, cut at the end) and what it misses, or that it is not active. At the accessibility
+    /// text sizes the second stands under the first. A container, so the count keeps its own identifier.
     private func row(_ deck: Deck, missing: String?) -> some View {
-        HStack(spacing: Theme.columnGap) {
-            Label {
-                Text(deck.name)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .foregroundStyle(Theme.text)
-            } icon: {
-                Image(systemName: "rectangle.stack")
-                    .foregroundStyle(Theme.muted)
+        let isLarge = typeSize.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.columnGap))
+        return layout {
+            Text(deck.name)
+                .foregroundStyle(Theme.body)
+                .lineLimit(isLarge ? 2 : 1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Group {
+                if let missing {
+                    Text("\(missing) missing")
+                        .foregroundStyle(Theme.muted)
+                        .accessibilityIdentifier("sidebar-deck-missing-\(deck.id)")
+                } else if !deck.active {
+                    Text("not active")
+                        .foregroundStyle(Theme.faint)
+                        .accessibilityIdentifier("sidebar-deck-inactive-\(deck.id)")
+                }
             }
-            .font(Theme.bodyFont)
-            Spacer(minLength: Theme.lineGap)
-            if let missing {
-                Text(missing)
-                    .font(Theme.bodyFont)
-                    .monospacedDigit()
-                    .foregroundStyle(Theme.muted)
-                    .accessibilityIdentifier("sidebar-deck-missing-\(deck.id)")
-            }
-            Image(systemName: "chevron.forward")
-                .font(Theme.labelFont)
-                .foregroundStyle(Theme.faint)
-                .accessibilityHidden(true)
+            .monospacedDigit()
+            .fixedSize()
         }
+        .font(Theme.panelFont)
+        .frame(minHeight: Theme.phoneRowHeight)
         .contentShape(Rectangle())
         .onTapGesture { model.screen = .deck(deck.id) }
         .accessibilityElement(children: .contain)
@@ -413,4 +418,14 @@ struct DeckListView: View {
     }
 }
 
+private extension View {
+    /// A row of the deck list on the page's ground: hairlines from margin to margin.
+    func phoneListRow() -> some View {
+        listRowBackground(Theme.ground)
+            .listRowInsets(EdgeInsets(top: 0, leading: Theme.margin, bottom: 0, trailing: Theme.margin))
+            .listRowSeparatorTint(Theme.rule)
+            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+            .alignmentGuide(.listRowSeparatorTrailing) { $0.width }
+    }
+}
 #endif
