@@ -17,20 +17,23 @@ extension SelectionHostTests {
                                         grouping: model.deckGrouping, sort: model.deckSort)
         }
 
-        /// Where the gallery's scroll view starts, from the window's top.
-        var top: CGFloat {
+        /// The gallery's scroll view in the window, from its top left: without its part under the open card panel.
+        var frame: CGRect {
             func find(_ view: NSView) -> NSScrollView? {
                 (view as? NSScrollView) ?? view.subviews.lazy.compactMap { find($0) }.first
             }
-            guard let content = host.window.contentView, let scroll = find(content) else { return .nan }
-            return host.window.frame.height - scroll.convert(scroll.bounds, to: nil).maxY
+            guard let content = host.window.contentView, let scroll = find(content) else { return .null }
+            let frame = scroll.convert(scroll.bounds, to: nil)
+            return CGRect(x: frame.minX, y: host.window.frame.height - frame.maxY, width: frame.width - scroll.contentInsets.right,
+                          height: frame.height)
         }
 
         /// The middle of what is seen of a card in the first pile.
         func strip(_ index: Int) -> CGPoint {
-            let layout = DeckPiles.columns(headings, width: host.window.frame.width - 2 * Theme.deckMargin, shape: 63.0 / 88.0, strip: 0.115)
+            let frame = frame
+            let layout = DeckPiles.columns(headings, width: frame.width - 2 * Theme.deckMargin, shape: 63.0 / 88.0, strip: 0.115)
             return CGPoint(x: Theme.deckMargin + layout.columnWidth / 2,
-                           y: top + Theme.deckGalleryGap + layout.top(of: index, in: layout.columns[0][0]) + layout.strip / 2)
+                           y: frame.minY + Theme.deckGalleryGap + layout.top(of: index, in: layout.columns[0][0]) + layout.strip / 2)
         }
     }
 
@@ -71,11 +74,12 @@ extension SelectionHostTests {
         let page = try await gallery()
         defer { page.host.window.close() }
         page.host.look("gallery-pile")
-        for index in [0, 4, 1, 15] {
+        for index in [0, 4, 1, 12] {
             let place = page.strip(index)
             await page.host.click(place.x, place.y)
             #expect(page.state.selected?.id == page.headings[0].lines[index].id)
         }
+        #expect(page.model.inspectorOpen && page.frame.width < page.host.window.frame.width - 200, "the panel took no room")
         page.host.look("gallery-selected")
         // The lower edge of a strip is still that card's, the next point is the next card's.
         let layout = page.strip(3), height = page.strip(1).y - page.strip(0).y

@@ -416,6 +416,9 @@ extension SelectionHostTests {
         defer { page.host.window.close() }
         await page.host.click(100, Self.rowY(2))
         try #require(page.state.selected?.id == "calm rune|runes")
+        // The press opened the card panel, over the place looked at.
+        page.model.closePanel()
+        try await Task.sleep(for: .milliseconds(600))
         // Left of the rune's mark, where the control's "−" would be.
         let place = CGRect(x: 442, y: Self.rowY(2) - 9, width: 34, height: 18)
         #expect(page.host.ink(place, NSColor(Theme.raised), within: 0.03) == nil, "the control is seen")
