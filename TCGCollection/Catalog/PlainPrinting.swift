@@ -18,10 +18,15 @@ nonisolated struct PrintingMarks: Sendable {
     static let magic = PrintingMarks(
         rarities: ["p": .promo, "s": .alternate],
         setParts: [("secret lair", .alternate), ("double feature", .alternate), ("playtest", .alternate), ("masterpiece", .collector),
-                   ("30th anniversary edition", .collector), ("summer magic", .collector), ("oversize", .collector)])
+                   ("30th anniversary edition", .collector), ("summer magic", .collector), ("oversize", .collector),
+                   ("collector's edition", .collector), ("international edition", .collector), ("world championship decks", .collector),
+                   // Sheets of special frames and full pictures without a bracket.
+                   ("mythic edition", .alternate), ("expeditions", .alternate), ("mystical archive", .alternate),
+                   ("multiverse legends", .alternate), ("enchanting tales", .alternate), ("breaking news", .alternate),
+                   ("retro frame artifacts", .alternate), ("(foreign", .alternate)])
 
     static let yugioh = PrintingMarks(
-        plainBrackets: ["rare", "super rare", "sr", "ultra rare", "ur", "secret rare", "secret", "psr"],
+        plainBrackets: ["rare", "super rare", "sr", "ultra rare", "ur", "secret rare", "secret", "psr", "gold secret rare"],
         rarities: ["promo": .promo],
         rarityParts: ["quarter century", "platinum secret", "ultimate", "starlight", "starfoil", "shatterfoil", "mosaic", "collector's",
                       "ghost", "grand master", "emblazoned", "pharaoh", "10000", "duel terminal technology"],

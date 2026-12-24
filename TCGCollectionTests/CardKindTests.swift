@@ -165,12 +165,12 @@ struct CardKindTests {
 
     // MARK: One kind per card for every deck place (phase 3A task 6, fix round 1)
 
-    /// `CardKinds.deckKind`: the first printing in the catalog's order with a card type decides; all untyped → the first
+    /// `CardKinds.deckKind`: the card type most printings have decides, on a tie the first; all untyped → the first
     /// printing's (empty) type, so Other for a game without YGOPRODeck types; Yu-Gi-Oh! takes its YGOPRODeck type first,
     /// another game never asks for one.
-    @Test func oneKindPerCardFromItsFirstTypedPrinting() {
+    @Test func oneKindPerCardFromItsTypedPrintings() {
         let none: (String) -> String? = { _ in nil }
-        // The cover (newest) has no card type; an older printing has one.
+        // The first printing has no card type; another has one.
         let promo = product(id: 1, game: "yu-gi-oh", name: "Stardust Dragon")
         let old = product(id: 2, game: "yu-gi-oh", name: "Stardust Dragon", cardType: "Synchro Monster")
         #expect(CardKinds.deckKind(game: yugioh, printings: [promo, old], ygoType: none)?.flags == [CardKind.extraDeck])
