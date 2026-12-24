@@ -328,4 +328,28 @@ import Testing
         #expect(next.place(of: product(groupID: 2, number: "004")) == "Origins · 004")
         #expect(next.place(of: product(groupID: 1, number: "030/167")) == "RAD 030/167")
     }
+
+    // MARK: Large catalogs
+
+    /// As many cards and names as Magic has. The bounds are wide: the times are printed.
+    @Test func aLargeSetAndManyNames() async throws {
+        let store = try CatalogStore.inMemory(), clock = ContinuousClock()
+        let cards = (1...6_000).map { product(id: $0, groupID: 1, name: "Card of the number \($0)", number: String(format: "%04d/6000", $0)) }
+        try await store.replaceProducts(of: 1, with: cards, at: .now)
+        var start = clock.now
+        let set = try await QuickAddCards.read(set: 1, game: Self.game, reader: store)
+        let read = clock.now - start
+        start = clock.now
+        #expect(set.matches("4711").map(\.product.productID) == [4711])
+        let found = clock.now - start
+        let words = ["angel", "wall", "of", "mercy", "fallen", "dragon", "the", "archangel"]
+        let keys = (0..<45_000).map { "\(words[$0 % 8]) \(words[$0 / 8 % 8]) \(words[$0 / 64 % 8]) \($0)" }.sorted()
+        start = clock.now
+        #expect(try QuickAddNames.best("ang mer", in: keys, limit: 25).count == 25)
+        let ranked = clock.now - start
+        print("quick add: set of 6,000 read \(read), a number \(found), 45,000 names \(ranked)")
+        #expect(read < .seconds(10))
+        #expect(found < .milliseconds(100))
+        #expect(ranked < .seconds(3))
+    }
 }
