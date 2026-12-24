@@ -15,8 +15,20 @@ import Testing
 
     @MainActor final class Host {
         let window: NSWindow
+        private static var launched = false
+
+        private func pump() {
+            guard !NSApp.isRunning else { return }
+            while let event = NSApp.nextEvent(matching: .any, until: .distantPast, inMode: .default, dequeue: true) { NSApp.sendEvent(event) }
+        }
 
         init(_ view: some View, model: AppModel, height: CGFloat = 600) {
+            // Run by `xctest` itself, without the app: nothing takes the events from the queue (`pump`).
+            if !NSApplication.shared.isRunning, !Self.launched {
+                Self.launched = true
+                NSApp.setActivationPolicy(.accessory)
+                NSApp.finishLaunching()
+            }
             let hosting = NSHostingController(rootView: view.environment(model))
             hosting.sceneBridgingOptions = .all                  // a page's title is the window's
             window = NSWindow(contentViewController: hosting)
@@ -34,9 +46,10 @@ import Testing
                                                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                                    context: nil, eventNumber: 0, clickCount: count, pressure: 1)!
                     NSApp.postEvent(event, atStart: false)
-                    try? await Task.sleep(for: .milliseconds(30))
+                    if NSApp.isRunning { try? await Task.sleep(for: .milliseconds(30)) }
                 }
             }
+            pump()
             try? await Task.sleep(for: .milliseconds(400))
         }
 
@@ -48,8 +61,9 @@ import Testing
                                              context: nil, characters: characters, charactersIgnoringModifiers: characters,
                                              isARepeat: false, keyCode: code)!
                 NSApp.postEvent(event, atStart: false)
-                try? await Task.sleep(for: .milliseconds(30))
+                if NSApp.isRunning { try? await Task.sleep(for: .milliseconds(30)) }
             }
+            pump()
             try? await Task.sleep(for: .milliseconds(400))
         }
 

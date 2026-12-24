@@ -62,7 +62,7 @@ extension SelectionHostTests {
         let (model, state, host) = try await collection(.gallery, inspector: true)
         defer { host.window.close() }
         await host.click(100, 160)
-        #expect(state.selectedKey == Self.rune && state.picks.isEmpty)
+        #expect(await soon { state.selectedKey == Self.rune } && state.picks.isEmpty)
         await host.click(280, 160, modifiers: .command)
         #expect(state.picks.ids == [Self.rune, Self.foil])
         look(host, "gallery-several")

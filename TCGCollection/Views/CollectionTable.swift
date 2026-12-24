@@ -17,14 +17,18 @@ struct CollectionTable: View {
     var body: some View {
         ScrollViewReader { reader in
             Table(rows, selection: selection, sortOrder: order) {
-                TableColumn("Card", sortUsing: ColumnOrder(.card)) { CardColumnCell(entry: $0) }
+                TableColumn("Card", sortUsing: ColumnOrder(.card)) { entry in
+                    // Given again: on macOS 27 the cell of a row that goes away draws once more without the table's
+                    // environment, and a picture without the model stops the app.
+                    CardColumnCell(entry: entry, state: state).environment(model)
+                }
                     .width(min: 90, ideal: 190)
                 TableColumn("Set", sortUsing: ColumnOrder(.set)) { entry in
                     text(entry.setText).help(entry.setName)
                 }
                 .width(min: 34, ideal: 52)
                 TableColumn("Number", sortUsing: ColumnOrder(.number)) { text($0.product?.number ?? "") }
-                    .width(min: 40, ideal: 62)
+                    .width(min: 40, ideal: 70)
                     .alignment(.trailing)
                 TableColumn("Type", sortUsing: ColumnOrder(.type)) { text($0.typeText) }
                     .width(min: 40, ideal: 90)
@@ -126,8 +130,10 @@ struct ColumnOrder: SortComparator {
 
 private struct CardColumnCell: View {
     let entry: CollectionEntry
+    let state: CollectionScreenState
 
     var body: some View {
+        let isSelected = state.picks.isEmpty ? state.selectedKey == entry.id : state.picks.ids.contains(entry.id)
         HStack(spacing: Theme.tableRowSpacing + 2) {
             CardImage(product: entry.product, size: .row)
                 .frame(width: Theme.tablePictureHeight * PictureSize.row.aspectRatio, height: Theme.tablePictureHeight)
@@ -135,9 +141,51 @@ private struct CardColumnCell: View {
                 .foregroundStyle(Theme.text)
                 .lineLimit(1)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { RowFill(isSelected: isSelected) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(entry.accessibilityText)
         .accessibilityIdentifier("collection-row-\(entry.row.productID)-\(entry.row.finish)")
+    }
+}
+
+/// The fill of a selected row, in the place of the system's: that one is the whole accent while the table has the keys, and
+/// light text cannot be read on it. It stands in the row behind its cells; this view, in the row's first cell, only knows
+/// where the row is.
+private struct RowFill: NSViewRepresentable {
+    let isSelected: Bool
+
+    func makeNSView(context: Context) -> Marker { Marker() }
+    func updateNSView(_ marker: Marker, context: Context) { marker.isSelected = isSelected }
+    static func dismantleNSView(_ marker: Marker, coordinator: ()) { marker.fill.removeFromSuperview() }
+
+    final class Marker: NSView {
+        let fill = Fill()
+        var isSelected = false { didSet { fill.isHidden = !isSelected } }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            var view = superview
+            while let now = view, !(now is NSTableRowView) { view = now.superview }
+            guard let row = view as? NSTableRowView else { return fill.removeFromSuperview() }
+            (row.superview as? NSTableView)?.selectionHighlightStyle = .none
+            fill.isHidden = !isSelected
+            fill.frame = row.bounds.insetBy(dx: Theme.tableRowInset, dy: 0)
+            fill.autoresizingMask = [.width, .height]
+            row.addSubview(fill, positioned: .below, relativeTo: nil)
+        }
+    }
+
+    final class Fill: NSView {
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            wantsLayer = true
+            layer?.backgroundColor = NSColor(Theme.selectedRow).cgColor
+            layer?.cornerRadius = Theme.pictureRadius
+        }
+
+        required init?(coder: NSCoder) { fatalError("not from a nib") }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }
 #endif

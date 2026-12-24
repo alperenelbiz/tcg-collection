@@ -103,9 +103,9 @@ struct CollectionView: View {
         let listed = state.content(rows: model.library.rows(game: state.gameID))
         let all = listed?.entries ?? []
         let shown = listed.map {
-            sorted(CollectionList.matching($0, text: state.text, groupID: state.groupID, rarity: state.rarity, price: state.price,
-                                           playset: state.playset, playsetSize: model.game.playset))
-        }.map { state.order.ordered($0, for: state.orderKey(table: isTable)) } ?? []
+            CollectionList.matching($0, text: state.text, groupID: state.groupID, rarity: state.rarity, price: state.price,
+                                    playset: state.playset, playsetSize: model.game.playset)
+        }.map { state.order.ordered($0, for: state.orderKey(table: isTable), sort: sorted) } ?? []
         let picked = state.picked(in: shown)
         let phase = ListPhase.of(listed, game: state.gameID, library: model.library)
         content(phase, shown: shown, listed: listed)

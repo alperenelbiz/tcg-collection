@@ -31,7 +31,13 @@ final class OrderKeeper<ID: Hashable> {
 
     /// `items` in the order shown last while `key` stays, else as they come. The key holds what a person sorts and searches
     /// by, and what the catalog and the prices gave; a change of a count is not in it.
-    func ordered<Item: Identifiable>(_ items: [Item], for key: AnyHashable) -> [Item] where Item.ID == ID {
+    ///
+    /// `sort` puts them in their order. It does not run while the order is kept and no item is new: a list of thousands
+    /// asks at every click.
+    func ordered<Item: Identifiable>(_ unsorted: [Item], for key: AnyHashable, sort: ([Item]) -> [Item] = { $0 }) -> [Item]
+        where Item.ID == ID {
+        if key == self.key, let kept = placed(unsorted) { return kept }
+        let items = sort(unsorted)
         let fresh = items.map(\.id)
         let kept = key == self.key ? KeptOrder.ids(fresh: fresh, previous: ids) : fresh
         self.key = key
@@ -39,5 +45,14 @@ final class OrderKeeper<ID: Hashable> {
         guard kept != fresh else { return items }
         let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return kept.compactMap { byID[$0] }
+    }
+
+    /// The items at their kept places; nil when one has none.
+    private func placed<Item: Identifiable>(_ items: [Item]) -> [Item]? where Item.ID == ID {
+        var byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let kept = ids.compactMap { byID.removeValue(forKey: $0) }
+        guard byID.isEmpty else { return nil }
+        if kept.count != ids.count { ids = kept.map(\.id) }
+        return kept
     }
 }

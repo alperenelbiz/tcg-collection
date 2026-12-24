@@ -34,3 +34,22 @@ struct KeptOrderTests {
         #expect(keeper.ordered([Item(id: 2), Item(id: 1)], for: "name").map(\.id) == [2, 1])
     }
 }
+
+@MainActor struct OrderKeeperSortTests {
+    private struct Item: Identifiable, Equatable { let id: Int; var count: Int }
+
+    /// A kept order sorts only for an item it does not know.
+    @Test func sortsOnlyWhenItMust() {
+        let keeper = OrderKeeper<Int>()
+        var sorts = 0
+        func ids(_ items: [Item], _ key: Int) -> [Int] {
+            keeper.ordered(items, for: key) { sorts += 1; return $0.sorted { $0.count < $1.count } }.map(\.id)
+        }
+        #expect(ids([Item(id: 1, count: 3), Item(id: 2, count: 2), Item(id: 3, count: 1)], 0) == [3, 2, 1] && sorts == 1)
+        #expect(ids([Item(id: 1, count: 0), Item(id: 2, count: 2), Item(id: 3, count: 1)], 0) == [3, 2, 1] && sorts == 1)
+        // 2 leaves, and comes back where it now belongs.
+        #expect(ids([Item(id: 1, count: 0), Item(id: 3, count: 1)], 0) == [3, 1] && sorts == 1)
+        #expect(ids([Item(id: 1, count: 0), Item(id: 2, count: 9), Item(id: 3, count: 1)], 0) == [3, 1, 2] && sorts == 2)
+        #expect(ids([Item(id: 1, count: 0), Item(id: 3, count: 1)], 1) == [1, 3] && sorts == 3)
+    }
+}
