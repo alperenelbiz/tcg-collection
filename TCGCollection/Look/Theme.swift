@@ -37,6 +37,8 @@ nonisolated enum Theme {
     static let riskText = Color(hex: "#FF7D6E")
     /// The 1 pt outline of the message after a change: it may lie over a control of the same `raised` surface.
     static let messageOutline = faint.opacity(0.35)
+    /// The 1 pt edge of a card without its picture: with its `raised` fill it is seen on every surface, `raised` too.
+    static let pictureEdge = faint.opacity(0.35)
     /// The round `+` on a picture under the pointer.
     static let addButtonHover = Color(hex: "#505054")
 
@@ -221,6 +223,13 @@ nonisolated enum Theme {
     static let quickAddFoundWidth: CGFloat = 72
     static let quickAddStepWidth: CGFloat = 30
     static let quickAddStepHeight: CGFloat = 28
+    /// Inside the field before the text, the least room between the text and its hint, and the `return` button while off.
+    static let quickAddFieldInset: CGFloat = 14
+    static let quickAddHintGap: CGFloat = 12
+    static let quickAddOffOpacity: Double = 0.5
+    /// Inside a found card's block, and above and below an added card's row.
+    static let quickAddCardPadding: CGFloat = 10
+    static let quickAddRowPadding: CGFloat = 5
     #endif
     static let chartLineWidth: CGFloat = 2
     static let chartDot: CGFloat = 6

@@ -1,4 +1,5 @@
 import CoreGraphics
+import SwiftUI
 import Testing
 @testable import TCGCollection2
 
@@ -44,5 +45,24 @@ struct CardImageTests {
         let image = try #require(context.makeImage())
         #expect(CardImage.cost(of: image) == 688 * 4 * 960)
         #expect(CardImage.memoryLimit / CardImage.cost(of: image) >= 100)   // room for a few screens of cells
+    }
+
+    /// A card without its picture is seen on every surface it stands on, also on the `raised` block of Quick Add.
+    @Test(arguments: [("ground", Theme.ground), ("surface", Theme.surface), ("raised", Theme.raised)])
+    func theBlockWithoutAPictureIsSeen(_ name: String, _ surface: Color) throws {
+        let model = AppModel(options: LaunchOptions(arguments: ["app", "-store", tempRoot().path, "-offline", "YES"]),
+                             catalogClient: NoNetwork(), archiveClient: NoNetwork(), fetcher: NoNetwork())
+        let image = try #require(ImageRenderer(content: CardImage(product: nil, size: .row).frame(width: 40)
+            .padding(8).background(surface).environment(model)).cgImage)
+        let context = try #require(CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
+                                             bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let pixels = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+        func red(x: Int, y: Int) -> Int { Int(pixels[(y * image.width + x) * 4]) }
+        // Across the middle row: the block's left edge or its fill against the surface beside it.
+        let outside = red(x: 2, y: image.height / 2)
+        let strongest = (8..<image.width / 2).map { abs(red(x: $0, y: image.height / 2) - outside) }.max() ?? 0
+        #expect(strongest >= 12, "on \(name) the block differs by \(strongest) of 255")
     }
 }

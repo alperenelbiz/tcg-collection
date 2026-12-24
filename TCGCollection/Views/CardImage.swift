@@ -34,7 +34,8 @@ nonisolated enum PictureSize: Sendable {
 }
 
 /// The picture of one printing. Downloaded once by `PictureStore`, decoded off the main actor, kept in memory.
-/// While it loads: a flat `surface` block of the final size, no shimmer. With no picture: that block with the card name.
+/// While it loads: a flat `raised` block of the final size with a thin edge, no shimmer. With no picture: that block with
+/// the card name.
 struct CardImage: View {
     let product: ProductRecord?
     let size: PictureSize
@@ -59,7 +60,7 @@ struct CardImage: View {
     }()
 
     var body: some View {
-        Theme.surface
+        Theme.raised
             .aspectRatio(size.aspectRatio, contentMode: .fit)
             .overlay {
                 if let picture {
@@ -67,10 +68,13 @@ struct CardImage: View {
                 } else if missing, size != .row, let product {
                     Text(product.cardName)
                         .font(size == .cell ? Theme.lineFont : .system(size: 15))
-                        .foregroundStyle(Theme.faint)
+                        .foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.center)
                         .padding(8)
                 }
+            }
+            .overlay {
+                if picture == nil { RoundedRectangle(cornerRadius: size.cornerRadius).strokeBorder(Theme.pictureEdge) }
             }
             .clipShape(RoundedRectangle(cornerRadius: size.cornerRadius))
             .task(id: url) { await load() }

@@ -76,6 +76,8 @@ struct QuickAddPanel: View {
                 .onKeyPress(.downArrow) { quickAdd.move(by: 1) ? .handled : .ignored }
                 .onKeyPress(.upArrow) { quickAdd.move(by: -1) ? .handled : .ignored }
                 .accessibilityIdentifier("quick-add-field")
+                // Over the field, not beside it: the typed text has the whole width, and nothing moves with the hint.
+                .overlay { if Self.saysReturnAdds(quickAdd) { QuickAddReturnHint(text: quickAdd.text) } }
                 .overlay(alignment: .leading) {
                     if quickAdd.text.isEmpty {
                         Text("Number or name")
@@ -86,12 +88,6 @@ struct QuickAddPanel: View {
                             .accessibilityHidden(true)
                     }
                 }
-            if Self.saysReturnAdds(quickAdd) {
-                Text("return adds it")
-                    .font(Theme.panelLineFont)
-                    .foregroundStyle(Theme.faint)
-                    .fixedSize()
-            }
             let addIsOff = off || quickAdd.answer?.matches.isEmpty != false
             Button {
                 quickAdd.enter()
@@ -100,7 +96,7 @@ struct QuickAddPanel: View {
                 Label("Add", systemImage: "return")
                     .labelStyle(.iconOnly)
                     .foregroundStyle(addIsOff ? Theme.faint : Theme.text)
-                    .opacity(addIsOff ? 0.5 : 1)
+                    .opacity(addIsOff ? Theme.quickAddOffOpacity : 1)
                     .frame(width: Theme.quickAddStepWidth, height: Theme.quickAddStepHeight)
                     .contentShape(Rectangle())
             }
@@ -109,7 +105,7 @@ struct QuickAddPanel: View {
             .help("Add")
             .accessibilityIdentifier("quick-add-add")
         }
-        .padding(.leading, 14)
+        .padding(.leading, Theme.quickAddFieldInset)
         .padding(.trailing, Theme.lineGap * 2)
         .frame(height: Theme.quickAddFieldHeight)
         .background(shape.fill(Theme.field).onTapGesture { focused = true })
@@ -149,6 +145,26 @@ struct QuickAddPanel: View {
     /// In a turn of its own: the field may have come into the window in this one, and Enter ends the editing after its action.
     private func takeFocus() {
         Task { focused = true }
+    }
+}
+
+/// "return adds it" at the field's end, only where it stands beside the whole typed text.
+struct QuickAddReturnHint: View {
+    let text: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) {
+                Text(text).font(Theme.quickAddFieldFont).lineLimit(1).fixedSize().hidden()
+                Spacer(minLength: Theme.quickAddHintGap)
+                Text("return adds it")
+                    .font(Theme.panelLineFont)
+                    .foregroundStyle(Theme.faint)
+                    .fixedSize()
+            }
+            Color.clear
+        }
+        .allowsHitTesting(false)
     }
 }
 #endif

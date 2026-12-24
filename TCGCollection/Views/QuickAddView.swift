@@ -48,7 +48,7 @@ struct QuickAddSetButton: View {
         #if os(iOS)
         .buttonStyle(FieldButtonStyle(font: Theme.panelFont, fills: true))
         #else
-        .buttonStyle(QuickAddChoiceStyle(fills: true))
+        .buttonStyle(FieldButtonStyle.quickAdd(fills: true))
         #endif
         .accessibilityLabel(quickAdd.set.map { "Set, \($0.name)" } ?? "Choose a set")
         .accessibilityIdentifier("quick-add-set")
@@ -94,7 +94,7 @@ struct QuickAddSetSearch: View {
                     #if os(iOS)
                     .buttonStyle(FieldButtonStyle(font: Theme.panelFont))
                     #else
-                    .buttonStyle(QuickAddChoiceStyle())
+                    .buttonStyle(FieldButtonStyle.quickAdd())
                     #endif
                     .accessibilityIdentifier("quick-add-set-cancel")
             }
@@ -185,7 +185,7 @@ struct QuickAddFinishPicker: View {
             }
             .menuStyle(.button)
             .menuIndicator(.hidden)
-            .buttonStyle(QuickAddChoiceStyle(fills: fills))
+            .buttonStyle(FieldButtonStyle.quickAdd(fills: fills))
             .fixedSize(horizontal: !fills, vertical: true)
             .accessibilityLabel("Finish, \(quickAdd.finish)")
             .accessibilityIdentifier("quick-add-finish")
@@ -322,7 +322,7 @@ struct QuickAddMatchRow: View {
         .padding(Theme.lineGap * 2)
         .background(isMarked ? Theme.selectedRow : .clear, in: RoundedRectangle(cornerRadius: Theme.pictureRadius))
         #else
-        .padding(10)
+        .padding(Theme.quickAddCardPadding)
         .background(isMarked ? Theme.raised : .clear, in: RoundedRectangle(cornerRadius: Theme.quickAddRadius))
         #endif
     }
@@ -361,7 +361,7 @@ struct QuickAddMatchRow: View {
         .buttonStyle(FieldButtonStyle(font: Theme.panelLineFont))
         #else
         // On the marked card's `raised` block it needs another fill.
-        .buttonStyle(QuickAddChoiceStyle(fill: isMarked ? Theme.surface : Theme.raised))
+        .buttonStyle(FieldButtonStyle.quickAdd(fill: isMarked ? Theme.surface : Theme.raised))
         #endif
         .fixedSize()
         .help("Printings")
@@ -442,16 +442,19 @@ struct QuickAddedList: View {
                             .font(Theme.panelFont.weight(.semibold))
                             .foregroundStyle(Theme.body)
                             .lineLimit(1)
-                        Text(quickAdd.place(of: card.product) + (card.id.finish == "Normal" ? "" : " · \(card.id.finish)"))
-                            .font(Theme.panelLineFont)
-                            .foregroundStyle(Theme.muted)
-                            .fixedSize(horizontal: false, vertical: true)
+                        Group {
+                            Text(quickAdd.place(of: card.product))
+                            if card.id.finish != "Normal" { Text(card.id.finish) }
+                        }
+                        .font(Theme.panelLineFont)
+                        .foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
                     QuickAddStepper(card: card) { quickAdd.change(card, by: $0) }
                         .disabled(quickAdd.off != nil)
                 }
-                .padding(.vertical, 5)
+                .padding(.vertical, Theme.quickAddRowPadding)
                 Theme.rule.frame(height: 1)
                     .accessibilityHidden(true)
             }
@@ -491,28 +494,16 @@ private struct QuickAddStepper: View {
         Button { change(step) } label: {
             Text(symbol).frame(width: Theme.quickAddStepWidth)
         }
-        .buttonStyle(QuickAddChoiceStyle(height: Theme.quickAddStepHeight, padding: 0))
+        .buttonStyle(FieldButtonStyle.quickAdd(padding: 0, height: Theme.quickAddStepHeight))
     }
 }
 
-/// Quick Add's buttons on the Mac: flat `raised` fields, dimmed while pressed or off.
-struct QuickAddChoiceStyle: ButtonStyle {
-    var fills = false
-    var fill = Theme.raised
-    var height = Theme.quickAddChoiceHeight
-    var padding: CGFloat = 12
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(Theme.panelFont)
-            .foregroundStyle(Theme.text)
-            .padding(.horizontal, padding)
-            .frame(maxWidth: fills ? .infinity : nil)
-            .frame(height: height)
-            .background(fill, in: RoundedRectangle(cornerRadius: Theme.quickAddRadius))
-            .opacity(isEnabled ? configuration.isPressed ? 0.6 : 1 : 0.4)
-            .contentShape(RoundedRectangle(cornerRadius: Theme.quickAddRadius))
+extension FieldButtonStyle {
+    /// Quick Add's buttons on the Mac: taller and rounder than a `CountControl`'s neighbour.
+    static func quickAdd(fills: Bool = false, fill: Color = Theme.raised, padding: CGFloat = 12,
+                         height: CGFloat = Theme.quickAddChoiceHeight) -> FieldButtonStyle {
+        FieldButtonStyle(font: Theme.panelFont, fills: fills, fill: fill, radius: Theme.quickAddRadius, padding: padding,
+                         height: height)
     }
 }
 #endif
