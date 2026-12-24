@@ -69,6 +69,7 @@ struct DeckWorkspace<DeckPane: View>: View {
             }
         }
         // Another deck does not open behind the search of this one. (A card's page keeps it.)
+        .onAppear { setting.shows(deck: "\(state.gameID)|\(state.deckID)") }
         .onDisappear { if model.screen != .deck(state.deckID) { setting.closeOver() } }
     }
 

@@ -135,7 +135,8 @@ struct DeckRows<Row: View>: View {
         HStack(alignment: .top, spacing: 0) {
             if layout.showsPicture {
                 DeckPicture(lines: sections.flatMap(\.groups).flatMap(\.lines), pointer: pointer, selected: selected?.id, owned: owned)
-                    .frame(width: DeckLayout.pictureWidth)
+                    // In a low window the picture gets smaller.
+                    .frame(width: DeckLayout.pictureWidth, alignment: .leading)
                     .padding(.leading, Theme.margin)
                     .padding(.top, Theme.margin)
             }
@@ -181,7 +182,7 @@ nonisolated struct DeckBlock: Identifiable, Equatable {
     /// About its height, to share the blocks among the columns.
     var height: CGFloat {
         let title: CGFloat = section == nil ? 0 : warning == nil ? 28 : 46
-        return title + (group.map { 24 + CGFloat($0.lines.count) * 26 } ?? 20) + 16
+        return title + (group.map { 24 + CGFloat($0.lines.count) * 26 } ?? (warning == nil ? 20 : 0)) + 16
     }
 }
 
@@ -218,7 +219,7 @@ private struct DeckBlockView<Row: View>: View {
                 .foregroundStyle(Theme.muted)
                 .padding(.vertical, Theme.lineGap)
                 ForEach(group.lines) { row($0) }
-            } else {
+            } else if block.warning == nil {
                 Text("No cards")
                     .font(Theme.lineFont)
                     .foregroundStyle(Theme.muted)

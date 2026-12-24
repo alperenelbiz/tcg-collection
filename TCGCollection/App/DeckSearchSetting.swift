@@ -20,6 +20,8 @@ final class DeckSearchSetting {
     var wantsFocus = false
 
     @ObservationIgnored private let defaults: UserDefaults
+    /// The deck on show last.
+    @ObservationIgnored private var deck: String?
 
     init(_ defaults: UserDefaults) {
         self.defaults = defaults
@@ -49,6 +51,13 @@ final class DeckSearchSetting {
     func closeOver() {
         isOver = false
         wantsFocus = false
+    }
+
+    /// A deck's page has come on show. The search over another one ends. (Not when that one leaves: with a card's page on it,
+    /// it left before.)
+    func shows(deck: String) {
+        if let last = self.deck, last != deck, isOver { closeOver() }
+        self.deck = deck
     }
 
     func setWidth(_ width: CGFloat) {
