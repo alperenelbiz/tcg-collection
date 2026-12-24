@@ -39,7 +39,7 @@ struct SelectableCell<Content: View>: View {
                 pick?(.only)
             }
             // Also a press on the selected card, which changes no selection.
-            model.inspectorTab = .card
+            model.openCard()
             // Not with a change of the selection: a click on the selected card brings the keys back from a text field.
             keys?.takeFocus()
         } label: { content }

@@ -1663,6 +1663,24 @@ struct AppModelTests {
         #expect(!model(arguments).inspectorOpen, "the flag was stored")
     }
 
+    @MainActor @Test func aClosedPanelStaysClosedUntilAPress() {
+        let arguments = ["app", "-store", tempRoot().path, "-offline", "YES"]
+        let first = model(arguments)
+        first.inspectorTab = .quickAdd
+        first.closePanel()
+        #expect(first.inspectorTab == .card)
+        let second = model(arguments)
+        #expect(!second.inspectorOpen, "open after a relaunch")
+        second.openCard()
+        #expect(second.inspectorOpen && second.panelOpenedByPress)
+        #expect(model(arguments).inspectorOpen)
+        // Beside an open panel nothing moves: a double-click is the cell's own.
+        second.panelOpenedByPress = false
+        second.inspectorTab = .quickAdd
+        second.openCard()
+        #expect(second.inspectorTab == .card && !second.panelOpenedByPress)
+    }
+
     /// A58: the deck page's view is a device preference (`deckViewMode`), kept across launches on one root, and never
     /// written to the user folder.
     @MainActor @Test func theDeckViewModeIsKeptInThePreferences() async throws {

@@ -49,10 +49,18 @@ struct DeckWorkspace<DeckPane: View>: View {
             .environment(\.typesBesideGallery, typing)
             // Under a card's page there is no card panel, and more room than there will be.
             .onChange(of: Measured(hasRoom: DeckLayout.hasRoomForBoth(width), isOnShow: isOnShow), initial: true) { _, now in
-                if now.isOnShow { setting.measured(hasRoom: now.hasRoom) }
+                guard now.isOnShow else { return }
+                // A press on a result opened the card panel: the results stay in sight, over the deck.
+                let keeps = model.panelOpenedByPress && state.selected.map { $0.id == $0.cardKey } == true
+                setting.measured(hasRoom: now.hasRoom, keepsSearch: keeps)
             }
         }
         .onKeyPress(phases: [.down, .repeat], action: countKey)
+        .closesOnEscape {
+            guard isOnShow, setting.isOver else { return .passes }
+            setting.hide()
+            return .closed
+        }
         .background {
             // Command-F: the search, with the keys in its field.
             Button("Find a Card to Add") { setting.show() }
@@ -128,6 +136,12 @@ struct DeckWorkspace<DeckPane: View>: View {
 }
 
 extension DeckScreenState {
+    /// The selected card's copies in this deck: a row's in its section, a result's over all sections.
+    func copies(_ library: UserLibrary) -> Int? {
+        guard let selected, let deck = library.deck(game: gameID, id: deckID) else { return nil }
+        return selected.id == selected.cardKey ? DeckRules.copies(deck, cardKey: selected.cardKey) : selectedCard(library)?.count ?? 0
+    }
+
     /// One copy more or less of the selected card in this deck: a row's in its section, a result's as its `+` does. A row
     /// that is gone (taken off, moved elsewhere) comes back in its section with `+`.
     func changeSelected(by delta: Int, model: AppModel) {

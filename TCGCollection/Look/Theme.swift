@@ -194,19 +194,23 @@ nonisolated enum Theme {
     static let messageSidebarMargin: CGFloat = 10
     /// The selected card: a ring of this width around its picture.
     static let selectionRing: CGFloat = 3
-    /// The Mac's inspector as it opens first, and how far it can be dragged. At 288 pt a 900 pt window with the sidebar
-    /// keeps its width (a deck page's toolbar needs 382 pt between them, and made the window grow beside 300) and two
-    /// gallery columns.
-    static let inspectorWidth: CGFloat = 288
+    /// The Mac's inspector as it opens first, and how far it can be dragged. At 304 pt a 900 pt window with the sidebar
+    /// keeps its width and two gallery columns.
+    static let inspectorWidth: CGFloat = 304
     static let inspectorMinWidth: CGFloat = 260
     static let inspectorMaxWidth: CGFloat = 420
-    /// The picture of the card panel: above the name on the Mac, left of it on the iPhone.
+    /// The card panel: on the iPhone its picture, left of the name; on the Mac its sides, the line of tabs with the X (at the
+    /// window's top beside a deck), and its rows.
     #if os(iOS)
     static let panelPictureWidth: CGFloat = 84
     /// A touch target in the card sheet: 44 pt on the screen, also on a 375 pt wide iPhone (`touchTarget`).
     static let sheetTouchTarget: CGFloat = 46
     #else
-    static let panelPictureWidth: CGFloat = 168
+    static let panelMargin: CGFloat = 16
+    static let panelTabHeight: CGFloat = 27
+    static let panelTabsHeight: CGFloat = 44
+    static let panelTopTabsHeight: CGFloat = 54
+    static let panelRowHeight: CGFloat = 36
     #endif
     /// Quick Add: a small picture, a set's row, a key of the iPhone's pad. The Mac's panel: its sides and the gap between
     /// its parts, the set and finish buttons, the number field, the found card's picture and the steppers.

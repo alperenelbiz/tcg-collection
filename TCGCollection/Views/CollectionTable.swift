@@ -63,6 +63,12 @@ struct CollectionTable: View {
                 if let index { place = index }
             }
             .onAppear { if let key = state.selectedKey { reader.scrollTo(key) } }
+            // A press on the selected row, which changes no selection.
+            .background {
+                TablePresses(keys: keys) { row in
+                    if state.picks.isEmpty, rows.indices.contains(row), rows[row].id == state.selectedKey { model.openCard() }
+                }
+            }
             // Back from a card's page: Return and the arrows go on where they were.
             .onChange(of: state.path.isEmpty) { _, isRoot in
                 if isRoot, state.selectedKey != nil { Task { keys.take() } }
@@ -109,7 +115,10 @@ struct CollectionTable: View {
             if isClick { Task { keys.take() } }
             let before = (state.selectedKey, state.picks.ids)
             state.tableSelected(new, rows: rows, listed: listed, keepsHidden: modifiers.contains(.command))
-            if isClick || event?.type == .keyDown && keys.hasKeys, before != (state.selectedKey, state.picks.ids) {
+            guard before != (state.selectedKey, state.picks.ids) else { return }
+            if isClick, state.selectedKey != nil {
+                model.openCard()
+            } else if event?.type == .keyDown && keys.hasKeys {
                 model.inspectorTab = .card
             }
         }
@@ -165,6 +174,44 @@ private final class TableKeys {
     func take() {
         guard let table, let window = table.window, window.firstResponder !== table else { return }
         window.makeFirstResponder(table)
+    }
+}
+
+/// Tells of every plain press on a row, once the table has done its own with it.
+private struct TablePresses: NSViewRepresentable {
+    let keys: TableKeys
+    let pressed: (Int) -> Void
+
+    func makeNSView(context: Context) -> Watcher { Watcher() }
+    func updateNSView(_ view: Watcher, context: Context) {
+        view.keys = keys
+        view.pressed = pressed
+    }
+    static func dismantleNSView(_ view: Watcher, coordinator: ()) { view.stop() }
+
+    final class Watcher: NSView {
+        fileprivate weak var keys: TableKeys?
+        fileprivate var pressed: (Int) -> Void = { _ in }
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+                if let self, event.clickCount == 1, event.modifierFlags.isDisjoint(with: [.command, .shift]), let keys, keys.isClicked(event),
+                   let table = keys.table {
+                    let row = table.row(at: table.convert(event.locationInWindow, from: nil))
+                    if row >= 0 { Task { self.pressed(row) } }
+                }
+                return event
+            }
+        }
+
+        func stop() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
     }
 }
 

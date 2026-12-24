@@ -42,7 +42,8 @@ struct DeckTools: View {
             if !showsField { Spacer(minLength: 0) }
             HStack(spacing: 6) {
                 more(room)
-                panel
+                // The open panel has its own X.
+                if !model.inspectorOpen { panel }
             }
         }
         .frame(height: Theme.deckSearchFieldHeight)
@@ -99,9 +100,9 @@ struct DeckTools: View {
     }
 
     private var panel: some View {
-        Button { model.inspectorOpen.toggle() } label: { ToolSymbol(name: "sidebar.trailing") }
+        Button { model.inspectorOpen = true } label: { ToolSymbol(name: "sidebar.trailing") }
             .buttonStyle(.plain)
-            .help("Show or Hide the Card Panel")
+            .help("Show the Card Panel")
             .accessibilityLabel("Card Panel")
             .accessibilityIdentifier("inspector-toggle")
     }

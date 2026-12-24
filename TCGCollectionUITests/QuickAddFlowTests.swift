@@ -83,7 +83,7 @@ final class QuickAddFlowTests: UITestCase {
         waitForText(app, "quick-add-count", "1 card added")
         app.buttons["collection-cell-722282-Normal"].click()
         waitForText(app, "card-panel-title", "Calm Rune (R02a)")
-        app.radioButtons["Quick Add"].click()
+        element(app, "inspector-tab-quick-add").click()
         waitForText(app, "quick-add-count", "1 card added")
         shot("quick-add-03-tabs")
     }

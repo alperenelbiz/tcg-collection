@@ -45,7 +45,8 @@ import Testing
             app.postEvent(event, atStart: false)
             guard !app.isRunning else { return }
             while let next = app.nextEvent(matching: .any, until: .distantPast, inMode: .default, dequeue: true) {
-                if let window = next.window { window.sendEvent(next) } else { app.sendEvent(next) }
+                // Not to its window: the app gives it to the local monitors first (`CardPanelEvents`).
+                app.sendEvent(next)
             }
         }
 

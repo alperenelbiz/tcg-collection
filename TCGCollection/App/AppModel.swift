@@ -528,6 +528,8 @@ final class AppModel {
             if !inspectorOpen { quickAddClosed() }
         }
     }
+    /// The last press of the mouse opened the panel (`CardPanelEvents`).
+    @ObservationIgnored var panelOpenedByPress = false
 
     // MARK: Quick Add (`AppModel+QuickAdd.swift`)
 

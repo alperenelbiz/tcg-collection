@@ -18,6 +18,11 @@ struct QuickAddPanel: View {
                     choosesSet = false
                     takeFocus()
                 }
+                .closesOnEscape {
+                    choosesSet = false
+                    takeFocus()
+                    return .closed
+                }
             } else {
                 choices.disabled(off)
                 field(off)
@@ -75,6 +80,12 @@ struct QuickAddPanel: View {
                 }
                 .onKeyPress(.downArrow) { quickAdd.move(by: 1) ? .handled : .ignored }
                 .onKeyPress(.upArrow) { quickAdd.move(by: -1) ? .handled : .ignored }
+                // Without a text it closes the panel (`CardPanelEvents`).
+                .onKeyPress(.escape) {
+                    guard !quickAdd.text.isEmpty else { return .ignored }
+                    quickAdd.text = ""
+                    return .handled
+                }
                 .accessibilityIdentifier("quick-add-field")
                 // Over the field, not beside it: the typed text has the whole width, and nothing moves with the hint.
                 .overlay { if Self.saysReturnAdds(quickAdd) { QuickAddReturnHint(text: quickAdd.text) } }

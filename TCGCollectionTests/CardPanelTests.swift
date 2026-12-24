@@ -110,6 +110,21 @@ import Testing
         #expect(CardPanel.ownedCopies([old, new], rows: rows) == 4)
     }
 
+    #if os(macOS)
+    @Test func theOwnRowsAreNamedByTheirFinish() {
+        #expect(CardPanel.ownTitle("Foil", of: ["Foil"]) == "Own")
+        #expect(CardPanel.ownTitle("Foil", of: ["Normal", "Foil"]) == "Own · Foil")
+    }
+    #endif
+
+    /// Two printings of a Yu-Gi-Oh! card differ only in their rarity.
+    @Test func theRarityIsSaidWhereTheNumberDoesNotTell() {
+        #expect(CardPanel.number(old, among: [new, old]) == "7")
+        let twin = product(id: 4, groupID: 10, name: "Twin (Secret Rare)", number: "7", rarity: "Secret", cardType: "Unit")
+        #expect(CardPanel.number(old, among: [twin, old]) == "7 · Rare")
+        #expect(CardPanel.number(old, among: []) == "7")
+    }
+
     /// What VoiceOver reads on a control names the card: the list beside the panel has controls too.
     @Test func theControlsNameTheCard() {
         #expect(CardPanel.controlName(gone, "Foil") == "Old Promo, Foil")
