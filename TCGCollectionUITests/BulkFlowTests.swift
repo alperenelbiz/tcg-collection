@@ -147,11 +147,11 @@ final class BulkFlowTests: UITestCase {
         shot("table-01")
         row(app, Self.foil).click()
         XCTAssertTrue(waitUntil { self.element(app, "card-panel-title").exists })
-        app.typeKey("+", modifierFlags: [])
+        app.typeText("+")
         waitForRows([Self.rune: 3, Self.foil: 2, Self.normal: 2, Self.kaisa: 1])
         click(row(app, Self.kaisa), holding: .shift)
         waitForCount(app, "3 cards")
-        app.typeKey("-", modifierFlags: [])
+        app.typeText("-")
         waitForRows([Self.rune: 3, Self.foil: 1, Self.normal: 1])
         shot("table-02-several")
 
@@ -177,12 +177,12 @@ final class BulkFlowTests: UITestCase {
         shot("table-03-by-owned")
         let place = row(app, Self.rune).frame.minY
         row(app, Self.rune).click()
-        for _ in 0..<2 { app.typeKey("-", modifierFlags: []) }
+        for _ in 0..<2 { app.typeText("-") }
         waitForRows([Self.rune: 1, Self.foil: 1, Self.normal: 2, Self.kaisa: 1])
         XCTAssertEqual(row(app, Self.rune).frame.minY, place, accuracy: 1, "the row moved")
-        app.typeKey("-", modifierFlags: [])
+        app.typeText("-")
         waitForRows([Self.foil: 1, Self.normal: 2, Self.kaisa: 1])
-        app.typeKey("+", modifierFlags: [])
+        app.typeText("+")
         waitForRows([Self.rune: 1, Self.foil: 1, Self.normal: 2, Self.kaisa: 1])
     }
 

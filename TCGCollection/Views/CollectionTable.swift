@@ -44,7 +44,9 @@ struct CollectionTable: View {
             .tableStyle(.inset(alternatesRowBackgrounds: false))
             .scrollContentBackground(.hidden)
             .contextMenu(forSelectionType: PrintingKey.self) { keys in
-                BulkMenu(model: model, cards: SelectedCards(gameID: state.gameID, entries: rows.filter { keys.contains($0.id) }))
+                BulkMenu(model: model, cards: SelectedCards(gameID: state.gameID, entries: rows.filter {
+                    keys.contains($0.id) && listed.link(for: $0) != .none
+                }))
             } primaryAction: { keys in
                 // Of several, the one touched last.
                 let key = keys.count == 1 ? keys.first : state.selectedKey.flatMap { keys.contains($0) ? $0 : nil }
@@ -146,7 +148,7 @@ private struct CardColumnCell: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background { RowFill(isSelected: isSelected) }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(entry.accessibilityText)
+        .accessibilityLabel(entry.name)
         .accessibilityIdentifier("collection-row-\(entry.row.productID)-\(entry.row.finish)")
     }
 }

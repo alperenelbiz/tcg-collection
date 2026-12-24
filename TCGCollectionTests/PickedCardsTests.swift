@@ -58,3 +58,47 @@ struct PickedCardsTests {
         #expect(picks.replace(with: [], selected: 4, shown: shown, keepsHidden: false) == nil); #expect(picks.isEmpty)
     }
 }
+
+/// The Collection's state with several cards: what a filter hides, what is pending, what is gone.
+@MainActor struct CollectionPicksTests {
+    private func entry(_ id: Int, known: Bool = true) -> CollectionEntry {
+        CollectionEntry(row: CollectionRow(productID: id, finish: "Normal", count: 1, condition: "", name: "Card \(id)"),
+                        product: known ? product(id: id, name: "Card \(id)") : nil, setName: "", price: nil, copiesOfCard: 1)
+    }
+
+    private func content(_ entries: [CollectionEntry]) -> CollectionContent {
+        CollectionContent(entries: entries, joined: true, settled: false, note: nil)
+    }
+
+    private func keys(_ ids: Int...) -> Set<PrintingKey> { Set(ids.map { PrintingKey(productID: $0, finish: "Normal") }) }
+
+    @Test func onlyWhatIsShownCounts() {
+        let state = CollectionScreenState(gameID: "riftbound"), all = (1...4).map { entry($0) }, listed = content(all)
+        state.pick(.only, all[0].id, shown: all, listed: listed)
+        state.pick(.toggle, all[0].id, shown: all, listed: listed)
+        #expect(state.selectedKey == all[0].id && state.picked(in: all) == nil)
+        state.pick(.range, all[2].id, shown: all, listed: listed)
+        #expect(state.picked(in: all)?.map(\.row.productID) == [1, 2, 3])
+        #expect(state.picked(in: Array(all[1...]))?.map(\.row.productID) == [2, 3])
+        #expect(state.selection(in: Array(all[2...]))?.entries.map(\.row.productID) == [3])
+        #expect(state.menuCards(all[3], shown: all).entries.map(\.row.productID) == [4])
+        #expect(state.menuCards(all[1], shown: all).entries.count == 3)
+        // Another single card ends it.
+        state.selected = listed.selection(of: all[3], game: "riftbound")
+        #expect(state.picks.isEmpty)
+    }
+
+    @Test func aPendingRowIsNotSelected() {
+        let state = CollectionScreenState(gameID: "riftbound"), all = [entry(1), entry(2, known: false), entry(3)], listed = content(all)
+        state.tableSelected(keys(1), rows: all, listed: listed, keepsHidden: false)
+        state.tableSelected(keys(2), rows: all, listed: listed, keepsHidden: false)
+        #expect(state.selectedKey == all[0].id, "a click on a pending row took the selection away")
+        state.tableSelected(keys(1, 2, 3), rows: all, listed: listed, keepsHidden: false)
+        #expect(state.picks.ids == keys(1, 3))
+        // The table drops rows that are gone; a click beside the rows is a person's.
+        state.tableSelected([], rows: [all[1]], listed: listed, keepsHidden: false)
+        #expect(state.picks.ids == keys(1, 3))
+        state.tableSelected([], rows: all, listed: listed, keepsHidden: false)
+        #expect(state.picks.isEmpty && state.selected == nil)
+    }
+}

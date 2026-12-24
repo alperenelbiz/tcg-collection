@@ -33,8 +33,10 @@ extension CollectionScreenState {
         let ids = selectable(rows, listed)
         // It drops a row that is gone; the screen keeps that card, as the gallery does.
         if new.isEmpty, !ids.contains(where: { $0 == selectedKey || picks.ids.contains($0) }) { return }
+        let chosen = new.intersection(ids)
+        if chosen.isEmpty, !new.isEmpty { return }
         var now = picks
-        choose(now.replace(with: new.intersection(ids), selected: selectedKey, shown: ids, keepsHidden: keepsHidden), now, listed)
+        choose(now.replace(with: chosen, selected: selectedKey, shown: ids, keepsHidden: keepsHidden), now, listed)
     }
 
     /// A pending card cannot be selected.
