@@ -4,9 +4,9 @@ import SwiftUI
 import Testing
 @testable import TCGCollection2
 
-/// Opening and closing the card panel, in the real lists in a window off the screen (`SelectionHostTests`): the clicks and
+/// Opening and closing the card panel, in the real lists in a window off the screen (`HostTesting`): the clicks and
 /// keys go through the app, as a person's do.
-extension SelectionHostTests {
+@MainActor @Suite(.serialized, .oneWindow) struct CardPanelHostTests: HostTesting {
     /// By name: Calm Rune, Dockside Lock-Up Foil and Normal, Kai'Sa. A deck with the three cards.
     private static let user = """
         {"version":1,"collection":[
@@ -568,7 +568,7 @@ extension SelectionHostTests {
     }
 }
 
-extension SelectionHostTests.Host {
+extension Host {
     /// The second click of a double-click whose first came with `click`, some 400 ms before.
     func secondClick(_ x: CGFloat, _ y: CGFloat) async {
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {

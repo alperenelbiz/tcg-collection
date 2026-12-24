@@ -4,9 +4,8 @@ import SwiftUI
 import Testing
 @testable import TCGCollection2
 
-/// The Mac's deck workspace in its real views, off the screen, with the events of `SelectionHostTests` (one suite: two
-/// windows that both want the keys would take them from each other).
-extension SelectionHostTests {
+/// The Mac's deck workspace in its real views, off the screen (`HostTesting`).
+@MainActor @Suite(.serialized, .oneWindow) struct DeckWorkspaceHostTests: HostTesting {
     private static let dockside = "dockside lock up", kaisa = "kai sa rebel"
 
     /// Kai'Sa ×2, one owned.
@@ -604,7 +603,7 @@ extension SelectionHostTests {
     }
 }
 
-extension SelectionHostTests.Host {
+extension Host {
     /// One key without the wait of `press`: a fast typist.
     func tap(_ characters: String, code: UInt16, _ modifiers: NSEvent.ModifierFlags = [], repeats: Bool = false) async {
         for type in [NSEvent.EventType.keyDown, .keyUp] {
