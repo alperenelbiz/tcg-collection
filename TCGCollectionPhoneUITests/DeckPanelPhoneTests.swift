@@ -31,6 +31,12 @@ final class DeckPanelPhoneTests: PhoneUITestCase {
 
     /// The deck page → "Add cards", once the search has its cells.
     private func openSearch(_ app: XCUIApplication) {
+        let add = app.buttons["deck-add-cards"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 30), "no Add cards")
+        XCTAssertEqual(add.label, "Add cards")
+        XCTAssertGreaterThanOrEqual(add.frame.height, 43.5, "Add cards is no touch target")
+        // At the largest text it is under the summary, behind the tab bar.
+        for _ in 0..<3 where add.frame.maxY > app.tabBars.firstMatch.frame.minY { element(app, "deck-screen").swipeUp(velocity: .slow) }
         tapWhenReady(app, "deck-add-cards")
         XCTAssertTrue(element(app, "deck-add-screen").waitForExistence(timeout: 10), "no deck search")
         XCTAssertTrue(app.buttons["card-cell-calm rune"].firstMatch.waitForExistence(timeout: 30), "no cells")
@@ -85,6 +91,8 @@ final class DeckPanelPhoneTests: PhoneUITestCase {
         XCTAssertFalse(message.exists, "the message lies over the open panel")
         tapWhenReady(app, "deck-undo")
         assertPanel(app, "3 cards, 53 to go")
+        XCTAssertTrue(message.waitForExistence(timeout: 5), "the open panel hides what was undone")
+        XCTAssertFalse(app.buttons["deck-undo"].firstMatch.isEnabled, "Undo reaches past the deck's own screens")
 
         // A drag on its top closes it, and opens it again.
         drag(app, by: 500)
@@ -134,9 +142,13 @@ final class DeckPanelPhoneTests: PhoneUITestCase {
         }
         tapWhenReady(app, "deck-undo")
 
+        // The results are not left behind an open panel.
+        top(app).tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { !row.exists }, "typing left the panel open")
         field.typeText("dock")
         XCTAssertTrue(waitUntil(timeout: 10) { !app.buttons["card-cell-calm rune"].firstMatch.exists }, "no search")
         shot("deck-panel-06-keyboard")

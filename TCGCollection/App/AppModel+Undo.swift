@@ -108,13 +108,36 @@ extension AppModel {
     }
 
     /// What the iPhone's undo gesture would take back, and make again. Nothing under a sheet or a dialog: it must not change
-    /// what lies under it. In Quick Add only what was added there: the rest is out of sight.
+    /// what lies under it. In Quick Add only what was added there, on a deck's screens only what was changed since they were
+    /// opened: the rest is out of sight.
     var gestureUndoName: ChangeName? {
-        coversUndo || showsQuickAdd && !quickAdd.canUndo ? nil : library.undoName(game: gameID)
+        coversUndo || showsQuickAdd && !quickAdd.canUndo ? nil : deckScreenUndoName
     }
 
     var gestureRedoName: ChangeName? {
-        coversUndo || showsQuickAdd && !quickAdd.canRedo ? nil : library.redoName(game: gameID)
+        if coversUndo || showsQuickAdd && !quickAdd.canRedo { return nil }
+        if let deckUndoMark, !library.redoIsNewer(game: gameID, than: deckUndoMark) { return nil }
+        return library.redoName(game: gameID)
+    }
+
+    // MARK: A deck's screens on the iPhone
+
+    /// The screen shown has changed: a deck's screens begin their own steps. The deck's creation came before.
+    func markDeckScreen() {
+        if case .deck = screen { deckUndoMark = library.markSteps(game: gameID) } else { deckUndoMark = nil }
+    }
+
+    /// What Undo in the bar of a deck's screens takes back. With no deck on screen, the game's last change.
+    var deckScreenUndoName: ChangeName? {
+        if let deckUndoMark, library.steps(game: gameID, since: deckUndoMark).count == 0 { return nil }
+        return library.undoName(game: gameID)
+    }
+
+    /// The open deck panel shows the change itself: a new count in this deck. Its message would only cover cards.
+    var panelShowsChange: Bool {
+        guard deckPanelOpen, changeMessage?.canUndo == true, case .deck(let shown) = screen,
+              case .deckCard(let deck, _)? = library.undoName(game: gameID)?.subject else { return false }
+        return deck == shown
     }
 
     /// A person typed (or undid typing) in any text field.

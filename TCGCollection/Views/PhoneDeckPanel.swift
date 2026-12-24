@@ -1,13 +1,12 @@
 #if os(iOS)
 import SwiftUI
 
-/// Undo in a deck screen's bar: the last change of the game, as the card sheet's.
+/// Undo in a deck screen's bar: the last change made since the deck was opened (`AppModel.deckScreenUndoName`).
 struct DeckUndoButton: View {
-    let gameID: String
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let step = model.library.undoName(game: gameID)
+        let step = model.deckScreenUndoName
         Button(step.map { "Undo \($0.menu)" } ?? "Undo", systemImage: "arrow.uturn.backward") { model.undo() }
             .labelStyle(.iconOnly)
             .disabled(step == nil)
@@ -18,8 +17,14 @@ struct DeckUndoButton: View {
 extension View {
     /// The deck page's summary, in the place of the totals line. At the accessibility text sizes it would fill the screen:
     /// there it is the first thing of the scrolling page instead (`DeckView`).
-    func pinnedDeckSummary(_ summary: DeckSummary?, focus: Binding<DeckFocus?>) -> some View {
-        modifier(PinnedDeckSummary(summary: summary, focus: focus))
+    func pinnedDeckSummary(_ summary: DeckSummary?, state: DeckScreenState, addCards: (() -> Void)?) -> some View {
+        modifier(PinnedDeckSummary(summary: summary, state: state, addCards: addCards))
+    }
+
+    /// Whether the keyboard is up.
+    fileprivate func followsKeyboard(_ change: @escaping (Bool) -> Void) -> some View {
+        onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in change(true) }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in change(false) }
     }
 
     /// "Add cards": the deck in a panel at the bottom of its search.
@@ -28,9 +33,60 @@ extension View {
     }
 }
 
+/// The summary of a deck page, with "Add cards" beside its type buttons: under them at the accessibility text sizes.
+struct DeckPageSummary: View {
+    let summary: DeckSummary
+    @Binding var focus: DeckFocus?
+    /// Nil: no button (an empty deck has one under its sentence; a deck that cannot change).
+    let addCards: (() -> Void)?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DeckSummaryHeader.gap) {
+            DeckSummaryHeader(summary: summary)
+            if typeSize.isAccessibilitySize {
+                DeckFocusButtons(summary: summary, focus: $focus)
+                button
+            } else {
+                HStack(spacing: Theme.lineGap * 2) {
+                    DeckFocusButtons(summary: summary, focus: $focus)
+                        // The row reaches the screen's edge at its left only.
+                        .padding(.trailing, addCards == nil ? 0 : Theme.margin)
+                    button
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var button: some View {
+        if let addCards {
+            Button("Add cards", action: addCards)
+                .buttonStyle(AddCardsButtonStyle())
+                .accessibilityIdentifier("deck-add-cards")
+        }
+    }
+}
+
+/// The page's main button: the accent, in the shape of the buttons beside it.
+private struct AddCardsButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(Theme.panelLineFont.weight(.semibold))
+            .foregroundStyle(Theme.ground)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
+            .background(Theme.accent, in: Capsule())
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .frame(minHeight: CountControl.height)
+            .contentShape(Rectangle())
+            .fixedSize()
+    }
+}
+
 private struct PinnedDeckSummary: ViewModifier {
     let summary: DeckSummary?
-    @Binding var focus: DeckFocus?
+    @Bindable var state: DeckScreenState
+    let addCards: (() -> Void)?
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -38,9 +94,9 @@ private struct PinnedDeckSummary: ViewModifier {
         content.safeAreaInset(edge: .top, spacing: 0) {
             if let summary, !typeSize.isAccessibilitySize {
                 Group {
-                    // The card sheet takes half the screen: the room above it is the cards'.
-                    if model.cardSheet == nil {
-                        DeckSummaryView(summary: summary, focus: $focus)
+                    // The card sheet and the keyboard take half the screen: the room left is the cards'.
+                    if model.cardSheet == nil, !state.pageHasKeyboard {
+                        DeckPageSummary(summary: summary, focus: $state.focus, addCards: addCards)
                     } else {
                         DeckSummaryHeader(summary: summary, showsParts: false)
                     }
@@ -50,6 +106,7 @@ private struct PinnedDeckSummary: ViewModifier {
                     .background(Theme.ground)
             }
         }
+        .followsKeyboard { state.pageHasKeyboard = $0 }
     }
 }
 
@@ -57,8 +114,8 @@ private struct PinnedDeckSummary: ViewModifier {
 /// each card with its count, and closes it again.
 ///
 /// The bottom of the screen: the card sheet lies over the panel. The keyboard leaves room for one line of it, and at the
-/// accessibility text sizes for nothing. The message after a change stands above the closed panel
-/// (`AppModel.deckPanelHeight`) and is not shown over the open one, where the bar's Undo is at hand.
+/// accessibility text sizes for nothing; an open panel closes when the keyboard comes. The message after a change stands above
+/// the closed panel (`AppModel.deckPanelHeight`), and over the open one only when that does not show the change itself.
 private struct DeckPanel: ViewModifier {
     let state: DeckScreenState
     @Environment(AppModel.self) private var model
@@ -66,9 +123,13 @@ private struct DeckPanel: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The height of the panel's top, which is all of it while closed.
     @State private var closedHeight: CGFloat = 0
-    /// How far a finger has pulled it up; nil without one.
-    @State private var pull: CGFloat?
+    /// How far a finger has pulled it up; nil without one, also after a drag the system cancelled.
+    @GestureState(reset: { _, transaction in transaction.animation = Self.motion }) private var pull: CGFloat? = nil
     @State private var typing = false
+    /// The search is on show: a page pushed over it keeps its views alive.
+    @State private var isShown = false
+
+    private static let motion = Animation.snappy(duration: 0.3)
 
     private static let radius: CGFloat = 16
     /// What the open panel leaves free under the search field.
@@ -99,12 +160,23 @@ private struct DeckPanel: ViewModifier {
             .task(id: key) {
                 if let deck { await state.join.run(key, cardKeys: Set(deck.cards.map(\.cardKey)), model: model) }
             }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
-            .onChange(of: cover) { _, now in tell(now) }
+            .followsKeyboard { up in
+                typing = up
+                // The results are what a person types for.
+                if up, state.panelOpen { move(open: false) }
+            }
+            // A keyboard of its own shows none on the screen.
+            .onChange(of: state.search.text) { if state.panelOpen { move(open: false) } }
+            .onChange(of: cover) { _, now in if isShown { tell(now) } }
             // Also after Back from a card's page, which `onDisappear` had cleared for.
-            .onAppear { tell(cover) }
-            .onDisappear { tell(Cover(height: 0, open: false)) }
+            .onAppear {
+                isShown = true
+                tell(cover)
+            }
+            .onDisappear {
+                isShown = false
+                tell(Cover(height: 0, open: false))
+            }
     }
 
     private struct Cover: Equatable {
@@ -171,7 +243,7 @@ private struct DeckPanel: ViewModifier {
         .contentShape(Rectangle())
         .onTapGesture { move(open: !open) }
         .gesture(DragGesture(minimumDistance: 6, coordinateSpace: .global)
-            .onChanged { pull = -$0.translation.height }
+            .updating($pull) { drag, pull, _ in pull = -drag.translation.height }
             .onEnded { drag in
                 let end = (open ? room : closedHeight) - drag.predictedEndTranslation.height
                 move(open: end > (room + closedHeight) / 2)
@@ -186,10 +258,7 @@ private struct DeckPanel: ViewModifier {
 
     private func move(open: Bool) {
         if open { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
-        withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) {
-            state.panelOpen = open
-            pull = nil
-        }
+        withAnimation(reduceMotion ? nil : Self.motion) { state.panelOpen = open }
     }
 }
 
@@ -216,7 +285,8 @@ private struct DeckPanelCards: View {
                         if index > 0 { RuleLine() }
                         DeckSectionBlock(section: section, warning: section.warning, mode: .list) { _ in EmptyView() } row: { line in
                             DeckListRow(line: line, format: format, canChange: true,
-                                        isFaded: summary.fades(line, focus: state.focus), selected: Bindable(state.search).selected) {
+                                        // Under the card sheet the buttons are scrolled away.
+                                        isFaded: summary.fades(line, focus: model.cardSheet == nil ? state.focus : nil), selected: Bindable(state.search).selected) {
                                 model.stepDeckCard(line.card, by: $0, game: state.gameID, deck: state.deckID)
                             }
                         }

@@ -83,7 +83,7 @@ final class DecksPhoneTests: PhoneUITestCase {
         XCTAssertTrue(screen.contains(summary.frame), "\(summary.frame) leaves \(screen)", file: file, line: line)
     }
 
-    /// Decks → New Deck… (a medium sheet) → Create: the deck's page in the Decks tab. "Add cards" in the bar → `+` on
+    /// Decks → New Deck… (a medium sheet) → Create: the deck's page in the Decks tab. "Add cards" under the sentence → `+` on
     /// Calm Rune → back: the page's summary counts `1 card`; the file has the card.
     func testNewDeckAndAddCards() throws {
         let app = launch()
@@ -110,7 +110,8 @@ final class DecksPhoneTests: PhoneUITestCase {
         }
         app.buttons["deck-paste"].firstMatch.tap()
         tapWhenReady(app, "paste-cancel")
-        tapWhenReady(app, "deck-add-cards")
+        XCTAssertFalse(app.buttons["deck-undo"].firstMatch.isEnabled, "Undo would take the new deck away")
+        tapWhenReady(app, "deck-empty-add-cards")
         XCTAssertTrue(element(app, "deck-add-screen").waitForExistence(timeout: 10), "no deck search")
         let key = "calm rune"
         tapWhenReady(app, "deck-add-plus-\(key)", timeout: 30)
