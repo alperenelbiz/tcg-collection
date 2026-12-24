@@ -29,6 +29,12 @@ struct DeckRow: View, Equatable {
             && a.widestPrice == b.widestPrice && a.sectionName == b.sectionName
     }
 
+    /// As the row draws a price.
+    static func priceWidth(_ text: String) -> Double {
+        let font = NSFont.monospacedDigitSystemFont(ofSize: Theme.bodySize, weight: .semibold)
+        return (text as NSString).size(withAttributes: [.font: font]).width
+    }
+
     private var suffix: String { "\(line.card.cardKey)-\(line.card.section)" }
     private var isSelected: Bool { selected != nil }
     private var showsControl: Bool { canChange && (hovering || focused) }
@@ -162,7 +168,7 @@ struct DeckList: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let canChange = model.library.canChange(game: state.gameID), widestPrice = DeckArrange.widestPrice(headings)
+        let canChange = model.library.canChange(game: state.gameID), widestPrice = DeckArrange.widestPrice(headings, width: DeckRow.priceWidth)
         let selected = state.selected, shown = DeckArrange.shown(headings, folded: state.folded, selected: selected?.id)
         DeckRows(headings: headings, layout: layout, showsWorth: showsWorth, folded: $state.folded) { line in
             DeckRow(line: line, marks: marks(line), widestPrice: widestPrice,

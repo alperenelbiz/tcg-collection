@@ -731,6 +731,18 @@ import Testing
         #expect(page.state.search.text.isEmpty && !page.model.deckSearch.isShown)
     }
 
+    /// Another screen has come, with a card search open there: this deck's note is not on show.
+    @Test func anEnterThatFindsNothingOnAnotherScreenIsSaid() async throws {
+        let page = try await page()
+        defer { page.host.window.close() }
+        page.state.search.text = "zzz"
+        page.state.entry.enter(page.state.search, deck: "d", model: page.model) { _ in }
+        page.model.screen = .deck("other")
+        page.model.deckSearch.show()
+        #expect(await soon { page.model.statusNotice == "Not added: \"zzz\"." })
+        #expect(page.state.entry.missed.isEmpty && page.state.search.text.isEmpty)
+    }
+
     /// A name that was not found while the next one was being typed is said until it is dismissed.
     @Test func aMissedNameStaysNamed() async throws {
         let page = try await page()

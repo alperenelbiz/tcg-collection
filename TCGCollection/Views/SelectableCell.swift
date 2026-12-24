@@ -26,8 +26,8 @@ struct SelectableCell<Content: View>: View {
     }
 
     #if os(macOS)
-    // Its page is opened through these too: with the environment's `openCardPage`, a closure, every cell drew again at every
-    // arrow key.
+    // Its page is opened through these too: the environment's `openCardPage`, a closure, counts as changed at every update.
+    // The gain is the deck list's alone, whose rows are compared (`DeckRow`): other lists still draw every cell at a key.
     @Environment(\.galleryKeys) private var keys
     @Environment(AppModel.self) private var model
     #endif
@@ -74,7 +74,9 @@ struct SelectableCell<Content: View>: View {
     }
 
     private func openPage(_ page: CardPage, _ modifiers: NSEvent.ModifierFlags) {
-        if pick == nil || modifiers.isDisjoint(with: [.shift, .command]) { keys?.openPage(page) }
+        guard pick == nil || modifiers.isDisjoint(with: [.shift, .command]) else { return }
+        CardPanelEvents.takeFurtherClicks()
+        keys?.openPage(page)
     }
     #endif
 }

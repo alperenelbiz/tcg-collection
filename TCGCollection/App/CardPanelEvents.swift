@@ -31,6 +31,22 @@ struct CardPanelEvents: NSViewRepresentable {
     func updateNSView(_ view: Watcher, context: Context) {}
     static func dismantleNSView(_ view: Watcher, coordinator: ()) { view.stop() }
 
+    private static var further: Any?
+
+    /// For a double-click that opens a card's page: a third click at that place would press what the page has there. The list
+    /// and its watcher are gone by then. Until the next first click.
+    static func takeFurtherClicks() {
+        guard further == nil else { return }
+        further = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { event in
+            if event.clickCount > 2 { return nil }
+            if event.type == .leftMouseDown, event.clickCount == 1 {
+                if let further { NSEvent.removeMonitor(further) }
+                further = nil
+            }
+            return event
+        }
+    }
+
     final class Watcher: NSView {
         private let model: AppModel
         private var monitor: Any?
@@ -59,21 +75,6 @@ struct CardPanelEvents: NSViewRepresentable {
             monitor = nil
         }
 
-        private static var further: Any?
-
-        /// From the third click on, also when the card's page has come and this view went with the list.
-        private static func takeFurtherClicks() {
-            guard further == nil else { return }
-            further = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { event in
-                if event.clickCount > 2 { return nil }
-                if event.type == .leftMouseDown, event.clickCount == 1 {
-                    if let further { NSEvent.removeMonitor(further) }
-                    further = nil
-                }
-                return event
-            }
-        }
-
         private func takes(_ event: NSEvent) -> Bool {
             // The first click of another double-click, in any window.
             if event.type == .leftMouseDown, event.clickCount == 1 {
@@ -89,7 +90,6 @@ struct CardPanelEvents: NSViewRepresentable {
                     model.secondClick = nil
                     action = second
                     takesClicks = true
-                    Self.takeFurtherClicks()
                 }
                 return takesClicks
             case .leftMouseUp:

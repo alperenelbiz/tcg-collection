@@ -104,7 +104,7 @@ import Testing
         #expect(model.library.undoName(game: "riftbound")?.menu == "Remove One Each of 3 Cards")
         try await click(row: 0, host, modifiers: .command)
         #expect(state.picks.ids == [Self.rune, Self.foil, Self.normal, Self.kaisa] || state.picks.ids == [Self.rune, Self.foil, Self.normal])
-        // Half a second after another click on this row, AppKit takes the first of the two for that one's second.
+        // Seen: a double-click about half a second after the Command-click on the same row can open nothing.
         try await Task.sleep(for: .seconds(1))
         try await click(row: 0, host, times: 2)
         #expect(await soon { state.path.count == 1 }, "a double-click opened nothing")

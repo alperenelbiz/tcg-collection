@@ -198,6 +198,8 @@ nonisolated enum Theme {
     static let deckSymbolSpacing: CGFloat = 6
     static let deckSymbolSize: CGFloat = 26
     static let deckWarningsTop: CGFloat = 8
+    /// In the card search beside a deck: between the field and its X, around the filters, under the warnings.
+    static let deckSearchPadding: CGFloat = 10
     /// The corners of a card there, and how far a missing card sinks into the ground.
     static func deckCardRadius(width: CGFloat) -> CGFloat { (width * 0.045).rounded() }
     static let missingShade: Double = 0.45

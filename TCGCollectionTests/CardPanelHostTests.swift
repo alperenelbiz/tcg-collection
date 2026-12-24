@@ -292,9 +292,12 @@ import Testing
     }
 
     /// A third click falls where the second was, and there the opened page has a "+" by now: nothing more happens.
-    @Test(arguments: CollectionViewMode.allCases) func aTripleClickOpensOnePage(_ mode: CollectionViewMode) async throws {
-        let (model, state, host) = try await collection(mode, panel: false)
+    /// The panel opened by the first click, or open before it.
+    @Test(arguments: CollectionViewMode.allCases, [false, true]) func aTripleClickOpensOnePage(_ mode: CollectionViewMode, panel: Bool) async throws {
+        let (model, state, host) = try await collection(mode, panel: panel)
         defer { host.window.close() }
+        // So wide that the "+" comes over the list, not over the panel.
+        if panel { host.window.setFrame(CGRect(x: -3000, y: -3000, width: 1200, height: 600), display: true) }
         if mode == .rows {
             // Rows down to that "+".
             for finish in 1...6 {
@@ -310,13 +313,46 @@ import Testing
         await host.click(plus.midX, plus.midY, times: 2)
         let sum = { model.library.rows(game: "riftbound").reduce(0) { $0 + $1.count } + model.library.forSale(game: "riftbound").reduce(0) { $0 + $1.count } }
         let before = sum()
-        #expect(await soon { state.path.count == 1 }, "\(state.path.count) pages")
+        try #require(await soon { state.path.count == 1 }, "\(state.path.count) pages, + at \(plus)")
         await host.laterClick(plus.midX, plus.midY, count: 3)
         #expect(state.path.count == 1)
         #expect(sum() == before, "the page's + took the click")
         // The next click is an ordinary one.
         await host.click(plus.midX, plus.midY)
         #expect(sum() == before + 1)
+    }
+
+    enum Cells: CaseIterable { case collection, deckList, deckGallery }
+
+    /// What VoiceOver reads of a cell is made with the cell: it must follow the selection and the count.
+    @Test(arguments: Cells.allCases) func aCellFollowsItsSelectionAndItsCount(_ cells: Cells) async throws {
+        let host: Host, first: String, second: String
+        if cells == .collection {
+            (_, _, host) = try await collection(panel: true)
+            (first, second) = ("collection-cell-721334-Normal", "collection-cell-721337-Normal")
+        } else {
+            let shown = try await deck(panel: true)
+            if cells == .deckGallery { shown.model.deckViewMode = .gallery }
+            host = shown.host
+            (first, second) = ("deck-cell-dockside lock up-main", "deck-cell-kai sa rebel-main")
+        }
+        defer { host.window.close() }
+        host.window.setFrame(CGRect(x: -3000, y: -3000, width: 1300, height: 800), display: true)
+        try await Task.sleep(for: .milliseconds(700))
+        func click(_ cell: String) async throws {
+            let frame = try #require(host.frame(cell), "no \(cell)")
+            await host.click(frame.minX + 20, frame.minY + min(frame.height / 2, 10))
+        }
+        #expect(host.isSelected(first) == false && host.isSelected(second) == false)
+        try await click(first)
+        #expect(host.isSelected(first) == true && host.isSelected(second) == false)
+        try await click(second)
+        #expect(host.isSelected(first) == false && host.isSelected(second) == true)
+        let count = cells == .collection ? 1 : 2
+        #expect(host.label(second)?.contains("×\(count)") == true, "\(host.label(second) ?? "none")")
+        await host.plus()
+        #expect(host.label(second)?.contains("×\(count + 1)") == true, "\(host.label(second) ?? "none")")
+        #expect(host.isSelected(second) == true)
     }
 
     /// With Command or Shift a double-click does the same whether the panel was open or not, and opens no page.
@@ -578,6 +614,9 @@ import Testing
 extension Host {
     /// The second click of a double-click whose first came with `click`, some 400 ms before.
     func secondClick(_ x: CGFloat, _ y: CGFloat) async { await laterClick(x, y, count: 2) }
+
+    func isSelected(_ identifier: String) -> Bool? { accessible(identifier)?.value(forKey: "isAccessibilitySelected") as? Bool }
+    func label(_ identifier: String) -> String? { accessible(identifier)?.value(forKey: "accessibilityLabel") as? String }
 
     func laterClick(_ x: CGFloat, _ y: CGFloat, count: Int) async {
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {

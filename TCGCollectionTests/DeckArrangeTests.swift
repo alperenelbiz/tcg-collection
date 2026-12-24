@@ -183,17 +183,14 @@ struct DeckArrangeTests {
     @Test func theWidestPrice() {
         let entries = [Entry(name: "A", section: "deck", type: "Instant", price: 0.5), Entry(name: "B", section: "deck", type: "Instant", price: 1250),
                        Entry(name: "C", section: "deck", type: "Instant")]
-        #expect(DeckArrange.widestPrice(headings(entries, "magic-the-gathering", "commander")) == "0,000.00")
-        #expect(DeckArrange.widestPrice([]) == "")
+        #expect(DeckArrange.widestPrice(headings(entries, "magic-the-gathering", "commander"), width: DeckRow.priceWidth) == "0,000.00")
+        #expect(DeckArrange.widestPrice([], width: DeckRow.priceWidth) == "")
         // As drawn, not by its number of characters.
-        func width(_ text: String) -> CGFloat {
-            (text as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: Theme.bodySize, weight: .semibold)]).width
-        }
         let mixed = [("~", 1250.0), ("", 12_345.5), ("~", 7), ("", 980)].enumerated().map {
             Entry(name: "\($0.offset)", section: "deck", type: "Instant", price: $0.element.1, isLow: $0.element.0 == "~")
         }
-        let widest = width(DeckArrange.widestPrice(headings(mixed, "magic-the-gathering", "commander")))
-        #expect(widest == ["~1,250.00", "12,345.50", "~7.00", "980.00"].map(width).max())
+        let widest = DeckRow.priceWidth(DeckArrange.widestPrice(headings(mixed, "magic-the-gathering", "commander"), width: DeckRow.priceWidth))
+        #expect(widest == ["~1,250.00", "12,345.50", "~7.00", "980.00"].map(DeckRow.priceWidth).max())
     }
     #endif
 

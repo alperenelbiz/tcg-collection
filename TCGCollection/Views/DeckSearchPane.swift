@@ -17,7 +17,7 @@ struct DeckSearchPane: View {
     var body: some View {
         // Nothing here reads the text: a key redraws the field, not up to 300 cells.
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: Theme.deckSearchPadding) {
                 DeckFieldPlace()
                 EscapeButton(help: "Close the Card Search (Esc)", label: "Close the card search") { model.deckSearch.hide() }
                     .accessibilityIdentifier("deck-search-close")
@@ -27,10 +27,10 @@ struct DeckSearchPane: View {
                 .padding(.horizontal, Theme.margin)
             DeckSearchFilters(state: state, entry: entry)
                 .padding(.horizontal, Theme.margin)
-                .padding(.vertical, 10)
+                .padding(.vertical, Theme.deckSearchPadding)
             if !warnings.isEmpty {
                 DeckWarnings(warnings: warnings, margin: Theme.margin)
-                    .padding(.bottom, 10)
+                    .padding(.bottom, Theme.deckSearchPadding)
             }
             DeckSearchResults(deckID: deckID, state: state, entry: entry, selected: $selected)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
