@@ -285,11 +285,11 @@ struct SetMathsTests {
     }
 
     @Test func leftTexts() {
-        #expect(SetMaths.leftText(count: 2, finish: "Normal") == "×2")
-        #expect(SetMaths.leftText(count: 2, finish: "Foil") == "×2 · Foil")
+        #expect(SetMaths.leftText(count: 2, finish: "Normal") == "2")
+        #expect(SetMaths.leftText(count: 2, finish: "Foil") == "2 · Foil")
         #expect(SetMaths.leftText(count: 0, finish: "Foil") == "Foil")
         #expect(SetMaths.leftText(count: 0, finish: "Normal") == "")
-        #expect(SetMaths.leftText(count: 1, finish: "1st Edition") == "×1 · 1st Edition")
+        #expect(SetMaths.leftText(count: 1, finish: "1st Edition") == "1 · 1st Edition")
     }
 
     // MARK: filtered

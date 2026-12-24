@@ -95,10 +95,10 @@ nonisolated struct WantedContent: Equatable {
         return name
     }
 
-    /// The cell's count line: `×<total>[ · <n> for decks][ · <set>]`: `×2`, `×3 · 2 for decks`, `×1 · <set>` for a card
+    /// The cell's count line: `<total>[ · <n> for decks][ · <set>]`: `2`, `3 · 2 for decks`, `1 · <set>` for a card
     /// pinned to a printing of that set.
     func countText(for card: WantedCard) -> String {
-        (["×\(card.total)", Self.decksText(card) ?? ""] + [pinnedSet(of: card) ?? ""]).filter { !$0.isEmpty }
+        (["\(card.total)", Self.decksText(card) ?? ""] + [pinnedSet(of: card) ?? ""]).filter { !$0.isEmpty }
             .joined(separator: " · ")
     }
 
@@ -121,6 +121,11 @@ nonisolated struct WantedContent: Equatable {
 /// counted in memory. Pure; the view joins once per change of the list or the catalog, and lays the live list on it on
 /// every render (`content`).
 nonisolated enum WantedList {
+    /// The copies on the list, yours and the ones the active decks miss: the sum of its cards' totals.
+    static func copies(wanted: [WantedEntry], needs: [String: CardNeed]) -> Int {
+        wanted.reduce(0) { $0 + $1.count } + needs.values.reduce(0) { $0 + $1.fromDecks }
+    }
+
     /// The union of the hand-added entries and the cards the active decks miss (E5): first one card per entry, in the order
     /// of `wanted`, then one per card of `needs` with `fromDecks` over 0 that has no entry, by card key. A card only from
     /// decks gets an entry made in memory (count 0, the deck card's saved name, no pin), never written. `price(entry,

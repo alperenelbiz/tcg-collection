@@ -117,6 +117,7 @@ struct CollectionView: View {
             .focusedSceneValue(\.selectedCards, state.path.isEmpty ? state.selection(in: shown) : nil)
             .cardInspector(leadSelection(picked, listed: listed),
                            several: picked.flatMap { $0.count > 1 ? SelectedCards(gameID: state.gameID, entries: $0) : nil })
+            .environment(\.reachesWindowTop, true)
             #else
             .cardInspector($state.selected)
             #endif

@@ -58,7 +58,7 @@ final class BulkFlowTests: UITestCase {
     }
 
     private func showTable(_ app: XCUIApplication) {
-        app.radioButtons["collection-view-table"].click()
+        showCollection(app, as: "table")
         XCTAssertTrue(row(app, Self.foil).waitForExistence(timeout: 5), "no table")
     }
 
@@ -104,7 +104,7 @@ final class BulkFlowTests: UITestCase {
         cell(app, Self.rune).click()
         click(cell(app, Self.kaisa), holding: .shift)
         waitForCount(app, "4 cards")
-        let search = app.searchFields.firstMatch
+        let search = searchField(app)
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.click()
         search.typeText("dockside")
@@ -143,8 +143,8 @@ final class BulkFlowTests: UITestCase {
         showTable(app)
         XCTAssertEqual(app.windows.firstMatch.frame.size, CGSize(width: 900, height: 450), "the table made the window grow")
         XCTAssertFalse(element(app, "collection-sort").exists, "the headings sort")
-        for item in ["collection-view-gallery", "collection-import", "collection-filter", "inspector-toggle"] {
-            XCTAssertTrue(element(app, item).isHittable, "\(item) is not in the toolbar")
+        for item in ["collection-field", "collection-filter", "collection-more"] {
+            XCTAssertTrue(element(app, item).isHittable, "\(item) is not in the tools")
         }
         shot("table-01")
         row(app, Self.foil).click()
@@ -194,7 +194,7 @@ final class BulkFlowTests: UITestCase {
         let file = try XCTUnwrap(root).appending(path: "user/riftbound.json"), before = try Data(contentsOf: file)
         showTable(app)
         row(app, Self.normal).click()
-        app.radioButtons["collection-view-gallery"].click()
+        showCollection(app, as: "gallery")
         XCTAssertTrue(cell(app, Self.normal).waitForExistence(timeout: 5))
         XCTAssertTrue(waitUntil { self.cell(app, Self.normal).isSelected })
         showTable(app)

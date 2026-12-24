@@ -74,7 +74,7 @@ struct SetPageViewTests {
         #expect(SetPage.label(name: "Alpha", count: 1, finish: "Foil", price: shown) == "Alpha, ×1, Foil, $4.00")
         #expect(SetPage.label(name: "Alpha", count: 0, finish: "Foil", price: shown) == "Alpha, missing, Foil, $4.00")
         #expect(SetPage.label(name: "Beta Rune", count: 0, finish: "Normal", price: nil) == "Beta Rune, missing, no price")
-        #expect(SetMaths.leftText(count: 2, finish: "Foil") == "×2 · Foil")
+        #expect(SetMaths.leftText(count: 2, finish: "Foil") == "2 · Foil")
         #expect(SetMaths.leftText(count: 0, finish: "Foil") == "Foil")
         #expect(SetMaths.leftText(count: 0, finish: "Normal") == "")
         #expect(SetPage.isFaded(count: 0) && !SetPage.isFaded(count: 1))

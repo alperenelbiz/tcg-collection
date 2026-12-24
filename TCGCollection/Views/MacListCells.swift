@@ -83,7 +83,7 @@ struct SetTargetCell: View {
     var body: some View {
         let product = cell.product, suffix = "\(product.productID)-\(cell.finish)"
         let content = CellContent(product: product, name: product.name,
-                                  left: SetMaths.leftText(count: count, finish: cell.finish), price: price)
+                                  left: SetMaths.leftText(count: count, finish: cell.finish), price: price, isCount: count > 0)
         let selection = cell.selection, isSelected = selection.id == selected?.id
         VStack(alignment: .leading, spacing: 8) {
             SelectableCell(selection: selection, selected: $selected) {
@@ -192,6 +192,7 @@ struct GalleryGrid<Cells: View>: View {
     var minimum = Theme.cellMinWidth
     @ViewBuilder let cells: Cells
     @Environment(\.galleryKeys) private var keys
+    @Environment(\.pageMargin) private var margin
 
     /// The iPhone's cells differ in height (`CardCell`'s price under a long finish).
     private static var alignment: Alignment? {
@@ -211,7 +212,8 @@ struct GalleryGrid<Cells: View>: View {
         .onGeometryChange(for: Int.self) {
             GridMove.columns(width: $0.size.width, minimum: width, gap: Theme.columnGap)
         } action: { keys?.columns = $0 }
-        .padding(padded ? Theme.margin : 0)
+        .padding(.horizontal, padded ? margin : 0)
+        .padding(.vertical, padded ? Theme.margin : 0)
     }
 }
 #endif

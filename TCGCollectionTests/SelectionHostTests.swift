@@ -125,7 +125,7 @@ import Testing
         #expect(await soon { state.join.entries?.count == 4 })
         try await Task.sleep(for: .milliseconds(500))
         // By name, five columns: the second cell.
-        await host.click(280, 160)
+        await host.click(280, 240)
         try #require(state.selected?.id == "721334|Foil", "the click selected \(state.selected?.id ?? "nothing")")
         await host.minus()
         #expect(await soon { model.library.rows(game: "riftbound").count == 3 })
@@ -227,7 +227,7 @@ import Testing
         let host = window(model)
         defer { host.window.close() }
         try await Task.sleep(for: .seconds(2))
-        await host.click(320, 200)
+        await host.click(320, 260)
         try #require(host.window.firstResponder !== sidebar(host), "the click hit no card")
         model.screen = .wanted
         try await Task.sleep(for: .milliseconds(800))

@@ -77,7 +77,7 @@ import Testing
     @Test func aPressOpensThePanelAndTheKeysDoNot() async throws {
         let (model, state, host) = try await collection(panel: false)
         defer { host.window.close() }
-        await host.click(100, 160)
+        await host.click(100, 240)
         try #require(state.selected?.id == "722282|Normal", "the click selected \(state.selected?.id ?? "nothing")")
         #expect(model.inspectorOpen)
         model.closePanel()
@@ -95,7 +95,7 @@ import Testing
         #expect(!model.inspectorOpen, "an undo or a filter opened it")
         // The selected card again, which changes no selection.
         await host.right(); await host.left()
-        await host.click(280, 160)
+        await host.click(280, 240)
         #expect(model.inspectorOpen)
     }
 
@@ -128,7 +128,7 @@ import Testing
     @Test func escapeClosesThePanel() async throws {
         let (model, state, host) = try await collection(panel: true)
         defer { host.window.close() }
-        await host.click(100, 160)
+        await host.click(100, 240)
         try #require(state.selected != nil)
         await escape(host)
         #expect(!model.inspectorOpen)
@@ -257,7 +257,7 @@ import Testing
         let (model, state, host) = try await collection(panel: false)
         defer { host.window.close() }
         // Five columns become three: at the last cell of the row there is then the panel.
-        await host.click(630, 160, times: 2)
+        await host.click(630, 240, times: 2)
         try #require(state.selected != nil, "the click hit no card")
         #expect(state.selected?.id == "721337|Normal", "\(state.selected?.id ?? "")")
         #expect(model.inspectorOpen)
@@ -265,16 +265,16 @@ import Testing
         // The next one is an ordinary double-click.
         state.path = NavigationPath()
         try await Task.sleep(for: .seconds(1))
-        await host.click(100, 160, times: 2)
+        await host.click(100, 240, times: 2)
         #expect(await soon { state.path == page("calm rune", 722282) })
     }
 
     @Test func aSlowDoubleClickInTheGallery() async throws {
         let (_, state, host) = try await collection(panel: false)
         defer { host.window.close() }
-        await host.click(630, 160)                              // the panel is open after it
+        await host.click(630, 240)                              // the panel is open after it
         try #require(state.selected?.id == "721337|Normal")
-        await host.secondClick(630, 160)
+        await host.secondClick(630, 240)
         #expect(state.selected?.id == "721337|Normal", "the second click selected another card")
         #expect(await soon { state.path == page("kai sa rebel", 721337) }, "\(state.path.count) pages")
         #expect(state.path.count == 1)
@@ -284,7 +284,7 @@ import Testing
     @Test(arguments: CollectionViewMode.allCases) func aTripleClickOpensOnePage(_ mode: CollectionViewMode) async throws {
         let (_, state, host) = try await collection(mode, panel: false)
         defer { host.window.close() }
-        await host.click(630, mode == .rows ? try rowY(1, host) : 160, times: 3)
+        await host.click(630, mode == .rows ? try rowY(1, host) : 240, times: 3)
         #expect(await soon { state.path.count == 1 }, "\(state.path.count) pages")
         try await Task.sleep(for: .milliseconds(500))
         #expect(state.path.count == 1)
@@ -297,11 +297,11 @@ import Testing
         for open in [true, false] {
             let (model, state, host) = try await collection(mode, panel: true)
             defer { host.window.close() }
-            await host.click(100, mode == .rows ? try rowY(0, host) : 160)
+            await host.click(100, mode == .rows ? try rowY(0, host) : 240)
             try #require(state.selected != nil)
             if !open { model.closePanel() }
             try await Task.sleep(for: .milliseconds(600))
-            await host.click(280, mode == .rows ? try rowY(1, host) : 160, times: 2, modifiers: modifiers)
+            await host.click(280, mode == .rows ? try rowY(1, host) : 240, times: 2, modifiers: modifiers)
             try await Task.sleep(for: .milliseconds(400))
             #expect(state.path.isEmpty)
             #expect(model.inspectorOpen)
@@ -437,7 +437,7 @@ import Testing
         try await Task.sleep(for: .seconds(2))
         await host.wake()
         let before = try #require(scrollView(host)).contentView.bounds.origin.y
-        await host.click(100, mode == .rows ? 540 : 160)
+        await host.click(100, mode == .rows ? 540 : 240)
         try #require(state.selected != nil && model.inspectorOpen)
         try await Task.sleep(for: .seconds(1))
         #expect(scrollView(host)?.contentView.bounds.origin.y == before)

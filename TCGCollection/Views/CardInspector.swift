@@ -35,17 +35,25 @@ private struct CoversInspector: ViewModifier {
 }
 
 #if os(macOS)
+extension EnvironmentValues {
+    /// The list's page has a header under the title bar (`listPage`). Set outside its `cardInspector`; a deck's page needs
+    /// it not (`deckOnShow`).
+    @Entry var reachesWindowTop = false
+}
+
 private struct CardInspector: ViewModifier {
     @Binding var selected: CardSelection?
     let several: SelectedCards?
     @Environment(AppModel.self) private var model
     @Environment(\.deckOnShow) private var deckOnShow
+    @Environment(\.reachesWindowTop) private var reachesWindowTop
     @State private var id = UUID()
 
     func body(content: Content) -> some View {
+        let reachesTop = reachesWindowTop || deckOnShow != nil
         content.inspector(isPresented: Bindable(model).inspectorOpen) {
             VStack(spacing: 0) {
-                InspectorTabs(reachesTop: deckOnShow != nil)
+                InspectorTabs(reachesTop: reachesTop)
                 if model.inspectorTab == .quickAdd {
                     QuickAddPanel()
                 } else if let several {
@@ -58,8 +66,8 @@ private struct CardInspector: ViewModifier {
                     EmptyMessage(sentence: "Select a card to see and change its counts.", identifier: "card-panel-empty") { EmptyView() }
                 }
             }
-            // A deck's page has no toolbar: its panel begins at the window's top, as the deck's header does.
-            .ignoresSafeArea(.container, edges: deckOnShow == nil ? [] : .top)
+            // Beside a page with a header under the title bar the panel begins at the window's top, as the header does.
+            .ignoresSafeArea(.container, edges: reachesTop ? .top : [])
             .background { Theme.surface.ignoresSafeArea() }
             .inspectorColumnWidth(min: Theme.inspectorMinWidth, ideal: Theme.inspectorWidth, max: Theme.inspectorMaxWidth)
         }

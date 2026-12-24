@@ -242,10 +242,10 @@ nonisolated enum SetMaths {
         }
     }
 
-    /// A set cell's left text: owned `×2`, `×2 · Foil`; missing `Foil`, nothing for Normal.
+    /// A set cell's left text: owned `2`, `2 · Foil`; missing `Foil`, nothing for Normal.
     static func leftText(count: Int, finish: String) -> String {
         let isNormal = finish == "Normal"
         guard count >= 1 else { return isNormal ? "" : finish }
-        return isNormal ? "×\(count)" : "×\(count) · \(finish)"
+        return isNormal ? "\(count)" : "\(count) · \(finish)"
     }
 }

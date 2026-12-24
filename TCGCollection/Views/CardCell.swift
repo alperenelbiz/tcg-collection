@@ -1,18 +1,20 @@
 import SwiftUI
 
 /// What one gallery cell shows. The catalog passes a card ("3 printings", or "" for one printing, and the cheapest
-/// price of its printings); the Collection passes a printing (`×3` and that printing's price).
+/// price of its printings); the Collection passes a printing ("3" and that printing's price).
 nonisolated struct CellContent: Sendable {
     /// The printing whose picture is shown; nil shows the neutral placeholder.
     let product: ProductRecord?
     let name: String
-    /// The text left of the price, in `muted`; "" for none.
+    /// The text left of the price; "" for none.
     let left: String
     let price: ShownPrice?
+    /// `left` says how many copies the list is about: it stands out from the price. Else it is a label, in `muted`.
+    var isCount = false
 }
 
 /// One cell of a gallery (the cell rule of "The look, as rules"): the picture (59:86, radius 6), 7 pt below it the name
-/// on one line, then one line with `left` in `muted` and the price right-aligned. No badge, no box, no border. Hover puts
+/// on one line, then one line with `left` and the price right-aligned. No badge, no box, no border. Hover puts
 /// `surface` behind the cell with 6 pt padding. The selected card has a `text` ring around its picture. The caller makes
 /// it a `SelectableCell` and gives it its identifier. `faded` (only on a set's page: a target the user lacks) draws the
 /// picture and the texts at `Theme.fadedOpacity`; the hover background and the ring stay whole.
@@ -44,15 +46,15 @@ struct CardCell: View {
                     }
                 }
             Text(content.name)
-                .font(Theme.bodyFont)
-                .foregroundStyle(Theme.text)
+                .font(Theme.bodyFont.weight(.semibold))
+                .foregroundStyle(Theme.body)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .opacity(opacity)
                 .padding(.top, 7)
             line
             .font(Theme.lineFont)
-            .foregroundStyle(Theme.muted)
+            .foregroundStyle(Theme.faint)
             .monospacedDigit()
             .opacity(opacity)
             .padding(.top, 1)
@@ -75,7 +77,7 @@ struct CardCell: View {
         ViewThatFits(in: .horizontal) {
             oneLine
             VStack(alignment: .leading, spacing: 1) {
-                Text(content.left).lineLimit(2)
+                left.lineLimit(2)
                 Text(CardFacts.priceText(content.price)).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
@@ -85,9 +87,13 @@ struct CardCell: View {
         #endif
     }
 
+    private var left: some View {
+        Text(content.left).foregroundStyle(content.isCount ? Theme.text : Theme.muted)
+    }
+
     private var oneLine: some View {
         HStack(spacing: 4) {
-            if !content.left.isEmpty { Text(content.left).lineLimit(1) }
+            if !content.left.isEmpty { left.lineLimit(1) }
             Spacer(minLength: 0)
             Text(CardFacts.priceText(content.price))
                 .lineLimit(1)

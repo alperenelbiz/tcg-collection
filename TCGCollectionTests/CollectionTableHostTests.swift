@@ -62,9 +62,9 @@ import Testing
         let (model, state, host) = try await collection(.gallery, inspector: true)
         defer { host.window.close() }
         await host.wake()
-        await host.click(100, 160)
+        await host.click(100, 240)
         #expect(await soon { state.selectedKey == Self.rune } && state.picks.isEmpty)
-        await host.click(280, 160, modifiers: .command)
+        await host.click(280, 240, modifiers: .command)
         #expect(state.picks.ids == [Self.rune, Self.foil])
         look(host, "gallery-several")
         await host.plus()
@@ -73,9 +73,9 @@ import Testing
         // The last copy of the foil goes, and the picked cards in sight are one.
         await host.minus(); await host.minus()
         #expect(counts(model) == [2, 0, 2, 1])
-        await host.click(100, 160)
+        await host.click(100, 240)
         #expect(state.picks.isEmpty && state.selectedKey == Self.rune, "a click selects one")
-        await host.click(280, 160, modifiers: .shift)
+        await host.click(280, 240, modifiers: .shift)
         #expect(state.picks.ids == [Self.rune, Self.normal])
         await host.press(String(UnicodeScalar(NSRightArrowFunctionKey)!), code: 124, modifiers: .shift)
         #expect(state.picks.ids == [Self.rune, Self.normal, Self.kaisa])
@@ -175,7 +175,7 @@ import Testing
         if mode == .rows {
             try await click(row: 0, host); try await click(row: 1, host, modifiers: .command)
         } else {
-            await host.wake(); await host.click(100, 160); await host.click(280, 160, modifiers: .command)
+            await host.wake(); await host.click(100, 240); await host.click(280, 240, modifiers: .command)
         }
         try #require(state.picks.ids == [Self.rune, Self.foil])
         state.text = "calm"
@@ -246,7 +246,7 @@ import Testing
     @Test(arguments: CollectionViewMode.allCases) func anArrowShowsTheCard(_ mode: CollectionViewMode) async throws {
         let (model, state, host) = try await collection(mode, inspector: true)
         defer { host.window.close() }
-        if mode == .rows { try await click(row: 0, host) } else { await host.click(100, 160) }
+        if mode == .rows { try await click(row: 0, host) } else { await host.click(100, 240) }
         let first = try #require(state.selectedKey)
         model.inspectorTab = .quickAdd
         try await Task.sleep(for: .milliseconds(300))
