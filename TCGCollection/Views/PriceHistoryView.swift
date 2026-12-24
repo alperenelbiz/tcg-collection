@@ -42,23 +42,20 @@ struct PriceHistoryView: View {
         let _ = model.historyVersions[gameID]
         let chart = chart(state: state)
         let note = chart == nil ? PriceChart.note(for: state) : chart?.note
-        VStack(alignment: .leading, spacing: Theme.lineGap) {
+        VStack(alignment: .leading, spacing: Theme.pageHeadingGap) {
             // The control only while the finish decides what the block shows: a chart or its per-finish sentence.
             heading(control: chart != nil, spoken: chart?.summary == nil)
             if let chart, let summary = chart.summary {
                 summaryLine(chart: chart, summary: summary)
-                    .padding(.bottom, 8)
                     .accessibilitySortPriority(1)
                 plot(chart)
                     .accessibilitySortPriority(2)
             } else {
                 frame(note: note)
-                    .padding(.top, 4)
             }
             // Phase 5B task 5 (A33): while days of the window are missing, under the plot or the frame.
             if state != .unknown, let line = model.backfillLine {
                 downloadLine(line.text, button: line.button)
-                    .padding(.top, 8 - Theme.lineGap)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -85,8 +82,6 @@ struct PriceHistoryView: View {
     /// With a chart the heading is not read by VoiceOver: the plot's label begins with it.
     @ViewBuilder private func heading(control: Bool, spoken: Bool) -> some View {
         let title = Text("Price history")
-            .font(Theme.labelFont)
-            .foregroundStyle(Theme.muted)
             .accessibilityHidden(!spoken)
         Group {
             if control, finishes.count > 1, let finish {
@@ -110,8 +105,8 @@ struct PriceHistoryView: View {
                 title.frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        // The control keeps the row's height whether it is there or not, so the block does not move between printings.
-        .frame(minHeight: 22)
+        // As high with the control as without it, so the block does not move between printings.
+        .pageHeading()
     }
 
     private enum PickerForm { case segmented, menu }
@@ -129,7 +124,7 @@ struct PriceHistoryView: View {
         .labelsHidden()
         .controlSize(.small)
         // Not the accent: that is the keyboard focus only.
-        .tint(Theme.faint)
+        .tint(style == .menu ? Theme.text : Theme.faint)
         .fixedSize()
         .accessibilityIdentifier("price-history-finish")
     }
@@ -164,7 +159,7 @@ struct PriceHistoryView: View {
             .accessibilityIdentifier("price-history-download-note")
         if button {
             let download = Button(MissingDays.buttonTitle) { model.askBackfill() }
-                .buttonStyle(FieldButtonStyle())
+                .buttonStyle(FieldButtonStyle.cardPage)
                 .fixedSize()
                 .accessibilityIdentifier("price-history-download")
             ViewThatFits(in: .horizontal) {

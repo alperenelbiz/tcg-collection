@@ -268,6 +268,27 @@ nonisolated enum Theme {
     static let quickAddCardPadding: CGFloat = 10
     static let quickAddRowPadding: CGFloat = 5
     #endif
+    /// The card page: its sides, its top, between two groups, a heading, a row with a count control, under a heading or beside a
+    /// label, a row of "Printings" and how far its fill goes past its texts.
+    #if os(iOS)
+    static let pageMargin: CGFloat = margin
+    static let pageHeadingHeight: CGFloat = 36
+    static let pageRowHeight: CGFloat = 52
+    static let pagePrintingHeight: CGFloat = 52
+    /// How much of the link's touch target lies over the space around it.
+    static let pageLinkOverlap: CGFloat = 10
+    #else
+    static let pageMargin: CGFloat = 24
+    static let pageHeadingHeight: CGFloat = 30
+    static let pageRowHeight: CGFloat = 40
+    static let pagePrintingHeight: CGFloat = 30
+    #endif
+    static let pageTop: CGFloat = 12
+    static let pageGroupGap: CGFloat = 24
+    static let pageHeadingGap: CGFloat = 8
+    static let pageRowInset: CGFloat = 8
+    static let pageTextLineSpacing: CGFloat = 3
+    static let pageDetailsMaxWidth: CGFloat = 640
     static let chartLineWidth: CGFloat = 2
     static let chartDot: CGFloat = 6
 
@@ -276,7 +297,12 @@ nonisolated enum Theme {
     // `labelFont` are larger there (`sectionFont` and `bodyFont` 2 pt, `lineFont` and `labelFont` 1 pt); nothing is under
     // 12 pt. The other fonts are the same.
 
-    /// The card page's title.
+    /// A card's name on its page.
+    #if os(iOS)
+    static let pageNameFont = pageTitleFont
+    #else
+    static let pageNameFont = deckTitleFont
+    #endif
     static let pageTitleFont = Font.system(size: 22, weight: .semibold)
     /// A sheet's title.
     static let sheetTitleFont = Font.system(size: 17, weight: .semibold)

@@ -13,7 +13,6 @@ struct CardPageView: View {
     let startProductID: Int?
 
     @Environment(AppModel.self) private var model
-    @Environment(\.openURL) private var openURL
     /// Nil until the lookup has ended.
     @State private var printings: [ProductRecord]?
     @State private var setNames: [Int: String] = [:]
@@ -32,17 +31,7 @@ struct CardPageView: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background { Theme.ground.ignoresSafeArea() }
-            .navigationTitle(shown?.cardName ?? "")
-            .toolbar {
-                ToolbarItem {
-                    Button("Open on TCGplayer") {
-                        if let url = shown.flatMap({ URL(string: $0.url) }) { openURL(url) }
-                    }
-                    .disabled(shown.flatMap { URL(string: $0.url) } == nil)
-                    .accessibilityIdentifier("open-tcgplayer")
-                }
-            }
+            .cardPageBar(shown?.cardName ?? "")
             .task(id: cardKey) { await load() }
     }
 
@@ -50,72 +39,38 @@ struct CardPageView: View {
         if let printings, printings.isEmpty {
             EmptyMessage(sentence: "This card is not in the catalog.")
         } else if let shown, let game = Games.game(shown.gameID), let printings {
-            ScrollView {
-                layout(shown: shown, game: game, printings: printings)
-                    .padding(.horizontal, Self.sideMargin)
-                    .padding(.vertical, 20)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .accessibilityIdentifier("card-page")
+            CardPageScroll { width in layout(width: width, shown: shown, game: game, printings: printings) }
+                .accessibilityIdentifier("card-page")
         } else {
             // A view with no content gets no lifecycle events, and the lookup starts from `task`.
             Color.clear
         }
     }
 
-    /// The page's sides: 28 pt on the Mac; the iPhone's margin (16 pt), so the column is the screen's width less it.
-    #if os(iOS)
-    private static let sideMargin = Theme.margin
-    #else
-    private static let sideMargin: CGFloat = 28
-    #endif
-
-    @ViewBuilder private func layout(shown: ProductRecord, game: GameDefinition, printings: [ProductRecord]) -> some View {
+    @ViewBuilder private func layout(width: CGFloat, shown: ProductRecord, game: GameDefinition, printings: [ProductRecord]) -> some View {
         #if os(macOS)
-        HStack(alignment: .top, spacing: 28) {
-            CardImage(product: shown, size: .page).frame(width: 280)
+        // In a narrow page the picture gives way, not the counts.
+        let picture = min(max(width - Theme.pageMargin - Theme.pageDetailsMinWidth, Theme.pagePictureMinWidth), Theme.pagePictureWidth)
+        HStack(alignment: .top, spacing: Theme.pageMargin) {
+            CardImage(product: shown, size: .page).frame(width: picture)
             details(shown: shown, game: game, printings: printings)
+                .frame(maxWidth: Theme.pageDetailsMaxWidth)
+                .environment(\.pageIsWide, width - Theme.pageMargin - picture >= Theme.pageWideWidth)
         }
         #else
-        VStack(alignment: .leading, spacing: 20) {
-            // "The look on the iPhone": one column, the picture full width.
+        VStack(alignment: .leading, spacing: Theme.pageGroupGap) {
             CardImage(product: shown, size: .page).frame(maxWidth: .infinity)
             details(shown: shown, game: game, printings: printings)
         }
         #endif
     }
 
-    /// Groups are separated by 1 px rules, never boxed: the title block (with the stats), what the user owns of the shown
-    /// printing with its prices and count controls, the rules text, the other printings.
+    /// The card's name and facts, what the user owns, sells, wants and plays of it, its prices, its text, its printings.
     private func details(shown: ProductRecord, game: GameDefinition, printings: [ProductRecord]) -> some View {
-        let stats = CardFacts.stats(shown, game: game)
         let finishes = model.prices.prices(game: game.id, productID: shown.productID)
-        return VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(shown.cardName)
-                    .font(Theme.pageTitleFont)
-                    .foregroundStyle(Theme.text)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("card-title")
-                Text(CardFacts.line(setName: setNames[shown.groupID] ?? "", product: shown))
-                    .font(Theme.bodyFont)
-                    .foregroundStyle(Theme.muted)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("card-facts-line")
-                if !shown.cardType.isEmpty {
-                    Text(shown.cardType)
-                        .font(Theme.bodyFont)
-                        .foregroundStyle(Theme.muted)
-                        .textSelection(.enabled)
-                }
-            }
-            if !stats.isEmpty {
-                HStack(alignment: .top, spacing: 28) {
-                    ForEach(stats, id: \.label) { LabeledValue(label: $0.label, value: $0.value) }
-                }
-                .padding(.top, 18)
-            }
-            RuleLine()
+        return VStack(alignment: .leading, spacing: Theme.pageGroupGap) {
+            CardPageHeader(product: shown, setName: setNames[shown.groupID] ?? "", stats: CardFacts.stats(shown, game: game),
+                           price: model.prices.cheapest(game: game.id, productIDs: [shown.productID]))
             // A new wanted entry saves the card's name (the title), not the printing's bracketed product name. What each
             // printing is names a pin on another printing.
             // The "Decks" block is card-level: the same on every printing's page (the kind from all the printings); only its
@@ -129,22 +84,22 @@ struct CardPageView: View {
                                                   productID: shown.productID))
             // A39: the price history after the Decks block, before the rules text. One state per printing (`id`): the
             // finish picked on one printing is not carried to another.
-            RuleLine()
             historyBlock(shown: shown, game: game, offered: finishes.map(\.finish))
                 .id("\(game.id)|\(shown.productID)")
             if !shown.rulesText.isEmpty {
-                RuleLine()
-                // Selection is set on single texts only: on a container it takes the taps of the printing rows.
-                Text(shown.rulesText)
-                    .font(Theme.bodyFont)
-                    .foregroundStyle(Theme.text)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("card-rules-text")
+                VStack(alignment: .leading, spacing: Theme.pageHeadingGap) {
+                    Text("Rules text").pageHeading()
+                    // Selection is set on single texts only: on a container it takes the taps of the printing rows.
+                    Text(shown.rulesText)
+                        .font(Theme.bodyFont)
+                        .foregroundStyle(Theme.body)
+                        .lineSpacing(Theme.pageTextLineSpacing)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("card-rules-text")
+                }
             }
-            if printings.count > 1 {
-                RuleLine()
-                otherPrintings(printings, game: game)
-            }
+            if printings.count > 1 { otherPrintings(printings, shown: shown, game: game) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -176,44 +131,21 @@ struct CardPageView: View {
         return CollectionRules.copies(model.library.rows(game: game.id).filter { ids.contains($0.productID) })
     }
 
-    private func otherPrintings(_ printings: [ProductRecord], game: GameDefinition) -> some View {
+    private func otherPrintings(_ printings: [ProductRecord], shown: ProductRecord, game: GameDefinition) -> some View {
         // Copies owned per product, over its finishes.
         let owned = Dictionary(model.library.rows(game: game.id).map { ($0.productID, $0.count) }, uniquingKeysWith: +)
-        return VStack(alignment: .leading, spacing: 8) {
-            Text("Other printings")
-                .font(Theme.labelFont)
-                .foregroundStyle(Theme.muted)
+        return VStack(alignment: .leading, spacing: 0) {
+            Text("Printings \(Text("\(printings.count)").fontWeight(.regular).foregroundStyle(Theme.faint))")
+                .monospacedDigit()
+                .pageHeading()
             ForEach(printings, id: \.productID) { printing in
+                let isShown = printing.productID == shown.productID
                 Button { shownID = printing.productID } label: {
-                    HStack(spacing: 12) {
-                        // One line per row: the set name gives way (truncates); number, rarity and price keep their width.
-                        Text(setNames[printing.groupID] ?? "")
-                            .foregroundStyle(Theme.text)
-                            .lineLimit(1)
-                        Text(printing.number)
-                            .foregroundStyle(Theme.muted)
-                            .fixedSize()
-                        Text(printing.rarity)
-                            .foregroundStyle(Theme.muted)
-                            .fixedSize()
-                        Spacer(minLength: 8)
-                        if let count = owned[printing.productID] {
-                            Text("×\(count)")
-                                .foregroundStyle(Theme.muted)
-                                .monospacedDigit()
-                                .fixedSize()
-                        }
-                        Text(CardFacts.priceText(model.prices.cheapest(game: game.id, productIDs: [printing.productID])))
-                            .foregroundStyle(Theme.text)
-                            .monospacedDigit()
-                            .fixedSize()
-                    }
-                    .font(Theme.bodyFont)
-                    .fontWeight(printing.productID == shown?.productID ? .semibold : .regular)
-                    .frame(maxWidth: .infinity)
-                    .contentShape(Rectangle())
+                    PrintingRow(printing: printing, setName: setNames[printing.groupID] ?? "", owned: owned[printing.productID],
+                                price: model.prices.cheapest(game: game.id, productIDs: [printing.productID]), isShown: isShown)
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(isShown ? .isSelected : [])
                 .accessibilityIdentifier("printing-row-\(printing.productID)")
             }
         }
@@ -229,13 +161,287 @@ struct CardPageView: View {
     }
 }
 
-/// What the user owns and has for sale of one product, and how to change it (B5): the line "In your collection: N"
-/// (`card-owned`, N over every finish of the product), the column titles "Owned" and "For sale" once, then one line per
-/// finish: its name, its price ("No price" in `muted` when it has none; no price column at all when `prices` is nil), a
-/// `CountControl` labelled with the finish (owned) and one for sale (`sale-…-<finish>`; its `+` is off at the owned count).
-/// The finishes are `offered` (the price table's, or `Normal` when there are none) and then every owned or for-sale finish
-/// that `offered` does not list. Under the lines, for a card of the catalog, its Wanted line (`WantedLine`), whose pin is
-/// this product and its first finish line.
+// MARK: The parts of a card's pages
+
+extension EnvironmentValues {
+    /// A card page's rows stand on one line each; else what they hold is on two.
+    @Entry var pageIsWide = false
+}
+
+/// The scrolling column of a card's page. `content` gets its width.
+struct CardPageScroll<Content: View>: View {
+    @ViewBuilder let content: (CGFloat) -> Content
+
+    var body: some View {
+        #if os(macOS)
+        GeometryReader { page in scroll(width: max(page.size.width - 2 * Theme.pageMargin, 0)) }
+        #else
+        scroll(width: 0)
+        #endif
+    }
+
+    private func scroll(width: CGFloat) -> some View {
+        ScrollView {
+            content(width)
+                .padding(.horizontal, Theme.pageMargin)
+                .padding(.top, Theme.pageTop)
+                .padding(.bottom, Theme.pageMargin)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// The page of a card or a printing that left the catalog: its saved name, one sentence, and the counts it still has.
+struct GoneCardPage<Counts: View>: View {
+    let name: String
+    let sentence: String
+    @ViewBuilder let counts: Counts
+
+    var body: some View {
+        CardPageScroll { _ in
+            VStack(alignment: .leading, spacing: Theme.pageGroupGap) {
+                VStack(alignment: .leading, spacing: Theme.lineGap) {
+                    CardPageTitle(name: name)
+                    Text(sentence)
+                        .font(Theme.bodyFont)
+                        .foregroundStyle(Theme.muted)
+                }
+                counts
+            }
+            .frame(maxWidth: Theme.pageDetailsMaxWidth, alignment: .leading)
+        }
+        .cardPageBar(name)
+    }
+}
+
+private struct CardPageTitle: View {
+    let name: String
+
+    var body: some View {
+        Text(name)
+            .font(Theme.pageNameFont)
+            .foregroundStyle(Theme.text)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("card-title")
+    }
+}
+
+/// The name; set, number and rarity with the price; the stats in one line.
+private struct CardPageHeader: View {
+    let product: ProductRecord
+    let setName: String
+    let stats: [CardStat]
+    let price: ShownPrice?
+
+    @Environment(\.openURL) private var openURL
+    @Environment(\.pageIsWide) private var isWide
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.lineGap) {
+            CardPageTitle(name: product.cardName)
+            HStack(alignment: .firstTextBaseline, spacing: Theme.deckRowGap) {
+                Text(CardFacts.line(setName: setName, product: product))
+                    .foregroundStyle(Theme.muted)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("card-facts-line")
+                if !isWide { Spacer(minLength: 0) }
+                if let price {
+                    Text(CardFacts.priceText(price))
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Theme.text)
+                        .monospacedDigit()
+                        .fixedSize()
+                        .accessibilityIdentifier("card-price")
+                }
+                if isWide {
+                    Spacer(minLength: 0)
+                    link
+                }
+            }
+            if let line = CardFacts.statsLine(cardType: product.cardType, stats: stats) {
+                Text(line)
+                    .foregroundStyle(Theme.muted)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("card-stats")
+            }
+            if !isWide { link }
+        }
+        .font(Theme.bodyFont)
+    }
+
+    private var link: some View {
+        let url = URL(string: product.url)
+        return Button("Open on TCGplayer") { if let url { openURL(url) } }
+            .buttonStyle(QuietButtonStyle())
+            .disabled(url == nil)
+            .fixedSize()
+            .accessibilityIdentifier("open-tcgplayer")
+    }
+}
+
+/// Only a text, which lights up under the pointer. The iPhone: a touch target high, without the room it takes.
+private struct QuietButtonStyle: ButtonStyle {
+    @State private var hovering = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .underline(hovering && isEnabled)
+            .foregroundStyle(hovering && isEnabled ? Theme.text : Theme.muted)
+            .opacity(configuration.isPressed ? 0.6 : isEnabled ? 1 : 0.4)
+            #if os(iOS)
+            .frame(minHeight: CountControl.height)
+            .contentShape(Rectangle())
+            .padding(.vertical, -Theme.pageLinkOverlap)
+            #else
+            .contentShape(Rectangle())
+            #endif
+            .onHover { hovering = $0 }
+    }
+}
+
+/// A row of "Printings": its set, number and rarity, the copies owned, its price. The shown one on `selectedRow`.
+private struct PrintingRow: View {
+    let printing: ProductRecord
+    let setName: String
+    let owned: Int?
+    let price: ShownPrice?
+    let isShown: Bool
+
+    @Environment(\.pageIsWide) private var isWide
+    @State private var hovering = false
+
+    var body: some View {
+        Group {
+            if isWide {
+                HStack(spacing: Theme.deckRowGap) {
+                    set
+                    place
+                    Spacer(minLength: 0)
+                    count
+                    amount
+                }
+            } else {
+                VStack(spacing: 2) {
+                    HStack(spacing: Theme.deckRowGap) {
+                        set
+                        Spacer(minLength: 0)
+                        amount
+                    }
+                    HStack(spacing: Theme.deckRowGap) {
+                        place
+                        Spacer(minLength: 0)
+                        count
+                    }
+                }
+                .padding(.vertical, Theme.tableRowSpacing)
+            }
+        }
+        .font(Theme.bodyFont)
+        .monospacedDigit()
+        .lineLimit(1)
+        .frame(minHeight: Theme.pagePrintingHeight)
+        .overlay(alignment: .bottom) { Theme.rule.frame(height: 1).accessibilityHidden(true) }
+        .padding(.horizontal, Theme.pageRowInset)
+        .background {
+            if isShown || hovering {
+                RoundedRectangle(cornerRadius: Theme.pictureRadius).fill(isShown ? Theme.selectedRow : Theme.surface)
+            }
+        }
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .padding(.horizontal, -Theme.pageRowInset)
+    }
+
+    private var set: some View {
+        Text(setName)
+            .fontWeight(isShown ? .semibold : nil)
+            .foregroundStyle(isShown ? Theme.text : Theme.body)
+    }
+
+    private var place: some View {
+        Text([printing.number, printing.rarity].filter { !$0.isEmpty }.joined(separator: " · "))
+            .foregroundStyle(Theme.muted)
+            // A long set is cut, not the number.
+            .layoutPriority(1)
+    }
+
+    @ViewBuilder private var count: some View {
+        if let owned {
+            Text("×\(owned)")
+                .foregroundStyle(Theme.muted)
+                .fixedSize()
+        }
+    }
+
+    private var amount: some View {
+        Text(CardFacts.priceText(price))
+            .foregroundStyle(isShown ? Theme.text : Theme.faint)
+            .fixedSize()
+    }
+}
+
+extension View {
+    /// A card page's ground and its bar: Back alone. The title stays the window's (Mission Control, the Window menu).
+    func cardPageBar(_ title: String) -> some View {
+        background { Theme.ground.ignoresSafeArea() }
+            .navigationTitle(title)
+            .toolbar(removing: .title)
+            #if os(macOS)
+            .toolbarBackground(Theme.ground, for: .windowToolbar)
+            .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
+            #else
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Theme.ground, for: .navigationBar)
+            .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+            #endif
+    }
+
+    /// The heading of a card page's group, on a hairline.
+    func pageHeading() -> some View {
+        font(Theme.sectionFont)
+            .foregroundStyle(Theme.text)
+            .frame(maxWidth: .infinity, minHeight: Theme.pageHeadingHeight, alignment: .leading)
+            .overlay(alignment: .bottom) { Theme.ruleStrong.frame(height: 1).accessibilityHidden(true) }
+    }
+
+    fileprivate func pageRow() -> some View {
+        frame(maxWidth: .infinity, minHeight: Theme.pageRowHeight, alignment: .leading)
+            .overlay(alignment: .bottom) { Theme.rule.frame(height: 1).accessibilityHidden(true) }
+    }
+}
+
+extension FieldButtonStyle {
+    /// A button in a card page's row: as high as the steppers beside it.
+    static var cardPage: FieldButtonStyle {
+        #if os(macOS)
+        .quickAdd(height: Theme.quickAddStepHeight)
+        #else
+        FieldButtonStyle()
+        #endif
+    }
+}
+
+extension CountControl {
+    /// The panel's stepper on the Mac; one field on the iPhone.
+    fileprivate static var isApartOnPages: Bool {
+        #if os(macOS)
+        true
+        #else
+        false
+        #endif
+    }
+}
+
+/// What the user owns and has for sale of one product, and how to change it (B5): "In your collection: N" (`card-owned`, N
+/// over every finish of the product), then a row per finish: its name, its price ("No price" when it has none; none at all
+/// when `prices` is nil), its Own and For sale controls (`count-…-<finish>`, `sale-…-<finish>`; the second's `+` is off at the
+/// owned count). The finishes are `offered` (the price table's, or `Normal` when there are none) and then every owned or
+/// for-sale finish that `offered` does not list. Under them, for a card of the catalog, its Wanted row (`WantedLine`), whose
+/// pin is this product and its first finish line, and its decks.
 /// While the library refuses changes of the game, no number is shown (`—`), the controls are off, and one muted line
 /// under them says why (`card-counts-locked`): the game's own problem, or "Reading your collection…".
 struct OwnedFinishes: View {
@@ -254,6 +460,7 @@ struct OwnedFinishes: View {
     var deckCard: DeckCardToAdd? = nil
 
     @Environment(AppModel.self) private var model
+    @Environment(\.pageIsWide) private var isWide
 
     var body: some View {
         let library = model.library
@@ -262,146 +469,95 @@ struct OwnedFinishes: View {
         let rows = library.rows(game: gameID).filter { $0.productID == productID }
         let sale = library.forSale(game: gameID).filter { $0.productID == productID }
         let finishes = CollectionRules.finishes(priced: offered, owned: rows.map(\.finish) + sale.map(\.finish))
-        VStack(alignment: .leading, spacing: 8) {
-            Text("In your collection: \(locked == nil ? String(CollectionRules.copies(rows)) : "—")")
-                .font(Theme.labelFont)
-                .foregroundStyle(Theme.muted)
-                .monospacedDigit()
-                .accessibilityIdentifier("card-owned")
-            #if os(iOS)
-            phoneFinishes(finishes, rows: rows, sale: sale, locked: locked != nil)
-                .font(Theme.bodyFont)
-                .disabled(locked != nil)
-            #else
-            // 10 pt between the columns: at the 900 pt window the details column is 306 pt wide, and the two count controls
-            // take 152 pt of it, so "1st Edition" and a price fit on one line beside them (with 16 pt they did not).
-            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
-                // The column titles, once, above the first line: none over the finish and the price.
-                GridRow {
-                    Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
-                    if prices != nil { Color.clear.gridCellUnsizedAxes([.horizontal, .vertical]) }
-                    Text("Owned")
-                    Text("For sale")
-                }
-                .font(Theme.lineFont)
-                .foregroundStyle(Theme.muted)
+        VStack(alignment: .leading, spacing: Theme.pageGroupGap) {
+            VStack(alignment: .leading, spacing: 0) {
+                let copies = Text(locked == nil ? String(CollectionRules.copies(rows)) : "—").fontWeight(.regular).foregroundStyle(Theme.faint)
+                Text("In your collection: \(copies)")
+                    .monospacedDigit()
+                    .accessibilityIdentifier("card-owned")
+                    .pageHeading()
                 ForEach(finishes, id: \.self) { finish in
                     let key = PrintingKey(productID: productID, finish: finish)
-                    let count = CollectionRules.count(rows, for: key)
-                    let forSale = sale.first { $0.key == key }?.count ?? 0
-                    GridRow {
-                        // One line when the row fits the column, else two: a finish name is what tells two lines
-                        // apart, and a name that may not wrap made the row wider than the column (the window grew).
-                        ViewThatFits(in: .horizontal) {
-                            finishName(finish).lineLimit(1).fixedSize()
-                            finishName(finish).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                        }
-                        if let prices {
-                            price(prices.first { $0.finish == finish }?.price.shown)
-                                .lineLimit(1)
-                                .fixedSize()
-                                .gridColumnAlignment(.trailing)
-                        }
-                        CountControl(count: locked == nil ? count : nil, label: finish) { step(by: $0 - count, finish: finish) }
-                        CountControl(count: locked == nil ? forSale : nil, label: "\(finish) for sale", maximum: count,
-                                     prefix: "sale", key: finish) { stepForSale(by: $0 - forSale, finish: finish) }
-                    }
+                    row(finish, count: CollectionRules.count(rows, for: key), forSale: sale.first { $0.key == key }?.count ?? 0,
+                        locked: locked != nil)
                 }
-            }
-            .font(Theme.bodyFont)
-            .disabled(locked != nil)
-            #endif
-            // The pin of "Want this printing": this product and its first finish line (the price table's first finish,
-            // `Normal` when it has none). The page has no selected finish.
-            if let wanted, let first = finishes.first {
-                WantedLine(gameID: gameID, cardKey: wanted.cardKey, name: wanted.name,
-                           pin: PrintingKey(productID: productID, finish: first), printings: wanted.printings,
-                           owned: wanted.owned, isBasic: wanted.isBasic)
-                    .padding(.top, 6)
+                .disabled(locked != nil)
+                // The pin of "Want this printing": this product and its first finish line (the price table's first finish,
+                // `Normal` when it has none). The page has no selected finish.
+                if let wanted, let first = finishes.first {
+                    WantedLine(gameID: gameID, cardKey: wanted.cardKey, name: wanted.name,
+                               pin: PrintingKey(productID: productID, finish: first), printings: wanted.printings,
+                               owned: wanted.owned, isBasic: wanted.isBasic)
+                }
+                if let locked { CountsLockedLine(text: locked).padding(.top, Theme.pageHeadingGap) }
             }
             // G7: the "Decks" block (its lines, the sharing line, "Add to deck") only with the player role.
             if let deckCard, GameSections.showsDecks(model.profile(of: gameID)) {
                 DeckLines(gameID: gameID, card: deckCard, owned: wanted?.owned ?? 0, isBasic: wanted?.isBasic ?? false)
-                    .padding(.top, 6)
             }
-            if let locked { CountsLockedLine(text: locked) }
         }
     }
 
-    #if os(iOS)
-    /// The iPhone's finish lines ("The look on the iPhone"): each finish as two rows, its name and its price, then its
-    /// Owned and For sale controls side by side. The column titles "Owned" and "For sale" stand once, above the first
-    /// line's controls' columns. The name may wrap (two lines at most); the price keeps its width.
-    private func phoneFinishes(_ finishes: [String], rows: [CollectionRow], sale: [SaleEntry], locked: Bool) -> some View {
-        Grid(alignment: .leading, horizontalSpacing: Theme.columnGap, verticalSpacing: 6) {
-            GridRow {
-                Text("Owned")
-                Text("For sale")
+    /// One line, or the name and the price over the two controls.
+    @ViewBuilder private func row(_ finish: String, count: Int, forSale: Int, locked: Bool) -> some View {
+        let own = control("Own") {
+            CountControl(count: locked ? nil : count, label: finish, isApart: CountControl.isApartOnPages) {
+                model.library.addCopies($0 - count, game: gameID, key: PrintingKey(productID: productID, finish: finish), name: name)
             }
-            .font(Theme.lineFont)
-            .foregroundStyle(Theme.muted)
-            ForEach(finishes, id: \.self) { finish in
-                let key = PrintingKey(productID: productID, finish: finish)
-                let count = CollectionRules.count(rows, for: key)
-                let forSale = sale.first { $0.key == key }?.count ?? 0
-                GridRow {
-                    HStack(alignment: .firstTextBaseline, spacing: Theme.columnGap) {
-                        finishName(finish)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        if let prices {
-                            price(prices.first { $0.finish == finish }?.price.shown)
-                                .lineLimit(1)
-                                .fixedSize()
-                        }
+        }
+        let sell = control("For sale") {
+            CountControl(count: locked ? nil : forSale, label: "\(finish) for sale", maximum: count, prefix: "sale", key: finish,
+                         isApart: CountControl.isApartOnPages) {
+                model.library.addForSale($0 - forSale, game: gameID, key: PrintingKey(productID: productID, finish: finish), name: name)
+            }
+        }
+        Group {
+            if isWide {
+                HStack(spacing: Theme.pageMargin) {
+                    title(finish)
+                    own
+                    sell
+                }
+            } else {
+                VStack(spacing: Theme.lineGap) {
+                    title(finish)
+                    HStack(spacing: 0) {
+                        own
+                        Spacer(minLength: Theme.lineGap)
+                        sell
                     }
-                    .padding(.top, 6)
-                    // The two control columns decide the width; the name wraps inside it.
-                    .gridCellUnsizedAxes(.horizontal)
-                    .gridCellColumns(2)
                 }
-                GridRow {
-                    CountControl(count: locked ? nil : count, label: finish) { step(by: $0 - count, finish: finish) }
-                    CountControl(count: locked ? nil : forSale, label: "\(finish) for sale", maximum: count,
-                                 prefix: "sale", key: finish) { stepForSale(by: $0 - forSale, finish: finish) }
-                }
+                .padding(.vertical, Theme.pageHeadingGap)
             }
         }
-        .fixedSize(horizontal: true, vertical: false)
-    }
-    #endif
-
-    private func finishName(_ finish: String) -> some View {
-        Text(finish)
-            .foregroundStyle(Theme.text)
-            .accessibilityIdentifier("card-finish-\(finish)")
+        .font(Theme.bodyFont)
+        .pageRow()
     }
 
-    @ViewBuilder private func price(_ shown: ShownPrice?) -> some View {
-        if let shown {
-            Text(CardFacts.priceText(shown))
-                .foregroundStyle(Theme.text)
-                .monospacedDigit()
-        } else {
-            Text("No price")
-                .font(Theme.lineFont)
-                .foregroundStyle(Theme.muted)
+    private func title(_ finish: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.deckRowGap) {
+            Text(finish)
+                .foregroundStyle(Theme.body)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("card-finish-\(finish)")
+            Spacer(minLength: 0)
+            if let prices {
+                let price = prices.first { $0.finish == finish }?.price.shown
+                Text(price.map { CardFacts.priceText($0) } ?? "No price")
+                    .foregroundStyle(price == nil ? Theme.muted : Theme.text)
+                    .monospacedDigit()
+                    .fixedSize()
+            }
         }
     }
 
-    /// The control sends the count it shows ± 1. Two clicks before the next render would both send the same number, so
-    /// the step goes onto the library's current count: every click counts, and a count never goes below 0 (a row that
-    /// reaches 0 is removed).
-    private func step(by delta: Int, finish: String) {
-        let library = model.library, key = PrintingKey(productID: productID, finish: finish)
-        library.setCount(library.count(game: gameID, key: key) + delta, game: gameID, key: key, name: name)
-    }
-
-    /// The same for the for-sale count; the library keeps it within the owned count.
-    private func stepForSale(by delta: Int, finish: String) {
-        let library = model.library, key = PrintingKey(productID: productID, finish: finish)
-        library.setForSale(library.forSaleCount(game: gameID, key: key) + delta, game: gameID, key: key, name: name)
+    private func control(_ title: String, @ViewBuilder _ control: () -> CountControl) -> some View {
+        HStack(spacing: Theme.pageHeadingGap) {
+            Text(title)
+                .foregroundStyle(Theme.muted)
+                .fixedSize()
+            control()
+        }
     }
 }
 
@@ -427,8 +583,8 @@ struct CountsLockedLine: View {
 ///   then "Want this printing" (`wanted-pin`, moves the pin here) and "Any printing" (`wanted-unpin`, clears it).
 /// `pin` nil (a card not in the catalog): nothing to pin; a pin the entry still has is named and can be cleared. A new
 /// entry saves `name`. While the game cannot change: no number (`—`), no pin, the control off; the page's locked line
-/// says why. The control is the hand-added count only (A24); right of it, when the active decks miss the card, "+ <n> for
-/// decks" (`wanted-for-decks`, 12 pt `muted`; `WantedList.forDecks` from the library's decks and sharing answers and the
+/// says why. The control is the hand-added count only (A24); under "Wanted", when the active decks miss the card, "+ <n> for
+/// decks" (`wanted-for-decks`; `WantedList.forDecks` from the library's decks and sharing answers and the
 /// page's `owned` and `isBasic`), never on the page of a card without a printing (`hasPrinting` false, final fix A3).
 struct WantedLine: View {
     let gameID: String
@@ -459,48 +615,61 @@ struct WantedLine: View {
         let pinChoice: (title: String, key: PrintingKey?)? = if offersPin, let pin, pinned == nil || pinned == pin {
             (pinned == pin ? "Any printing" : "Want this printing", pinned == pin ? nil : pin)
         } else { nil }
-        VStack(alignment: .leading, spacing: 6) {
-            // One row when it fits the column; else (the decks' part takes the room) the pin button goes under it, whole.
+        VStack(alignment: .leading, spacing: Theme.pageHeadingGap) {
+            // One row when it fits the column, else the pin button goes under it, whole.
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 16) {
-                    countRow(count: count, locked: locked, forDecks: forDecks)
-                    if let pinChoice { pinButton(pinChoice.title, to: pinChoice.key, identifier: "wanted-pin").fixedSize() }
+                HStack(spacing: Theme.deckRowGap) {
+                    title(forDecks: forDecks)
+                    if let pinChoice { pinButton(pinChoice.title, to: pinChoice.key, identifier: "wanted-pin") }
+                    control(count: count, locked: locked)
                 }
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 16) { countRow(count: count, locked: locked, forDecks: forDecks) }
-                    if let pinChoice { pinButton(pinChoice.title, to: pinChoice.key, identifier: "wanted-pin").fixedSize() }
+                VStack(alignment: .leading, spacing: Theme.pageHeadingGap) {
+                    HStack(spacing: Theme.deckRowGap) {
+                        title(forDecks: forDecks)
+                        control(count: count, locked: locked)
+                    }
+                    if let pinChoice { pinButton(pinChoice.title, to: pinChoice.key, identifier: "wanted-pin") }
                 }
             }
             if let pinned, pinned != pin {
-                // It names set, number and rarity: it wraps rather than cut (306 pt at the 900 pt window).
+                // It names set, number and rarity: it wraps rather than cut.
                 Text(Self.pinnedText(pinned, shown: pin, printings: printings))
                     .font(Theme.lineFont)
                     .foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("wanted-pinned")
-                HStack(spacing: 8) {
+                HStack(spacing: Theme.pageHeadingGap) {
                     if let pin { pinButton("Want this printing", to: pin, identifier: "wanted-pin") }
                     pinButton("Any printing", to: nil, identifier: "wanted-unpin")
                 }
             }
         }
+        .padding(.vertical, Theme.lineGap)
         .font(Theme.bodyFont)
+        .pageRow()
         .disabled(locked)
     }
 
-    /// "Wanted", the hand-added count's control and, when the decks miss the card, "+ <n> for decks".
-    @ViewBuilder private func countRow(count: Int, locked: Bool, forDecks: String?) -> some View {
-        Text("Wanted")
-            .foregroundStyle(Theme.text)
+    private func title(forDecks: String?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Wanted")
+                .foregroundStyle(Theme.body)
+            if let forDecks {
+                Text(forDecks)
+                    .font(Theme.lineFont)
+                    .foregroundStyle(Theme.muted)
+                    .accessibilityIdentifier("wanted-for-decks")
+            }
+        }
+        .lineLimit(1)
+        .fixedSize()
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func control(count: Int, locked: Bool) -> some View {
         CountControl(count: locked ? nil : count, label: "wanted", prefix: "wanted", key: "",
-                     spoken: (remove: "Want one fewer", add: "Want one more")) { step(by: $0 - count) }
-        if let decks = forDecks {
-            Text(decks)
-                .font(Theme.lineFont)
-                .foregroundStyle(Theme.muted)
-                .lineLimit(1)
-                .fixedSize()
-                .accessibilityIdentifier("wanted-for-decks")
+                     spoken: (remove: "Want one fewer", add: "Want one more"), isApart: CountControl.isApartOnPages) {
+            model.library.addWanted($0 - count, game: gameID, cardKey: cardKey, name: name)
         }
     }
 
@@ -534,16 +703,9 @@ struct WantedLine: View {
 
     private func pinButton(_ title: String, to key: PrintingKey?, identifier: String) -> some View {
         Button(title) { model.library.setPin(key, game: gameID, cardKey: cardKey) }
-            .buttonStyle(FieldButtonStyle())
+            .buttonStyle(FieldButtonStyle.cardPage)
+            .fixedSize()
             .accessibilityIdentifier(identifier)
-    }
-
-    /// As the owned count: the step goes onto the library's current count, so two clicks before the next render both
-    /// count.
-    private func step(by delta: Int) {
-        let library = model.library
-        library.setWanted(library.wantedCount(game: gameID, cardKey: cardKey) + delta, game: gameID, cardKey: cardKey,
-                          name: name)
     }
 }
 
@@ -554,9 +716,8 @@ struct WantedLine: View {
 /// section, also for a deck that holds it already) and, after a divider, "New Deck…" (the New Deck sheet; after Create the
 /// card is added to the new deck). With no deck in the game, the heading and the menu. Card-level: the same on every printing's page,
 /// except for the printing (A18): "Add to deck" and the new deck save the page's printing on a line new in its section, and
-/// right of each line's count control one button (`deck-line-printing-<deckID>-<section>`) says "Use this printing" (stores
-/// the page's printing on the line) or, when the line's stored printing is the page's, "Any printing" (clears it). Each
-/// line is two rows (fix round 1): the deck's name and the section's name, then the count control and the button.
+/// each line has one button (`deck-line-printing-<deckID>-<section>`) says "Use this printing" (stores
+/// the page's printing on the line) or, when the line's stored printing is the page's, "Any printing" (clears it).
 /// Under the lines, above "Add to deck", the sharing line (E7, `DeckPage.sharingLine`) when 2 or more active decks use the
 /// card: pending, "Decision pending" (`card-sharing`, `muted`) with "Share" (`card-sharing-share`, writes true) and "Buy
 /// more" (`card-sharing-buy`, false); answered, "Shared between decks" / "Bought for each deck" with "Change"
@@ -570,6 +731,7 @@ struct DeckLines: View {
     var isBasic: Bool = false
 
     @Environment(AppModel.self) private var model
+    @Environment(\.pageIsWide) private var isWide
 
     var body: some View {
         let library = model.library
@@ -577,40 +739,12 @@ struct DeckLines: View {
         let game = Games.game(gameID) ?? Games.all[0]
         let decks = model.decksInPlay(game: gameID)
         let lines = DeckPage.cardLines(decks: decks, cardKey: card.cardKey, game: game)
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Decks")
-                .foregroundStyle(Theme.text)
-            if !lines.isEmpty {
-                // Fix round 1: two rows per line, so the deck's name has the whole column: the name and the section's
-                // name, then (`Theme.lineGap` under them) the count control and the printing button.
-                VStack(alignment: .leading, spacing: Theme.tableRowSpacing) {
-                    ForEach(lines) { line in
-                        VStack(alignment: .leading, spacing: Theme.lineGap) {
-                            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                                Text(line.deckName)
-                                    .foregroundStyle(Theme.text)
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
-                                    .accessibilityIdentifier("deck-line-name-\(line.id)")
-                                Text(line.sectionName)
-                                    .foregroundStyle(Theme.muted)
-                                    .lineLimit(1)
-                                    .fixedSize()
-                            }
-                            HStack(spacing: 10) {
-                                CountControl(count: locked ? nil : line.count, label: "\(line.deckName), \(line.sectionName)",
-                                             maximum: DeckRules.maxCount, prefix: "deck-line", key: line.id) {
-                                    step(by: $0 - line.count, line: line)
-                                }
-                                if let page = card.productID {
-                                    printingButton(line, page: page)
-                                }
-                            }
-                        }
-                        .accessibilityElement(children: .contain)
-                        .accessibilityIdentifier("deck-line-\(line.id)")
-                    }
-                }
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Decks").pageHeading()
+            ForEach(lines) { line in
+                row(line, locked: locked)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("deck-line-\(line.id)")
             }
             let need = WantedList.need(card.cardKey, decks: decks, sharing: library.sharing(game: gameID), owned: owned,
                                        isBasic: isBasic)
@@ -618,24 +752,72 @@ struct DeckLines: View {
                 sharingLine(sharing)
             }
             AddToDeckMenu(gameID: gameID, card: card)
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(FieldButtonStyle.cardPage)
                 .fixedSize()
+                .padding(.top, Theme.deckRowGap)
         }
         .font(Theme.bodyFont)
         .disabled(locked)
     }
 
+    /// The deck's name and the section's, the printing button, the control; in a narrow page the button stands under them, so
+    /// the deck's name has the room.
+    @ViewBuilder private func row(_ line: DeckCardLine, locked: Bool) -> some View {
+        let names = HStack(alignment: .firstTextBaseline, spacing: Theme.pageHeadingGap) {
+            Text(line.deckName)
+                .foregroundStyle(Theme.body)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(line.deckName)
+                .accessibilityIdentifier("deck-line-name-\(line.id)")
+            Text(line.sectionName)
+                .foregroundStyle(Theme.muted)
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        let control = CountControl(count: locked ? nil : line.count, label: "\(line.deckName), \(line.sectionName)",
+                                   maximum: DeckRules.maxCount, prefix: "deck-line", key: line.id, isApart: CountControl.isApartOnPages) {
+            step(by: $0 - line.count, line: line)
+        }
+        Group {
+            if isWide {
+                HStack(spacing: Theme.deckRowGap) {
+                    names
+                    if let page = card.productID { printingButton(line, page: page) }
+                    control
+                }
+            } else {
+                VStack(alignment: .leading, spacing: Theme.lineGap) {
+                    HStack(spacing: Theme.deckRowGap) {
+                        names
+                        control
+                    }
+                    if let page = card.productID { printingButton(line, page: page) }
+                }
+                .padding(.vertical, Theme.lineGap)
+            }
+        }
+        .pageRow()
+    }
+
     /// One row when it fits the column, else the buttons under the text.
     private func sharingLine(_ line: SharingLine) -> some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
+            HStack(spacing: Theme.pageHeadingGap) {
                 sharingText(line)
+                Spacer(minLength: 0)
                 sharingButtons(line)
             }
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Theme.lineGap) {
                 sharingText(line)
-                HStack(spacing: 8) { sharingButtons(line) }
+                HStack(spacing: Theme.pageHeadingGap) { sharingButtons(line) }
             }
         }
+        .padding(.vertical, Theme.lineGap)
+        .pageRow()
     }
 
     private func sharingText(_ line: SharingLine) -> some View {
@@ -659,7 +841,7 @@ struct DeckLines: View {
 
     private func sharingButton(_ title: String, shared: Bool, identifier: String) -> some View {
         Button(title) { model.library.setShared([card.cardKey: shared], game: gameID) }
-            .buttonStyle(FieldButtonStyle())
+            .buttonStyle(FieldButtonStyle.cardPage)
             .fixedSize()
             .accessibilityIdentifier(identifier)
     }
@@ -676,7 +858,7 @@ struct DeckLines: View {
             guard let target = DeckPage.printingToApply(choice, current: current) else { return }
             library.setDeckPrinting(target, game: gameID, deck: line.deckID, key: key)
         }
-        .buttonStyle(FieldButtonStyle())
+        .buttonStyle(FieldButtonStyle.cardPage)
         .fixedSize()
         .accessibilityIdentifier("deck-line-printing-\(line.id)")
     }
@@ -739,22 +921,4 @@ nonisolated struct PinPrinting: Equatable, Sendable {
     let rarity: String
     /// The printing's first finish line on its page: the price table's first finish, `Normal` when it has none.
     let firstFinish: String
-}
-
-/// A label (11 pt, `muted`) over a value, for stats.
-private struct LabeledValue: View {
-    let label: String
-    let value: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label)
-                .font(Theme.labelFont)
-                .foregroundStyle(Theme.muted)
-            Text(value)
-                .font(Theme.bodyFont)
-                .foregroundStyle(Theme.text)
-                .monospacedDigit()
-        }
-    }
 }

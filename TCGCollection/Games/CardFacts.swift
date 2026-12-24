@@ -7,9 +7,9 @@ nonisolated struct CardStat: Sendable, Equatable {
 
 /// The text of the card page, as plain functions so tests can read it.
 nonisolated enum CardFacts {
-    /// Set name, rarity and number joined by ` · `. Empty parts are left out.
+    /// Set name, number and rarity joined by ` · `. Empty parts are left out.
     static func line(setName: String, product: ProductRecord) -> String {
-        [setName, product.rarity, product.number].filter { !$0.isEmpty }.joined(separator: " · ")
+        [setName, product.number, product.rarity].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// The stats a printing has, in the order of the game. Fields that are missing or empty are left out.
@@ -30,6 +30,12 @@ nonisolated enum CardFacts {
                 return values[0].map { CardStat(label: stat.label, value: $0.lowercased() == "true" ? "Yes" : "No") }
             }
         }
+    }
+
+    /// `Unit · Domain Fury · Energy 2`; nil when there is nothing to say.
+    static func statsLine(cardType: String, stats: [CardStat]) -> String? {
+        let parts = (cardType.isEmpty ? [] : [cardType]) + stats.map { "\($0.label) \($0.value)" }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     /// `$4.12`; `~$9.50` when only a low price exists; `—` with no price.
