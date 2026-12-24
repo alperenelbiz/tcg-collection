@@ -10,6 +10,7 @@ struct QuickAddPanel: View {
 
     var body: some View {
         @Bindable var quickAdd = model.quickAdd
+        // The field stays on, so it keeps the keys while Quick Add is off for a moment; Enter does nothing then.
         let off = quickAdd.off != nil
         VStack(alignment: .leading, spacing: Theme.lineGap * 2) {
             if choosesSet {
@@ -21,33 +22,33 @@ struct QuickAddPanel: View {
                 Group {
                     QuickAddSetButton(quickAdd: quickAdd) { choosesSet = true }
                     QuickAddFinishPicker(quickAdd: quickAdd)
-                    HStack(spacing: Theme.lineGap * 2) {
-                        TextField("Number or name", text: $quickAdd.text)
-                            .textFieldStyle(.plain)
-                            .font(Theme.sheetTitleFont)
-                            .autocorrectionDisabled()
-                            .focused($focused)
-                            .onSubmit {
-                                // Enter held down must not go into the cards and add in one press.
-                                if NSApp.currentEvent?.type != .keyDown || NSApp.currentEvent?.isARepeat == false { quickAdd.enter() }
-                                takeFocus()
-                            }
-                            .onKeyPress(.downArrow) { quickAdd.move(by: 1) ? .handled : .ignored }
-                            .onKeyPress(.upArrow) { quickAdd.move(by: -1) ? .handled : .ignored }
-                            .padding(.horizontal, 10)
-                            .frame(height: Theme.quickAddFieldHeight)
-                            .background(Theme.ground, in: RoundedRectangle(cornerRadius: Theme.pictureRadius))
-                            .accessibilityIdentifier("quick-add-field")
-                        Button("Add") {
-                            quickAdd.enter()
-                            takeFocus()
-                        }
-                        .buttonStyle(FieldButtonStyle(font: Theme.panelFont))
-                        .disabled(quickAdd.answer?.matches.isEmpty != false)
-                        .accessibilityIdentifier("quick-add-add")
-                    }
                 }
                 .disabled(off)
+                HStack(spacing: Theme.lineGap * 2) {
+                    TextField("Number or name", text: $quickAdd.text)
+                        .textFieldStyle(.plain)
+                        .font(Theme.sheetTitleFont)
+                        .autocorrectionDisabled()
+                        .focused($focused)
+                        .onSubmit {
+                            // Enter held down must not go into the cards and add in one press.
+                            if NSApp.currentEvent?.type != .keyDown || NSApp.currentEvent?.isARepeat == false { quickAdd.enter() }
+                            takeFocus()
+                        }
+                        .onKeyPress(.downArrow) { quickAdd.move(by: 1) ? .handled : .ignored }
+                        .onKeyPress(.upArrow) { quickAdd.move(by: -1) ? .handled : .ignored }
+                        .padding(.horizontal, 10)
+                        .frame(height: Theme.quickAddFieldHeight)
+                        .background(Theme.ground, in: RoundedRectangle(cornerRadius: Theme.pictureRadius))
+                        .accessibilityIdentifier("quick-add-field")
+                    Button("Add") {
+                        quickAdd.enter()
+                        takeFocus()
+                    }
+                    .buttonStyle(FieldButtonStyle(font: Theme.panelFont))
+                    .disabled(off || quickAdd.answer?.matches.isEmpty != false)
+                    .accessibilityIdentifier("quick-add-add")
+                }
                 lists
             }
         }
@@ -59,9 +60,12 @@ struct QuickAddPanel: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("quick-add")
         .task(id: quickAdd.key(game: model.gameID)) { await quickAdd.read(game: model.gameID) }
-        // Opened, opened again, or no longer off.
-        .onChange(of: model.quickAddAsked, initial: true) { takeFocus() }
-        .onChange(of: off) { _, off in if !off { takeFocus() } }
+        .onChange(of: model.quickAddAsked, initial: true) {
+            if focused { model.quickAddServed = model.quickAddAsked }
+            if model.quickAddAsked > model.quickAddServed { takeFocus() }
+        }
+        // Only a field that has the keys has answered: the panel of a list that is just leaving gets none.
+        .onChange(of: focused) { _, focused in if focused { model.quickAddServed = model.quickAddAsked } }
     }
 
     private var lists: some View {

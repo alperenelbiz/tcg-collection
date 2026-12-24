@@ -41,23 +41,48 @@ actor QuickAddSearch {
     }
 
     private let reader: CatalogStore
-    private var names: (key: Key, keys: [String])?
+    /// In a task of its own: a newer text cancels a search, not the read of the names it waits for.
+    private var names: (key: Key, keys: Task<[String], any Error>)?
 
     init(reader: CatalogStore) { self.reader = reader }
 
     /// Each found card's printings, newest set first. Throws `CancellationError` once its task is cancelled.
     func cards(_ text: String, game: String, version: Int) async throws -> [[ProductRecord]] {
         let key = Key(game: game, version: version), keys: [String]
-        if let names, names.key == key {
-            keys = names.keys
-        } else {
-            keys = try await CatalogStore.cardNames(game: game, container: reader.modelContainer).map(\.cardKey)
-            names = (key, keys)
+        do {
+            keys = try await read(key).value
+        } catch {
+            // Another search may have begun a new read meanwhile.
+            if names?.key == key { names = nil }
+            throw error
         }
+        try Task.checkCancellation()
         let best = try QuickAddNames.best(text, in: keys, limit: Self.limit)
         try Task.checkCancellation()
         let printings = try await reader.printings(game: game, cardKeys: best)
         try Task.checkCancellation()
         return best.compactMap { printings[$0] }
     }
+
+    /// Begins to read the game's names, so that the first search does not wait for all of it.
+    nonisolated func warm(game: String, version: Int) {
+        Task { await read(Key(game: game, version: version)) }
+    }
+
+    @discardableResult private func read(_ key: Key) -> Task<[String], any Error> {
+        if let names, names.key == key { return names.keys }
+        names?.keys.cancel()
+        let container = reader.modelContainer
+        let task = Task { try await CatalogStore.cardNames(game: key.game, container: container).map(\.cardKey) }
+        names = (key, task)
+        #if DEBUG
+        reads += 1
+        #endif
+        return task
+    }
+
+    #if DEBUG
+    /// Test only: how often a game's names were read.
+    private(set) var reads = 0
+    #endif
 }

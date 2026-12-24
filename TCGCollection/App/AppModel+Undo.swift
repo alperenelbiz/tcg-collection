@@ -107,6 +107,16 @@ extension AppModel {
         library.redo(game: gameID)
     }
 
+    /// What the iPhone's undo gesture would take back, and make again. Nothing under a sheet or a dialog: it must not change
+    /// what lies under it. In Quick Add only what was added there: the rest is out of sight.
+    var gestureUndoName: ChangeName? {
+        coversUndo || showsQuickAdd && !quickAdd.canUndo ? nil : library.undoName(game: gameID)
+    }
+
+    var gestureRedoName: ChangeName? {
+        coversUndo || showsQuickAdd && !quickAdd.canRedo ? nil : library.redoName(game: gameID)
+    }
+
     /// A person typed (or undid typing) in any text field.
     func textWasTyped() { typedAfterChange = library.changesSaid }
 

@@ -38,7 +38,10 @@ private struct CardInspector: ViewModifier {
     func body(content: Content) -> some View {
         content.inspector(isPresented: Bindable(model).inspectorOpen) {
             VStack(spacing: 0) {
-                Picker("Panel", selection: Bindable(model).inspectorTab) {
+                Picker("Panel", selection: Binding(get: { model.inspectorTab }, set: { tab in
+                    model.inspectorTab = tab
+                    if tab == .quickAdd { model.quickAddAsked += 1 }
+                })) {
                     Text("Card").tag(InspectorTab.card)
                     Text("Quick Add").tag(InspectorTab.quickAdd)
                 }

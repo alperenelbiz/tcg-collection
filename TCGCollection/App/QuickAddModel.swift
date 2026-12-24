@@ -19,6 +19,8 @@ nonisolated struct QuickAddAnswer: Equatable, Sendable {
     /// Enter goes into the matches first: the text does not name one of them for sure.
     var needsChoice = false
     var message: String?
+    /// Found by its name, not by its number.
+    var isByName = false
 }
 
 /// Adding cards to the collection by typing their numbers or names (efficiency step 3). One for the app: the panel
@@ -64,13 +66,18 @@ final class QuickAddModel {
 
     private(set) var game = ""
     private var catalog: Catalog?
-    private var allSets: [SetRecord] = []
+    private var allSets: [SetRecord] = [] {
+        didSet { setsByID = Dictionary(allSets.map { ($0.groupID, $0) }, uniquingKeysWith: { first, _ in first }) }
+    }
+    private var setsByID: [Int: SetRecord] = [:]
     @ObservationIgnored private var readKey: ReadKey?
 
     /// What `read` depends on: a view reads again when it changes.
     func key(game: String) -> ReadKey { ReadKey(game: game, version: version(), settled: settled(game)) }
 
-    /// Reads the game's sets, and the cards of the set used last. Once per key; another game starts afresh.
+    /// Reads the game's sets, and the cards of the set used last. Once per key; another game starts afresh. A newer
+    /// catalog of the same game (also when only another game's cards changed) leaves the cards of the set, the answer and
+    /// the marked match in place until the new ones are read.
     func read(game: String) async {
         let key = key(game: game)
         if self.game != game {
@@ -83,7 +90,11 @@ final class QuickAddModel {
             readKey = nil
         }
         guard key.settled, key != readKey else { return }
+        let isFirst = readKey == nil
         do {
+            #if DEBUG
+            try beforeCatalogRead?()
+            #endif
             let found = try await reader.sets(game: game), hasCards = try await reader.hasProducts(game: game)
             guard !Task.isCancelled, key == self.key(game: self.game) else { return }
             readKey = key
@@ -94,10 +105,30 @@ final class QuickAddModel {
             catalog = .failed
             return
         }
-        if let id = groupID, !allSets.contains(where: { $0.groupID == id }) { groupID = nil }
-        if groupID == nil { groupID = recent.first { id in allSets.contains { $0.groupID == id } } }
-        readCards()
+        // The first name does not wait for them then. Not at every newer catalog: a search reads them again.
+        if isFirst, catalog == .ready { names.warm(game: game, version: key.version) }
+        let old = groupID
+        if groupID.flatMap({ setsByID[$0] }) == nil { groupID = recent.first { setsByID[$0] != nil } }
+        readCards(keeping: old == groupID)
     }
+
+    /// The last read of the catalog failed.
+    var canRetry: Bool { catalog == .failed || cardsFailed }
+
+    func retry() async {
+        guard canRetry else { return }
+        if catalog == .failed {
+            readKey = nil
+            await read(game: game)
+        } else {
+            readCards()
+        }
+    }
+
+    #if DEBUG
+    /// Test only: throws in place of a catalog that cannot be read.
+    @ObservationIgnored var beforeCatalogRead: (() throws -> Void)?
+    #endif
 
     /// Why nothing can be added now; nil when it can.
     var off: String? {
@@ -124,7 +155,7 @@ final class QuickAddModel {
         return QuickAddSets.filtered(sets, text: text, recent: recent)
     }
 
-    var set: SetRecord? { groupID.flatMap { id in allSets.first { $0.groupID == id } } }
+    var set: SetRecord? { groupID.flatMap { setsByID[$0] } }
 
     /// The sets used last, newest first: a preference of this device.
     private(set) var recent: [Int] {
@@ -140,25 +171,37 @@ final class QuickAddModel {
     func choose(set id: Int) {
         guard !game.isEmpty else { return }
         recent = QuickAddSets.using(id, recent: recent)
-        guard id != groupID else { return }
+        guard id != groupID || cardsFailed else { return }
+        // It was pressed for the old set's card.
+        if id != groupID { enterWaits = false }
         groupID = id
         readCards()
     }
 
-    /// Reads the set's cards, then answers the text again, and the Enter that waited for it.
-    private func readCards() {
+    /// Reads the set's cards, then answers the text again, and the Enter that waited for it. `keeping`: the cards in memory
+    /// are the set's own, of an older catalog, and go on answering meanwhile.
+    private func readCards(keeping: Bool = false) {
         cardsTask?.cancel()
-        cards = nil
         cardsFailed = false
-        answerAgain()
+        if !keeping {
+            cards = nil
+            answerAgain(keeping: false)
+        } else if cards == nil {
+            answerAgain(keeping: true)
+        }
         guard let id = groupID else { return }
         let game = game, reader = reader
         cardsTask = Task {
-            let read = try? await QuickAddCards.read(set: id, game: game, reader: reader)
+            #if DEBUG
+            let fails = (try? beforeCatalogRead?()) == nil && beforeCatalogRead != nil
+            #else
+            let fails = false
+            #endif
+            let read = fails ? nil : try? await QuickAddCards.read(set: id, game: game, reader: reader)
             guard !Task.isCancelled else { return }
-            cards = read
-            cardsFailed = read == nil
-            answerAgain()
+            if let read { cards = read }
+            cardsFailed = cards == nil
+            answerAgain(keeping: true)
         }
     }
 
@@ -186,7 +229,7 @@ final class QuickAddModel {
     /// The finish Enter adds of a match; nil for `30f` of a card without a foil.
     func finish(of match: QuickAddMatch) -> String? {
         let id = match.product.productID
-        let owned = library.rows(game: game).filter { $0.productID == id }.map(\.finish)
+        let owned = ownedRows[id, default: []].map(\.finish)
         let offered = CollectionRules.finishes(priced: prices.prices(game: game, productID: id).map(\.finish), owned: owned)
         return QuickAddFinish.added(current: finish, offered: offered, wantsFoil: match.wantsFoil)
     }
@@ -197,7 +240,7 @@ final class QuickAddModel {
         didSet {
             guard text != oldValue else { return }
             enterWaits = false
-            answerText()
+            answerText(keeping: false)
         }
     }
 
@@ -217,33 +260,57 @@ final class QuickAddModel {
     }
 
     /// The same text on other cards. An Enter that waits goes on waiting.
-    private func answerAgain() {
-        let waits = enterWaits
-        answerText()
-        enterWaits = waits
-        if waits, answer != nil { enter() }
+    private func answerAgain(keeping: Bool) {
+        answerText(keeping: keeping)
+        // A name's answer comes later, and looks for the Enter then.
+        if search == nil, answer != nil { enterThatWaited() }
     }
 
-    private func answerText() {
+    /// `keeping`: text and set are the ones of the answer shown. The match the person is on, and the printings picked, stay
+    /// theirs in the new answer.
+    private func put(_ new: QuickAddAnswer, keeping: Bool) {
+        let old = answer, marked = chosen
+        answer = new
+        chosen = nil
+        guard keeping, let old, old.text == new.text else { return }
+        for match in old.matches {
+            let index = new.matches.firstIndex { new in
+                new.id == match.id || new.printings.contains { $0.productID == match.product.productID }
+            }
+            if let index, let printing = new.matches[index].printings.first(where: { $0.productID == match.product.productID }) {
+                answer?.matches[index].product = printing
+            }
+            if match.id == marked {
+                chosen = index.map { new.matches[$0].id }
+                // It is gone: Enter must not add another card in its place.
+                if index == nil { answer?.needsChoice = true }
+            }
+        }
+    }
+
+    /// Nil: the answer is still to come.
+    private func putNothing() {
+        answer = nil
+        chosen = nil
+    }
+
+    private func answerText(keeping: Bool) {
         search?.cancel()
         search = nil
-        chosen = nil
         let entry = QuickAddEntry(text)
-        func say(_ message: String?) { answer = QuickAddAnswer(text: text, message: message) }
+        func say(_ message: String?) { put(QuickAddAnswer(text: text, message: message), keeping: false) }
+        func searchNames(none: String) { self.searchNames(entry.query, none: none, keeping: keeping) }
         if entry.query.isEmpty { return say(nil) }
         // The sets are still read: `read` answers then.
-        guard catalog != nil else {
-            answer = nil
-            return
-        }
+        guard catalog != nil else { return putNothing() }
         guard entry.copiesAreValid else { return say("Type 1 to \(QuickAddEntry.maximumCopies) copies.") }
-        guard entry.isNumber else { return searchNames(entry.query, none: "No card matches \"\(entry.query)\".") }
+        guard entry.isNumber else { return searchNames(none: "No card matches \"\(entry.query)\".") }
         guard groupID != nil else {
             let none = "Choose a set first, or type a name."
-            return entry.mayBeName ? searchNames(entry.query, none: none) : say(none)
+            return entry.mayBeName ? searchNames(none: none) : say(none)
         }
         guard let cards else {
-            if cardsFailed { say("The catalog could not be read.") } else { answer = nil }
+            if cardsFailed { say("The catalog could not be read.") } else { putNothing() }
             return
         }
         let found = cards.matches(entry.query)
@@ -251,16 +318,16 @@ final class QuickAddModel {
             .filter { finish(of: $0) != nil }
         guard let best = found.first else {
             let none = "No card \(entry.query) in this set."
-            return entry.mayBeName ? searchNames(entry.query, none: none) : say(none)
+            return entry.mayBeName ? searchNames(none: none) : say(none)
         }
         if matches.isEmpty { return say("Card \(entry.query.dropLast()) has no foil finish.") }
         let first = found.first { $0.product.productID == matches[0].id } ?? best
         let alike = matches.count { match in found.contains { $0.product.productID == match.id && $0.match == first.match } }
-        answer = QuickAddAnswer(text: text, matches: matches, needsChoice: alike > 1 || !first.match.isExact)
+        put(QuickAddAnswer(text: text, matches: matches, needsChoice: alike > 1 || !first.match.isExact), keeping: keeping)
     }
 
-    private func searchNames(_ query: String, none: String) {
-        answer = nil
+    private func searchNames(_ query: String, none: String, keeping: Bool) {
+        if !keeping { putNothing() }
         let asked = text, game = game, version = version(), names = names
         search = Task {
             let answer: QuickAddAnswer
@@ -272,27 +339,30 @@ final class QuickAddModel {
             }
             // A newer text has cancelled this search; its own answer is on the way or here.
             guard !Task.isCancelled, asked == text else { return }
-            self.answer = answer
-            if enterWaits { enter() }
+            put(answer, keeping: keeping)
+            enterThatWaited()
         }
     }
 
-    /// Several cards: a row each. One card: a row per printing. The chosen set's printings stand first.
+    /// One card with more printings than this has one row and a menu of them.
+    nonisolated static let printingRows = 10
+
+    /// Several cards: a row each. One card: a row per printing, while they are few. The chosen set's printings stand first.
     nonisolated static func answer(_ text: String, cards: [[ProductRecord]], set: Int?, none: String) -> QuickAddAnswer {
         guard let first = cards.first else { return QuickAddAnswer(text: text, message: none) }
         func ordered(_ printings: [ProductRecord]) -> [ProductRecord] {
             printings.filter { $0.groupID == set } + printings.filter { $0.groupID != set }
         }
-        guard cards.count == 1 else {
+        let certain = cards.count == 1 && (first.count == 1 || first.count { $0.groupID == set } == 1)
+        guard cards.count == 1, first.count <= printingRows else {
             let matches = cards.compactMap { printings -> QuickAddMatch? in
                 let printings = ordered(printings)
                 return printings.first.map { QuickAddMatch(id: $0.productID, product: $0, printings: printings.count > 1 ? printings : []) }
             }
-            return QuickAddAnswer(text: text, matches: matches, needsChoice: true)
+            return QuickAddAnswer(text: text, matches: matches, needsChoice: !certain, isByName: true)
         }
-        let certain = first.count == 1 || first.count { $0.groupID == set } == 1
         return QuickAddAnswer(text: text, matches: ordered(first).map { QuickAddMatch(id: $0.productID, product: $0) },
-                              needsChoice: !certain)
+                              needsChoice: !certain, isByName: true)
     }
 
     // MARK: Enter
@@ -311,6 +381,19 @@ final class QuickAddModel {
             return
         }
         add(match)
+    }
+
+    /// The answer to a text that Enter was pressed on is here. Nobody saw it before the Enter: a card is added only when the
+    /// text says all of it, its number or its whole name; else it is marked, for another Enter.
+    private func enterThatWaited() {
+        guard enterWaits, let answer else { return }
+        enterWaits = false
+        if answer.isByName, let marked, let match = answer.matches.first(where: { $0.id == marked }),
+           match.product.searchKey != CardName.searchKey(QuickAddEntry(text).query) {
+            if off == nil { chosen = marked }
+        } else {
+            enter()
+        }
     }
 
     func choose(_ id: Int) {
@@ -348,7 +431,7 @@ final class QuickAddModel {
         library.addCopies(copies, game: game, key: key, name: match.product.name)
         guard library.count(game: game, key: key) > before else { return }
         let old = records.firstIndex { $0.key == key }.map { records.remove(at: $0) }
-        records.insert(Record(key: key, product: match.product, base: old?.base ?? before, folder: library.folder), at: 0)
+        records.insert(Record(key: key, product: match.product, base: min(old?.base ?? before, before), folder: library.folder), at: 0)
         text = ""
     }
 
@@ -357,7 +440,7 @@ final class QuickAddModel {
     private struct Record {
         let key: PrintingKey
         let product: ProductRecord
-        /// The copies owned before it was added.
+        /// The copies owned before it was added; fewer when they were lowered elsewhere before it was added again.
         let base: Int
         let folder: URL?
     }
@@ -394,6 +477,9 @@ final class QuickAddModel {
     /// The newest step of the game was made since Quick Add was opened.
     var canUndo: Bool { !records.isEmpty && library.steps(game: game, since: mark).count > 0 }
 
+    /// The step a redo makes again was made since Quick Add was opened.
+    var canRedo: Bool { !records.isEmpty && library.redoIsNewer(game: game, than: mark) }
+
     /// The iPhone's sheet has gone: the message over the list says what was added.
     func sayAdded() {
         let copies = added.reduce(0) { $0 + $1.copies }
@@ -412,14 +498,23 @@ final class QuickAddModel {
 
     /// `SOC 30`; without a code the set's name.
     func place(of product: ProductRecord) -> String {
-        let set = allSets.first { $0.groupID == product.groupID }
+        let set = setsByID[product.groupID]
         let code = set?.abbreviation ?? ""
         return code.isEmpty ? [set?.name ?? "", product.number].filter { !$0.isEmpty }.joined(separator: " · ")
                             : "\(code) \(product.number)"
     }
 
-    func owned(_ productID: Int) -> Int {
-        CollectionRules.copies(library.rows(game: game).filter { $0.productID == productID })
+    func owned(_ productID: Int) -> Int { CollectionRules.copies(ownedRows[productID, default: []]) }
+
+    @ObservationIgnored private var rowsRead: (game: String, version: Int, loaded: Bool, rows: [Int: [CollectionRow]])?
+
+    /// The collection by product, made once per change of the library: every row found asks for its card.
+    private var ownedRows: [Int: [CollectionRow]] {
+        let version = library.version, loaded = library.isLoaded
+        if let rowsRead, rowsRead.game == game, rowsRead.version == version, rowsRead.loaded == loaded { return rowsRead.rows }
+        let rows = Dictionary(grouping: library.rows(game: game), by: \.productID)
+        rowsRead = (game, version, loaded, rows)
+        return rows
     }
 
     func price(_ productID: Int, finish: String) -> ShownPrice? {

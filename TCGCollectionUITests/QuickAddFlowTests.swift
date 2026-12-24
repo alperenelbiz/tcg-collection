@@ -79,7 +79,7 @@ final class QuickAddFlowTests: UITestCase {
         let app = try open(rows: [StoredRow(productID: 722282, finish: "Normal", count: 1, name: "Calm Rune (R02a)")])
         app.buttons["quick-add-open"].firstMatch.click()
         XCTAssertTrue(app.textFields["quick-add-field"].waitForExistence(timeout: 5))
-        app.typeText("dockside\r")
+        app.typeText("dockside lock-up\r")
         waitForText(app, "quick-add-count", "1 card added")
         app.buttons["collection-cell-722282-Normal"].click()
         waitForText(app, "card-panel-title", "Calm Rune (R02a)")

@@ -51,9 +51,9 @@ private struct QuickAddSheet: View {
                 }
                 .scrollDismissesKeyboard(.never)
                 Group {
-                    if letters { keyboardField } else { pad }
+                    // The field stays on: the keyboard would go while Quick Add is off for a moment.
+                    if letters { keyboardField(off) } else { pad.disabled(off) }
                 }
-                .disabled(off)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
         }
@@ -164,7 +164,7 @@ private struct QuickAddSheet: View {
 
     // MARK: The keyboard
 
-    private var keyboardField: some View {
+    private func keyboardField(_ off: Bool) -> some View {
         @Bindable var quickAdd = model.quickAdd
         return HStack(spacing: Theme.lineGap * 2) {
             Button("123") { letters = false }
@@ -185,7 +185,7 @@ private struct QuickAddSheet: View {
                 .frame(minHeight: CountControl.height)
                 .background(Theme.ground, in: RoundedRectangle(cornerRadius: Theme.pictureRadius))
                 .accessibilityIdentifier("quick-add-field")
-            add.frame(width: 84)
+            add.frame(width: 84).disabled(off)
         }
         .onAppear { focused = true }
     }
