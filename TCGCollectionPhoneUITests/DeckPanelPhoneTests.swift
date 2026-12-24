@@ -124,6 +124,15 @@ final class DeckPanelPhoneTests: PhoneUITestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 10), "the panel did not stay open")
         top(app).tap()
         XCTAssertTrue(waitUntil(timeout: 10) { !row.exists })
+        // The message keeps clear of the panel after Back too.
+        tapWhenReady(app, "deck-add-plus-calm rune")
+        let message = element(app, "change-message").firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 5), "no message")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        if message.exists {
+            XCTAssertLessThanOrEqual(message.frame.maxY, top(app).frame.minY + 0.5, "the message lies over the panel")
+        }
+        tapWhenReady(app, "deck-undo")
 
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))

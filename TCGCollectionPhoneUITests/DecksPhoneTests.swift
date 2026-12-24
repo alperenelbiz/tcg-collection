@@ -78,7 +78,7 @@ final class DecksPhoneTests: PhoneUITestCase {
                                file: StaticString = #filePath, line: UInt = #line) {
         let summary = element(app, "deck-summary").firstMatch
         XCTAssertTrue(summary.waitForExistence(timeout: 20), "no deck-summary", file: file, line: line)
-        XCTAssertTrue(waitUntil(timeout: 20) { summary.label.hasPrefix(prefix) && summary.label.contains(containing) },
+        XCTAssertTrue(waitUntil(timeout: 20) { summary.label.hasPrefix(prefix) && (containing.isEmpty || summary.label.contains(containing)) },
                       "deck-summary: \(summary.label)", file: file, line: line)
         XCTAssertTrue(screen.contains(summary.frame), "\(summary.frame) leaves \(screen)", file: file, line: line)
     }
@@ -284,6 +284,8 @@ final class DecksPhoneTests: PhoneUITestCase {
         let kaisaID = "deck-cell-kai sa rebel-main", docksideID = "deck-cell-dockside lock up-main"
         openListDeck(app, firstCell: kaisaID)
         let kaisa = element(app, kaisaID), dockside = element(app, docksideID)
+        // Under the summary and two empty sections the second group is below the screen's edge.
+        element(app, "deck-screen").swipeUp(velocity: .slow)
         XCTAssertTrue(waitUntil(timeout: 30) { kaisa.label.hasPrefix("Kai'Sa, Rebel, ×2 · 2 missing, ") }, kaisa.label)
         XCTAssertTrue(waitUntil(timeout: 30) { dockside.label.hasPrefix("Dockside Lock-Up, ×1 · 1 missing, $") }, dockside.label)
         let kaisaLabel = kaisa.label, docksideLabel = dockside.label
