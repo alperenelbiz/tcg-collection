@@ -11,8 +11,8 @@ struct ChangeMessageView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        // It would lie under the iPhone's card sheet, which has its own Undo.
-        let message = model.cardSheet == nil ? model.changeMessage : nil
+        // It would lie under the iPhone's card sheet or Quick Add, which have their own Undo.
+        let message = model.cardSheet == nil && !model.showsQuickAdd ? model.changeMessage : nil
         ZStack {
             if let message {
                 bar(message)
@@ -38,7 +38,7 @@ struct ChangeMessageView: View {
                 .padding(.trailing, message.canUndo ? 0 : inset)
             if inSidebar { Spacer(minLength: 0) }
             if message.canUndo {
-                Button("Undo") { model.undo() }
+                Button(message.undoTitle) { model.undoChangeMessage() }
                     .buttonStyle(MessageButtonStyle(inset: inset))
                     .accessibilityIdentifier("change-message-undo")
             }

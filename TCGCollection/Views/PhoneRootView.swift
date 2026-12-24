@@ -86,6 +86,7 @@ struct PhoneRootView: View {
         .background { PendingWatcher(activeDecks: activeDecks) }
         .activeDecksJoin(activeDecks, model: model)
         .cardSheet { open($0) }
+        .quickAddSheet()
         // A54: Settings, a sheet of this window like the others: it opens only while no other sheet is open or due
         // (`openSettings`), and the folder sheet or the first-run question it hands over to opens once it has gone
         // (`settingsClosed`).

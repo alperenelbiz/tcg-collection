@@ -26,6 +26,14 @@ import Testing
             window.makeKey()
         }
 
+        private func post(_ event: NSEvent) {
+            NSApp.postEvent(event, atStart: false)
+            guard !NSApp.isRunning else { return }
+            while let next = NSApp.nextEvent(matching: .any, until: nil, inMode: .default, dequeue: true) {
+                if next.windowNumber == window.windowNumber { window.sendEvent(next) } else { NSApp.sendEvent(next) }
+            }
+        }
+
         /// `x`, `y` from the window's top left.
         func click(_ x: CGFloat, _ y: CGFloat, times: Int = 1) async {
             for count in 1...times {
@@ -33,7 +41,7 @@ import Testing
                     let event = NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: window.frame.height - y), modifierFlags: [],
                                                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                                    context: nil, eventNumber: 0, clickCount: count, pressure: 1)!
-                    NSApp.postEvent(event, atStart: false)
+                    post(event)
                     try? await Task.sleep(for: .milliseconds(30))
                 }
             }
@@ -47,7 +55,7 @@ import Testing
                                              timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                              context: nil, characters: characters, charactersIgnoringModifiers: characters,
                                              isARepeat: false, keyCode: code)!
-                NSApp.postEvent(event, atStart: false)
+                post(event)
                 try? await Task.sleep(for: .milliseconds(30))
             }
             try? await Task.sleep(for: .milliseconds(400))

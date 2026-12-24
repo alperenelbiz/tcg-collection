@@ -13,17 +13,45 @@ extension View {
         modifier(CardSheetLink(selected: selected))
         #endif
     }
+
+    /// A page without an inspector over a list that has one (`AppModel.pagesShown`).
+    func coversInspector() -> some View { modifier(CoversInspector()) }
+}
+
+private struct CoversInspector: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { model.pagesShown.insert(id) }
+            .onDisappear { model.pagesShown.remove(id) }
+    }
 }
 
 #if os(macOS)
 private struct CardInspector: ViewModifier {
     @Binding var selected: CardSelection?
     @Environment(AppModel.self) private var model
+    @State private var id = UUID()
 
     func body(content: Content) -> some View {
         content.inspector(isPresented: Bindable(model).inspectorOpen) {
-            Group {
-                if let selected {
+            VStack(spacing: 0) {
+                Picker("Panel", selection: Bindable(model).inspectorTab) {
+                    Text("Card").tag(InspectorTab.card)
+                    Text("Quick Add").tag(InspectorTab.quickAdd)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .buttonSizing(.flexible)
+                .tint(Theme.faint)
+                .padding(.horizontal, Theme.margin)
+                .padding(.vertical, Theme.lineGap * 2)
+                .accessibilityIdentifier("inspector-tab")
+                if model.inspectorTab == .quickAdd {
+                    QuickAddPanel()
+                } else if let selected {
                     CardPanel(selection: selected) { self.selected = $0 }
                         // Another card starts at the panel's top.
                         .id("\(selected.gameID)|\(selected.id)")
@@ -34,6 +62,10 @@ private struct CardInspector: ViewModifier {
             .background { Theme.surface.ignoresSafeArea() }
             .inspectorColumnWidth(min: Theme.inspectorMinWidth, ideal: Theme.inspectorWidth, max: Theme.inspectorMaxWidth)
         }
+        // Another card, not the same one with another printing or finish in its cell.
+        .onChange(of: selected?.id) { _, id in if id != nil { model.inspectorTab = .card } }
+        .onAppear { model.inspectorsShown.insert(id) }
+        .onDisappear { model.inspectorsShown.remove(id) }
     }
 }
 

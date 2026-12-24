@@ -226,4 +226,25 @@ struct UndoHistoryTests {
         #expect(undos == 100)
         #expect(count(current) == 1)
     }
+
+    /// Steps since a mark, and whether one of them fell off at the limit.
+    @Test func stepsSinceAMark() {
+        var history = UndoHistory()
+        var file = GameUserFile()
+        for serial in 1...3 {
+            let next = setting(file, serial)
+            _ = history.record(before: file, after: next, at: date(Double(serial) * 10), serial: serial)
+            file = next
+        }
+        #expect(history.steps(since: 1) == (2, true))
+        #expect(history.steps(since: 3) == (0, true))
+        #expect(UndoHistory(lostThrough: 2).steps(since: 1) == (0, false))
+        for serial in 4...(UndoHistory.limit + 2) {
+            let next = setting(file, serial)
+            _ = history.record(before: file, after: next, at: date(Double(serial) * 10), serial: serial)
+            file = next
+        }
+        #expect(history.steps(since: 2) == (UndoHistory.limit, true))
+        #expect(history.steps(since: 1) == (UndoHistory.limit, false))
+    }
 }

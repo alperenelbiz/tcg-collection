@@ -182,6 +182,7 @@ extension View {
 
     private func libraryLines(_ shown: Bool) -> some View {
         safeAreaInset(edge: .top, spacing: 0) { if shown { LibraryLines(inSidebar: false) } }
+            .coversInspector()
     }
 }
 

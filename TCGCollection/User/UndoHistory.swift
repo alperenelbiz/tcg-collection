@@ -12,12 +12,26 @@ nonisolated struct UndoHistory: Sendable {
         var name: ChangeName
         /// When the last change of the step was made.
         var changed: Date
+        /// Goes up from step to step (`UserLibrary`): tells the steps made after a mark.
+        var serial = 0
     }
 
     private var undoSteps: [Step] = []
-    private var redoSteps: [(file: GameUserFile, name: ChangeName)] = []
+    private var redoSteps: [(file: GameUserFile, name: ChangeName, serial: Int)] = []
     /// Only the step the last change made may take the next one: not one an undo, a redo or a dropped step uncovered.
     private var canJoin = false
+    /// Every step up to this serial may be gone: dropped at the limit, or with a history another device's change ended.
+    private var lostThrough = 0
+
+    init(lostThrough: Int = 0) { self.lostThrough = lostThrough }
+
+    /// How many of the steps made after `mark` can be taken back, and whether they are all of them.
+    func steps(since mark: Int) -> (count: Int, isComplete: Bool) {
+        (undoSteps.count { $0.serial > mark }, lostThrough <= mark)
+    }
+
+    /// The next change is a step of its own.
+    mutating func endJoin() { canJoin = false }
 
     /// Nil: nothing to undo.
     var undoName: ChangeName? { undoSteps.last?.name }
@@ -25,7 +39,8 @@ nonisolated struct UndoHistory: Sendable {
 
     /// `name` nil: made from the two files. Returns the step's name after joining; nil when a joined step ended where
     /// it began and was dropped.
-    mutating func record(before: GameUserFile, after: GameUserFile, name: ChangeName? = nil, at date: Date)
+    mutating func record(before: GameUserFile, after: GameUserFile, name: ChangeName? = nil, at date: Date,
+                         serial: Int = 0)
         -> ChangeName? {
         redoSteps = []
         let change = name ?? ChangeName.of(before: before, after: after)
@@ -46,26 +61,31 @@ nonisolated struct UndoHistory: Sendable {
                 return joined
             }
         }
-        undoSteps.append(Step(before: before, name: change, changed: date))
-        if undoSteps.count > Self.limit { undoSteps.removeFirst() }
+        undoSteps.append(Step(before: before, name: change, changed: date, serial: serial))
+        if undoSteps.count > Self.limit { lostThrough = undoSteps.removeFirst().serial }
         canJoin = true
         return change
     }
 
     /// The file to put back, and what is undone; nil with nothing to undo. `current` becomes the redo state.
-    mutating func undo(from current: GameUserFile) -> (file: GameUserFile, name: ChangeName)? {
-        guard let step = undoSteps.popLast() else { return nil }
-        redoSteps.append((current, step.name))
+    /// `steps`: that many at once, called `name`; one redo makes them again.
+    mutating func undo(from current: GameUserFile, steps: Int = 1, name: ChangeName? = nil)
+        -> (file: GameUserFile, name: ChangeName)? {
+        guard steps > 0, undoSteps.count >= steps else { return nil }
+        let first = undoSteps[undoSteps.count - steps], last = undoSteps[undoSteps.count - 1]
+        undoSteps.removeLast(steps)
+        let undone = name ?? last.name
+        redoSteps.append((current, undone, last.serial))
         canJoin = false
-        return (step.before, step.name)
+        return (first.before, undone)
     }
 
     /// The file to put back, and what is redone; nil with nothing to redo. `current` becomes the undo state.
     mutating func redo(from current: GameUserFile) -> (file: GameUserFile, name: ChangeName)? {
         guard let step = redoSteps.popLast() else { return nil }
         // The date is never compared: `canJoin` is false until the next recorded step.
-        undoSteps.append(Step(before: current, name: step.name, changed: .distantPast))
+        undoSteps.append(Step(before: current, name: step.name, changed: .distantPast, serial: step.serial))
         canJoin = false
-        return step
+        return (step.file, step.name)
     }
 }

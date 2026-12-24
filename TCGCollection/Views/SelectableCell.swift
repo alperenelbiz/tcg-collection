@@ -11,6 +11,7 @@ struct SelectableCell<Content: View>: View {
     #if os(macOS)
     @Environment(\.openCardPage) private var openCardPage
     @Environment(\.galleryKeys) private var keys
+    @Environment(AppModel.self) private var model
     #endif
 
     private var pressed: CardSelection { CardSelection.pressing(selection, selected: selected) }
@@ -24,6 +25,8 @@ struct SelectableCell<Content: View>: View {
         #else
         Button {
             selected = pressed
+            // Also a press on the selected card, which changes no selection.
+            model.inspectorTab = .card
             // Not with a change of the selection: a click on the selected card brings the keys back from a text field.
             keys?.takeFocus()
         } label: { content }
