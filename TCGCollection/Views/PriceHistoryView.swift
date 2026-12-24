@@ -147,8 +147,8 @@ struct PriceHistoryView: View {
             .monospacedDigit()
             .lineLimit(1)
             .accessibilityIdentifier("price-history-summary")
-                    // The plot's top label reaches above it.
-                    .padding(.bottom, Theme.lineGap)
+            // The plot's top label reaches above it.
+            .padding(.bottom, Theme.lineGap)
     }
 
     /// The line of the 90-day download: its sentence in 12 pt `muted` and, before the yes, the button that opens the
