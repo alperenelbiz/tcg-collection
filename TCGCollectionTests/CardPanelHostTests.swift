@@ -39,10 +39,13 @@ import Testing
         let model = try await model("riftbound", category: 89, screen: "deck:d", user: Self.user)
         model.inspectorOpen = panel
         model.deckViewMode = .list
-        if !search { model.deckSearch.hide() }
         let state = DeckScreenState(gameID: "riftbound", deckID: "d")
         let host = Host(stack(Bindable(state).path, on: .deck("d")) { DeckView(state: state) }, model: model)
-        try #require(await soon { (!search || state.search.cards?.isEmpty == false) && state.join.read != nil })
+        try #require(await soon { state.join.read != nil })
+        if search {
+            model.deckSearch.show()
+            try #require(await soon { state.search.cards?.isEmpty == false })
+        }
         try await Task.sleep(for: .milliseconds(700))
         await host.click(5, 590)
         return (model, state, host)

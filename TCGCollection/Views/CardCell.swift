@@ -20,6 +20,8 @@ struct CardCell: View {
     let content: CellContent
     var faded = false
     var selected = false
+    /// The hovered cell's ground; another one where the list itself is `surface`.
+    var hoverFill = Theme.surface
 
     @State private var hovering = false
 
@@ -58,7 +60,7 @@ struct CardCell: View {
         .background {
             if hovering {
                 RoundedRectangle(cornerRadius: Theme.pictureRadius + Self.hoverPadding)
-                    .fill(Theme.surface)
+                    .fill(hoverFill)
                     .padding(-Self.hoverPadding)
             }
         }

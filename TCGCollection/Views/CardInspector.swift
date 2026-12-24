@@ -91,20 +91,8 @@ private struct InspectorTabs: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("inspector-tab")
             Spacer(minLength: Theme.lineGap)
-            Text("esc")
-                .font(Theme.labelFont)
-                .foregroundStyle(Theme.muted)
-                .accessibilityHidden(true)
-            Button { model.closePanel() } label: {
-                Image(systemName: "xmark")
-                    .font(Theme.sectionFont)
-                    .frame(width: Theme.panelTabHeight, height: Theme.panelTabHeight)
-            }
-            .buttonStyle(PanelTabStyle(isOn: true))
-            .padding(.leading, Theme.tableRowSpacing)
-            .help("Close the Card Panel (Esc)")
-            .accessibilityLabel("Close the card panel")
-            .accessibilityIdentifier("inspector-close")
+            EscapeButton(help: "Close the Card Panel (Esc)", label: "Close the card panel") { model.closePanel() }
+                .accessibilityIdentifier("inspector-close")
         }
         .padding(.horizontal, Theme.panelMargin)
         .frame(height: reachesTop ? Theme.panelTopTabsHeight : Theme.panelTabsHeight)
@@ -127,6 +115,31 @@ private struct InspectorTabs: View {
         .buttonStyle(PanelTabStyle(isOn: isOn))
         .accessibilityAddTraits(isOn ? .isSelected : [])
         .accessibilityIdentifier(identifier)
+    }
+}
+
+/// "esc" and the X that does the same.
+struct EscapeButton: View {
+    let help: String
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: Theme.tableRowSpacing) {
+            Text("esc")
+                .font(Theme.labelFont)
+                .foregroundStyle(Theme.muted)
+                .accessibilityHidden(true)
+            Button(action: action) {
+                Image(systemName: "xmark")
+                    .font(Theme.sectionFont)
+                    .frame(width: Theme.panelTabHeight, height: Theme.panelTabHeight)
+            }
+            .buttonStyle(PanelTabStyle(isOn: true))
+            .help(help)
+            .accessibilityLabel(label)
+        }
+        .fixedSize()
     }
 }
 

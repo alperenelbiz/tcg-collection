@@ -185,6 +185,8 @@ import Testing
         let state = DeckScreenState(gameID: "riftbound", deckID: "d")
         let host = Host(stack(Bindable(state).path, on: .deck("d")) { DeckView(state: state) }, model: model)
         defer { host.window.close() }
+        #expect(await soon { state.join.read != nil })
+        model.deckSearch.show()
         #expect(await soon { state.search.cards?.isEmpty == false })
         try await Task.sleep(for: .milliseconds(700))
         // The search pane's first picture, under the deck's header.

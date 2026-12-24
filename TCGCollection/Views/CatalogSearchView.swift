@@ -358,9 +358,11 @@ private struct DeckAddCell<Cell: View>: View {
 /// A gallery cell before its card is known: the picture's `surface` block and the two text lines' height, blank. All
 /// cards and the Collection use it.
 struct PlaceholderCell: View {
+    var fill = Theme.surface
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Theme.surface
+            fill
                 .aspectRatio(59.0 / 86.0, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.pictureRadius))
             Text(" ").font(Theme.bodyFont).padding(.top, 7)
@@ -416,17 +418,29 @@ struct FilterMenu<Value: Hashable>: View {
 
     var body: some View {
         Menu {
-            Picker(title, selection: $selection) {
-                Text("All").tag(Value?.none)
-                ForEach(choices, id: \.value) { choice in
-                    Text(choice.name).tag(Value?.some(choice.value))
-                }
-            }
-            .pickerStyle(.inline)
+            FilterPicker(title: title, none: "All", selection: $selection, choices: choices)
         } label: {
             Text(choices.first { $0.value == selection }?.name ?? title)
         }
         .accessibilityIdentifier("filter-\(title.lowercased())")
+    }
+}
+
+/// The items of a filter's menu: `none` for no filter, then the choices.
+struct FilterPicker<Value: Hashable>: View {
+    let title: String
+    let none: String
+    @Binding var selection: Value?
+    let choices: [(value: Value, name: String)]
+
+    var body: some View {
+        Picker(title, selection: $selection) {
+            Text(none).tag(Value?.none)
+            ForEach(choices, id: \.value) { choice in
+                Text(choice.name).tag(Value?.some(choice.value))
+            }
+        }
+        .pickerStyle(.inline)
     }
 }
 

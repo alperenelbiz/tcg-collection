@@ -40,8 +40,6 @@ nonisolated enum Theme {
     static let messageOutline = faint.opacity(0.35)
     /// The 1 pt edge of a card without its picture: with its `raised` fill it is seen on every surface, `raised` too.
     static let pictureEdge = faint.opacity(0.35)
-    /// The round `+` on a picture under the pointer.
-    static let addButtonHover = Color(hex: "#505054")
 
     // MARK: The marks of a card (`CardMarksView`)
 
@@ -190,9 +188,11 @@ nonisolated enum Theme {
     /// The deck's card search: narrower cells than the gallery's, so its smallest pane has two columns; the round `+` on a
     /// picture and the badge with the deck's copies.
     static let deckSearchCellMinWidth: CGFloat = 112
-    static let deckSearchGap: CGFloat = 14
-    static let deckSearchButton: CGFloat = 30
-    static let deckSearchBadge: CGFloat = 26
+    static let deckSearchGap: CGFloat = 12
+    static let deckSearchButton: CGFloat = 28
+    static let deckSearchBadge: CGFloat = 22
+    /// The ring around the result that Return adds, half of the gap away from it.
+    static let deckSearchRing: CGFloat = 2
     static let deckSearchFieldHeight: CGFloat = 32
     #endif
     /// A selected row's fill in the Mac's Collection table ends this far from the table's sides, as the system's does.
