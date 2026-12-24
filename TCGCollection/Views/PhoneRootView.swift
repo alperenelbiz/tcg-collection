@@ -146,13 +146,13 @@ struct PhoneRootView: View {
         case .collection:
             let state = collection.state(game: game)
             ListStack(path: Bindable(state).path.kept(on: .collection, in: model)) {
-                CollectionView(state: state).phoneRootToolbar().collectionSwitch()
+                CollectionView(state: state).phoneRootToolbar()
             }
             .id(game)
         case .forSale:
             let state = forSale.state(game: game)
             ListStack(path: Bindable(state).path.kept(on: .forSale, in: model)) {
-                ForSaleView(state: state).phoneRootToolbar().collectionSwitch()
+                ForSaleView(state: state).phoneRootToolbar()
             }
             .pdfSaving(state.export, model: model)
             .id(game)

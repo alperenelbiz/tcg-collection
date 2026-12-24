@@ -3,9 +3,9 @@ import SwiftUI
 
 // A list's cells with their controls, on the iPhone. `MacListCells.swift` has the same names and parameters.
 
-/// C6, A24: a wanted card (its count line the total, `×3 · 2 for decks`), 8 pt, then one line with the hand-added count
-/// (`−` at 1 takes the hand entry and its pin off the list; a card the decks miss stays with their part; `−` is off at 0).
-/// A pending card (E3, E7) has one more row 8 pt under it (`PendingRow`). The controls are off while the game cannot change.
+/// A wanted card. Its count changes in the card's sheet or by a long press (`−` at 1 takes the hand entry and its pin off the
+/// list; a card the decks miss stays with their part). A pending card (E3, E7) has its two answers under it (`PendingRow`).
+/// The changes are off while the game cannot change.
 struct WantedListCell: View {
     let card: WantedCard
     let listed: WantedContent
@@ -19,24 +19,24 @@ struct WantedListCell: View {
             WantedCell(card: card, left: listed.countText(for: card), label: listed.accessibilityText(for: card),
                        selection: listed.selection(of: card, game: game), selected: $selected)
                 .accessibilityIdentifier("wanted-cell-\(card.id)")
-            HStack(spacing: 8) {
-                CountControl(count: card.entry.count, label: "\(card.name), wanted", prefix: "wanted-cell", key: card.id,
-                             spoken: (remove: "Want one fewer \(card.name)", add: "Want one more \(card.name)")) {
-                    WantedView.step(by: $0 - card.entry.count, card: card, game: game, library: model.library)
+                .contextMenu {
+                    Button("Want One More") { step(1) }
+                        .disabled(!canChange)
+                    Button("Want One Fewer") { step(-1) }
+                        .disabled(!canChange || card.entry.count == 0)
                 }
-                Spacer(minLength: 0)
-            }
-            .disabled(!canChange)
             if card.pending {
                 PendingRow(gameID: game, cardKey: card.id)
                     .disabled(!canChange)
             }
         }
     }
+
+    private func step(_ delta: Int) { WantedView.step(by: delta, card: card, game: game, library: model.library) }
 }
 
-/// C6: a printing for sale: the Collection's cell, 8 pt, then the for-sale count (`+` off at the owned count) and "Sold".
-/// The controls are off while the game cannot change.
+/// A printing for sale, and "Sold" under it. The for-sale count changes in the card's sheet or by a long press (never over the
+/// owned count). The changes are off while the game cannot change.
 struct SaleListCell: View {
     let entry: CollectionEntry
     let selection: CardSelection?
@@ -46,7 +46,7 @@ struct SaleListCell: View {
     let canChange: Bool
     /// A Sold dialog is open: "Sold" is off.
     let isAsking: Bool
-    /// One step of the control, +1 or −1.
+    /// One step of the count, +1 or −1.
     let step: (Int) -> Void
     let sold: () -> Void
     @Environment(AppModel.self) private var model
@@ -57,48 +57,32 @@ struct SaleListCell: View {
         VStack(alignment: .leading, spacing: 8) {
             PrintingCell(entry: entry, selection: selection, selected: $selected)
                 .accessibilityIdentifier("for-sale-cell-\(suffix)")
-            // Phase 6A task 8: the 44 pt count control and "Sold" do not fit one line of a narrow cell, and "Sold" wrapped
-            // inside its button ("Sol / d"): it keeps one line, under the control when the row is narrow.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
-                    control
-                    Spacer(minLength: 0)
-                    soldButton
+                .contextMenu {
+                    Button("Mark One More for Sale") { step(1) }
+                        .disabled(!canChange || entry.row.count >= owned)
+                    Button("Mark One Fewer") { step(-1) }
+                        .disabled(!canChange)
                 }
-                VStack(alignment: .leading, spacing: 8) {
-                    control
-                    soldButton
-                }
-            }
-            .disabled(!canChange)
+            // The card sheet closes before the dialog opens.
+            Button("Sold") { model.afterCardSheet { sold() } }
+                .buttonStyle(FieldButtonStyle(font: Theme.panelFont, fills: true))
+                .lineLimit(1)
+                .disabled(isAsking || !canChange)
+                .accessibilityLabel("Sold \(entry.name), \(entry.row.finish)")
+                .accessibilityIdentifier("for-sale-sold-\(suffix)")
         }
-    }
-
-    private var control: some View {
-        CountControl(count: entry.row.count, label: "\(entry.name), \(entry.row.finish), for sale", maximum: owned,
-                     prefix: "for-sale", key: suffix) { step($0 - entry.row.count) }
-    }
-
-    /// "Sold" on one line (its width is its word's). The card sheet closes before the dialog opens.
-    private var soldButton: some View {
-        Button("Sold") { model.afterCardSheet { sold() } }
-            .buttonStyle(FieldButtonStyle())
-            .lineLimit(1)
-            .fixedSize()
-            .disabled(isAsking)
-            .accessibilityLabel("Sold \(entry.name), \(entry.row.finish)")
-            .accessibilityIdentifier("for-sale-sold-\(suffix)")
     }
 }
 
-/// F8: a target of a set's page (faded while missing), 8 pt, then its owned count control, which is never faded.
+/// F8: a target of a set's page (faded while missing) with a round `+` on its picture, which is never faded. A long press also
+/// takes a copy off.
 struct SetTargetCell: View {
     let cell: SetCell
     let count: Int
     let price: ShownPrice?
     let canChange: Bool
     @Binding var selected: CardSelection?
-    /// One step of the control, +1 or −1.
+    /// One step of the count, +1 or −1.
     let step: (Int) -> Void
 
     var body: some View {
@@ -106,107 +90,120 @@ struct SetTargetCell: View {
         let content = CellContent(product: product, name: product.name,
                                   left: SetMaths.leftText(count: count, finish: cell.finish), price: price)
         let selection = cell.selection, isSelected = selection.id == selected?.id
-        VStack(alignment: .leading, spacing: 8) {
-            SelectableCell(selection: selection, selected: $selected) {
-                CardCell(content: content, faded: SetPage.isFaded(count: count), selected: isSelected)
-            }
-            .accessibilityLabel(SetPage.label(name: product.name, count: count, finish: cell.finish, price: price))
-            .accessibilityIdentifier("set-cell-\(suffix)")
-            CountControl(count: count, label: "\(product.name), \(cell.finish)", prefix: "set-cell", key: suffix) { step($0 - count) }
+        SelectableCell(selection: selection, selected: $selected) {
+            CardCell(content: content, faded: SetPage.isFaded(count: count), selected: isSelected)
+        }
+        .accessibilityLabel(SetPage.label(name: product.name, count: count, finish: cell.finish, price: price))
+        .accessibilityIdentifier("set-cell-\(suffix)")
+        .contextMenu { OwnedStepItems(count: count, canChange: canChange, step: step) }
+        .overlay(alignment: .top) {
+            // The count stands under the name already.
+            PictureAddButton(label: "\(product.name), \(cell.finish)", identifier: "set-cell-plus-\(suffix)") { step(1) }
                 .disabled(!canChange)
         }
     }
 }
 
-/// One set of the list, in two lines across the screen's width. Line 1: the name (one line, cut at the end) and `187 / 412`
-/// trailing (`text` only for a complete set, else `muted`). Line 2: the release month and the missing targets' cost trailing.
-/// A tap opens the set.
-struct SetListRow: View {
-    let row: SetRow
-    @State private var hovering = false
-
-    /// The hover background reaches this far past the row's texts.
-    private static let hoverPadding: CGFloat = 6
+/// What a long press on an owned card offers.
+struct OwnedStepItems: View {
+    let count: Int
+    let canChange: Bool
+    let step: (Int) -> Void
 
     var body: some View {
-        let numbers = row.numbers, id = row.id
-        let cost = SetMaths.costText(numbers), date = SetMaths.releaseText(row.set.publishedOn)
-        texts(numbers: numbers, cost: cost, date: date)
-        .padding(Self.hoverPadding)
-        .background { if hovering { RoundedRectangle(cornerRadius: Theme.pictureRadius).fill(Theme.surface) } }
-        // The link lies over the texts, so the texts keep their own identifiers for the tests.
-        .overlay {
-            NavigationLink(value: SetPageTarget(groupID: id)) {
-                Color.clear.contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel([row.set.name, "\(numbers.owned) of \(numbers.total)", cost].compactMap { $0 }.joined(separator: ", "))
-            .accessibilityIdentifier("sets-row-\(id)")
-        }
-        .onHover { hovering = $0 }
-        .padding(.horizontal, -Self.hoverPadding)
-    }
-
-    private var name: some View {
-        Text(row.set.name)
-            .font(Theme.bodyFont)
-            .foregroundStyle(Theme.text)
-            .lineLimit(1)
-            .truncationMode(.tail)
-    }
-
-    private func count(_ numbers: SetNumbers) -> some View {
-        Text(SetMaths.countText(numbers))
-            .font(Theme.bodyFont)
-            .monospacedDigit()
-            .foregroundStyle(numbers.isComplete ? Theme.text : Theme.muted)
-            .lineLimit(1)
-    }
-
-    private func costText(_ cost: String) -> some View {
-        Text(cost)
-            .font(Theme.lineFont)
-            .monospacedDigit()
-            .foregroundStyle(Theme.muted)
-            .lineLimit(1)
-            .accessibilityIdentifier("sets-cost-\(row.id)")
-    }
-
-    private func dateText(_ date: String) -> some View {
-        Text(date)
-            .font(Theme.lineFont)
-            .foregroundStyle(Theme.muted)
-            .lineLimit(1)
-            .accessibilityIdentifier("sets-date-\(row.id)")
-    }
-
-    private func texts(numbers: SetNumbers, cost: String?, date: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: Theme.columnGap) {
-                // The name's own frame (the identifier before the frame) ends where its text is cut: the tests compare
-                // it with the count's.
-                name
-                    .accessibilityIdentifier("sets-name-\(row.id)")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                count(numbers).fixedSize()
-                    .accessibilityIdentifier("sets-count-\(row.id)")
-            }
-            if !date.isEmpty || cost != nil {
-                HStack(alignment: .firstTextBaseline, spacing: Theme.columnGap) {
-                    if !date.isEmpty { dateText(date) }
-                    Spacer(minLength: 0)
-                    if let cost { costText(cost).fixedSize() }
-                }
-            }
-        }
+        Button("Add One") { step(1) }
+            .disabled(!canChange)
+        Button("Remove One") { step(-1) }
+            .disabled(!canChange || count == 0)
     }
 }
 
-/// A result cell of a deck's search (D10): the catalog's cell (`cell`), 8 pt, then a `CountControl` with the deck's copies of the card over all its sections. `+` adds one copy to
-/// the card's default section (`DeckPage.addingOne`) and is off at 999 or more there (`DeckPage.searchCount`); `−` takes one
-/// off that section first, then off the others in the format's order (`DeckPage.takingOne`). The card's kind comes from all
-/// its printings (`printings`, the search's batched read; `AppModel.deckKind`), as on its card page. Both are off while the
-/// printings are not read, the game cannot change, or the deck is gone.
+/// One set of the list, in two lines with a hairline under them: its name and what the missing cards cost; its month, how many
+/// are owned and how many are missing. At the accessibility text sizes each has a line of its own. A tap opens the set.
+struct SetListRow: View {
+    let row: SetRow
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The list's own space between two rows is above the row's.
+    private static let above: CGFloat = 10 - Theme.tableRowSpacing
+
+    var body: some View {
+        let id = row.id, facts = ListFacts.set(row.numbers)
+        texts(facts, date: SetMaths.releaseText(row.set.publishedOn))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, Self.above)
+            .padding(.bottom, 10)
+            .overlay(alignment: .bottom) { Theme.rule.frame(height: 1).accessibilityHidden(true) }
+            // The link lies over the texts, so the texts keep their own identifiers for the tests.
+            .overlay {
+                NavigationLink(value: SetPageTarget(groupID: id)) {
+                    Color.clear.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(([row.set.name] + facts.map { ListFacts.text([ListFact(number: $0.number, word: $0.word)]) }
+                                     + [SetMaths.costText(row.numbers)]).compactMap { $0 }.joined(separator: ", "))
+                .accessibilityIdentifier("sets-row-\(id)")
+            }
+    }
+
+    private func texts(_ facts: [ListFact], date: String) -> some View {
+        let isLarge = typeSize.isAccessibilitySize
+        let line = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                           : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.columnGap))
+        return VStack(alignment: .leading, spacing: 3) {
+            line {
+                Text(row.set.name)
+                    .font(Theme.panelFont)
+                    .foregroundStyle(Theme.body)
+                    .lineLimit(isLarge ? 2 : 1)
+                    .truncationMode(.tail)
+                    // Before the frame: the identifier's own frame ends where the name is cut.
+                    .accessibilityIdentifier("sets-name-\(row.id)")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let cost = facts.compactMap(\.cost).first {
+                    Text(cost)
+                        .font(Theme.panelFont)
+                        .foregroundStyle(Theme.muted)
+                        .fixedSize()
+                        .accessibilityIdentifier("sets-cost-\(row.id)")
+                }
+            }
+            line {
+                if !date.isEmpty {
+                    Text(date)
+                        .foregroundStyle(Theme.faint)
+                        .accessibilityIdentifier("sets-date-\(row.id)")
+                }
+                if !isLarge { Spacer(minLength: 0) }
+                counts(facts)
+            }
+            .font(Theme.panelLineFont)
+            .lineLimit(1)
+        }
+        .monospacedDigit()
+    }
+
+    /// "187 owned · 225 missing", "412 owned · Complete".
+    private func counts(_ facts: [ListFact]) -> some View {
+        HStack(spacing: 0) {
+            ForEach(Array(facts.enumerated()), id: \.offset) { index, fact in
+                if index > 0 { Text(" · ").accessibilityHidden(true) }
+                Text([fact.number, fact.word].filter { !$0.isEmpty }.joined(separator: " "))
+                    .foregroundStyle(row.numbers.isComplete ? Theme.text : Theme.muted)
+                    .accessibilityIdentifier("sets-\(index == 0 ? "count" : "missing")-\(row.id)")
+            }
+        }
+        .foregroundStyle(Theme.muted)
+        .fixedSize()
+    }
+}
+
+/// A result cell of a deck's search (D10): the catalog's cell (`cell`) with a round `+` on its picture and, from one copy, the
+/// deck's copies of the card over all its sections. `+` adds one copy to the card's default section (`DeckPage.addingOne`) and is
+/// off at 999 or more there (`DeckPage.searchCount`); a long press also takes one off, that section first, then the others in the
+/// format's order (`DeckPage.takingOne`). The card's kind comes from all its printings (`printings`, the search's batched read;
+/// `AppModel.deckKind`), as on its card page. Both are off while the printings are not read, the game cannot change, or the deck
+/// is gone.
 struct DeckAddCell<Cell: View>: View {
     let gameID: String
     let deckID: String
@@ -223,20 +220,24 @@ struct DeckAddCell<Cell: View>: View {
         let adding = printings.map { DeckCardToAdd(cardKey: card.id, name: card.name, kind: model.deckKind(game: game, printings: $0)) }
         let count = deck.flatMap { deck in adding.map { DeckPage.searchCount(deck, $0, game: game) } }
         let usable = count != nil && library.canChange(game: gameID)
-        VStack(alignment: .leading, spacing: 8) {
-            cell
-            HStack(spacing: 8) {
-                CountControl(count: usable ? count?.copies : nil, label: card.name, maximum: count?.plusLimit,
-                             prefix: "deck-add", key: card.id) { new in
-                    guard let adding, let count else { return }
-                    library.changeDeck(game: gameID, id: deckID) { deck in
-                        new > count.copies ? DeckPage.addingOne(deck, adding, game: game) : DeckPage.takingOne(deck, adding, game: game)
-                    }
-                }
-                Spacer(minLength: 0)
+        let isFull = count.map { $0.copies >= $0.plusLimit } ?? true
+        cell
+            .contextMenu {
+                Button("Add One") { change(adding, DeckPage.addingOne) }
+                    .disabled(!usable || isFull)
+                Button("Remove One") { change(adding, DeckPage.takingOne) }
+                    .disabled(!usable || count?.copies == 0)
             }
-            .disabled(!usable)
-        }
+            .overlay(alignment: .top) {
+                PictureAddButton(count: usable ? count?.copies : nil, label: card.name, identifier: "deck-add-plus-\(card.id)",
+                                 valueIdentifier: "deck-add-value-\(card.id)") { change(adding, DeckPage.addingOne) }
+                    .disabled(!usable || isFull)
+            }
+    }
+
+    private func change(_ adding: DeckCardToAdd?, _ edit: @escaping (Deck, DeckCardToAdd, GameDefinition) -> Deck) {
+        guard let adding, let game = Games.game(gameID) else { return }
+        model.library.changeDeck(game: gameID, id: deckID) { edit($0, adding, game) }
     }
 }
 
@@ -246,7 +247,7 @@ struct GalleryGrid<Cells: View>: View {
     var padded = true
     /// Where a cell sits in its grid row: `.top` when cells of a row may differ in height (a pending Wanted cell).
     var alignment: Alignment? = nil
-    /// The least width of a column. The iPhone's galleries without a control under the cell ask for less.
+    /// The Mac's least width of a column. Here no cell has a control under it that asks for more than three columns leave.
     var minimum = Theme.cellMinWidth
     @ViewBuilder let cells: Cells
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -257,7 +258,7 @@ struct GalleryGrid<Cells: View>: View {
     }
 
     private var width: CGFloat {
-        typeSize.isAccessibilitySize ? Theme.largeTextCellMinWidth : minimum
+        typeSize.isAccessibilitySize ? Theme.largeTextCellMinWidth : min(minimum, Theme.plainCellMinWidth)
     }
 
     var body: some View {

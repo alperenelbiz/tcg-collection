@@ -13,6 +13,11 @@ extension CollectionView {
                     ForEach(shown) { entry in
                         PrintingCell(entry: entry, selection: listed.selection(of: entry, game: state.gameID), selected: $state.selected)
                             .accessibilityIdentifier("collection-cell-\(entry.row.productID)-\(entry.row.finish)")
+                            .contextMenu {
+                                OwnedStepItems(count: entry.row.count, canChange: model.library.canChange(game: state.gameID)) {
+                                    model.library.addCopies($0, game: state.gameID, key: entry.id, name: entry.product?.name ?? entry.row.name)
+                                }
+                            }
                     }
                 }
             }
@@ -95,7 +100,7 @@ struct CollectionListRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.deckRowGap) {
                     Text(entry.name)
                         .font(Theme.panelFont)
-                        .foregroundStyle(Theme.text)
+                        .foregroundStyle(Theme.body)
                         .lineLimit(isLarge ? 2 : 1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if !isLarge { price }
@@ -117,7 +122,7 @@ struct CollectionListRow: View {
     private var price: some View {
         Text(CardFacts.priceText(entry.price))
             .font(Theme.panelFont)
-            .foregroundStyle(Theme.text)
+            .foregroundStyle(Theme.muted)
             .monospacedDigit()
             .lineLimit(1)
             .fixedSize()
