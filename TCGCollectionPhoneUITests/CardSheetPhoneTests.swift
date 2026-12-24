@@ -273,7 +273,6 @@ final class CardSheetPhoneTests: PhoneUITestCase {
         element(app, "sidebar-deck-rb1").tap()
         select(app, "deck-cell-kai sa rebel-main", title: "Kai'Sa, Rebel")
         shot("card-sheet-07-deck")
-        app.buttons["deck-more"].firstMatch.tap()
         let add = app.buttons["deck-add-cards"].firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 5))
         add.tap()

@@ -73,21 +73,18 @@ final class DecksPhoneTests: PhoneUITestCase {
         target.tap()
     }
 
-    /// R3: the deck page's totals line says `expected`, inside the screen.
-    private func assertDeckTotals(_ app: XCUIApplication, _ expected: String? = nil, prefix: String? = nil, containing: String = "",
-                                  file: StaticString = #filePath, line: UInt = #line) {
-        let totals = app.staticTexts["deck-totals"].firstMatch
-        XCTAssertTrue(totals.waitForExistence(timeout: 20), "no deck-totals", file: file, line: line)
-        XCTAssertTrue(waitUntil(timeout: 20) {
-            let shown = self.text(totals)
-            return expected.map { shown == $0 } ?? prefix.map { shown.hasPrefix($0) && shown.contains(containing) } ?? false
-        }, "deck-totals: \(text(totals))",
-                      file: file, line: line)
-        assertOnScreen(totals, file: file, line: line)
+    /// The deck page's summary reads `prefix…containing`, inside the screen.
+    private func assertSummary(_ app: XCUIApplication, _ prefix: String, containing: String = "",
+                               file: StaticString = #filePath, line: UInt = #line) {
+        let summary = element(app, "deck-summary").firstMatch
+        XCTAssertTrue(summary.waitForExistence(timeout: 20), "no deck-summary", file: file, line: line)
+        XCTAssertTrue(waitUntil(timeout: 20) { summary.label.hasPrefix(prefix) && summary.label.contains(containing) },
+                      "deck-summary: \(summary.label)", file: file, line: line)
+        XCTAssertTrue(screen.contains(summary.frame), "\(summary.frame) leaves \(screen)", file: file, line: line)
     }
 
-    /// Decks → New Deck… (a medium sheet) → Create: the deck's page in the Decks tab. Its "…" menu → Add cards → `+` on
-    /// Calm Rune → back: the page's totals say `1 card`; the file has the card.
+    /// Decks → New Deck… (a medium sheet) → Create: the deck's page in the Decks tab. "Add cards" in the bar → `+` on
+    /// Calm Rune → back: the page's summary counts `1 card`; the file has the card.
     func testNewDeckAndAddCards() throws {
         let app = launch()
         XCTAssertTrue(tab(app, "Decks").waitForExistence(timeout: 20), "no Decks tab")
@@ -105,13 +102,15 @@ final class DecksPhoneTests: PhoneUITestCase {
 
         XCTAssertTrue(element(app, "deck-screen").waitForExistence(timeout: 10), "no deck page")
         XCTAssertTrue(tab(app, "Decks").isSelected, "the deck page is not in the Decks tab")
-        assertDeckTotals(app, "0 cards")
+        assertSummary(app, "0 cards, 56 to go")
         tapWhenReady(app, "deck-more")
         for item in ["deck-paste", "deck-rename", "deck-active", "deck-move-up", "deck-move-down", "deck-delete"] {
             XCTAssertTrue(app.buttons[item].firstMatch.waitForExistence(timeout: 5)
                           || element(app, item).exists, "no \(item) in the … menu")
         }
-        app.buttons["deck-add-cards"].firstMatch.tap()
+        app.buttons["deck-paste"].firstMatch.tap()
+        tapWhenReady(app, "paste-cancel")
+        tapWhenReady(app, "deck-add-cards")
         XCTAssertTrue(element(app, "deck-add-screen").waitForExistence(timeout: 10), "no deck search")
         let key = "calm rune"
         tapWhenReady(app, "deck-add-plus-\(key)", timeout: 30)
@@ -120,7 +119,7 @@ final class DecksPhoneTests: PhoneUITestCase {
                       "\(storedDeckCards(game: "riftbound"))")
         app.navigationBars.buttons["Deck"].firstMatch.tap()
         XCTAssertTrue(element(app, "deck-cell-\(key)-runes").waitForExistence(timeout: 10), "no cell after back")
-        assertDeckTotals(app, "1 card")
+        assertSummary(app, "1 card, 55 to go", containing: "Runes 1 of 12")
         shot("decks-01-page")
         // Phase 6A task 6 (the carried concern): at the end of the page the last cell's control is above the tab bar.
         let plus = app.buttons["deck-cell-plus-\(key)-runes"].firstMatch
@@ -153,7 +152,7 @@ final class DecksPhoneTests: PhoneUITestCase {
 
         element(app, "sidebar-deck-rb1").tap()
         XCTAssertTrue(element(app, "deck-screen").waitForExistence(timeout: 10), "no deck page")
-        assertDeckTotals(app, prefix: "2 cards · ", containing: " · 2 missing")
+        assertSummary(app, "2 cards, ", containing: ", 2 missing")
         tapWhenReady(app, "deck-list-back")
         XCTAssertTrue(element(app, "sidebar-deck-rb1").waitForExistence(timeout: 10), "no deck list after Decks")
     }
@@ -175,7 +174,7 @@ final class DecksPhoneTests: PhoneUITestCase {
         XCTAssertTrue(element(app, "deck-screen").waitForExistence(timeout: 10), "no deck page")
         XCTAssertTrue(waitUntil(timeout: 10) { self.tab(app, "Decks").isSelected }, "the new deck is not in the Decks tab")
         XCTAssertTrue(waitUntil(timeout: 20) { self.text(self.element(app, "deck-section-main")) == "Main Deck · 3" })
-        assertDeckTotals(app, prefix: "6 cards · ", containing: "6 missing")
+        assertSummary(app, "3 of 40–60, 37 to go", containing: "6 missing")
         XCTAssertTrue(waitUntil(timeout: 10) { self.storedDeckCards(game: "yu-gi-oh").count == 3 },
                       "\(storedDeckCards(game: "yu-gi-oh"))")
         shot("decks-04-pasted-deck")

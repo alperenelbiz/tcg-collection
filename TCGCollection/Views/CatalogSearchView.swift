@@ -108,6 +108,9 @@ struct CatalogSearchView: View {
                         ClearFiltersButton(identifier: "catalog-clear-filters") { state.clearFilters() }
                     }
                 }
+                if deckID != nil {
+                    ToolbarItem(placement: .topBarTrailing) { DeckUndoButton(gameID: state.gameID) }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     MoreMenu(identifier: "catalog-more") { filterMenus }
                 }
@@ -333,7 +336,8 @@ private struct DeckSearchField: ViewModifier {
 
     func body(content: Content) -> some View {
         if applies {
-            content.searchable(text: $text)
+            // Always there: the field is what this page is for.
+            content.searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search cards to add")
         } else {
             content
         }
