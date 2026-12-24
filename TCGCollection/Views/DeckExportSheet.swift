@@ -22,7 +22,7 @@ struct DeckExportSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Theme.sheetSpacing) {
             Text("Export \(deckName)")
                 .font(Theme.sheetTitleFont)
                 .foregroundStyle(Theme.text)
@@ -33,16 +33,16 @@ struct DeckExportSheet: View {
                     .foregroundStyle(text.isEmpty ? Theme.muted : Theme.text)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(10)
+                    .padding(Theme.textBoxPadding)
                     .accessibilityIdentifier("deck-export-text")
             }
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.pictureRadius))
+            .textBox()
             #if os(macOS)
             .frame(minHeight: 240, maxHeight: 420)
             #endif
             HStack {
                 Button(copy.copied ? "Copied" : "Copy") { copy.copy(text) }
-                    .buttonStyle(FieldButtonStyle())
+                    .buttonStyle(.sheet)
                     .disabled(text.isEmpty)
                     .accessibilityIdentifier("deck-export-copy")
                 Spacer()
@@ -58,7 +58,7 @@ struct DeckExportSheet: View {
         .presentationDetents([.large])
         .tint(Theme.text)
         #endif
-        .background(Theme.ground)
+        .presentationBackground(Theme.surface)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("deck-export-sheet")
         .task(id: copy.copied) {

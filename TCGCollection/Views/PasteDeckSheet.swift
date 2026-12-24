@@ -32,7 +32,7 @@ struct PasteDeckSheet: View {
         // Not the accent: the plain buttons in `text`.
         .tint(Theme.text)
         #endif
-        .presentationBackground(Theme.ground)
+        .presentationBackground(Theme.surface)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("paste-sheet")
         // Whether the catalog has cards of the game: when the sheet opens, and again when the catalog changes.
@@ -57,7 +57,7 @@ struct PasteDeckSheet: View {
             if paste.deckID == nil {
                 HStack(spacing: Theme.columnGap) {
                     TextField("Name", text: $paste.name)
-                        .textFieldStyle(.roundedBorder)
+                        .plainField()
                         .accessibilityIdentifier("paste-name")
                     if formats.count > 1 {
                         Picker("Format", selection: $paste.format) {
@@ -113,7 +113,7 @@ struct PasteDeckSheet: View {
                 .autocorrectionDisabled()
                 .scrollContentBackground(.hidden)
                 .padding(8)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.pictureRadius))
+                .editorBox()
                 .accessibilityIdentifier("paste-text")
         }
         .padding(.horizontal, Theme.sheetPadding)
@@ -126,16 +126,15 @@ struct PasteDeckSheet: View {
         let lines = paste.lines
         let format = paste.currentFormat
         return ScrollView {
-            LazyVStack(alignment: .leading, spacing: Theme.tableRowSpacing) {
-                RuleLine()
+            LazyVStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.columnGap) {
                     Text("Line").frame(width: Self.numberWidth, alignment: .trailing)
                     Text("Count").frame(width: Self.countWidth, alignment: .trailing)
                     Text("Name").frame(maxWidth: .infinity, alignment: .leading)
                     Text("Section").frame(width: Theme.tableFinishWidth, alignment: .leading)
                 }
-                .font(Theme.labelFont)
-                .foregroundStyle(Theme.muted)
+                .sheetHeading()
+                .padding(.top, Theme.sheetRowPadding)
                 ForEach(lines) { line in row(line, sectionName: format?.section(line.section)?.name ?? line.section) }
             }
             .padding(.horizontal, Theme.sheetPadding)
@@ -177,6 +176,7 @@ struct PasteDeckSheet: View {
         }
         .monospacedDigit()
         .font(Theme.bodyFont)
+        .sheetRow()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("paste-line-\(line.number)")
     }
@@ -224,7 +224,7 @@ struct PasteDeckSheet: View {
     // MARK: Buttons
 
     private var buttons: some View {
-        HStack {
+        HStack(spacing: Theme.controlGap) {
             Button("Cancel") {
                 paste.cancelRead()
                 model.pasting = nil
@@ -256,8 +256,7 @@ struct PasteDeckSheet: View {
                 EmptyView()
             }
         }
-        .padding(Theme.sheetPadding)
-        .background(alignment: .top) { Theme.rule.frame(height: 1) }
+        .sheetFooter()
     }
 
     /// The paste is written, the sheet closes, and a new deck's page opens.
