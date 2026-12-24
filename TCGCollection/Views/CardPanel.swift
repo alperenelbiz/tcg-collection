@@ -95,20 +95,22 @@ struct CardPanel: View {
         }
         .font(Theme.panelFont)
         .foregroundStyle(Theme.text)
-        return ScrollView {
+        return ZStack {
             #if os(iOS)
-            // One over the other while they change: the rows do not travel across the picture.
-            ZStack(alignment: .top) {
+            // One over the other while they change, each from its top: the rows do not travel across the picture.
+            ScrollView {
                 content
-                    .id(isTall)
-                    .transition(.opacity)
+                    .padding([.horizontal, .bottom], Theme.margin)
+                    .padding(.top, Theme.sheetTop)
             }
-            .padding([.horizontal, .bottom], Theme.margin)
-            .padding(.top, Theme.sheetTop)
+            .id(isTall)
+            .transition(.opacity)
             #else
-            content
-                .padding([.horizontal, .bottom], Theme.panelMargin)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            ScrollView {
+                content
+                    .padding([.horizontal, .bottom], Theme.panelMargin)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             #endif
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {

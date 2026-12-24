@@ -412,6 +412,8 @@ final class CardSheetPhoneTests: PhoneUITestCase {
         shot("card-sheet-14-pulled-up-end")
         pull(app, up: false)
         XCTAssertTrue(waitUntil(timeout: 10) { title.exists && title.frame.minX > 110 }, "\(title.frame)")
+        // From its top, though it was scrolled.
+        XCTAssertTrue(waitUntil(timeout: 5) { app.buttons["card-panel-close"].firstMatch.isHittable }, "Close is scrolled away")
         close(app)
     }
 
