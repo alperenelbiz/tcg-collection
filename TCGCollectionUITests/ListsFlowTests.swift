@@ -551,7 +551,7 @@ final class ListsFlowTests: UITestCase {
         openPage(cell)
         let sentence = app.staticTexts.matching(Self.showing("This card is not in the catalog any more.")).firstMatch
         XCTAssertTrue(sentence.waitForExistence(timeout: 10))
-        XCTAssertEqual(text(app.staticTexts["card-title"]), "Gone Card")
+        XCTAssertEqual(text(element(app, "card-title")), "Gone Card")
         XCTAssertEqual(text(element(app, "wanted-value")), "1")
         XCTAssertFalse(element(app, "wanted-pin").exists, "a card without a printing has nothing to pin")
         XCTAssertFalse(element(app, "wanted-unpin").exists || element(app, "wanted-pinned").exists, "no pin to name")
@@ -857,7 +857,7 @@ final class ListsFlowTests: UITestCase {
             XCTAssertTrue(cell.waitForExistence(timeout: 10), "\(screen.cell) is not a link")
             openPage(cell)
             XCTAssertTrue(page.waitForExistence(timeout: 10), "no page from \(screen.cell)")
-            XCTAssertTrue(waitUntil { self.text(app.staticTexts["card-title"]) == screen.title }, text(app.staticTexts["card-title"]))
+            XCTAssertTrue(waitUntil { self.text(element(app, "card-title")) == screen.title }, text(element(app, "card-title")))
 
             let next = screens[(index + 1) % screens.count]
             element(app, next.sidebar).click()
@@ -865,7 +865,7 @@ final class ListsFlowTests: UITestCase {
             XCTAssertFalse(page.exists)
             element(app, screen.sidebar).click()
             XCTAssertTrue(page.waitForExistence(timeout: 10), "the page of \(screen.sidebar) was lost on a visit to \(next.sidebar)")
-            XCTAssertTrue(waitUntil { self.text(app.staticTexts["card-title"]) == screen.title }, text(app.staticTexts["card-title"]))
+            XCTAssertTrue(waitUntil { self.text(element(app, "card-title")) == screen.title }, text(element(app, "card-title")))
             XCTAssertFalse(cell.exists)
             if screen.sidebar == "sidebar-collection" { shot("lists-29-page-kept-after-a-switch") }
             goBack(app)

@@ -161,72 +161,6 @@ struct CardPageView: View {
     }
 }
 
-// MARK: The parts of a card's pages
-
-extension EnvironmentValues {
-    /// A card page's rows stand on one line each; else what they hold is on two.
-    @Entry var pageIsWide = false
-}
-
-/// The scrolling column of a card's page. `content` gets its width.
-struct CardPageScroll<Content: View>: View {
-    @ViewBuilder let content: (CGFloat) -> Content
-
-    var body: some View {
-        #if os(macOS)
-        GeometryReader { page in scroll(width: max(page.size.width - 2 * Theme.pageMargin, 0)) }
-        #else
-        scroll(width: 0)
-        #endif
-    }
-
-    private func scroll(width: CGFloat) -> some View {
-        ScrollView {
-            content(width)
-                .padding(.horizontal, Theme.pageMargin)
-                .padding(.top, Theme.pageTop)
-                .padding(.bottom, Theme.pageMargin)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-}
-
-/// The page of a card or a printing that left the catalog: its saved name, one sentence, and the counts it still has.
-struct GoneCardPage<Counts: View>: View {
-    let name: String
-    let sentence: String
-    @ViewBuilder let counts: Counts
-
-    var body: some View {
-        CardPageScroll { _ in
-            VStack(alignment: .leading, spacing: Theme.pageGroupGap) {
-                VStack(alignment: .leading, spacing: Theme.lineGap) {
-                    CardPageTitle(name: name)
-                    Text(sentence)
-                        .font(Theme.bodyFont)
-                        .foregroundStyle(Theme.muted)
-                }
-                counts
-            }
-            .frame(maxWidth: Theme.pageDetailsMaxWidth, alignment: .leading)
-        }
-        .cardPageBar(name)
-    }
-}
-
-private struct CardPageTitle: View {
-    let name: String
-
-    var body: some View {
-        Text(name)
-            .font(Theme.pageNameFont)
-            .foregroundStyle(Theme.text)
-            .textSelection(.enabled)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityIdentifier("card-title")
-    }
-}
-
 /// The name; set, number and rarity with the price; the stats in one line.
 private struct CardPageHeader: View {
     let product: ProductRecord
@@ -385,43 +319,9 @@ private struct PrintingRow: View {
 }
 
 extension View {
-    /// A card page's ground and its bar: Back alone. The title stays the window's (Mission Control, the Window menu).
-    func cardPageBar(_ title: String) -> some View {
-        background { Theme.ground.ignoresSafeArea() }
-            .navigationTitle(title)
-            .toolbar(removing: .title)
-            #if os(macOS)
-            .toolbarBackground(Theme.ground, for: .windowToolbar)
-            .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
-            #else
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Theme.ground, for: .navigationBar)
-            .toolbarBackgroundVisibility(.visible, for: .navigationBar)
-            #endif
-    }
-
-    /// The heading of a card page's group, on a hairline.
-    func pageHeading() -> some View {
-        font(Theme.sectionFont)
-            .foregroundStyle(Theme.text)
-            .frame(maxWidth: .infinity, minHeight: Theme.pageHeadingHeight, alignment: .leading)
-            .overlay(alignment: .bottom) { Theme.ruleStrong.frame(height: 1).accessibilityHidden(true) }
-    }
-
     fileprivate func pageRow() -> some View {
         frame(maxWidth: .infinity, minHeight: Theme.pageRowHeight, alignment: .leading)
             .overlay(alignment: .bottom) { Theme.rule.frame(height: 1).accessibilityHidden(true) }
-    }
-}
-
-extension FieldButtonStyle {
-    /// A button in a card page's row: as high as the steppers beside it.
-    static var cardPage: FieldButtonStyle {
-        #if os(macOS)
-        .quickAdd(height: Theme.quickAddStepHeight)
-        #else
-        FieldButtonStyle()
-        #endif
     }
 }
 
@@ -762,8 +662,8 @@ struct DeckLines: View {
         .disabled(locked)
     }
 
-    /// The deck's name and the section's, the printing button, the control; in a narrow page the button stands under them, so
-    /// the deck's name has the room.
+    /// The deck's name and the section's, the printing button, the control; in a narrow page the names stand alone on the
+    /// first line, so that a long one has the column.
     @ViewBuilder private func row(_ line: DeckCardLine, locked: Bool) -> some View {
         let names = HStack(alignment: .firstTextBaseline, spacing: Theme.pageHeadingGap) {
             Text(line.deckName)
@@ -791,13 +691,14 @@ struct DeckLines: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: Theme.lineGap) {
+                    names
                     HStack(spacing: Theme.deckRowGap) {
-                        names
+                        if let page = card.productID { printingButton(line, page: page) }
+                        Spacer(minLength: 0)
                         control
                     }
-                    if let page = card.productID { printingButton(line, page: page) }
                 }
-                .padding(.vertical, Theme.lineGap)
+                .padding(.vertical, Theme.pageHeadingGap)
             }
         }
         .pageRow()

@@ -82,6 +82,7 @@ struct PriceHistoryView: View {
     /// With a chart the heading is not read by VoiceOver: the plot's label begins with it.
     @ViewBuilder private func heading(control: Bool, spoken: Bool) -> some View {
         let title = Text("Price history")
+            .accessibilityAddTraits(.isHeader)
             .accessibilityHidden(!spoken)
         Group {
             if control, finishes.count > 1, let finish {
@@ -106,7 +107,7 @@ struct PriceHistoryView: View {
             }
         }
         // As high with the control as without it, so the block does not move between printings.
-        .pageHeading()
+        .pageHeading(isHeader: false)
     }
 
     private enum PickerForm { case segmented, menu }

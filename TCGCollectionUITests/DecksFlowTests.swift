@@ -516,7 +516,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(cell.waitForExistence(timeout: 20))
         openPage(cell)
         revealOnCardPage(app, "card-add-to-deck").click()
-        XCTAssertTrue(element(app, "card-page").staticTexts["Decks"].exists, "no Decks heading in a game without decks")
+        XCTAssertTrue(element(app, "card-page").descendants(matching: .any)["Decks"].firstMatch.exists, "no Decks heading in a game without decks")
         let newDeck = app.menuItems["New Deck…"].firstMatch
         XCTAssertTrue(newDeck.waitForExistence(timeout: 5))
         newDeck.click()

@@ -32,19 +32,24 @@ import Testing
         return model
     }
 
-    private func page(_ model: AppModel, width: CGFloat) async throws -> Host {
+    private func page(_ model: AppModel, width: CGFloat, _ name: String = "card-page") async throws -> Host {
+        try await page(CardTarget(gameID: "yu-gi-oh", cardKey: Self.panther, startProductID: Self.superRare), model, width: width, name)
+    }
+
+    private func page(_ target: some Hashable, _ model: AppModel, width: CGFloat, _ name: String) async throws -> Host {
         var path = NavigationPath()
-        path.append(CardTarget(gameID: "yu-gi-oh", cardKey: Self.panther, startProductID: Self.superRare))
+        path.append(target)
         let state = CatalogScreenState(gameID: "yu-gi-oh", search: "")
         state.path = path
         let host = Host(stack(Bindable(state).path, on: .allCards) { Theme.ground }, model: model, height: 1500)
         host.window.setFrame(CGRect(x: -3000, y: -3000, width: width, height: 1500), display: true)
         #expect(await soon { host.accessible("card-title") != nil })
         try await Task.sleep(for: .milliseconds(700))
-        host.look("card-page-\(Int(width))")
+        host.look("\(name)-\(Int(width))")
         return host
     }
 
+    /// On the screen, whose y runs upwards.
     private func frame(_ identifier: String, _ host: Host) throws -> CGRect {
         let element = try #require(host.accessible(identifier), "no \(identifier)")
         return try #require(element.value(forKey: "accessibilityFrame") as? CGRect)
@@ -73,6 +78,43 @@ import Testing
             let frame = try frame(id, host)
             #expect(frame.minX >= window.minX && frame.maxX <= window.maxX, "\(id): \(frame)")
         }
+        // The page's two-line form: a long deck name has the column but for its section's name.
+        if width < 900 { #expect(try frame("deck-line-name-b-side", host).minY >= frame("deck-line-plus-b-side", host).maxY - 1) }
+    }
+
+    /// A file this app must not read shows no count, and nothing can change.
+    @Test func aRefusedFileLocksThePage() async throws {
+        let model = try await model("yu-gi-oh", category: 2, screen: "all-cards", user: #"{"version":99}"#)
+        let host = try await page(model, width: 900, "card-page-locked")
+        defer { host.window.close() }
+        func says(_ identifier: String) throws -> String {
+            let element = try #require(host.accessible(identifier), "no \(identifier)")
+            let texts = ["accessibilityValue", "accessibilityLabel"].compactMap { element.value(forKey: $0) as? String }
+            return texts.first { !$0.isEmpty } ?? ""
+        }
+        #expect(try says("card-owned") == "In your collection: —")
+        for value in ["count-value-Normal", "sale-value-Normal", "wanted-value"] { #expect(try says(value) == "—", "\(value)") }
+        #expect(try says("card-counts-locked").hasPrefix("The counts cannot change: "))
+        for control in ["count-minus-Normal", "count-plus-Normal", "sale-plus-Normal", "wanted-plus", "card-add-to-deck"] {
+            let element = try #require(host.accessible(control), "no \(control)")
+            #expect(element.value(forKey: "accessibilityEnabled") as? Bool == false, "\(control) is on")
+        }
+    }
+
+    /// The pages of a printing and of a card that left the catalog: their rows are one line where they fit.
+    @Test func theGonePages() async throws {
+        let model = try await pageModel()
+        for width in [CGFloat(580), 900] {
+            let printing = try await page(UnknownPrinting(gameID: "yu-gi-oh", key: PrintingKey(productID: 1, finish: "Unlimited"),
+                                                          name: "A Printing That Left"), model, width: width, "gone-printing")
+            let name = try frame("card-finish-Unlimited", printing), plus = try frame("count-plus-Unlimited", printing)
+            #expect(abs(name.midY - plus.midY) < 2, "\(width): not one line")
+            #expect(try frame("sale-plus-Unlimited", printing).maxX <= printing.window.frame.maxX)
+            printing.window.close()
+            let card = try await page(UnknownCard(gameID: "yu-gi-oh", cardKey: "gone", name: "A Card That Left"), model, width: width, "gone-card")
+            #expect(card.accessible("wanted-plus") != nil)
+            card.window.close()
+        }
     }
 
     /// The link stands under the bar, in the page; the window's title names the card for Mission Control.
@@ -82,6 +124,10 @@ import Testing
         defer { host.window.close() }
         #expect(try frame("open-tcgplayer", host).maxY <= frame("card-title", host).maxY)
         #expect(host.window.title == "Swiftwind Panther Warrior")
+        // Headings for VoiceOver.
+        for heading in ["card-title", "card-owned"] {
+            #expect(host.accessible(heading)?.value(forKey: "accessibilityRole") as? String == "AXHeading", "\(heading)")
+        }
     }
 
     @Test func aPrintingRowShowsThatPrinting() async throws {
