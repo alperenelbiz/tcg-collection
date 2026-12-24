@@ -95,34 +95,17 @@ struct CardPanel: View {
         }
         .font(Theme.panelFont)
         .foregroundStyle(Theme.text)
-        return ZStack {
-            #if os(iOS)
-            // One over the other while they change, each from its top: the rows do not travel across the picture.
-            ScrollView {
-                content
-                    .padding([.horizontal, .bottom], Theme.margin)
-                    .padding(.top, Theme.sheetTop)
-            }
-            .id(isTall)
-            .transition(.opacity)
-            #else
-            ScrollView {
-                content
-                    .padding([.horizontal, .bottom], Theme.panelMargin)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            #endif
-        }
+        return scrolling(content)
+        #if os(iOS)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            #if os(iOS)
             if pinsButtons {
                 buttons(printings, locked: locked != nil)
                     .padding(.horizontal, Theme.margin)
                     .padding(.top, Theme.lineGap * 2)
                     .background(Theme.surface)
             }
-            #endif
         }
+        #endif
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("card-panel")
         .task(id: ReadKey(game: game, cardKey: selection.cardKey, catalogVersion: model.catalogVersion)) {
@@ -139,6 +122,30 @@ struct CardPanel: View {
         false
         #endif
     }
+
+    #if os(iOS)
+    /// One over the other while they change, each from its top: the rows do not travel across the picture.
+    private func scrolling(_ content: some View) -> some View {
+        ZStack {
+            ScrollView {
+                content
+                    .padding([.horizontal, .bottom], Theme.margin)
+                    .padding(.top, Theme.sheetTop)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .id(isTall)
+            .transition(.opacity)
+        }
+    }
+    #else
+    private func scrolling(_ content: some View) -> some View {
+        ScrollView {
+            content
+                .padding([.horizontal, .bottom], Theme.panelMargin)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+    #endif
 
     // MARK: The card
 
