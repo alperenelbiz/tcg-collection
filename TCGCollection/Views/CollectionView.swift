@@ -29,6 +29,7 @@ final class CollectionScreenState: GameScreenState {
     /// Several selected cards (the Mac); `selected` is then the one touched last.
     var picks = PickedCards<PrintingKey>()
     @ObservationIgnored let order = OrderKeeper<PrintingKey>()
+    @ObservationIgnored let sorter = TableSorter()
     /// The rows joined with the catalog.
     let join = RowsJoin()
     /// The Filter menu's sets (newest first) and rarities (by name): those of the owned printings only.
@@ -105,10 +106,10 @@ struct CollectionView: View {
         let shown = listed.map {
             CollectionList.matching($0, text: state.text, groupID: state.groupID, rarity: state.rarity, price: state.price,
                                     playset: state.playset, playsetSize: model.game.playset)
-        }.map { state.order.ordered($0, for: state.orderKey(table: isTable), sort: sorted) } ?? []
+        }.map { state.order.ordered($0, for: state.orderKey(table: isTable), sort: { sorted($0, of: all) }) } ?? []
         let picked = state.picked(in: shown)
         let phase = ListPhase.of(listed, game: state.gameID, library: model.library)
-        content(phase, shown: shown, listed: listed)
+        content(phase, shown: shown, listed: listed, picked: picked)
             .listScreen("collection", note: phase == .list ? listed?.note : nil)
             .navigationTitle("Collection")
             #if os(macOS)
@@ -126,7 +127,6 @@ struct CollectionView: View {
                         ClearFiltersButton(identifier: "collection-clear-filters") { state.clearFilters() }
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) { CollectionViewSwitch() }
                 ToolbarItem(placement: .topBarTrailing) {
                     MoreMenu(identifier: "collection-more") {
                         importButton
@@ -153,7 +153,7 @@ struct CollectionView: View {
             #if os(macOS)
             // Not under a card's page: the menu would change cards that are not in sight.
             .focusedSceneValue(\.selectedCards, state.path.isEmpty ? state.selection(in: shown) : nil)
-            .cardInspector(panelSelection(picked, listed: listed),
+            .cardInspector(leadSelection(picked, listed: listed),
                            several: picked.flatMap { $0.count > 1 ? SelectedCards(gameID: state.gameID, entries: $0) : nil })
             #else
             .cardInspector($state.selected)
@@ -170,18 +170,20 @@ struct CollectionView: View {
         #endif
     }
 
-    private func sorted(_ entries: [CollectionEntry]) -> [CollectionEntry] {
-        isTable ? state.tableSort.sorted(entries) : CollectionList.sorted(entries, by: state.sort)
+    private func sorted(_ entries: [CollectionEntry], of all: [CollectionEntry]) -> [CollectionEntry] {
+        isTable ? state.sorter.sorted(entries, by: state.tableSort, of: all, for: state.join.orderKey) : CollectionList.sorted(entries, by: state.sort)
     }
 
-    /// The single card of the panel: of several picked cards, the one a filter leaves in sight.
-    private func panelSelection(_ picked: [CollectionEntry]?, listed: CollectionContent?) -> Binding<CardSelection?> {
-        guard let picked else { return $state.selected }
+    /// The single card of the panel and the keys: of several picked cards the lead, or when a filter hides it the first one in
+    /// sight; nil with none in sight.
+    private func leadSelection(_ picked: [CollectionEntry]?, listed: CollectionContent?) -> Binding<CardSelection?> {
+        guard let picked, !picked.contains(where: { $0.id == state.selectedKey }) else { return $state.selected }
         let only = picked.first.flatMap { listed?.selection(of: $0, game: state.gameID) }
         return Binding { only } set: { state.selected = $0 }
     }
 
-    @ViewBuilder private func content(_ phase: ListPhase, shown: [CollectionEntry], listed: CollectionContent?) -> some View {
+    @ViewBuilder private func content(_ phase: ListPhase, shown: [CollectionEntry], listed: CollectionContent?,
+                                      picked: [CollectionEntry]?) -> some View {
         switch phase {
         case .loading:
             LoadingGallery()
@@ -202,15 +204,15 @@ struct CollectionView: View {
                     }
                 }
             } else if let listed {
-                rows(shown, listed: listed)
+                rows(shown, listed: listed, picked: picked)
             }
         }
     }
 
     #if os(macOS)
-    @ViewBuilder private func rows(_ shown: [CollectionEntry], listed: CollectionContent) -> some View {
+    @ViewBuilder private func rows(_ shown: [CollectionEntry], listed: CollectionContent, picked: [CollectionEntry]?) -> some View {
         if isTable {
-            CollectionTable(rows: shown, listed: listed, state: state)
+            CollectionTable(rows: shown, listed: listed, picked: picked, state: state)
         } else {
             ScrollView {
                 GalleryGrid {
@@ -221,22 +223,24 @@ struct CollectionView: View {
                                      isPicked: state.picks.isEmpty ? nil : state.picks.ids.contains(entry.id))
                             .accessibilityIdentifier("collection-cell-\(entry.row.productID)-\(entry.row.finish)")
                             .contextMenu {
-                                if selection != nil { BulkMenu(model: model, cards: state.menuCards(entry, shown: shown)) }
+                                if selection != nil { BulkMenu(model: model, cards: state.menuCards(entry, picked: picked)) }
                             }
                     }
                 }
             }
             .keepsPlace($state.scrolledTo)
             .accessibilityIdentifier("collection-gallery")
-            .followsSelection(shown, selected: $state.selected,
+            // What the panel shows is what the keys mean: with no picked card in sight Return opens nothing.
+            .followsSelection(shown, selected: picked?.isEmpty == false ? leadSelection(picked, listed: listed) : $state.selected,
+                              opensPage: picked?.isEmpty != true,
                               extend: { state.pick(.range, $0.id, shown: shown, listed: listed) },
-                              changeAll: { state.changeAll(by: $0, shown: shown, model: model) }) {
+                              changeAll: { state.changeAll(by: $0, picked: picked, model: model) }) {
                 listed.selection(of: $0, game: state.gameID)
             }
         }
     }
     #else
-    private func rows(_ shown: [CollectionEntry], listed: CollectionContent) -> some View {
+    private func rows(_ shown: [CollectionEntry], listed: CollectionContent, picked: [CollectionEntry]?) -> some View {
         let isList = model.collectionViewMode == .rows
         return ScrollView {
             if isList {

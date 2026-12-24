@@ -93,11 +93,11 @@ extension View {
     /// `selection` is nil for a cell that cannot be selected (still pending): the arrows pass over it.
     func followsSelection<Cell: Identifiable>(
         _ cells: [Cell], groups: [Int]? = nil, columns: Int? = nil, selected: Binding<CardSelection?>, changesOwned: Bool = true,
-        extend: ((Cell) -> Void)? = nil, changeAll: ((Int) -> Bool)? = nil, selection: @escaping (Cell) -> CardSelection?
+        opensPage: Bool = true, extend: ((Cell) -> Void)? = nil, changeAll: ((Int) -> Bool)? = nil, selection: @escaping (Cell) -> CardSelection?
     ) -> some View {
         let now = SelectedCell(cells, selected: selected.wrappedValue, selection: selection)
         return modifier(ListKeys(cells: cells, groups: groups, columns: columns, now: now, selected: selected,
-                                 changesOwned: changesOwned, extend: extend, changeAll: changeAll, selection: selection))
+                                 changesOwned: changesOwned, opensPage: opensPage, extend: extend, changeAll: changeAll, selection: selection))
             .onChange(of: now, initial: true) { _, now in
                 guard let old = selected.wrappedValue else { return }
                 let new = old.following(now.selection)
@@ -133,6 +133,7 @@ private struct ListKeys<Cell: Identifiable>: ViewModifier {
     let now: SelectedCell
     @Binding var selected: CardSelection?
     let changesOwned: Bool
+    let opensPage: Bool
     let extend: ((Cell) -> Void)?
     let changeAll: ((Int) -> Bool)?
     let selection: (Cell) -> CardSelection?
@@ -151,6 +152,7 @@ private struct ListKeys<Cell: Identifiable>: ViewModifier {
     let now: SelectedCell
     @Binding var selected: CardSelection?
     let changesOwned: Bool
+    let opensPage: Bool
     let extend: ((Cell) -> Void)?
     let changeAll: ((Int) -> Bool)?
     let selection: (Cell) -> CardSelection?
@@ -197,7 +199,7 @@ private struct ListKeys<Cell: Identifiable>: ViewModifier {
         case .upArrow: return move(.up, extends: press.modifiers.contains(.shift), reader: reader)
         case .downArrow: return move(.down, extends: press.modifiers.contains(.shift), reader: reader)
         case .return:
-            guard let selected, press.phase == .down else { return .ignored }
+            guard let selected, opensPage, press.phase == .down else { return .ignored }
             openCardPage(selected.page)
             return .handled
         default:

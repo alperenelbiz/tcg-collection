@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The Collection's view in its toolbar: on the Mac both views side by side, on the iPhone a button to the other one.
+/// The Collection's view on the Mac both views side by side in the toolbar, on the iPhone a button to the other one in the row of
+/// "Collection / For Sale" (the bar is full).
 struct CollectionViewSwitch: View {
     @Environment(AppModel.self) private var model
 
@@ -22,9 +23,16 @@ struct CollectionViewSwitch: View {
         .accessibilityIdentifier("collection-view")
         #else
         let isList = model.collectionViewMode == .rows
-        Button(isList ? "Show as gallery" : "Show as list", systemImage: isList ? "square.grid.2x2" : "list.bullet") {
+        Button {
             model.collectionViewMode = isList ? .gallery : .rows
+        } label: {
+            Label(isList ? "Show as gallery" : "Show as list", systemImage: isList ? "square.grid.2x2" : "list.bullet")
+                .labelStyle(.iconOnly)
+                .foregroundStyle(Theme.text)
+                .frame(width: CountControl.height, height: CountControl.height)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .accessibilityIdentifier("collection-view")
         #endif
     }

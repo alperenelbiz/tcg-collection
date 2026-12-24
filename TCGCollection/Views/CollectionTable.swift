@@ -6,6 +6,8 @@ import SwiftUI
 struct CollectionTable: View {
     let rows: [CollectionEntry]
     let listed: CollectionContent
+    /// The selected cards in sight when several are picked (`picked(in:)`).
+    let picked: [CollectionEntry]?
     @Bindable var state: CollectionScreenState
 
     @Environment(AppModel.self) private var model
@@ -50,7 +52,7 @@ struct CollectionTable: View {
                 }))
             } primaryAction: { keys in
                 // Of several, the one touched last.
-                let key = keys.count == 1 ? keys.first : state.selectedKey.flatMap { keys.contains($0) ? $0 : nil }
+                let key = PickedCards.lead(of: keys, selected: state.selectedKey, shown: rows.map(\.id))
                 if let entry = rows.first(where: { $0.id == key }),
                    let selection = listed.selection(of: entry, game: state.gameID) {
                     openCardPage(selection.page)
@@ -70,7 +72,7 @@ struct CollectionTable: View {
         guard press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
         switch press.key {
         case .downArrow, .upArrow:
-            guard state.picks.isEmpty, let key = state.selectedKey, !rows.contains(where: { $0.id == key }),
+            guard let key = state.selectedKey, !rows.contains(where: { $0.id == key || state.picks.ids.contains($0.id) }),
                   let index = GridMove.index(fromLost: place, count: rows.count, press.key == .downArrow ? .down : .up),
                   let found = listed.selection(of: rows[index], game: state.gameID) else { return .ignored }
             state.selected = found
@@ -86,7 +88,7 @@ struct CollectionTable: View {
     }
 
     private func changeOwned(by delta: Int) -> KeyPress.Result {
-        if state.changeAll(by: delta, shown: rows, model: model) { return .handled }
+        if state.changeAll(by: delta, picked: picked, model: model) { return .handled }
         guard let selected = state.selected, let key = state.selectedKey else { return .ignored }
         model.library.addCopies(delta, game: state.gameID, key: key, name: selected.savedName)
         return .handled
