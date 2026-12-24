@@ -33,6 +33,44 @@ nonisolated enum Theme {
     /// The round `+` on a picture under the pointer.
     static let addButtonHover = Color(hex: "#444446")
 
+    // MARK: The marks of a card (`CardMarksView`)
+
+    static func markHex(_ tint: MarkTint) -> String {
+        switch tint {
+        case .neutral: "#DCDCDC"
+        case .red: "#CF362E"
+        case .yellow: "#EBCB22"
+        case .paleYellow: "#E6D48F"
+        case .green: "#32BC68"
+        case .cyan: "#2DB3DF"
+        case .blue: "#3A70B8"
+        case .periwinkle: "#7C9BE0"
+        case .orange: "#CC8240"
+        case .teal: "#2A9D8F"
+        case .pink: "#C95B93"
+        case .purple: "#8A55AC"
+        case .white: "#F0F0F0"
+        case .gray: "#5C5C60"
+        }
+    }
+    /// The digit or symbol on a mark: white on the deep tints, dark on the others.
+    static func markInkHex(_ tint: MarkTint) -> String {
+        switch tint {
+        case .red, .blue, .purple, .gray: "#FFFFFF"
+        default: "#141414"
+        }
+    }
+    static func mark(_ tint: MarkTint) -> Color { Color(hex: markHex(tint)) }
+    static func markInk(_ tint: MarkTint) -> Color { Color(hex: markInkHex(tint)) }
+    /// The circle of a number or a domain, the small card of a Yu-Gi-Oh! frame, and the space between two marks.
+    static let markSize: CGFloat = 17
+    static let markFrameWidth: CGFloat = 10
+    static let markFrameHeight: CGFloat = 14
+    static let markFrameRadius: CGFloat = 2
+    static let markSpacing: CGFloat = 3
+    static let markNumberFont = Font.system(size: 11, weight: .bold, design: .serif)
+    static let markSymbolFont = Font.system(size: 9, weight: .bold)
+
     // MARK: Sizes (points)
 
     /// The gallery: adaptive columns of at least this width. The iPhone: a count control (116 pt) fits under the cell, and
