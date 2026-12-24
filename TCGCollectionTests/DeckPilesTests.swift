@@ -3,7 +3,7 @@ import Testing
 @testable import TCGCollection2
 
 struct DeckPilesTests {
-    private static let strip = 0.115
+    private static let strip = 0.115, shape = 63.0 / 88.0
 
     private func heading(_ id: String, _ count: Int, kind: CardKind? = nil) -> DeckHeading {
         DeckHeading(id: id, name: id, count: count, worth: nil, lines: (0..<count).map { index in
@@ -13,7 +13,7 @@ struct DeckPilesTests {
     }
 
     private func piles(_ headings: [DeckHeading], width: CGFloat = 950) -> DeckPiles.Layout {
-        DeckPiles.columns(headings, width: width, strip: Self.strip)
+        DeckPiles.columns(headings, width: width, shape: Self.shape, strip: Self.strip)
     }
 
     // MARK: Piles
@@ -25,7 +25,7 @@ struct DeckPilesTests {
         for width in stride(from: CGFloat(200), through: 2600, by: 3) {
             let layout = piles([heading("a", 1)], width: width), columns = CGFloat(layout.columns.count)
             #expect(columns == 2 || layout.columnWidth >= 130, "\(layout.columnWidth) at \(width)")
-            #expect(layout.columnWidth * columns + DeckPiles.gap * (columns - 1) <= width + 0.01)
+            #expect(layout.columnWidth * columns + Theme.deckPileColumnGap * (columns - 1) <= width + 0.01)
         }
     }
 
@@ -73,54 +73,84 @@ struct DeckPilesTests {
         let layout = piles([heading("a", 3)]), pile = layout.columns[0][0]
         let strip = layout.card.height * CGFloat(Self.strip)
         #expect(abs(layout.strip - strip) <= 0.5)
-        #expect(layout.top(of: 0, in: pile) == DeckPiles.headingHeight)
+        #expect(layout.top(of: 0, in: pile) == Theme.deckGalleryHeading)
         #expect(layout.top(of: 2, in: pile) - layout.top(of: 1, in: pile) == layout.strip)
+    }
+
+    @Test func theArrowsInThePiles() {
+        // a: 0–4 and d: 9 in the left column, b: 5–7 and c: 8 in the right one.
+        let layout = piles([heading("a", 5), heading("b", 3), heading("c", 1), heading("d", 1)], width: 300)
+        #expect(layout.columns.map { $0.map(\.cards) } == [[0..<5, 9..<10], [5..<8, 8..<9]])
+        #expect(layout.next(from: 0, .down) == 1 && layout.next(from: 1, .up) == 0 && layout.next(from: 0, .up) == 0)
+        // On along the column, not into the next heading.
+        #expect(layout.next(from: 4, .down) == 9 && layout.next(from: 9, .up) == 4 && layout.next(from: 9, .down) == 9)
+        // Beside it at the same height; a whole card reaches far down.
+        #expect((0...4).map { layout.next(from: $0, .right) } == [5, 6, 7, 7, 7])
+        #expect((5...7).map { layout.next(from: $0, .left) } == [0, 1, 2])
+        #expect(layout.next(from: 0, .left) == 0 && layout.next(from: 5, .right) == 5)
+        // Nothing in the columns beside it.
+        #expect(piles([heading("a", 3)]).next(from: 1, .right) == 1)
     }
 
     // MARK: The grid
 
-    private static let shape: CGFloat = 63.0 / 88.0
     private let field = CardKind(group: "Battlefields", flags: [CardKind.battlefield])
 
-    private func grid(_ headings: [DeckHeading], width: CGFloat = 897, height: CGFloat = 738) -> DeckGrid.Layout {
-        DeckGrid.layout(headings, page: CGSize(width: width, height: height), shape: Self.shape)
+    private func grid(_ headings: [DeckHeading], width: CGFloat = 870) -> DeckGrid.Layout {
+        DeckGrid.layout(headings, width: width, shape: Self.shape)
     }
 
-    /// As large as the page can show the whole deck.
+    /// By the number of different cards, in whole columns; one card more changes it only at a step.
     @Test func theSizeOfThePictures() {
-        #expect(grid([heading("Main", 5)]).card.width == 118)
-        // About the approved pictures 6 and 8.
-        #expect(grid([heading("Main", 30), heading("Extra", 15)]).columns == 10)
-        #expect(grid([heading("Main", 30), heading("Extra", 15)], height: 600).columns == 11)
-        #expect(grid([heading("Lead", 7), heading("Main", 18), heading("Side", 6)], height: 1000).card.width == 118)
-        #expect(grid([heading("Lead", 7), heading("Main", 18), heading("Side", 6)]).columns == 9)
-        // It scrolls in any size.
-        #expect(grid([heading("Main", 90)], height: 200).columns == 11)
-        for count in [1, 9, 18, 30, 60] {
+        let widths = (1...80).map { grid([heading("Main", $0)]).card.width }
+        #expect(Set(widths[..<18]) == [115] && Set(widths[18..<36]) == [87] && Set(widths[36...]) == [70])
+        // The same card in two sections is one card.
+        let main = heading("Main", 18), side = DeckHeading(id: "Side", name: "Side", count: 9, worth: nil, lines: Array(main.lines[..<9]))
+        #expect(grid([main, side]).card.width == 115)
+        for count in [1, 18, 30, 60] {
             for width in stride(from: CGFloat(200), through: 2600, by: 7) {
-                let layout = grid([heading("Main", count)], width: width)
+                let layout = grid([heading("Main", count)], width: width), across = CGFloat(layout.rows[0].count)
                 #expect((66...118).contains(layout.card.width), "\(layout.card.width) at \(width)")
-                #expect(CGFloat(layout.columns) * (layout.card.width + DeckGrid.gap) - DeckGrid.gap <= width)
-                #expect(layout.height <= 738 || layout.columns == Int((width + 10) / 76), "small pictures would show more")
+                #expect(across * (layout.card.width + Theme.deckTileGap) - Theme.deckTileGap <= width)
                 #expect(layout.bands.flatMap { $0 }.flatMap(\.rows).flatMap { $0 } == Array(0..<count))
             }
         }
     }
 
+    /// The approved decks (pictures 6, 8 and 10) in a 1,440 pt window with the panel open.
+    @Test func theApprovedDecks() {
+        #expect(grid([heading("Monsters", 18), heading("Spells", 8), heading("Traps", 4), heading("Extra", 15)]).card.width == 70)
+        #expect(grid([heading("Legend", 1), heading("Champion", 1), heading("Units", 7), heading("Spells", 11), heading("Runes", 2),
+                      heading("Battlefields", 3, kind: field), heading("Sideboard", 6)]).card.width == 87)
+        #expect(grid([heading("Legends", 3), heading("Units", 9), heading("Programs", 5), heading("Gear", 4)]).card.width == 87)
+    }
+
+    @Test func theArrowsInTheGrid() {
+        // 0–2 beside 3–4, wider ones; then 5–16 in rows of 9 and 3; 17–20.
+        let layout = grid([heading("Runes", 3), heading("Battlefields", 2, kind: field), heading("Main", 12), heading("Side", 4)])
+        #expect(layout.rows.map(\.count) == [5, 9, 3, 4])
+        #expect(layout.next(from: 2, .right) == 3 && layout.next(from: 5, .left) == 4)
+        #expect(layout.next(from: 0, .up) == 0 && layout.next(from: 0, .left) == 0 && layout.next(from: 20, .right) == 20)
+        #expect(layout.next(from: 1, .down) == 6)
+        // By place, not by number: the second Battlefield is over the sixth picture of the row.
+        #expect(layout.next(from: 4, .down) == 10 && layout.next(from: 10, .up) == 4)
+        #expect(layout.next(from: 13, .down) == 16, "the last of a shorter row")
+        #expect(layout.next(from: 16, .down) == 19 && layout.next(from: 19, .down) == 19)
+    }
+
     @Test func headingsStandBesideEachOtherWhereTheyFit() {
         let headings = [heading("Legend", 1), heading("Champion", 1), heading("Battlefields", 3, kind: field), heading("Runes", 2),
                         heading("Main", 18), heading("Sideboard", 6)]
-        let layout = grid(headings, height: 640)
+        let layout = grid(headings)
         #expect(layout.bands.map { $0.map(\.heading.id) } == [["Legend", "Champion", "Battlefields", "Runes"], ["Main"], ["Sideboard"]])
         #expect(layout.bands[1][0].rows == [0..<9, 9..<18])
-        // The arrows: a band is one group.
-        #expect(layout.groups == [7, 18, 6])
+        #expect(layout.rows.map(\.count) == [7, 9, 9, 6])
         // In a narrow page one under the other, no row wider than the page.
         let narrow = grid(headings, width: 252)
         #expect(narrow.bands.count > 3)
         for part in narrow.bands.joined() {
             for row in part.rows {
-                let width = part.heading.lines[row].reduce(-DeckGrid.gap) { $0 + narrow.size(of: $1).width + DeckGrid.gap }
+                let width = part.heading.lines[row].reduce(-Theme.deckTileGap) { $0 + narrow.size(of: $1).width + Theme.deckTileGap }
                 #expect(width <= 252)
             }
         }

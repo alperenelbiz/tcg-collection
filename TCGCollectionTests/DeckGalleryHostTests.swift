@@ -17,16 +17,25 @@ extension SelectionHostTests {
                                         grouping: model.deckGrouping, sort: model.deckSort)
         }
 
-        /// The middle of what is seen of a card in the first pile: the page starts under the header and the tools.
+        /// Where the gallery's scroll view starts, from the window's top.
+        var top: CGFloat {
+            func find(_ view: NSView) -> NSScrollView? {
+                (view as? NSScrollView) ?? view.subviews.lazy.compactMap { find($0) }.first
+            }
+            guard let content = host.window.contentView, let scroll = find(content) else { return .nan }
+            return host.window.frame.height - scroll.convert(scroll.bounds, to: nil).maxY
+        }
+
+        /// The middle of what is seen of a card in the first pile.
         func strip(_ index: Int) -> CGPoint {
-            let layout = DeckPiles.columns(headings, width: host.window.frame.width - 2 * Theme.deckMargin, strip: 0.115)
+            let layout = DeckPiles.columns(headings, width: host.window.frame.width - 2 * Theme.deckMargin, shape: 63.0 / 88.0, strip: 0.115)
             return CGPoint(x: Theme.deckMargin + layout.columnWidth / 2,
-                           y: 166 + Theme.deckGalleryTop + layout.top(of: index, in: layout.columns[0][0]) + layout.strip / 2)
+                           y: top + Theme.deckGalleryGap + layout.top(of: index, in: layout.columns[0][0]) + layout.strip / 2)
         }
     }
 
     /// `count` made-up creatures, three of each in a deck that breaks no rule: "Card 001", "Card 002", …
-    private func gallery(_ count: Int = 20) async throws -> Gallery {
+    private func gallery(_ count: Int = 20, picture: Data = Data()) async throws -> Gallery {
         var products = try #require(try JSONSerialization.jsonObject(with: fixture("products-1.json")) as? [String: Any])
         let results = try #require(products["results"] as? [[String: Any]])
         let ajani = try #require(results.first { ($0["name"] as? String)?.hasPrefix("Bloodline Recollector") == true })
@@ -43,7 +52,7 @@ extension SelectionHostTests {
         let model = AppModel(options: LaunchOptions(arguments: ["app", "-store", root.path, "-game", Self.magic, "-screen", "deck:d", "-inspector", "NO"]),
                              catalogClient: FakeCatalog(groups: try fixture("groups-1.json"),
                                                         products: try JSONSerialization.data(withJSONObject: products), category: 1),
-                             archiveClient: FakeArchive(files: [:]), fetcher: FakeFetcher(body: Data()))
+                             archiveClient: FakeArchive(files: [:]), fetcher: FakeFetcher(body: picture))
         await model.start()
         model.deckSearch.hide()
         model.deckViewMode = .gallery
@@ -85,10 +94,14 @@ extension SelectionHostTests {
         await page.host.down()
         #expect(page.state.selected?.id == ids[3])
         await page.host.down()
-        await page.host.left()
+        await page.host.up()
         #expect(page.state.selected?.id == ids[3])
-        // On into the continued pile.
-        for _ in 0..<14 { await page.host.down() }
+        // Into the pile beside it, at the same height, and back.
+        await page.host.up()
+        await page.host.right()
+        #expect(page.state.selected?.id == ids[19])
+        await page.host.up()
+        await page.host.up()
         #expect(page.state.selected?.id == ids[17])
         // The deck's copies.
         await page.host.plus()
@@ -113,6 +126,30 @@ extension SelectionHostTests {
         let add = try #require(menu.items.firstIndex { $0.title == "Add one copy" })
         menu.performActionForItem(at: add)
         #expect(await soon { count(page, "Card 006") == 4 })
+    }
+
+    /// A picture in memory is there in the first frame, before any task has run: no grey block when a card moves.
+    @Test func aPictureInMemoryNeedsNoLoading() async throws {
+        let page = try await gallery(3, picture: try fixture("picture.jpg"))
+        defer { page.host.window.close() }
+        let product = try #require(page.headings[0].lines.last?.shown), url = try #require(CardImage.url(for: product, model: page.model))
+        #expect(await soon { CardImage.cached(at: url, size: .pile) != nil })
+        page.host.look("gallery-pictures")
+        func middle(_ deck: AppModel) throws -> NSColor {
+            let view = NSHostingView(rootView: DeckGallery(headings: page.headings, game: Games.game(Self.magic)!, state: page.state,
+                                                           canChange: true, isFaded: { _ in false }).environment(deck))
+            view.frame = CGRect(x: 0, y: 0, width: 300, height: 400)
+            view.layoutSubtreeIfNeeded()
+            let picture = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: picture)
+            let scale = picture.pixelsWide / 300
+            return try #require(picture.colorAt(x: 80 * scale, y: 170 * scale)?.usingColorSpace(.sRGB))
+        }
+        let loaded = try middle(page.model)
+        CardImage.forgetPictures()
+        let block = try middle(page.model)
+        #expect(abs(loaded.redComponent - block.redComponent) + abs(loaded.greenComponent - block.greenComponent)
+                + abs(loaded.blueComponent - block.blueComponent) > 0.05, "\(loaded), \(block)")
     }
 
     /// The whole page at once: nothing in it is lazy.

@@ -17,41 +17,46 @@ struct DeckGallery: View {
         GeometryReader { geometry in
             let width = geometry.size.width - 2 * Theme.deckMargin
             if let strip = game.titleStrip {
-                let layout = DeckPiles.columns(headings, width: width, strip: strip)
-                page(groups: nil, columns: 1) { piles(layout) }
+                let layout = DeckPiles.columns(headings, width: width, shape: game.cardShape, strip: strip)
+                page(next: layout.next) { piles(layout) }
             } else {
-                let layout = DeckGrid.layout(headings, page: CGSize(width: width, height: geometry.size.height - 2 * Theme.deckGalleryTop),
-                                             shape: game.cardShape)
-                page(groups: layout.groups, columns: layout.columns) { grid(layout) }
+                let layout = DeckGrid.layout(headings, width: width, shape: game.cardShape)
+                page(next: layout.next) { grid(layout) }
             }
         }
     }
 
-    private func page(groups: [Int]?, columns: Int, @ViewBuilder _ cards: () -> some View) -> some View {
+    private func page(next: @escaping (Int, GridMove.Direction) -> Int, @ViewBuilder _ cards: () -> some View) -> some View {
         ScrollView {
             cards()
                 .padding(.leading, Theme.deckMargin)
-                .padding(.top, Theme.deckGalleryTop)
-                .padding(.bottom, Theme.deckGalleryTop)
+                .padding(.vertical, Theme.deckGalleryGap)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
         }
         .accessibilityIdentifier("deck-gallery")
         // `+` and `-` are the deck's here (`DeckWorkspace`).
-        .followsSelection(headings.flatMap(\.lines), groups: groups, columns: columns, selected: $state.selected,
-                          changesOwned: false) { $0.selection }
+        .followsSelection(headings.flatMap(\.lines), selected: $state.selected, changesOwned: false, next: next) { $0.selection }
     }
 
     private func piles(_ layout: DeckPiles.Layout) -> some View {
-        HStack(alignment: .top, spacing: DeckPiles.gap) {
+        HStack(alignment: .top, spacing: Theme.deckPileColumnGap) {
             ForEach(layout.columns.indices, id: \.self) { column in
-                VStack(alignment: .leading, spacing: DeckPiles.pileGap) {
+                VStack(alignment: .leading, spacing: Theme.deckPileGap) {
                     ForEach(layout.columns[column]) { pile in
                         VStack(alignment: .leading, spacing: 0) {
                             title(pile)
-                                .frame(width: layout.columnWidth, height: DeckPiles.headingHeight, alignment: .top)
+                                .frame(width: layout.columnWidth, height: Theme.deckGalleryHeading, alignment: .top)
                             // Each card over the lower end of the one before it.
                             ForEach(pile.heading.lines[pile.lines]) { line in
                                 card(line, size: layout.card, strip: layout.strip, isCovered: line.id != pile.heading.lines[pile.lines].last?.id)
+                            }
+                        }
+                        // Over the cards beside it, which it touches; the card itself stays under the next one.
+                        .overlay(alignment: .topLeading) {
+                            if let index = pile.heading.lines[pile.lines].firstIndex(where: isSelected).map({ $0 - pile.lines.lowerBound }) {
+                                DeckGalleryRing(cardWidth: layout.columnWidth)
+                                    .frame(width: layout.columnWidth, height: index == pile.lines.count - 1 ? layout.card.height : layout.strip)
+                                    .offset(y: layout.top(of: index, in: pile) - pile.top)
                             }
                         }
                     }
@@ -76,21 +81,25 @@ struct DeckGallery: View {
     }
 
     private func grid(_ layout: DeckGrid.Layout) -> some View {
-        VStack(alignment: .leading, spacing: DeckGrid.rowGap) {
+        VStack(alignment: .leading, spacing: Theme.deckGalleryGap) {
             ForEach(layout.bands, id: \.first?.heading.id) { band in
-                HStack(alignment: .top, spacing: DeckGrid.headingGap) {
+                HStack(alignment: .top, spacing: Theme.deckTileHeadingGap) {
                     ForEach(band, id: \.heading.id) { part in
                         VStack(alignment: .leading, spacing: 0) {
                             DeckGalleryTitle(heading: part.heading, isSpread: false)
-                                .frame(height: DeckGrid.headingHeight, alignment: .top)
-                            VStack(alignment: .leading, spacing: DeckGrid.rowGap) {
+                                .frame(height: Theme.deckGalleryHeading, alignment: .top)
+                            VStack(alignment: .leading, spacing: Theme.deckGalleryGap) {
                                 ForEach(part.rows, id: \.lowerBound) { row in
-                                    HStack(alignment: .top, spacing: DeckGrid.gap) {
-                                        ForEach(part.heading.lines[row]) { card($0, size: layout.size(of: $0)) }
+                                    HStack(alignment: .top, spacing: Theme.deckTileGap) {
+                                        ForEach(part.heading.lines[row]) { line in
+                                            card(line, size: layout.size(of: line))
+                                                .overlay { if isSelected(line) { DeckGalleryRing(cardWidth: layout.card.width) } }
+                                        }
                                     }
                                 }
                             }
                         }
+                        .frame(width: part.width, alignment: .leading)
                     }
                 }
             }
@@ -110,12 +119,25 @@ struct DeckGallery: View {
                 .disabled(!canChange)
                 DeckMoveItems(model: model, state: state, card: line.card)
             }
-            // The ring over the neighbours.
-            .zIndex(line.selection != nil && line.id == state.selected?.id ? 1 : 0)
     }
+
+    private func isSelected(_ line: DeckLine) -> Bool { line.selection != nil && line.id == state.selected?.id }
 
     private func step(_ card: DeckCard, by delta: Int) {
         model.stepDeckCard(card, by: delta, game: state.gameID, deck: state.deckID)
+    }
+}
+
+/// Around what is seen of the selected card.
+private struct DeckGalleryRing: View {
+    let cardWidth: CGFloat
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: Theme.deckCardRadius(width: cardWidth) + Theme.selectionRing)
+            .strokeBorder(Theme.text, lineWidth: Theme.selectionRing)
+            .padding(-Theme.selectionRing)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
@@ -159,10 +181,18 @@ private struct DeckGalleryCard: View {
     let step: ((Int) -> Void)?
 
     @Environment(AppModel.self) private var model
-    @State private var picture: CGImage?
+    @State private var loaded: (url: URL, picture: CGImage)?
+
+    private var url: URL? { line.shown.flatMap { CardImage.url(for: $0, model: model) } }
+    private var pictureSize: PictureSize { strip == nil ? .tile : .pile }
+
+    /// From memory in the first frame: a card that moves to another pile is a new view.
+    private var picture: CGImage? {
+        guard let url else { return nil }
+        return loaded?.url == url ? loaded?.picture : CardImage.cached(at: url, size: pictureSize)
+    }
 
     var body: some View {
-        let url = line.shown.flatMap { CardImage.url(for: $0, model: model) }
         cell
             .help(line.name)
             .accessibilityLabel(DeckPage.accessibilityText(line))
@@ -174,25 +204,23 @@ private struct DeckGalleryCard: View {
                 }
             }
             .task(id: url) {
-                picture = nil
-                guard let url, let loaded = await CardImage.picture(at: url, size: strip == nil ? .tile : .pile, model: model),
-                      !Task.isCancelled else { return }
-                picture = loaded
+                guard let url, let picture = await CardImage.picture(at: url, size: pictureSize, model: model), !Task.isCancelled else { return }
+                loaded = (url, picture)
             }
     }
 
     @ViewBuilder private var cell: some View {
         if let selection = line.selection {
-            SelectableCell(selection: selection, selected: $selected) { face(isSelected: selection.id == selected?.id) }
+            SelectableCell(selection: selection, selected: $selected) { face }
         } else {
-            face(isSelected: false)
+            face
                 .accessibilityElement(children: .ignore)
         }
     }
 
     private var isMissing: Bool { DeckPage.missingText(line) != nil }
 
-    private func face(isSelected: Bool) -> some View {
+    private var face: some View {
         let radius = Theme.deckCardRadius(width: min(size.width, size.height))
         let seen = isCovered ? strip ?? size.height : size.height
         return art
@@ -203,13 +231,6 @@ private struct DeckGalleryCard: View {
             .clipShape(RoundedRectangle(cornerRadius: radius))
             .frame(width: size.width, height: seen, alignment: .top)
             .overlay { labels.opacity(isFaded ? Theme.fadedOpacity : 1) }
-            .overlay {
-                if isSelected {
-                    RoundedRectangle(cornerRadius: radius + Theme.selectionRing)
-                        .strokeBorder(Theme.text, lineWidth: Theme.selectionRing)
-                        .padding(-Theme.selectionRing)
-                }
-            }
             .contentShape(Rectangle())
     }
 
@@ -228,18 +249,18 @@ private struct DeckGalleryCard: View {
                 .frame(height: strip)
             }
             .padding(.leading, 8)
-            .padding(.trailing, 5)
+            .padding(.trailing, Theme.deckLabelInset)
             .frame(maxHeight: .infinity, alignment: .top)
         } else {
             ZStack(alignment: .bottomTrailing) {
                 name(lines: 3, font: Theme.labelFont)
-                    .padding(5)
+                    .padding(Theme.deckLabelInset)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 if let missing = DeckPage.missingText(line) {
                     label(size.width < 80 ? "missing" : missing, Theme.riskText)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                if let count { label(count, Theme.text).padding(4) }
+                if let count { label(count, Theme.text).padding(Theme.deckLabelInset) }
             }
         }
     }
@@ -251,9 +272,8 @@ private struct DeckGalleryCard: View {
             .foregroundStyle(Theme.ground)
             .lineLimit(1)
             .fixedSize()
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1.5)
-            .background(color, in: RoundedRectangle(cornerRadius: 4))
+            .padding(Theme.deckLabelPadding)
+            .background(color, in: RoundedRectangle(cornerRadius: Theme.deckLabelRadius))
     }
 
     /// Only on a card without its picture.

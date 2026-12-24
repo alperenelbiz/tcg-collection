@@ -106,13 +106,20 @@ struct CardImage: View {
 
     /// From memory, else from `PictureStore`, decoded; nil when there is none.
     static func picture(at url: URL, size: PictureSize, model: AppModel) async -> CGImage? {
-        let pixels = size.maxPixels
-        let key = "\(url.absoluteString)@\(pixels)" as NSString
-        if let hit = cache.object(forKey: key) { return hit.image }
-        guard let data = await model.pictures.data(for: url), let decoded = await decode(data, maxPixels: pixels) else { return nil }
-        cache.setObject(Entry(decoded.image), forKey: key, cost: cost(of: decoded.image))
+        if let hit = cached(at: url, size: size) { return hit }
+        guard let data = await model.pictures.data(for: url), let decoded = await decode(data, maxPixels: size.maxPixels) else { return nil }
+        cache.setObject(Entry(decoded.image), forKey: key(url, size), cost: cost(of: decoded.image))
         return decoded.image
     }
+
+    /// Only from memory: for a view's first frame.
+    static func cached(at url: URL, size: PictureSize) -> CGImage? { cache.object(forKey: key(url, size))?.image }
+
+    #if DEBUG
+    static func forgetPictures() { cache.removeAllObjects() }
+    #endif
+
+    private static func key(_ url: URL, _ size: PictureSize) -> NSString { "\(url.absoluteString)@\(size.maxPixels)" as NSString }
 
     /// Off the main actor and off the `PictureStore` actor.
     @concurrent private nonisolated static func decode(_ data: Data, maxPixels: Int) async -> DecodedPicture? {
