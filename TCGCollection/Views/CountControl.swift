@@ -17,7 +17,7 @@ struct CountControl: View {
     /// What VoiceOver reads for `−` and `+`; nil: "Remove one <label>", "Add one <label>".
     let spoken: (remove: String, add: String)?
     let font: Font
-    /// The card panel on the Mac: `−` and `+` apart, each on its own field, the number between them on the ground.
+    /// The card panel: `−` and `+` apart, each on its own field, the number between them on the ground.
     let isApart: Bool
     let set: (Int) -> Void
 
@@ -81,17 +81,20 @@ struct CountControl: View {
                 joined(symbol, to: value)
             }
             #else
-            joined(symbol, to: value)
+            Button { set(value) } label: { Text(symbol) }
+                .buttonStyle(StepStyle(isApart: isApart))
             #endif
         }
         .accessibilityLabel(name)
         .accessibilityIdentifier(identifier)
     }
 
+    #if os(macOS)
     private func joined(_ symbol: String, to value: Int) -> some View {
         Button { set(value) } label: { Text(symbol) }
             .buttonStyle(StepStyle())
     }
+    #endif
 }
 
 #if os(iOS)
@@ -103,8 +106,11 @@ extension EnvironmentValues {
 #endif
 
 /// A `−` or `+` of `CountControl`: the symbol in `text` on the field, `faint` when disabled, dimmed while pressed. No fill
-/// of its own and no accent: the field is the control.
+/// of its own and no accent: the field is the control. The iPhone's card sheet (`isApart`): a field in each touch target.
 private struct StepStyle: ButtonStyle {
+    #if os(iOS)
+    var isApart = false
+    #endif
     @Environment(\.isEnabled) private var isEnabled
     #if os(iOS)
     @Environment(\.touchTarget) private var target
@@ -116,6 +122,13 @@ private struct StepStyle: ButtonStyle {
             .opacity(configuration.isPressed ? 0.6 : 1)
             #if os(iOS)
             .frame(width: target, height: target)
+            .background {
+                if isApart {
+                    RoundedRectangle(cornerRadius: Theme.sheetButtonRadius)
+                        .fill(Theme.raised)
+                        .frame(width: Theme.sheetStepWidth, height: Theme.sheetStepHeight)
+                }
+            }
             #else
             .frame(width: CountControl.stepWidth, height: CountControl.height)
             #endif
