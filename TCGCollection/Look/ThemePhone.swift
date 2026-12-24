@@ -10,6 +10,6 @@ extension Theme {
     static let sheetStepHeight: CGFloat = 36
     static let sheetButtonRadius: CGFloat = 8
     /// Above its first line: the grabber's room.
-    static let sheetTop: CGFloat = 16
+    static let sheetTop: CGFloat = 14
 }
 #endif

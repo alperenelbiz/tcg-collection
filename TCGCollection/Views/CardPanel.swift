@@ -116,7 +116,7 @@ struct CardPanel: View {
             if pinsButtons {
                 buttons(printings, locked: locked != nil)
                     .padding(.horizontal, Theme.margin)
-                    .padding(.vertical, Theme.lineGap)
+                    .padding(.top, Theme.lineGap * 2)
                     .background(Theme.surface)
             }
             #endif
@@ -156,19 +156,27 @@ struct CardPanel: View {
                         .padding(.bottom, Theme.lineGap * 2)
                 }
                 title
-                facts(printings, locked: locked)
+                if typeSize.isAccessibilitySize {
+                    placeAndPrice(printings)
+                    printingMenu(printings, locked: locked)
+                } else {
+                    facts(printings, locked: locked)
+                }
             }
         } else {
             HStack(alignment: .top, spacing: Theme.margin) {
                 smallPicture
                 VStack(alignment: .leading, spacing: Theme.lineGap) {
                     HStack(alignment: .top, spacing: Theme.lineGap * 2) {
-                        title
-                            .lineLimit(3)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        VStack(alignment: .leading, spacing: Theme.lineGap) {
+                            title
+                                .lineLimit(3)
+                            placeAndPrice(printings)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         closeButton
                     }
-                    facts(printings, locked: locked)
+                    printingMenu(printings, locked: locked)
                 }
             }
         }
@@ -190,7 +198,20 @@ struct CardPanel: View {
             .accessibilityIdentifier("card-panel-close")
     }
 
-    /// The set and the number, the printings, the price: in one line where they fit whole.
+    /// Under each other, on one left edge.
+    @ViewBuilder private func placeAndPrice(_ printings: [ProductRecord]?) -> some View {
+        fittingPlace(printings)
+        if let price = Self.price(selection, prices: model.prices) { priceText(price) }
+    }
+
+    private func fittingPlace(_ printings: [ProductRecord]?) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) { place(printings, isWhole: true) }
+            VStack(alignment: .leading, spacing: 0) { place(printings, isWhole: false) }
+        }
+    }
+
+    /// Under the large picture: the set and the number, the printings, the price; in one line where they fit whole.
     private func facts(_ printings: [ProductRecord]?, locked: Bool) -> some View {
         let price = Self.price(selection, prices: model.prices)
         return ViewThatFits(in: .horizontal) {
@@ -201,10 +222,7 @@ struct CardPanel: View {
                 if let price { priceText(price).fixedSize() }
             }
             VStack(alignment: .leading, spacing: Theme.lineGap) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 0) { place(printings, isWhole: true) }
-                    VStack(alignment: .leading, spacing: 0) { place(printings, isWhole: false) }
-                }
+                fittingPlace(printings)
                 HStack(spacing: Theme.deckRowGap) {
                     printingMenu(printings, locked: locked)
                     Spacer(minLength: 0)
