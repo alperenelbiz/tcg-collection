@@ -15,5 +15,7 @@ extension Theme {
     static let setRowWideWidth: CGFloat = 460
     /// What the title of a page pushed on a list leaves for the system's Back.
     static let backWidth: CGFloat = 32
+    /// How far a cell's control reaches under it (`PointerControl`).
+    static let pointerControlReach: CGFloat = 5
 }
 #endif
