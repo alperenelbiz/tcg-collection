@@ -66,6 +66,8 @@ final class CollectionListPhoneTests: PhoneUITestCase {
         XCTAssertFalse(element(app, "card-panel").exists, "+ selected the card")
         minus.tap(); minus.tap()
         XCTAssertTrue(waitUntil(timeout: 10) { !self.cell(app, Self.foil).exists })
+        // The message takes no tap for a second after a change.
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
         app.buttons["change-message-undo"].firstMatch.tap()
         XCTAssertTrue(waitUntil(timeout: 10) { self.cell(app, Self.foil).exists }, "Undo did not bring the row back")
         cell(app, Self.normal).tap()

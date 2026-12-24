@@ -117,8 +117,9 @@ extension SelectionHostTests {
         state.path = NavigationPath()
         try await Task.sleep(for: .seconds(1))
         try await click(row: 2, host)
+        let keys = "key window \(host.window.isKeyWindow), \(NSApp.keyWindow == nil ? "none" : "one"), \(String(describing: host.window.firstResponder))"
         await host.down()
-        #expect(state.selectedKey == Self.kaisa)
+        #expect(state.selectedKey == Self.kaisa, "\(keys)")
         await host.press("\r", code: 36)
         #expect(await soon { state.path.count == 1 }, "Return opened nothing")
     }
