@@ -179,7 +179,8 @@ final class DeckPanelPhoneTests: PhoneUITestCase {
         XCTAssertTrue(waitUntil(timeout: 5) { !missing.isSelected })
         missing.tap()
         let minus = app.buttons["deck-cell-minus-kai sa rebel-main"].firstMatch
-        for _ in 0..<4 where !minus.isHittable || minus.frame.maxY > app.tabBars.firstMatch.frame.minY {
+        // 70 pt over the tab bar: from a second after the first tap the message there takes the second one.
+        for _ in 0..<4 where !minus.isHittable || minus.frame.maxY > app.tabBars.firstMatch.frame.minY - 70 {
             element(app, "deck-screen").swipeUp(velocity: .slow)
         }
         for _ in 0..<2 { tapWhenReady(app, "deck-cell-minus-kai sa rebel-main") }
