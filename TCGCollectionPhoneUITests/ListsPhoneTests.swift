@@ -182,7 +182,7 @@ final class ListsPhoneTests: PhoneUITestCase {
         shot("lists-04-share")
         // The sheet's own close button (an "×", label "Close").
         let close = app.buttons["Close"].firstMatch
-        XCTAssertTrue(close.exists, "no Close on the share sheet")
+        XCTAssertTrue(close.waitForExistence(timeout: 10), "no Close on the share sheet")
         close.tap()
         XCTAssertTrue(waitUntil(timeout: 10) { !share.exists }, "the share sheet did not close")
         XCTAssertTrue(element(app, "wanted-more").waitForExistence(timeout: 5))
