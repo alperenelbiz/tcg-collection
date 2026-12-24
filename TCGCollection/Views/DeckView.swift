@@ -434,6 +434,8 @@ final class DeckScreenState {
     let join = DeckJoin()
     /// The button of the summary that is pressed in; the other cards are faded.
     var focus: DeckFocus?
+    /// The headings folded on the deck page (`DeckHeading.id`).
+    var folded: Set<String> = []
     /// The iPhone's deck panel in "Add cards" shows the whole deck.
     var panelOpen = false
     /// The iPhone: the deck page's own search has the keyboard.

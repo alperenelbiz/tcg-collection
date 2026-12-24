@@ -196,13 +196,16 @@ nonisolated enum DeckMaths {
         return CollectionRules.cheapestPrinting(printings, price: price)
     }
 
-    /// Name, then card key, both ignoring case, then the deck's order.
+    /// By name, then the deck's order.
     private static func byName(_ a: (Int, DeckLine), _ b: (Int, DeckLine)) -> Bool {
-        for (x, y) in [(a.1.name, b.1.name), (a.1.card.cardKey, b.1.card.cardKey)] {
-            let order = x.caseInsensitiveCompare(y)
-            if order != .orderedSame { return order == .orderedAscending }
-        }
-        return a.0 < b.0
+        let order = nameOrder(a.1, b.1)
+        return order == .orderedSame ? a.0 < b.0 : order == .orderedAscending
+    }
+
+    /// Name, then card key, both ignoring case.
+    static func nameOrder(_ a: DeckLine, _ b: DeckLine) -> ComparisonResult {
+        let names = a.name.caseInsensitiveCompare(b.name)
+        return names == .orderedSame ? a.card.cardKey.caseInsensitiveCompare(b.card.cardKey) : names
     }
 
     /// The deck's missing copies (D6): per card with a printing that is not basic, `max(0, use − owned)`.
