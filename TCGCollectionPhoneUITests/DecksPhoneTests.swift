@@ -412,7 +412,7 @@ final class DecksPhoneTests: PhoneUITestCase {
         element(app, "deck-screen").swipeDown()
         XCTAssertTrue(waitUntil(timeout: 5) { !bar.exists }, "the name stayed in the bar")
         choose(app, "deck-view-gallery", in: "deck-tools-view")
-        XCTAssertTrue(element(app, "deck-section-main").firstMatch.waitForExistence(timeout: 5), "no gallery")
+        XCTAssertTrue(element(app, "deck-section-main|Units").firstMatch.waitForExistence(timeout: 5), "no gallery")
         shot("deck-page-06-gallery")
     }
 

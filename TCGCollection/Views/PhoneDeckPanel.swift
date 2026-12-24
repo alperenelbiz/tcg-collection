@@ -200,7 +200,7 @@ private struct DeckPanelCards: View {
                         .padding(.bottom, Theme.lineGap * 2)
                     ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
                         if index > 0 { RuleLine() }
-                        DeckSectionBlock(section: section, warning: section.warning, mode: .list) { _ in EmptyView() } row: { line in
+                        DeckSectionBlock(section: section, warning: section.warning) { line in
                             DeckListRow(line: line, format: format, canChange: true,
                                         // Under the card sheet the buttons are scrolled away.
                                         isFaded: summary.fades(line, focus: model.cardSheet == nil ? state.focus : nil), selected: Bindable(state.search).selected) {

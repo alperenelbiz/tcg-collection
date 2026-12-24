@@ -1,6 +1,6 @@
 import CoreGraphics
 
-/// The Mac's deck gallery of the other games: every card whole, in pictures of one size, the headings beside each other where
+/// The deck gallery of the other games: every card whole, in pictures of one size, the headings beside each other where
 /// they fit. Pure.
 nonisolated enum DeckGrid {
     static let minWidth: CGFloat = 66

@@ -28,5 +28,14 @@ extension Theme {
     static let deckRowSpacing: CGFloat = 8
     /// How far a selected row's fill goes past its texts.
     static let deckRowInset: CGFloat = 8
+
+    /// The deck's gallery: what is seen of a covered card, a touch target; the rest as on the Mac.
+    static let deckPileMinStrip: CGFloat = 44
+    static func deckCardRadius(width: CGFloat) -> CGFloat { (width * 0.045).rounded() }
+    static let missingShade: Double = 0.45
+    static let deckLabelRadius: CGFloat = 4
+    static let deckLabelPadding = EdgeInsets(top: 1.5, leading: 5, bottom: 1.5, trailing: 5)
+    static let deckLabelInset: CGFloat = 5
+    static let deckLabelFont = Font.caption.weight(.semibold)
 }
 #endif

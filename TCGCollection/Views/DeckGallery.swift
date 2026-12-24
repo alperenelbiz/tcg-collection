@@ -1,18 +1,46 @@
-#if os(macOS)
 import SwiftUI
 
-/// The Mac's deck as pictures: piles in a game whose cards are known by their title strip, else a grid. A press selects a
-/// card: the card panel shows it large. The counts change there, with `+` and `-`, and in the context menu.
+#if os(iOS)
+/// The page scrolls through a hundred cards: only the headings in sight are made.
+private typealias PageStack = LazyVStack
+#else
+private typealias PageStack = VStack
+#endif
+
+/// The deck as pictures: piles in a game whose cards are known by their title strip, else a grid. A press selects a card: the
+/// card panel (the iPhone's card sheet) shows it large. The counts change there, on the Mac with `+` and `-`, and in the
+/// context menu. The iPhone's stands in `PhoneDeckPage`'s scroll view, which also follows the selection.
 struct DeckGallery: View {
     let headings: [DeckHeading]
     let game: GameDefinition
     @Bindable var state: DeckScreenState
+    #if os(macOS)
     let canChange: Bool
+    #endif
     /// The header looks at other cards.
     let isFaded: (DeckLine) -> Bool
 
     @Environment(AppModel.self) private var model
 
+    #if os(iOS)
+    @State private var width: CGFloat = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear.frame(height: 0).accessibilityHidden(true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            if width > 0 {
+                if let strip = game.titleStrip {
+                    piles(DeckPiles.columns(headings, width: width, shape: game.cardShape, strip: strip, minStrip: Theme.deckPileMinStrip))
+                } else {
+                    grid(DeckGrid.layout(headings, width: width, shape: game.cardShape))
+                }
+            }
+        }
+        .padding(.horizontal, Theme.margin)
+        .padding(.top, 8)
+    }
+    #else
     var body: some View {
         GeometryReader { geometry in
             let width = geometry.size.width - 2 * Theme.deckMargin
@@ -37,18 +65,20 @@ struct DeckGallery: View {
         // `+` and `-` are the deck's here (`DeckWorkspace`).
         .followsSelection(headings.flatMap(\.lines), selected: $state.selected, changesOwned: false, next: next) { $0.selection }
     }
+    #endif
 
     private func piles(_ layout: DeckPiles.Layout) -> some View {
         HStack(alignment: .top, spacing: Theme.deckPileColumnGap) {
             ForEach(layout.columns.indices, id: \.self) { column in
-                VStack(alignment: .leading, spacing: Theme.deckPileGap) {
+                PageStack(alignment: .leading, spacing: Theme.deckPileGap) {
                     ForEach(layout.columns[column]) { pile in
                         VStack(alignment: .leading, spacing: 0) {
                             title(pile)
                                 .frame(width: layout.columnWidth, height: Theme.deckGalleryHeading, alignment: .top)
                             // Each card over the lower end of the one before it.
                             ForEach(pile.heading.lines[pile.lines]) { line in
-                                card(line, size: layout.card, strip: layout.strip, isCovered: line.id != pile.heading.lines[pile.lines].last?.id)
+                                card(line, size: layout.card, title: layout.title,
+                                     seen: line.id == pile.heading.lines[pile.lines].last?.id ? nil : layout.strip)
                             }
                         }
                         // Over the cards beside it, which it touches; the card itself stays under the next one.
@@ -61,7 +91,7 @@ struct DeckGallery: View {
                         }
                     }
                 }
-                .frame(width: layout.columnWidth, alignment: .topLeading)
+                .frame(width: layout.columnWidth, height: layout.height(of: column), alignment: .topLeading)
             }
         }
     }
@@ -71,7 +101,12 @@ struct DeckGallery: View {
             DeckGalleryTitle(heading: pile.heading, isSpread: true)
         } else if pile.isNamed {
             Text("\(pile.heading.name), continued")
+                #if os(iOS)
+                .font(Theme.panelFont)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                #else
                 .font(Theme.sectionFont)
+                #endif
                 .foregroundStyle(Theme.muted)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -81,7 +116,7 @@ struct DeckGallery: View {
     }
 
     private func grid(_ layout: DeckGrid.Layout) -> some View {
-        VStack(alignment: .leading, spacing: Theme.deckGalleryGap) {
+        PageStack(alignment: .leading, spacing: Theme.deckGalleryGap) {
             ForEach(layout.bands, id: \.first?.heading.id) { band in
                 HStack(alignment: .top, spacing: Theme.deckTileHeadingGap) {
                     ForEach(band, id: \.heading.id) { part in
@@ -106,9 +141,21 @@ struct DeckGallery: View {
         }
     }
 
-    private func card(_ line: DeckLine, size: CGSize, strip: CGFloat? = nil, isCovered: Bool = false) -> some View {
-        DeckGalleryCard(line: line, size: size, strip: strip, isCovered: isCovered, isFaded: isFaded(line), selected: $state.selected,
-                        step: canChange ? { step(line.card, by: $0) } : nil)
+    /// `title`: the height of a card's title in a pile; `seen`: of a covered card.
+    private func card(_ line: DeckLine, size: CGSize, title: CGFloat? = nil, seen: CGFloat? = nil) -> some View {
+        #if os(iOS)
+        let edits = DeckLineEdits(model: model, state: state, card: line.card)
+        return DeckGalleryCard(line: line, size: size, title: title, seen: seen, isFaded: isFaded(line), selected: $state.selected)
+            .accessibilityActions { edits.actions }
+            .contextMenu { edits.items }
+        #else
+        DeckGalleryCard(line: line, size: size, title: title, seen: seen, isFaded: isFaded(line), selected: $state.selected)
+            .accessibilityActions {
+                if canChange {
+                    if line.card.count < DeckRules.maxCount { Button("Add one copy") { step(line.card, by: 1) } }
+                    Button("Remove one copy") { step(line.card, by: -1) }
+                }
+            }
             .contextMenu {
                 Group {
                     Button("Add one copy") { step(line.card, by: 1) }
@@ -119,13 +166,16 @@ struct DeckGallery: View {
                 .disabled(!canChange)
                 DeckMoveItems(model: model, state: state, card: line.card)
             }
+        #endif
     }
 
     private func isSelected(_ line: DeckLine) -> Bool { line.selection != nil && line.id == state.selected?.id }
 
+    #if os(macOS)
     private func step(_ card: DeckCard, by delta: Int) {
         model.stepDeckCard(card, by: delta, game: state.gameID, deck: state.deckID)
     }
+    #endif
 }
 
 /// Around what is seen of the selected card.
@@ -157,7 +207,13 @@ private struct DeckGalleryTitle: View {
                 .monospacedDigit()
                 .layoutPriority(1)
         }
+        #if os(iOS)
+        .font(Theme.panelFont)
+        // As high as the layout's titles (`Theme.deckGalleryHeading`).
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        #else
         .font(Theme.bodyFont)
+        #endif
         .lineLimit(1)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
@@ -171,20 +227,18 @@ private struct DeckGalleryCard: View {
     let line: DeckLine
     /// Of the whole card.
     let size: CGSize
-    /// In a pile: the height of the title strip.
-    let strip: CGFloat?
-    /// Only its strip is seen.
-    let isCovered: Bool
+    /// In a pile: the height of its title.
+    let title: CGFloat?
+    /// How much is seen of a covered card; nil for a whole one.
+    let seen: CGFloat?
     let isFaded: Bool
     @Binding var selected: CardSelection?
-    /// Nil while the deck cannot change.
-    let step: ((Int) -> Void)?
 
     @Environment(AppModel.self) private var model
     @State private var loaded: (url: URL, picture: CGImage)?
 
     private var url: URL? { line.shown.flatMap { CardImage.url(for: $0, model: model) } }
-    private var pictureSize: PictureSize { strip == nil ? .tile : .pile }
+    private var pictureSize: PictureSize { title == nil ? .tile : .pile }
 
     /// From memory in the first frame: a card that moves to another pile is a new view.
     private var picture: CGImage? {
@@ -194,15 +248,11 @@ private struct DeckGalleryCard: View {
 
     var body: some View {
         cell
+            #if os(macOS)
             .help(line.name)
+            #endif
             .accessibilityLabel(DeckPage.accessibilityText(line))
             .accessibilityIdentifier("deck-cell-\(line.card.cardKey)-\(line.card.section)")
-            .accessibilityActions {
-                if let step {
-                    if line.card.count < DeckRules.maxCount { Button("Add one copy") { step(1) } }
-                    Button("Remove one copy") { step(-1) }
-                }
-            }
             .task(id: url) {
                 guard let url, let picture = await CardImage.picture(at: url, size: pictureSize, model: model), !Task.isCancelled else { return }
                 loaded = (url, picture)
@@ -222,47 +272,69 @@ private struct DeckGalleryCard: View {
 
     private var face: some View {
         let radius = Theme.deckCardRadius(width: min(size.width, size.height))
-        let seen = isCovered ? strip ?? size.height : size.height
+        let height = seen ?? size.height
         return art
             .frame(width: size.width, height: size.height)
             // A covered card goes on under the round corners of the next one.
-            .frame(height: isCovered ? seen + radius : seen, alignment: .top)
+            .frame(height: seen.map { $0 + radius } ?? height, alignment: .top)
             .overlay { Theme.ground.opacity(isFaded ? 1 - Theme.fadedOpacity : isMissing && picture != nil ? Theme.missingShade : 0) }
             .clipShape(RoundedRectangle(cornerRadius: radius))
-            .frame(width: size.width, height: seen, alignment: .top)
+            .frame(width: size.width, height: height, alignment: .top)
             .overlay { labels.opacity(isFaded ? Theme.fadedOpacity : 1) }
+            #if os(iOS)
+            .contentShape([.interaction, .accessibility, .contextMenuPreview], Rectangle())
+            #else
             .contentShape(Rectangle())
+            #endif
     }
 
     @ViewBuilder private var labels: some View {
         let count = line.card.count > 1 ? "×\(line.card.count)" : nil
-        if let strip {
+        if let title {
             // On a whole card the labels are under the strip, so that its cost is seen.
-            let name = name(lines: 1, font: Theme.deckLabelFont).frame(maxWidth: .infinity, minHeight: strip, alignment: .leading)
+            let name = name(lines: 1, font: Theme.deckLabelFont).frame(maxWidth: .infinity, minHeight: title, alignment: .leading)
             VStack(alignment: .trailing, spacing: 0) {
-                if !isCovered { name.frame(height: strip) }
+                if seen == nil { name.frame(height: title) }
                 HStack(spacing: 4) {
-                    if isCovered { name } else { Spacer(minLength: 0) }
+                    if seen != nil { name } else { Spacer(minLength: 0) }
                     if isMissing { label(line.price.map { CardFacts.priceText($0) } ?? "missing", Theme.riskText) }
                     if let count { label(count, Theme.text) }
                 }
-                .frame(height: strip)
+                .frame(height: title)
             }
             .padding(.leading, 8)
             .padding(.trailing, Theme.deckLabelInset)
             .frame(maxHeight: .infinity, alignment: .top)
+            #if os(iOS)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            #endif
         } else {
             ZStack(alignment: .bottomTrailing) {
                 name(lines: 3, font: Theme.labelFont)
                     .padding(Theme.deckLabelInset)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 if let missing = DeckPage.missingText(line) {
-                    label(size.width < 80 ? "missing" : missing, Theme.riskText)
+                    missingLabel(missing)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 if let count { label(count, Theme.text).padding(Theme.deckLabelInset) }
             }
+            #if os(iOS)
+            .dynamicTypeSize(...(size.width < 80 ? DynamicTypeSize.xLarge : .xxxLarge))
+            #endif
         }
+    }
+
+    private func missingLabel(_ text: String) -> some View {
+        #if os(iOS)
+        // How wide it is follows the text size.
+        ViewThatFits(in: .horizontal) {
+            label(text, Theme.riskText)
+            label("missing", Theme.riskText)
+        }
+        #else
+        label(size.width < 80 ? "missing" : text, Theme.riskText)
+        #endif
     }
 
     private func label(_ text: String, _ color: Color) -> some View {
@@ -305,4 +377,3 @@ private struct DeckGalleryCard: View {
         }
     }
 }
-#endif

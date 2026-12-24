@@ -1,7 +1,6 @@
 import SwiftUI
 
-// The deck page (D8, D9): a gallery per section of the deck's format, with its count, its warning and its groups; a
-// `CountControl` under every cell. And the pure decisions of the page and of the sidebar's Decks section (`DeckPage`).
+// The deck page (D8, D9), and the pure decisions of the page and of the sidebar's Decks section (`DeckPage`).
 
 /// What a join of deck cards with the catalog read (`DeckJoin`): for the deck page, the cards of one deck; for the sidebar,
 /// the cards of every active deck of the game.
@@ -498,10 +497,9 @@ private struct DeckInspector: ViewModifier {
     func body(content: Content) -> some View { content.cardInspector($state.selected) }
 }
 
-/// One deck of the selected game (D8). The Mac: header, tools, rows or `DeckGallery`. The iPhone: `PhoneDeckPage` with tools and
-/// `PhoneDeckList`, or per section its title and count, and per group a small heading and `CardCell`s, each with a
-/// `CountControl` under it. A press on a cell's picture or name selects its card on the cell's shown printing (A18): the card panel shows its
-/// counts. A cell's context menu moves the card to another section of the format (D9). Warnings never block a
+/// One deck of the selected game (D8): header, tools, and its cards as rows or as `DeckGallery`; the iPhone's page is
+/// `PhoneDeckPage` with `PhoneDeckTools` and `PhoneDeckList`. A press on a card selects it on its shown printing (A18): the
+/// card panel shows its counts. A card's context menu moves it to another section of the format (D9). Warnings never block a
 /// change (spec 5.3).
 struct DeckView: View {
     @Environment(AppModel.self) private var model
@@ -734,7 +732,9 @@ struct DeckView: View {
         case .list:
             if let deck, let listed, let summary {
                 #if os(iOS)
-                sections(listed.sections, format: game.format(deck.format), summary: summary)
+                DeckGallery(headings: DeckArrange.headings(listed.sections, game: game, format: game.format(deck.format),
+                                                           grouping: model.deckGrouping, sort: model.deckSort),
+                            game: game, state: state) { summary.fades($0, focus: state.pageFocus) }
                 #else
                 DeckGallery(headings: DeckArrange.headings(listed.sections, game: game, format: game.format(deck.format),
                                                            grouping: model.deckGrouping, sort: model.deckSort),
@@ -744,46 +744,6 @@ struct DeckView: View {
                 #endif
             }
         }
-    }
-
-    #if os(iOS)
-    private func sections(_ sections: [DeckSectionView], format: DeckFormat, summary: DeckSummary) -> some View {
-        let canChange = model.library.canChange(game: state.gameID)
-        return VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(sections.filter { $0.count > 0 }.enumerated()), id: \.element.id) { index, section in
-                if index > 0 { RuleLine() }
-                // Its warning stands under the tools.
-                DeckSectionBlock(section: section, warning: nil, mode: .gallery) { line in
-                    cell(line, format: format, canChange: canChange, isFaded: summary.fades(line, focus: state.pageFocus))
-                } row: { _ in EmptyView() }
-            }
-        }
-        .padding(.horizontal, Theme.margin)
-        .padding(.top, 6)
-    }
-
-    /// D8: the cell, 8 pt, then one line with the card's count in its section (`−` at 1 takes the card out of the
-    /// section). The control is off while the game cannot change. The context menu moves the card (D9).
-    private func cell(_ line: DeckLine, format: DeckFormat, canChange: Bool, isFaded: Bool) -> some View {
-        let card = line.card, suffix = "\(card.cardKey)-\(card.section)"
-        return VStack(alignment: .leading, spacing: 8) {
-            DeckCell(line: line, selected: $state.selected)
-                .opacity(isFaded ? Theme.fadedOpacity : 1)
-                .accessibilityIdentifier("deck-cell-\(suffix)")
-            HStack(spacing: 8) {
-                // `+` is off at 999 or more (the clamp never lowers a count; `−` always works).
-                CountControl(count: card.count, label: "\(line.name), \(format.section(card.section)?.name ?? card.section)",
-                             maximum: DeckRules.maxCount, prefix: "deck-cell", key: suffix) { step(by: $0 - card.count, card: card) }
-                Spacer(minLength: 0)
-            }
-            .disabled(!canChange)
-        }
-        .contextMenu { DeckMoveItems(model: model, state: state, card: card) }
-    }
-    #endif
-
-    private func step(by delta: Int, card: DeckCard) {
-        model.stepDeckCard(card, by: delta, game: state.gameID, deck: state.deckID)
     }
 }
 
@@ -802,15 +762,12 @@ private struct PhoneDeckSelection: ViewModifier {
     }
 }
 
-/// One section of the deck page: its name (15 pt semibold) and `· <count>` in `muted`, its warning right of it in `muted`
-/// (a warning is not a risk), then per group a 12 pt `muted` heading and the group's cells or rows (A58); "No cards" for an
+/// One section of the deck in the iPhone's deck panel: its name (15 pt semibold) and `· <count>` in `muted`, its warning right
+/// of it in `muted` (a warning is not a risk), then per group a 12 pt `muted` heading and the group's rows; "No cards" for an
 /// empty one.
-struct DeckSectionBlock<Cell: View, Row: View>: View {
+struct DeckSectionBlock<Row: View>: View {
     let section: DeckSectionView
     let warning: String?
-    /// A58: a group's cards as gallery cells (`cell`) or as list rows (`row`, A57).
-    let mode: DeckViewMode
-    @ViewBuilder let cell: (DeckLine) -> Cell
     @ViewBuilder let row: (DeckLine) -> Row
 
     var body: some View {
@@ -839,51 +796,20 @@ struct DeckSectionBlock<Cell: View, Row: View>: View {
                     Text(group.name)
                         .font(Theme.lineFont)
                         .foregroundStyle(Theme.muted)
-                    switch mode {
-                    case .gallery:
-                        GalleryGrid(padded: false) {
-                            ForEach(group.lines) { line in cell(line) }
-                        }
-                    case .list:
-                        // A57: one row per card, a 1 pt rule between two rows; no zebra, no box.
-                        LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(Array(group.lines.enumerated()), id: \.element.id) { index, line in
-                                if index > 0 {
-                                    Theme.rule
-                                        .frame(height: 1)
-                                        .accessibilityHidden(true)
-                                }
-                                row(line)
+                    // A57: one row per card, a 1 pt rule between two rows; no zebra, no box.
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(group.lines.enumerated()), id: \.element.id) { index, line in
+                            if index > 0 {
+                                Theme.rule
+                                    .frame(height: 1)
+                                    .accessibilityHidden(true)
                             }
+                            row(line)
                         }
                     }
                 }
                 .padding(.top, 8)
             }
-        }
-    }
-}
-
-/// A deck cell (`CardCell`): the card's name, `×n` or `×n · 2 missing` and the shown printing's own price, on the shown
-/// printing's picture (A18: the chosen printing, else the one owned, else the cheapest). A press selects a card with a
-/// printing; a card without one (pending, or not in the catalog, D13) cannot be selected and takes no hover. The caller
-/// gives it its identifier.
-private struct DeckCell: View {
-    let line: DeckLine
-    @Binding var selected: CardSelection?
-
-    var body: some View {
-        let selection = line.selection, isSelected = selection != nil && selection?.id == selected?.id
-        let cell = CardCell(content: CellContent(product: line.shown, name: line.name, left: DeckPage.countText(line),
-                                                 price: line.shownPrice), selected: isSelected)
-        if let selection {
-            SelectableCell(selection: selection, selected: $selected) { cell }
-                .accessibilityLabel(DeckPage.accessibilityText(line))
-        } else {
-            cell
-                .allowsHitTesting(false)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(DeckPage.accessibilityText(line))
         }
     }
 }
