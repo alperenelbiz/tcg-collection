@@ -42,18 +42,16 @@ nonisolated struct TableSort: Hashable, Sendable {
         case .set:
             let ranks = Self.numberRanks(byName)
             let byNumber = TableSort(column: .number).ordered(byName) { ranks[$0.id] }
-            return ordered(byNumber) { Self.text($0.setText) }
-        case .type: return ordered(byName) { Self.text($0.typeText) }
-        case .finish: return ordered(byName) { Self.text($0.row.finish) }
+            return ordered(byNumber) { Column.set.text($0) }
+        case .type: return ordered(byName) { Column.type.text($0) }
+        case .finish: return ordered(byName) { Column.finish.text($0) }
         }
     }
-
-    private static func text(_ text: String) -> String? { text.isEmpty ? nil : text.lowercased() }
 
     /// Each entry's place by card number (`SetOrder`); none for an entry without a number.
     private static func numberRanks(_ entries: [CollectionEntry]) -> [PrintingKey: Int] {
         let numbered = entries.enumerated().compactMap { index, entry -> (number: String, name: String, id: Int)? in
-            guard let number = entry.product?.number, !number.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+            guard let number = entry.product?.number, Column.number.text(entry) != nil else { return nil }
             return (number, entry.name, index)
         }
         return Dictionary(SetOrder.sorted(numbered).enumerated().map { (entries[$0.element].id, $0.offset) },
@@ -69,5 +67,79 @@ nonisolated struct TableSort: Hashable, Sendable {
             default: a.place < b.place
             }
         }.map(\.entry)
+    }
+}
+
+/// Sorts a table again and again (every key in the search field) without comparing texts or card numbers each time: where
+/// an entry stands in a column is worked out once, for the whole list, until `key` changes (the catalog, the prices).
+/// Gives the order of `TableSort.sorted`.
+final class TableSorter {
+    private struct Place {
+        /// Equal for entries that say the same; nil for one without a value.
+        let value: Int?
+        /// Among the entries of one value.
+        let tie: Int
+    }
+
+    private var key: AnyHashable?
+    private var places: [TableSort.Column: [PrintingKey: Place]] = [:]
+    /// How often a column was worked out (the tests).
+    private(set) var reads = 0
+
+    /// `all`: the whole list, of which `entries` are a part.
+    func sorted(_ entries: [CollectionEntry], by sort: TableSort, of all: [CollectionEntry], for key: AnyHashable) -> [CollectionEntry] {
+        if key != self.key {
+            self.key = key
+            places = [:]
+        }
+        let up = sort.ascending
+        func order<Value: Comparable>(_ column: TableSort.Column, _ value: (CollectionEntry, Place) -> Value?) -> [CollectionEntry] {
+            let places = places(column, for: entries, of: all)
+            return entries.map { entry in
+                let place = places[entry.id] ?? Place(value: nil, tie: .max)
+                return (entry: entry, value: value(entry, place), tie: place.tie)
+            }.sorted { a, b in
+                switch (a.value, b.value) {
+                case let (x?, y?) where x != y: up ? x < y : x > y
+                case (.some, nil): true
+                case (nil, .some): false
+                default: a.tie < b.tie
+                }
+            }.map(\.entry)
+        }
+        switch sort.column {
+        case .owned: return order(.card) { entry, _ in entry.row.count }
+        case .price: return order(.card) { entry, _ in entry.price?.amount }
+        default: return order(sort.column) { _, place in place.value }
+        }
+    }
+
+    private func places(_ column: TableSort.Column, for entries: [CollectionEntry], of all: [CollectionEntry]) -> [PrintingKey: Place] {
+        if let known = places[column], entries.allSatisfy({ known[$0.id] != nil }) { return known }
+        reads += 1
+        var found: [PrintingKey: Place] = [:], last: String?, value = 0
+        for (index, entry) in TableSort(column: column).sorted(all).enumerated() {
+            let text = column.text(entry)
+            // Every entry of the Card and Number columns has a place of its own.
+            if text != last || column == .card || column == .number { value += 1 }
+            last = text
+            found[entry.id] = Place(value: text == nil ? nil : value, tie: index)
+        }
+        places[column] = found
+        return found
+    }
+}
+
+nonisolated extension TableSort.Column {
+    /// What an entry says in a column that a count or a price does not change; nil for nothing.
+    func text(_ entry: CollectionEntry) -> String? {
+        let text = switch self {
+        case .card, .owned, .price: entry.name
+        case .set: entry.setText
+        case .number: entry.product?.number.trimmingCharacters(in: .whitespaces) ?? ""
+        case .type: entry.typeText
+        case .finish: entry.row.finish
+        }
+        return text.isEmpty ? nil : text.lowercased()
     }
 }

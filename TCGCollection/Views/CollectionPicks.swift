@@ -31,8 +31,10 @@ extension CollectionScreenState {
     /// The table changed its selection.
     func tableSelected(_ new: Set<PrintingKey>, rows: [CollectionEntry], listed: CollectionContent, keepsHidden: Bool) {
         let ids = selectable(rows, listed)
-        // It drops a row that is gone; the screen keeps that card, as the gallery does.
-        if new.isEmpty, !ids.contains(where: { $0 == selectedKey || picks.ids.contains($0) }) { return }
+        // Not a person's choice: the table drops the rows that are gone (a filter, `-` on a last copy) from its selection.
+        // The screen keeps those cards, as the gallery does.
+        let old = picks.isEmpty ? Set([selectedKey].compactMap { $0 }) : picks.ids, inSight = old.intersection(rows.map(\.id))
+        if inSight != old, new == inSight { return }
         let chosen = new.intersection(ids)
         if chosen.isEmpty, !new.isEmpty { return }
         var now = picks
@@ -55,14 +57,14 @@ extension CollectionScreenState {
 #if os(macOS)
 extension CollectionScreenState {
     /// What a card's context menu acts on: all selected cards when it is one of them, else that card.
-    func menuCards(_ entry: CollectionEntry, shown: [CollectionEntry]) -> SelectedCards {
-        let picked = picks.ids.contains(entry.id) ? picked(in: shown) : nil
-        return SelectedCards(gameID: gameID, entries: picked ?? [entry])
+    /// `picked`: `picked(in:)`.
+    func menuCards(_ entry: CollectionEntry, picked: [CollectionEntry]?) -> SelectedCards {
+        SelectedCards(gameID: gameID, entries: picks.ids.contains(entry.id) ? picked ?? [entry] : [entry])
     }
 
     /// `+` and `-` while several cards are picked. False when they are not.
-    func changeAll(by delta: Int, shown: [CollectionEntry], model: AppModel) -> Bool {
-        guard let picked = picked(in: shown) else { return false }
+    func changeAll(by delta: Int, picked: [CollectionEntry]?, model: AppModel) -> Bool {
+        guard let picked else { return false }
         if model.library.canChange(game: gameID) { model.change(delta > 0 ? .addOne : .removeOne, picked, game: gameID) }
         return true
     }

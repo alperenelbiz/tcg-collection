@@ -56,4 +56,28 @@ struct TableSortTests {
         #expect(CollectionViewMode(stored: "rows") == .rows)
         #expect(CollectionViewMode.key == "collectionViewMode")
     }
+
+    /// The sorter gives the same order, for the whole list and a part of it, and works a column out once.
+    @MainActor @Test func theSorterSortsTheSame() {
+        let made = (0..<400).map { i in
+            entry(i, "Card \(i * 7919 % 50)", set: ["AA", "BB", ""][i % 3], number: i % 7 == 0 ? "" : "\(i * 31 % 90)/90",
+                  type: ["Unit", "Spell", ""][i / 5 % 3], finish: i % 2 == 0 ? "Foil" : "Normal", count: i % 5, price: i % 4 == 0 ? nil : Double(i % 9))
+        }
+        let part = made.filter { $0.row.productID % 3 != 1 }
+        for column in TableSort.Column.allCases {
+            let sorter = TableSorter()
+            for up in [true, false] {
+                let sort = TableSort(column: column, ascending: up)
+                for entries in [made, part] {
+                    #expect(sorter.sorted(entries, by: sort, of: made, for: 0).map(\.id) == sort.sorted(entries).map(\.id), "\(sort)")
+                }
+            }
+            #expect(sorter.reads == 1)
+            // A card it does not know, then other prices.
+            let new = made + [entry(999, "Card 7", set: "AA", number: "7")]
+            #expect(sorter.sorted(new, by: TableSort(column: column), of: new, for: 0).count == 401 && sorter.reads == 2)
+            _ = sorter.sorted(new, by: TableSort(column: column), of: new, for: 1)
+            #expect(sorter.reads == 3)
+        }
+    }
 }

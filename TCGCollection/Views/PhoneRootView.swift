@@ -260,7 +260,7 @@ private struct PhoneRootToolbar: ViewModifier {
 }
 
 extension View {
-    /// A50: the Collection tab's one control row, the switch "Collection / For Sale", above the screen's content.
+    /// A50: the Collection tab's one control row, the switch "Collection / For Sale" and the Collection's view, above the screen's content.
     func collectionSwitch() -> some View {
         safeAreaInset(edge: .top, spacing: 0) { CollectionSwitch() }
             // The switch and the tab say it already, and beside the game menu and three buttons the title was cut.
@@ -274,6 +274,17 @@ private struct CollectionSwitch: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        HStack(spacing: Theme.deckRowGap) {
+            screens
+            if model.screen != .forSale { CollectionViewSwitch() }
+        }
+        .frame(minHeight: CountControl.height)
+        .padding(.horizontal, Theme.margin)
+        .padding(.vertical, Theme.lineGap)
+        .background(Theme.ground)
+    }
+
+    private var screens: some View {
         Picker("Collection or For Sale", selection: Binding(get: { model.screen == .forSale ? Screen.forSale : .collection },
                                                             set: { model.screen = $0 })) {
             Text("Collection").tag(Screen.collection)
@@ -284,9 +295,6 @@ private struct CollectionSwitch: View {
         // Not the accent (the selected tab and a sheet's default button only), as the other segmented controls.
         .tint(Theme.faint)
         .accessibilityIdentifier("collection-switch")
-        .padding(.horizontal, Theme.margin)
-        .padding(.vertical, Theme.lineGap * 2)
-        .background(Theme.ground)
     }
 }
 

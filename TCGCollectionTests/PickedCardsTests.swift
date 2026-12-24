@@ -46,6 +46,21 @@ struct PickedCardsTests {
         #expect(picks.extend(to: 3, selected: 5, shown: [1, 3]) == 3); #expect(picks.isEmpty)
     }
 
+    /// The lead is always in sight: `+` never changes a card nobody sees.
+    @Test func takingAwayTheLastCardInSight() {
+        for lead in [1, 5] {
+            var picks = PickedCards<Int>()
+            _ = picks.toggle(5, selected: 1, shown: shown)
+            #expect(picks.toggle(1, selected: lead, shown: [1, 2]) == nil); #expect(picks.isEmpty)
+            _ = picks.toggle(5, selected: 1, shown: shown)
+            #expect(picks.replace(with: [], selected: lead, shown: [1, 2], keepsHidden: true) == nil); #expect(picks.isEmpty)
+        }
+        // The lead 5 is hidden, 2 goes: 1 leads.
+        var picks = PickedCards<Int>()
+        _ = picks.toggle(2, selected: 1, shown: shown); _ = picks.toggle(5, selected: 2, shown: shown)
+        #expect(picks.toggle(2, selected: 5, shown: [1, 2, 3]) == 1); #expect(picks.ids == [1, 5])
+    }
+
     @Test func theTablesOwnSelection() {
         var picks = PickedCards<Int>()
         #expect(picks.replace(with: [3], selected: nil, shown: shown, keepsHidden: false) == 3); #expect(picks.isEmpty)
@@ -81,8 +96,8 @@ struct PickedCardsTests {
         #expect(state.picked(in: all)?.map(\.row.productID) == [1, 2, 3])
         #expect(state.picked(in: Array(all[1...]))?.map(\.row.productID) == [2, 3])
         #expect(state.selection(in: Array(all[2...]))?.entries.map(\.row.productID) == [3])
-        #expect(state.menuCards(all[3], shown: all).entries.map(\.row.productID) == [4])
-        #expect(state.menuCards(all[1], shown: all).entries.count == 3)
+        #expect(state.menuCards(all[3], picked: state.picked(in: all)).entries.map(\.row.productID) == [4])
+        #expect(state.menuCards(all[1], picked: state.picked(in: all)).entries.count == 3)
         // Another single card ends it.
         state.selected = listed.selection(of: all[3], game: "riftbound")
         #expect(state.picks.isEmpty)
@@ -94,6 +109,9 @@ struct PickedCardsTests {
         state.tableSelected(keys(2), rows: all, listed: listed, keepsHidden: false)
         #expect(state.selectedKey == all[0].id, "a click on a pending row took the selection away")
         state.tableSelected(keys(1, 2, 3), rows: all, listed: listed, keepsHidden: false)
+        #expect(state.picks.ids == keys(1, 3))
+        // One of them gone, by a filter or its last copy: the table's own drop, not a person's choice.
+        state.tableSelected(keys(3), rows: [all[1], all[2]], listed: listed, keepsHidden: false)
         #expect(state.picks.ids == keys(1, 3))
         // The table drops rows that are gone; a click beside the rows is a person's.
         state.tableSelected([], rows: [all[1]], listed: listed, keepsHidden: false)

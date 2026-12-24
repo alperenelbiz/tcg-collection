@@ -48,13 +48,7 @@ struct CardCell: View {
                 .truncationMode(.tail)
                 .opacity(opacity)
                 .padding(.top, 7)
-            HStack(spacing: 4) {
-                if !content.left.isEmpty { Text(content.left).lineLimit(1) }
-                Spacer(minLength: 0)
-                Text(CardFacts.priceText(content.price))
-                    .lineLimit(1)
-                    .layoutPriority(1)
-            }
+            line
             .font(Theme.lineFont)
             .foregroundStyle(Theme.muted)
             .monospacedDigit()
@@ -70,5 +64,32 @@ struct CardCell: View {
         }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+    }
+
+    /// The count and the price. In one of the iPhone's three columns a long finish does not fit beside the price, and cut
+    /// off two finishes look the same: the price then goes under it.
+    @ViewBuilder private var line: some View {
+        #if os(iOS)
+        ViewThatFits(in: .horizontal) {
+            oneLine
+            VStack(alignment: .leading, spacing: 1) {
+                Text(content.left).lineLimit(2)
+                Text(CardFacts.priceText(content.price)).lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+        #else
+        oneLine
+        #endif
+    }
+
+    private var oneLine: some View {
+        HStack(spacing: 4) {
+            if !content.left.isEmpty { Text(content.left).lineLimit(1) }
+            Spacer(minLength: 0)
+            Text(CardFacts.priceText(content.price))
+                .lineLimit(1)
+                .layoutPriority(1)
+        }
     }
 }

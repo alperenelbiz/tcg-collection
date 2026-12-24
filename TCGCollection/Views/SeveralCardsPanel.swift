@@ -43,7 +43,7 @@ struct SeveralCardsPanel: View {
                             } label: { label("Add one of each to deck") }
                                 .menuStyle(.button)
                                 .menuIndicator(.hidden)
-                                .disabled(model.decksInPlay(game: game).isEmpty)
+                                .disabled(entries.allSatisfy { $0.product == nil } || model.decksInPlay(game: game).isEmpty)
                                 .accessibilityIdentifier("several-deck")
                         }
                         Button { model.change(.remove, entries, game: game) } label: {

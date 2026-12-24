@@ -6,6 +6,8 @@ import SwiftUI
 struct CollectionTable: View {
     let rows: [CollectionEntry]
     let listed: CollectionContent
+    /// The selected cards in sight when several are picked (`picked(in:)`).
+    let picked: [CollectionEntry]?
     @Bindable var state: CollectionScreenState
 
     @Environment(AppModel.self) private var model
@@ -13,6 +15,7 @@ struct CollectionTable: View {
     /// Where the selected row stands, or stood last: a card counted down to 0 leaves the table, and the next arrow goes on
     /// from there.
     @State private var place = 0
+    @FocusState private var focused: Bool
 
     var body: some View {
         ScrollViewReader { reader in
@@ -49,12 +52,13 @@ struct CollectionTable: View {
                 }))
             } primaryAction: { keys in
                 // Of several, the one touched last.
-                let key = keys.count == 1 ? keys.first : state.selectedKey.flatMap { keys.contains($0) ? $0 : nil }
+                let key = PickedCards.lead(of: keys, selected: state.selectedKey, shown: rows.map(\.id))
                 if let entry = rows.first(where: { $0.id == key }),
                    let selection = listed.selection(of: entry, game: state.gameID) {
                     openCardPage(selection.page)
                 }
             }
+            .focused($focused)
             .onKeyPress(phases: [.down, .repeat]) { press in handle(press, reader: reader) }
             .onChange(of: rows.firstIndex { $0.id == state.selectedKey }, initial: true) { _, index in
                 if let index { place = index }
@@ -68,7 +72,7 @@ struct CollectionTable: View {
         guard press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
         switch press.key {
         case .downArrow, .upArrow:
-            guard state.picks.isEmpty, let key = state.selectedKey, !rows.contains(where: { $0.id == key }),
+            guard let key = state.selectedKey, !rows.contains(where: { $0.id == key || state.picks.ids.contains($0.id) }),
                   let index = GridMove.index(fromLost: place, count: rows.count, press.key == .downArrow ? .down : .up),
                   let found = listed.selection(of: rows[index], game: state.gameID) else { return .ignored }
             state.selected = found
@@ -84,7 +88,7 @@ struct CollectionTable: View {
     }
 
     private func changeOwned(by delta: Int) -> KeyPress.Result {
-        if state.changeAll(by: delta, shown: rows, model: model) { return .handled }
+        if state.changeAll(by: delta, picked: picked, model: model) { return .handled }
         guard let selected = state.selected, let key = state.selectedKey else { return .ignored }
         model.library.addCopies(delta, game: state.gameID, key: key, name: selected.savedName)
         return .handled
@@ -94,7 +98,9 @@ struct CollectionTable: View {
         Binding {
             state.picks.isEmpty ? Set([state.selectedKey].compactMap { $0 }) : state.picks.ids
         } set: { new in
-            let modifiers = NSApp.currentEvent?.modifierFlags ?? []
+            let event = NSApp.currentEvent, modifiers = event?.modifierFlags ?? []
+            // A click gives the table the keys, as it does in the gallery. The table did not always take them itself.
+            if let event, [.leftMouseDown, .leftMouseDragged, .leftMouseUp].contains(event.type) { Task { focused = true } }
             state.tableSelected(new, rows: rows, listed: listed, keepsHidden: modifiers.contains(.command))
         }
     }

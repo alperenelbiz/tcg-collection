@@ -228,6 +228,15 @@ struct GalleryGrid<Cells: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     #endif
 
+    /// The iPhone's cells differ in height (`CardCell`'s price under a long finish).
+    private static var alignment: Alignment? {
+        #if os(iOS)
+        .top
+        #else
+        nil
+        #endif
+    }
+
     private var width: CGFloat {
         #if os(iOS)
         typeSize.isAccessibilitySize ? Theme.largeTextCellMinWidth : minimum
@@ -237,7 +246,7 @@ struct GalleryGrid<Cells: View>: View {
     }
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: width), spacing: Theme.columnGap, alignment: alignment)],
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: width), spacing: Theme.columnGap, alignment: alignment ?? Self.alignment)],
                   spacing: Theme.rowGap) {
             cells
         }

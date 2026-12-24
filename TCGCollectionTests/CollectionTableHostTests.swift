@@ -167,6 +167,42 @@ extension SelectionHostTests {
         #expect(state.tableSort == TableSort(column: .number))
     }
 
+    /// Rows that a filter hides stay picked, in the table as in the gallery, and come back with it.
+    @Test(arguments: CollectionViewMode.allCases) func aFilterHidesPickedCards(_ mode: CollectionViewMode) async throws {
+        let (model, state, host) = try await collection(mode, inspector: true)
+        defer { host.window.close() }
+        if mode == .rows {
+            try await click(row: 0, host); try await click(row: 1, host, modifiers: .command)
+        } else {
+            await host.click(5, 590); await host.click(100, 160); await host.click(280, 160, modifiers: .command)
+        }
+        try #require(state.picks.ids == [Self.rune, Self.foil])
+        state.text = "calm"
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(state.picks.ids == [Self.rune, Self.foil], "the filter took them away")
+        await host.plus()
+        #expect(counts(model) == [4, 1, 2, 1], "a card that is not in sight")
+        state.text = ""
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(state.picks.ids == [Self.rune, Self.foil])
+        if mode == .rows { #expect(table(host)?.selectedRowIndexes == [0, 1]) }
+        // One card down to nothing leaves the other picked, and Undo brings both back.
+        await host.minus()
+        #expect(counts(model) == [3, 0, 2, 1])
+        #expect(state.picks.ids == [Self.rune, Self.foil])
+    }
+
+    /// The arrow goes on from the place of the cards that are gone.
+    @Test func anArrowAfterRemove() async throws {
+        let (model, state, host) = try await collection(.rows)
+        defer { host.window.close() }
+        try await click(row: 1, host); try await click(row: 2, host, modifiers: .shift)
+        model.change(.remove, state.picked(in: state.join.entries ?? []) ?? [], game: "riftbound")
+        try #require(await soon { table(host)?.numberOfRows == 2 })
+        await host.down()
+        #expect(state.selectedKey == Self.kaisa)
+    }
+
     /// The app's window at its smallest: with the sidebar and the panel nothing makes it grow.
     @Test func theWindowKeepsItsWidth() async throws {
         let model = try await model("riftbound", category: 89, screen: "collection", user: Self.user)
@@ -230,6 +266,17 @@ extension SelectionHostTests {
         }
         try await click(row: 0, host)
         #expect(state.selected.flatMap { $0.productID }.map { ($0 - 9_000_000) % 4 + 2 } == 2, "not sorted")
+        state.tableSort = TableSort(column: .number)
+        try await Task.sleep(for: .milliseconds(800))
+        let typing = try await longestBlock {
+            for text in ["c", "ca", "car", "card 1"] {
+                state.text = text
+                try await Task.sleep(for: .milliseconds(250))
+            }
+        }
+        #expect(state.sorter.reads <= 3)
+        state.text = ""
+        try await Task.sleep(for: .milliseconds(500))
         let whole = try #require(table(host))
         let all = try await longestBlock {
             whole.selectAll(nil)
@@ -237,7 +284,7 @@ extension SelectionHostTests {
         }
         #expect(state.picks.ids.count == 5000)
         let bulk = await longestBlock { await host.plus() }
-        print("table: 5000 rows, longest block: open \(opening), select \(selecting), + \(adding), sort \(sorting), "
+        print("table: 5000 rows, longest block: open \(opening), select \(selecting), + \(adding), sort \(sorting), search \(typing), "
               + "all \(all) (\(state.picks.ids.count) picked), + on them \(bulk)")
         #expect(model.library.undoName(game: "riftbound")?.menu == "Add One Each of 5000 Cards")
         #expect(opening < .seconds(8) && selecting < .seconds(4) && adding < .seconds(4), "\(opening) \(selecting) \(adding)")
