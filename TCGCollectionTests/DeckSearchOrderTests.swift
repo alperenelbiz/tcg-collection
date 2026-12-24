@@ -17,10 +17,12 @@ struct DeckSearchOrderTests {
         #expect(DeckSearchOrder.ranked(found, text: "  ").map(\.name) == found.map(\.name))
     }
 
-    @Test func anExactNameThatTheLimitCutOffIsPutFirst() {
-        let found = cards(["Adopt", "Adoption"]), opt = product(id: 9, game: "magic-the-gathering", name: "Opt")
-        #expect(DeckSearchOrder.with(exact: [opt], in: found).map(\.name) == ["Opt", "Adopt", "Adoption"])
-        #expect(DeckSearchOrder.with(exact: [found[1].cover], in: found) == found)
-        #expect(DeckSearchOrder.with(exact: [], in: found) == found)
+    @Test func theBestNamesOfTheWholeGameStandBeforeTheRest() {
+        let found = cards(["Adopt", "Adoption", "Optimal"])
+        let opt = [product(id: 9, game: "magic-the-gathering", name: "Opt"), product(id: 8, game: "magic-the-gathering", name: "Opt")]
+        let merged = DeckSearchOrder.merged(best: [opt, [found[2].cover]], rest: found)
+        #expect(merged.map(\.name) == ["Opt", "Optimal", "Adopt", "Adoption"])
+        #expect(merged[0].id == "opt" && merged[0].cover.productID == 9 && merged[0].productIDs == [9, 8])
+        #expect(DeckSearchOrder.merged(best: [], rest: found) == found)
     }
 }

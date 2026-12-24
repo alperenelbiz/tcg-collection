@@ -66,6 +66,20 @@ struct DeckSummaryTests {
         #expect(empty.warnings.isEmpty)
     }
 
+    /// The count is right and the deck is not: the section that breaks its own rule is named.
+    @Test func aHundredCardsWithoutOrWithTooManyCommanders() {
+        let none = summary([Entry(key: "b", section: "deck", count: 100)], "commander", magic)
+        #expect(headline(none) == "100 of 100 · 1 to go")
+        #expect(parts(none) == ["Commander 0 of 1–2"])
+        #expect(none.progress < 1)
+        #expect(none.sentence.hasPrefix("100 of 100, 1 to go, Commander 0 of 1–2"))
+        let three = summary([Entry(key: "a", section: "commander", count: 3), Entry(key: "b", section: "deck", count: 97)], "commander", magic)
+        #expect(headline(three) == "100 of 100 · 1 too many")
+        #expect(parts(three) == ["Commander 3 of 1–2 · 1 too many"])
+        let two = summary([Entry(key: "a", section: "commander", count: 2), Entry(key: "b", section: "deck", count: 98)], "commander", magic)
+        #expect(headline(two) == "100 of 100" && two.parts.isEmpty)
+    }
+
     @Test func constructedHasOnlyAMinimum() {
         let part = summary([Entry(key: "a", section: "deck", count: 49), Entry(key: "b", section: "sideboard", count: 3)], "constructed", magic)
         #expect(headline(part) == "49 of at least 60")
@@ -157,11 +171,11 @@ struct DeckSummaryTests {
     @Test func nothingIsSaidOfWhatIsNotKnown() {
         let waiting = summary([Entry(key: "a", section: "deck", count: 1, owned: 1)], "commander", magic, showsWorth: false)
         #expect(waiting.price == nil && waiting.priceNote == nil && waiting.missingText == nil)
-        #expect(waiting.sentence == "1 of 100, 99 to go")
+        #expect(waiting.sentence == "1 of 100, 99 to go, Commander 0 of 1–2")
         let unpriced = summary([Entry(key: "a", section: "deck", count: 2, price: nil)], "commander", magic)
         #expect(unpriced.price == nil && unpriced.priceNote == nil)
         #expect(unpriced.missingText == "2 missing")
-        #expect(unpriced.sentence == "2 of 100, 98 to go, 2 missing")
+        #expect(unpriced.sentence == "2 of 100, 98 to go, Commander 0 of 1–2, 2 missing")
     }
 
     @Test func theWarningsKeepTheirWords() {
@@ -169,6 +183,13 @@ struct DeckSummaryTests {
         #expect(over.warnings == ["Main Deck: more than 3 copies: a"])
         #expect(summary([Entry(key: "a", section: "commander", count: 1), Entry(key: "b", section: "deck", count: 1)], "commander", magic).warnings
                 == ["Commander deck: needs 100 cards"])
+    }
+
+    @Test func theCopyWarningsAreWithoutTheSizes() {
+        let deck = summary([Entry(key: "a", section: "main", count: 4), Entry(key: "b", section: "extra", count: 1)], yugioh)
+        #expect(deck.warnings == ["Main Deck: needs 40–60 cards · more than 3 copies: a"])
+        #expect(deck.copyWarnings == ["more than 3 copies: a"])
+        #expect(summary([Entry(key: "a", section: "main", count: 1)], yugioh).copyWarnings.isEmpty)
     }
 
     // MARK: The buttons

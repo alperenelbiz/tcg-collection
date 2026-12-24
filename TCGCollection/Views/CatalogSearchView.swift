@@ -44,34 +44,46 @@ final class CatalogScreenState {
 
     static let limit = 300
 
-    /// The cards of `text` and `filter`, one more than the limit when there are more. For a deck the best name comes first
-    /// (`DeckSearchOrder`), also one the limit cut off.
-    static func find(_ text: String, filter: CardFilter, game: String, forDeck: Bool, reader: CatalogStore) async -> [CardSummary] {
-        let found = (try? await reader.search(game: game, text: text, filter: filter, limit: limit + 1)) ?? []
-        guard forDeck else { return found }
-        var exact: [ProductRecord] = []
-        let key = CardName.searchKey(text)
-        if !key.isEmpty, filter == CardFilter() { exact = (try? await reader.printings(game: game, cardKey: key)) ?? [] }
-        return DeckSearchOrder.ranked(DeckSearchOrder.with(exact: exact, in: found), text: text)
+    /// The last read of the catalog failed: "No card matches" would not be true.
+    private(set) var failed = false
+
+    /// The cards of a text and the menus, one more than the limit when there are more. For a deck the best names come first,
+    /// also those the limit cut off: without a filter ranked among every name of the game, as in Quick Add.
+    static func find(_ asked: Searched, game: String, forDeck: Bool, model: AppModel) async throws -> [CardSummary] {
+        let found = try await model.reader.search(game: game, text: asked.text, filter: asked.filter, limit: limit + 1)
+        guard forDeck, !CardName.searchKey(asked.text).isEmpty else { return found }
+        guard asked.filter == CardFilter() else { return DeckSearchOrder.ranked(found, text: asked.text) }
+        return DeckSearchOrder.merged(best: try await model.quickAdd.names.cards(asked.text, game: game, version: model.catalogVersion),
+                                      rest: found)
     }
 
     /// Searches what the field and the menus say now. An overtaken search shows nothing.
     func search(model: AppModel, forDeck: Bool) async {
         let game = model.gameID, asked = Searched(text: text, filter: filter)
-        let found = await Self.find(asked.text, filter: asked.filter, game: game, forDeck: forDeck, reader: model.reader)
-        let empty = found.isEmpty ? (try? await model.reader.progress(game: game))?.fetched == 0 : false
-        guard !Task.isCancelled else { return }
-        let shown = Array(found.prefix(Self.limit))
-        // A deck's search: the printings of the cards shown, in one call for the whole result, off the main thread
-        // (`reader`), before the cells show, so a cell's kind is the card page's. A failed read gives nil (`show`).
-        var printings: [String: [ProductRecord]]?
-        if forDeck {
-            printings = try? await model.reader.printings(game: game, cardKeys: shown.map(\.id))
+        do {
+            let found = try await Self.find(asked, game: game, forDeck: forDeck, model: model)
+            let empty = found.isEmpty ? try await model.reader.progress(game: game).fetched == 0 : false
             guard !Task.isCancelled else { return }
+            let shown = Array(found.prefix(Self.limit))
+            // A deck's search: the printings of the cards shown, in one call for the whole result, off the main thread
+            // (`reader`), before the cells show, so a cell's kind is the card page's. A failed read gives nil (`show`).
+            var printings: [String: [ProductRecord]]?
+            if forDeck {
+                printings = try? await model.reader.printings(game: game, cardKeys: shown.map(\.id))
+                guard !Task.isCancelled else { return }
+            }
+            show(shown, printings: printings, for: asked)
+            hasMore = found.count > Self.limit
+            catalogEmpty = empty
+            if failed { failed = false }
+        } catch {
+            guard !Task.isCancelled else { return }
+            // The cards are of an older text.
+            show([], printings: nil)
+            hasMore = false
+            catalogEmpty = false
+            failed = true
         }
-        show(shown, printings: printings, for: asked)
-        hasMore = found.count > Self.limit
-        catalogEmpty = empty
     }
 
     /// How many of the three menus (Set, Rarity, Type) have a choice. The search text is not a filter.
@@ -186,7 +198,9 @@ struct CatalogSearchView: View {
     @ViewBuilder private var content: some View {
         if let cards = state.cards, cards.isEmpty {
             Group {
-                if state.catalogEmpty {
+                if state.failed {
+                    EmptyMessage(sentence: DeckSearchEntry.unread)
+                } else if state.catalogEmpty {
                     EmptyCatalogMessage()
                 } else {
                     EmptyMessage(sentence: state.text.trimmingCharacters(in: .whitespaces).isEmpty

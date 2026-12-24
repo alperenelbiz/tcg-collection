@@ -220,6 +220,108 @@ extension SelectionHostTests {
         #expect(!model.deckSearch.isOver)
         host.look("another-deck")
     }
+
+    /// A name that was not found while the next one was being typed is said until it is dismissed.
+    @Test func aMissedNameStaysNamed() async throws {
+        let page = try await page()
+        defer { page.host.window.close() }
+        await type("zzz\rdock", page.host)
+        #expect(await soon { page.state.entry.note == "Not added: \"zzz\"." }, "\(page.state.entry.note ?? "no note")")
+        await type("side\r", page.host)
+        #expect(await soon { cards(page.model).last == "\(Self.dockside)|main|1" })
+        #expect(page.state.entry.note == "Not added: \"zzz\".")
+        page.host.look("missed")
+        page.state.entry.dismiss()
+        #expect(page.state.entry.note == nil)
+    }
+
+    /// "lock" only stands in Dockside Lock-Up: the first Enter selects it, the second adds it. Also when the second comes
+    /// before the list.
+    @Test func aNameThatOnlyHoldsTheTextIsAskedAbout() async throws {
+        let page = try await page()
+        defer { page.host.window.close() }
+        await type("lock\r", page.host)
+        #expect(await soon { page.state.selected?.id == Self.dockside })
+        #expect(page.state.search.text == "lock")
+        #expect(page.state.entry.note == "Press Enter again to add Dockside Lock-Up.")
+        #expect(cards(page.model).count == 1, "added unasked")
+        page.host.look("asked")
+        await type("\r", page.host)
+        #expect(await soon { cards(page.model).last == "\(Self.dockside)|main|1" })
+        #expect(page.state.search.text.isEmpty)
+        // Another text asks again.
+        await type("rebel\r", page.host)
+        #expect(await soon { page.state.selected?.id == Self.kaisa })
+        // The text is selected: the next name types over it, and it is not forgotten.
+        try await Task.sleep(for: .milliseconds(200))
+        await type("x", page.host)
+        #expect(page.state.search.text == "x")
+        #expect(page.state.entry.note == "Not added: \"rebel\".")
+        #expect(cards(page.model).first == "\(Self.kaisa)|main|2")
+    }
+
+    /// `+` and `-` on a selected card whose row is gone or has moved, and on a result the list no longer has.
+    @Test func theSelectionOutlivesItsRow() async throws {
+        let page = try await page()
+        defer { page.host.window.close() }
+        let state = page.state, model = page.model
+        await page.host.click(560, 406)
+        try #require(state.selected?.id == "\(Self.kaisa)|main", "the click hit no row")
+        await page.host.minus()
+        await page.host.minus()
+        #expect(cards(model).isEmpty)
+        state.changeSelected(by: -1, model: model)
+        state.changeSelected(by: 1, model: model)
+        #expect(cards(model) == ["\(Self.kaisa)|main|1"])
+        let line = try #require(state.selectedCard(model.library))
+        model.library.changeDeck(game: "riftbound", id: "d") { DeckRules.moving($0, cardKey: Self.kaisa, from: "main", to: "sideboard") }
+        state.selectionMoved(from: line, to: "sideboard")
+        #expect(state.selected?.id == "\(Self.kaisa)|sideboard")
+        state.changeSelected(by: 1, model: model)
+        #expect(cards(model) == ["\(Self.kaisa)|sideboard|2"])
+        // A result, then a list without it.
+        let rune = try #require(state.search.cards?.first { $0.id == "calm rune" })
+        state.selected = rune.selection
+        state.search.text = "dock"
+        #expect(await soon { state.search.cards?.map(\.id) == [Self.dockside] })
+        state.changeSelected(by: 1, model: model)
+        #expect(await soon { cards(model).last == "calm rune|runes|1" })
+    }
+
+    /// A new card stands in its own group from the first moment, not under "Other" until the join has run.
+    @Test func aNewCardStandsInItsGroupAtOnce() async throws {
+        let page = try await page()
+        defer { page.host.window.close() }
+        let game = try #require(Games.game("riftbound"))
+        page.model.library.changeDeck(game: "riftbound", id: "d") {
+            DeckRules.addingOne($0, cardKey: Self.dockside, name: "Dockside Lock-Up", section: "main")
+        }
+        let deck = try #require(page.model.library.deck(game: "riftbound", id: "d"))
+        #expect(page.state.join.read?.keys.contains(Self.dockside) == false, "the join was faster: nothing tested")
+        let listed = try #require(page.state.content(deck, game: game, model: page.model))
+        #expect(listed.sections.first { $0.id == "main" }?.groups.map(\.name) == ["Units", "Gear"])
+    }
+
+    /// Under a card's page the menu's Show Card Search is off.
+    @Test func underACardsPageTheSearchIsNotOnShow() async throws {
+        let page = try await page()
+        defer { page.host.window.close() }
+        #expect(page.model.deckSearch.isOnShow)
+        page.state.path.append(CardTarget(gameID: "riftbound", cardKey: Self.dockside, startProductID: 721334))
+        #expect(await soon { !page.model.deckSearch.isOnShow })
+        page.state.path = NavigationPath()
+        #expect(await soon { page.model.deckSearch.isOnShow })
+    }
+
+    @Test func theOwnedCopiesAreCountedOncePerSearch() async throws {
+        let page = try await page()
+        defer { page.host.window.close() }
+        let owned = OwnedOfResults(), library = page.model.library, printings = page.state.search.deckPrintings
+        for _ in 0..<5 { #expect(owned.copies(printings, library: library, game: "riftbound")[Self.kaisa] == 1) }
+        #expect(owned.counts == 1)
+        library.setCount(3, game: "riftbound", key: PrintingKey(productID: 721337, finish: "Normal"), name: "Kai'Sa, Rebel")
+        #expect(owned.copies(printings, library: library, game: "riftbound")[Self.kaisa] == 3)
+    }
 }
 
 extension SelectionHostTests.Host {

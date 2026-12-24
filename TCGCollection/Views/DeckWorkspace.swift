@@ -7,6 +7,8 @@ struct DeckWorkspace<DeckPane: View>: View {
     @Bindable var state: DeckScreenState
     /// Always in sight: above the deck, and its header above a search that lies over the deck. Nil until the deck is read.
     let summary: DeckSummary?
+    /// The deck's own filter in the toolbar has the keys.
+    let filters: Bool
     /// The deck, for the rows' layout in the width it has.
     @ViewBuilder let deck: (DeckLayout.Deck) -> DeckPane
 
@@ -26,7 +28,7 @@ struct DeckWorkspace<DeckPane: View>: View {
                 if panes != .deck {
                     VStack(spacing: 0) {
                         if isOver, let summary {
-                            DeckSummaryHeader(summary: summary, showsParts: false)
+                            CoveredDeckSummary(summary: summary)
                                 .padding([.horizontal, .top], Theme.margin)
                         }
                         DeckSearchPane(deckID: state.deckID, state: state.search, entry: state.entry, selected: $state.selected,
@@ -55,8 +57,11 @@ struct DeckWorkspace<DeckPane: View>: View {
             .frame(width: width, alignment: .leading)
             .clipped()
             .coordinateSpace(.named(Self.space))
-            .environment(\.typesBesideGallery, typing)
-            .onChange(of: DeckLayout.hasRoomForBoth(width), initial: true) { _, hasRoom in setting.hasRoom = hasRoom }
+            .environment(\.typesBesideGallery, typing || filters)
+            // Under a card's page there is no card panel, and more room than there will be.
+            .onChange(of: Measured(hasRoom: DeckLayout.hasRoomForBoth(width), isOnShow: isOnShow), initial: true) { _, now in
+                if now.isOnShow { setting.measured(hasRoom: now.hasRoom) }
+            }
         }
         .onKeyPress(phases: [.down, .repeat], action: countKey)
         .background {
@@ -70,7 +75,20 @@ struct DeckWorkspace<DeckPane: View>: View {
         }
         // Another deck does not open behind the search of this one. (A card's page keeps it.)
         .onAppear { setting.shows(deck: "\(state.gameID)|\(state.deckID)") }
-        .onDisappear { if model.screen != .deck(state.deckID) { setting.closeOver() } }
+        .onChange(of: isOnShow, initial: true) { _, onShow in setting.isOnShow = onShow }
+        .onDisappear {
+            guard model.screen != .deck(state.deckID) else { return }
+            setting.closeOver()
+            if case .deck = model.screen { return }          // the next deck's page has said that it is on show
+            setting.isOnShow = false
+        }
+    }
+
+    private var isOnShow: Bool { model.showsRoot(.deck(state.deckID)) || state.path.isEmpty }
+
+    private struct Measured: Equatable {
+        let hasRoom: Bool
+        let isOnShow: Bool
     }
 
     private static var space: String { "deck-workspace" }
@@ -112,25 +130,73 @@ struct DeckWorkspace<DeckPane: View>: View {
     /// `+` and `-` on the selected card change its copies in this deck: a row's in its section, a result's as its `+` does.
     /// The owned copies are the card panel's.
     private func countKey(_ press: KeyPress) -> KeyPress.Result {
-        guard !typing, press.modifiers.isDisjoint(with: [.command, .control, .option]), let selected = state.selected else { return .ignored }
-        let delta: Int
-        // As in `followsSelection`: the character typed, not the key's own.
-        switch NSApp.currentEvent.flatMap({ $0.type == .keyDown ? $0.characters : nil }) ?? press.characters {
-        case "+": delta = 1
-        case "-": delta = -1
+        guard !typing, !filters, press.modifiers.isDisjoint(with: [.command, .control, .option]), state.selected != nil else { return .ignored }
+        switch press.typed {
+        case "+": state.changeSelected(by: 1, model: model)
+        case "-": state.changeSelected(by: -1, model: model)
         default: return .ignored
         }
-        let library = model.library, gameID = state.gameID
-        guard library.canChange(game: gameID), let game = Games.game(gameID) else { return .handled }
-        if let line = library.deck(game: gameID, id: state.deckID)?.cards.first(where: { $0.id == selected.id }) {
-            model.stepDeckCard(line, by: delta, game: gameID, deck: state.deckID)
-        } else if let printings = state.search.deckPrintings[selected.id] {
+        return .handled
+    }
+}
+
+/// The summary where the search hides the deck and its warnings. Without the buttons, which look at the hidden cards, and
+/// without the warnings that only say a count again.
+private struct CoveredDeckSummary: View {
+    let summary: DeckSummary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.lineGap) {
+            DeckSummaryHeader(summary: summary)
+            Group {
+                if let missing = summary.missingText {
+                    Text(missing)
+                        .foregroundStyle(Theme.riskText)
+                        .monospacedDigit()
+                        .accessibilityIdentifier("deck-summary-missing")
+                }
+                if !summary.copyWarnings.isEmpty {
+                    let warnings = summary.copyWarnings.joined(separator: " · ")
+                    Text(warnings)
+                        .foregroundStyle(Theme.muted)
+                        .lineLimit(2)
+                        .help(warnings)
+                        .accessibilityIdentifier("deck-summary-warning")
+                }
+            }
+            .font(Theme.panelLineFont)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension DeckScreenState {
+    /// One copy more or less of the selected card in this deck: a row's in its section, a result's as its `+` does. A row
+    /// that is gone (taken off, moved elsewhere) comes back in its section with `+`.
+    func changeSelected(by delta: Int, model: AppModel) {
+        let library = model.library
+        guard let selected, library.canChange(game: gameID), let game = Games.game(gameID) else { return }
+        if let line = selectedCard(library) { return model.stepDeckCard(line, by: delta, game: gameID, deck: deckID) }
+        if selected.id != selected.cardKey, selected.id.hasPrefix(selected.cardKey + "|") {
+            guard delta > 0 else { return }
+            let section = String(selected.id.dropFirst(selected.cardKey.count + 1))
+            return library.changeDeck(game: gameID, id: deckID) {
+                DeckRules.addingOne($0, cardKey: selected.cardKey, name: selected.name, section: section)
+            }
+        }
+        func change(_ printings: [ProductRecord]) {
             let card = DeckCardToAdd(cardKey: selected.cardKey, name: selected.name, kind: model.deckKind(game: game, printings: printings))
-            library.changeDeck(game: gameID, id: state.deckID) {
+            library.changeDeck(game: gameID, id: deckID) {
                 delta > 0 ? DeckPage.addingOne($0, card, game: game) : DeckPage.takingOne($0, card, game: game)
             }
         }
-        return .handled
+        if let printings = search.deckPrintings[selected.cardKey] { return change(printings) }
+        // The list has moved on to another text.
+        Task {
+            guard let printings = try? await model.reader.printings(game: gameID, cardKey: selected.cardKey), !printings.isEmpty,
+                  library.canChange(game: gameID) else { return }
+            change(printings)
+        }
     }
 }
 

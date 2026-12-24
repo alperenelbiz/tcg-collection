@@ -39,7 +39,8 @@ final class QuickAddModel {
     private let version: () -> Int
     /// The sets with cards, when that is known (`SetIndex`).
     private let setsWithCards: (String) -> Set<Int>?
-    private let names: QuickAddSearch
+    /// Also what a deck's search ranks its names with.
+    let names: QuickAddSearch
 
     init(library: UserLibrary, prices: PriceTable, reader: CatalogStore, defaults: UserDefaults,
          settled: @escaping (String) -> Bool, version: @escaping () -> Int,
