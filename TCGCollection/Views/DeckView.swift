@@ -6,7 +6,7 @@ import SwiftUI
 /// What a join of deck cards with the catalog read (`DeckJoin`): for the deck page, the cards of one deck; for the sidebar,
 /// the cards of every active deck of the game.
 nonisolated struct DeckRead: Sendable, Equatable {
-    /// Each card key's printings, newest set first; a key the catalog has no product of the game for is not in it.
+    /// Each card key's printings, in the catalog's order; a key the catalog has no product of the game for is not in it.
     var printings: [String: [ProductRecord]]
     /// The card keys the join looked up.
     var keys: Set<String>

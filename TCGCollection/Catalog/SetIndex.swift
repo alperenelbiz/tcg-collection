@@ -81,6 +81,14 @@ nonisolated enum SetOrder {
         entries.map(Key.init).sorted(by: <).map(\.id)
     }
 
+    /// Two card numbers alone, in the order above.
+    static func compare(number a: String, _ b: String) -> ComparisonResult {
+        if a == b { return .orderedSame }
+        let left = pieces(a.trimmingCharacters(in: .whitespacesAndNewlines)), right = pieces(b.trimmingCharacters(in: .whitespacesAndNewlines))
+        if left.isEmpty != right.isEmpty { return left.isEmpty ? .orderedDescending : .orderedAscending }
+        return compare(left, right)
+    }
+
     private enum Piece {
         case digits(String)     // without leading zeros ("" for zero)
         case text(String)       // lowercased

@@ -186,7 +186,7 @@ import Testing
         await f.open(set: nil)
         f.quickAdd.text = "anger"
         await f.quickAdd.waitForAnswer()
-        #expect(f.quickAdd.answer?.matches.map(\.id) == [11, 21])
+        #expect(f.quickAdd.answer?.matches.map(\.id) == [21, 11])
         #expect(f.quickAdd.answer?.needsChoice == true)
         f.quickAdd.choose(set: 2)
         await f.quickAdd.waitForAnswer()

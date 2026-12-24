@@ -32,7 +32,7 @@ nonisolated enum CollectionRules {
     }
 
     /// The printing with the lowest price (the rule of `PriceTable.cheapest`: a low price counts only when no printing has
-    /// a market price); the first one on a tie, and when no printing has a price (the newest: the card page's first). Wanted
+    /// a market price); the first one on a tie, and when no printing has a price (the card page's first). Wanted
     /// and the deck page pick a card's shown printing with it.
     static func cheapestPrinting(_ printings: [ProductRecord], price: (ProductRecord) -> ShownPrice?) -> ProductRecord? {
         let priced = printings.compactMap { printing in price(printing).map { (printing: printing, price: $0) } }

@@ -169,7 +169,7 @@ import Testing
         state.selected = CardSelection(id: card.id, product: card.cover, cardKey: card.id, name: card.name, finish: nil,
                                        offersPrintings: true).showing(other)
         state.filter.rarity = card.cover.rarity
-        #expect(await soon { state.cards?.count == 1 })
+        #expect(await soon { state.cards?.first { $0.id == Self.panther }?.printings == 1 })
         try await Task.sleep(for: .milliseconds(300))
         #expect(state.selected?.productID == other.productID)
     }

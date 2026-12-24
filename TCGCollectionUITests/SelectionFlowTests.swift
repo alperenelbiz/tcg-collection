@@ -357,7 +357,7 @@ final class SelectionFlowTests: UITestCase {
         XCTAssertEqual(ownedCopies(app), starlightFirst ? "3" : "0")
         reveal(app, "card-panel-printing")
         menu.click()
-        let item = app.menuItems["Beyond the Brave · BETB-EN001 · \(other)"].firstMatch
+        let item = app.menuItems["Beyond the Brave · BETB-EN001 · \(other) · \(starlightFirst ? "$9.00" : "$3.10")"].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 5), "no \(other) in the menu")
         item.click()
         XCTAssertTrue(waitUntil { self.text(facts).contains(other) }, text(facts))

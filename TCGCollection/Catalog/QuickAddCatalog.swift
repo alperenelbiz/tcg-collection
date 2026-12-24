@@ -47,7 +47,7 @@ actor QuickAddSearch {
 
     init(reader: CatalogStore) { self.reader = reader }
 
-    /// Each found card's printings, newest set first. Throws `CancellationError` once its task is cancelled.
+    /// Each found card's printings, in the catalog's order. Throws `CancellationError` once its task is cancelled.
     func cards(_ text: String, game: String, version: Int) async throws -> [[ProductRecord]] {
         let key = Key(game: game, version: version), keys: [String]
         do {
