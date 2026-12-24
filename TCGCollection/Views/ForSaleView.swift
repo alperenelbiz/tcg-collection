@@ -43,6 +43,13 @@ final class ForSaleScreenState: GameScreenState {
     }
 }
 
+extension ForSaleScreenState {
+    /// The totals line; the shown part of the whole while the search text is on.
+    func totals(_ phase: ListPhase, all: [CollectionEntry], shown: [CollectionEntry]) -> String {
+        phase != .list ? "" : searching ? SaleList.totals(shown, of: all) : SaleList.totals(all)
+    }
+}
+
 /// The window's For Sale state.
 typealias ForSaleMemory = ScreenMemory<ForSaleScreenState>
 
@@ -78,34 +85,7 @@ struct ForSaleView: View {
         let live = dialog.map { library.forSaleCount(game: state.gameID, key: $0.key) }
         content(phase, shown: shown, listed: listed)
             .listScreen("for-sale", note: phase == .list ? listed?.note : nil)
-            .navigationTitle("For Sale")
-            #if os(macOS)
-            .navigationSubtitle(phase != .list ? "" : state.searching ? SaleList.totals(shown, of: all) : SaleList.totals(all))
-            #else
-            // R3: no subtitle on the iPhone (the bar has no room for it); the totals are a line above the gallery.
-            .listTotals(phase != .list ? "" : state.searching ? SaleList.totals(shown, of: all) : SaleList.totals(all),
-                        identifier: "for-sale-totals")
-            #endif
-            .searchable(text: $state.text)
-            #if os(iOS)
-            // A54: the toolbar's items in one "…" menu.
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    MoreMenu(identifier: "for-sale-more") {
-                        PDFButton(export: state.export, identifier: "for-sale-pdf", enabled: pdfReady) { pdfJob(all) }
-                        SortMenu(sort: $state.sort, identifier: "for-sale-sort")
-                    }
-                }
-            }
-            #else
-            .toolbar {
-                ToolbarItemGroup {
-                    PDFButton(export: state.export, identifier: "for-sale-pdf", enabled: pdfReady) { pdfJob(all) }
-                    SortMenu(sort: $state.sort, identifier: "for-sale-sort")
-                    InspectorToggle()
-                }
-            }
-            #endif
+            .forSaleChrome(state, phase: phase, all: all, shown: shown, pdfReady: pdfReady) { pdfJob(all) }
             .cardInspector($state.selected)
             .launchPDF(state.export, screen: .forSale, ready: launchReady, model: model) { pdfJob(all) }
             // Plain buttons: selling is what the dialog is for, not a mistake to warn about (the system's destructive red
@@ -144,7 +124,14 @@ struct ForSaleView: View {
                 ScrollView {
                     GalleryGrid {
                         ForEach(shown) { entry in
-                            cell(entry, selection: listed?.selection(of: entry, game: state.gameID), canChange: canChange)
+                            SaleListCell(entry: entry, selection: listed?.selection(of: entry, game: state.gameID),
+                                         selected: $state.selected, owned: model.library.count(game: state.gameID, key: entry.id),
+                                         canChange: canChange, isAsking: sold.isOpen) {
+                                step(by: $0, entry: entry)
+                            } sold: {
+                                sold.ask(key: entry.id, name: entry.name, forSale: entry.row.count,
+                                         message: soldMessage(entry, forSale: entry.row.count))
+                            }
                         }
                     }
                 }
@@ -154,72 +141,6 @@ struct ForSaleView: View {
             }
         }
     }
-
-    /// C6: the Collection's cell, 8 pt, then one line: the for-sale count (`+` off at the owned count) and "Sold". The
-    /// controls are off while the game cannot change; "Sold" is off while a dialog is open.
-    private func cell(_ entry: CollectionEntry, selection: CardSelection?, canChange: Bool) -> some View {
-        let suffix = "\(entry.row.productID)-\(entry.row.finish)"
-        let owned = model.library.count(game: state.gameID, key: entry.id)
-        return VStack(alignment: .leading, spacing: 8) {
-            PrintingCell(entry: entry, selection: selection, selected: $state.selected)
-                .accessibilityIdentifier("for-sale-cell-\(suffix)")
-            #if os(iOS)
-            // The iPhone (phase 6A task 8): the 44 pt count control and "Sold" do not fit one line of a 179 pt cell, and
-            // "Sold" wrapped inside its button ("Sol / d"): it keeps one line, under the control when the row is narrow.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
-                    saleControl(entry, owned: owned, suffix: suffix)
-                    Spacer(minLength: 0)
-                    soldButton(entry, suffix: suffix)
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    saleControl(entry, owned: owned, suffix: suffix)
-                    soldButton(entry, suffix: suffix)
-                }
-            }
-            .disabled(!canChange)
-            #else
-            HStack(spacing: 8) {
-                CountControl(count: entry.row.count, label: "\(entry.name), \(entry.row.finish), for sale", maximum: owned,
-                             prefix: "for-sale", key: suffix) { step(by: $0 - entry.row.count, entry: entry) }
-                Spacer(minLength: 0)
-                Button("Sold") {
-                    sold.ask(key: entry.id, name: entry.name, forSale: entry.row.count,
-                             message: soldMessage(entry, forSale: entry.row.count))
-                }
-                    .buttonStyle(FieldButtonStyle())
-                    .disabled(sold.isOpen)
-                    .accessibilityLabel("Sold \(entry.name), \(entry.row.finish)")
-                    .accessibilityIdentifier("for-sale-sold-\(suffix)")
-            }
-            .disabled(!canChange)
-            #endif
-        }
-    }
-
-    #if os(iOS)
-    /// The cell's for-sale count control (the Mac builds the same one inline).
-    private func saleControl(_ entry: CollectionEntry, owned: Int, suffix: String) -> some View {
-        CountControl(count: entry.row.count, label: "\(entry.name), \(entry.row.finish), for sale", maximum: owned,
-                     prefix: "for-sale", key: suffix) { step(by: $0 - entry.row.count, entry: entry) }
-    }
-
-    /// "Sold" on one line (its width is its word's).
-    private func soldButton(_ entry: CollectionEntry, suffix: String) -> some View {
-        Button("Sold") {
-            model.afterCardSheet {
-                sold.ask(key: entry.id, name: entry.name, forSale: entry.row.count,
-                         message: soldMessage(entry, forSale: entry.row.count))
-            }
-        }
-            .buttonStyle(FieldButtonStyle())
-            .lineLimit(1)
-            .fixedSize()
-            .disabled(sold.isOpen)
-            .accessibilityLabel("Sold \(entry.name), \(entry.row.finish)")
-            .accessibilityIdentifier("for-sale-sold-\(suffix)")
-    }
-    #endif
 
     /// The PDF of the whole list, whatever the search text and the sort (it orders by price itself, C10).
     private func pdfJob(_ all: [CollectionEntry]) -> PDFJob? {

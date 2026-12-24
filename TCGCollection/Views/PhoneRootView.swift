@@ -262,45 +262,6 @@ private struct PhoneRootToolbar: ViewModifier {
     }
 }
 
-extension View {
-    /// A50: the Collection tab's one control row, the switch "Collection / For Sale" and the Collection's view, above the screen's content.
-    func collectionSwitch() -> some View {
-        safeAreaInset(edge: .top, spacing: 0) { CollectionSwitch() }
-            // The switch and the tab say it already, and beside the game menu and three buttons the title was cut.
-            .toolbar(removing: .title)
-    }
-}
-
-/// A50: For Sale is inside the Collection tab, behind one segmented switch bound to the model's screen. Each side keeps
-/// its own stack (`PhoneRootView.stacks`), so each keeps its pages.
-private struct CollectionSwitch: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        HStack(spacing: Theme.deckRowGap) {
-            screens
-            if model.screen != .forSale { CollectionViewSwitch() }
-        }
-        .frame(minHeight: CountControl.height)
-        .padding(.horizontal, Theme.margin)
-        .padding(.vertical, Theme.lineGap)
-        .background(Theme.ground)
-    }
-
-    private var screens: some View {
-        Picker("Collection or For Sale", selection: Binding(get: { model.screen == .forSale ? Screen.forSale : .collection },
-                                                            set: { model.screen = $0 })) {
-            Text("Collection").tag(Screen.collection)
-            Text("For Sale").tag(Screen.forSale)
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        // Not the accent, as the other segmented controls.
-        .tint(Theme.faint)
-        .accessibilityIdentifier("collection-switch")
-    }
-}
-
 /// A54: the game's name and a chevron, a menu of the followed games (G4). A control, not a selection: `Theme.text`.
 struct GameMenu: View {
     @Environment(AppModel.self) private var model

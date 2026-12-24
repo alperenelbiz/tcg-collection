@@ -2,29 +2,6 @@ import SwiftUI
 
 // Quick Add's parts, shared by the Mac's inspector (`QuickAddPanel`) and the iPhone's sheet (`QuickAddSheet`).
 
-/// The Collection's main button.
-struct QuickAddButton: View {
-    @Environment(AppModel.self) private var model
-    #if os(macOS)
-    /// In a window without the focus the system takes the accent away: a dark symbol could not be seen.
-    @Environment(\.appearsActive) private var isActive
-    #else
-    private let isActive = true
-    #endif
-
-    var body: some View {
-        Button { model.openQuickAdd() } label: {
-            Label("Quick Add", systemImage: "plus")
-                .fontWeight(.semibold)
-                .foregroundStyle(isActive ? Theme.ground : Theme.text)
-        }
-        .buttonStyle(.glassProminent)
-        .tint(Theme.text)
-        .help("Quick Add")
-        .accessibilityIdentifier("quick-add-open")
-    }
-}
-
 /// The chosen set, as a button that opens the search for another one.
 struct QuickAddSetButton: View {
     let quickAdd: QuickAddModel
