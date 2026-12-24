@@ -326,6 +326,10 @@ final class AppModel {
     @ObservationIgnored var cardSheetOnScreen = false
     /// The room the open sheet takes from the list, at its lower height.
     var cardSheetHeight: CGFloat = 0
+    /// The iPhone's deck panel ("Add cards"): the room it takes at the bottom while closed, and whether it is open. The
+    /// message after a change keeps clear of it.
+    var deckPanelHeight: CGFloat = 0
+    var deckPanelOpen = false
     /// What waits for the card sheet to go (`afterCardSheet`).
     @ObservationIgnored private var afterSheet: [Waiting] = []
 

@@ -125,7 +125,12 @@ struct PhoneRootView: View {
     private func tabContent(_ tab: PhoneTab) -> some View {
         stacks(of: shown(in: tab))
             // Around the stack, so it stays over pushed pages; before the inset, so it stands above the status line.
-            .overlay(alignment: .bottom) { ChangeMessageView() }
+            // Above a deck's closed panel; not over the open one, which has Undo in its bar.
+            .overlay(alignment: .bottom) {
+                if tab != .decks || !model.deckPanelOpen {
+                    ChangeMessageView().padding(.bottom, tab == .decks ? model.deckPanelHeight : 0)
+                }
+            }
             .safeAreaInset(edge: .bottom, spacing: 0) { PhoneStatusLine() }
     }
 

@@ -479,6 +479,9 @@ final class DeckMemory {
 struct DeckView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openCardPage) private var openCardPage
+    #if os(iOS)
+    @Environment(\.dynamicTypeSize) private var typeSize
+    #endif
     @Bindable var state: DeckScreenState
 
     var body: some View {
@@ -507,8 +510,8 @@ struct DeckView: View {
             // The numbers are the summary's, above the cards.
             .navigationSubtitle(game.formats.count > 1 ? deck.map { game.format($0.format).name } ?? "" : "")
             #else
-            // R3: no subtitle on the iPhone; the totals are a line above the sections.
-            .listTotals(subtitle(phase, listed: listed), identifier: "deck-totals")
+            // R3: no subtitle on the iPhone: the summary is above the sections (`pinnedDeckSummary`).
+            .pinnedDeckSummary(summary(phase, deck: deck, listed: listed, game: game), focus: $state.focus)
             #endif
             #if os(macOS)
             // The deck's own filter: only without the card search, which has a field of its own.
@@ -520,16 +523,21 @@ struct DeckView: View {
             .searchable(text: $state.text)
             #endif
             #if os(iOS)
-            // A54: a pushed page's actions in one "…" menu: Add cards, Paste…, then the Mac's "Deck" menu.
+            // A54: a pushed page's actions in one "…" menu: Paste…, then the Mac's "Deck" menu. Undo and "Add cards" are
+            // buttons beside it.
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { DeckUndoButton(gameID: gameID) }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Add cards", systemImage: "plus") { openSearch() }
+                        .disabled(deck == nil || !library.canChange(game: gameID))
+                        .accessibilityIdentifier("deck-add-cards")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     MoreMenu(identifier: "deck-more") {
                         // A58: the view, gallery or list; it works also while the deck cannot change.
                         viewPicker
                         Divider()
                         Group {
-                            Button("Add cards", systemImage: "plus") { openSearch() }
-                                .accessibilityIdentifier("deck-add-cards")
                             Button("Paste…", systemImage: "doc.on.clipboard") { model.pasteDeck(into: state.deckID) }
                                 .accessibilityIdentifier("deck-paste")
                             Divider()
@@ -560,6 +568,9 @@ struct DeckView: View {
                 CatalogSearchView(state: state.search, deckID: state.deckID)
                     .safeAreaInset(edge: .top, spacing: 0) { LibraryLines(inSidebar: false) }
                     .cardInspector(Bindable(state.search).selected)
+                    #if os(iOS)
+                    .deckPanel(state)
+                    #endif
                     .environment(\.openCardPage, openCardPage)
             }
             #endif
@@ -611,20 +622,11 @@ struct DeckView: View {
         #if os(macOS)
         model.deckSearch.show()
         #else
+        state.panelOpen = false
         let path = $state.path.kept(on: .deck(state.deckID), in: model)
         path.wrappedValue.append(DeckSearch(deckID: state.deckID))
         #endif
     }
-
-    #if os(iOS)
-    private func subtitle(_ phase: DeckPhase, listed: DeckContent?) -> String {
-        switch phase {
-        case .list: listed.map(DeckPage.totals) ?? ""
-        case .empty: "0 cards"
-        default: ""
-        }
-    }
-    #endif
 
     /// The Mac: the card search beside the deck, while there is a deck to add to.
     @ViewBuilder
@@ -673,6 +675,13 @@ struct DeckView: View {
     }
     #endif
 
+    #if os(iOS)
+    private func summary(_ phase: DeckPhase, deck: Deck?, listed: DeckContent?, game: GameDefinition) -> DeckSummary? {
+        guard phase == .list || phase == .empty, let deck, let listed else { return nil }
+        return DeckPage.summary(listed, deck: deck, game: game)
+    }
+    #endif
+
     @ViewBuilder
     private func content(_ phase: DeckPhase, deck: Deck?, listed: DeckContent?, game: GameDefinition) -> some View {
         switch phase {
@@ -709,6 +718,12 @@ struct DeckView: View {
         let groups = sections.flatMap(\.groups)
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                #if os(iOS)
+                if typeSize.isAccessibilitySize {
+                    DeckSummaryView(summary: summary, focus: $state.focus)
+                        .padding(.bottom, Theme.rowGap)
+                }
+                #endif
                 ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
                     if index > 0 { RuleLine() }
                     DeckSectionBlock(section: section, warning: DeckPage.warning(section, deckHasCards: !deck.cards.isEmpty),
