@@ -5,7 +5,7 @@ import Testing
 @testable import TCGCollection2
 
 /// The Mac's deck gallery in its real views, off the screen (`DeckWorkspaceHostTests`).
-extension SelectionHostTests {
+@MainActor @Suite(.serialized, .oneWindow) struct DeckGalleryHostTests: HostTesting {
     private static let magic = "magic-the-gathering"
 
     @MainActor private struct Gallery {

@@ -4,8 +4,8 @@ import SwiftUI
 import Testing
 @testable import TCGCollection2
 
-/// Several selected cards and the table, in the real Collection in a window off the screen (`SelectionHostTests`).
-extension SelectionHostTests {
+/// Several selected cards and the table, in the real Collection in a window off the screen (`HostTesting`).
+@MainActor @Suite(.serialized, .oneWindow) struct CollectionTableHostTests: HostTesting {
     /// By name: Calm Rune ×3, Dockside Lock-Up Foil ×1 and Normal ×2, Kai'Sa ×1.
     private static let user = """
         {"version":1,"collection":[

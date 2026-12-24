@@ -6,7 +6,7 @@ import Testing
 
 /// Quick Add in the app's real window, off the screen: the keys and clicks are events of the app itself.
 /// `TEST_RUNNER_TCG_QUICK_ADD_LOOK_DIR=<dir>` writes pictures of the window as PNG files.
-@MainActor @Suite(.serialized) struct QuickAddHostTests {
+@MainActor @Suite(.serialized, .oneWindow) struct QuickAddHostTests {
     @MainActor private final class Host {
         let window: NSWindow
         let model: AppModel
