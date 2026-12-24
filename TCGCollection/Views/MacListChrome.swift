@@ -30,6 +30,11 @@ extension View {
     func setPageChrome(_ state: SetPageState, name: String, phase: ListPhase, numbers: SetNumbers) -> some View {
         modifier(SetPageChrome(state: state, name: name, totals: SetPage.subtitle(phase, numbers: numbers)))
     }
+
+    /// `deckID` is the iPhone's: the Mac searches for a deck's cards in `DeckSearchPane`.
+    func catalogChrome(_ state: CatalogScreenState, deckID: String?, sets: [SetRecord], confirmRebuild: Binding<Bool>?) -> some View {
+        modifier(CatalogChrome(state: state, sets: sets, confirmRebuild: confirmRebuild))
+    }
 }
 
 private struct CollectionChrome: ViewModifier {
@@ -222,6 +227,54 @@ private struct CollectionViewSwitch: View {
     }
 }
 
+private struct CatalogChrome: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Bindable var state: CatalogScreenState
+    let sets: [SetRecord]
+    let confirmRebuild: Binding<Bool>?
+
+    func body(content: Content) -> some View {
+        content
+            .navigationTitle(model.game.name)
+            .navigationSubtitle(state.subtitle)
+            .searchable(text: $state.text)
+            .toolbar {
+                ToolbarItemGroup {
+                    CatalogFilterMenus(state: state, sets: sets)
+                    if state.filtersOn > 0 {
+                        ClearFiltersButton(identifier: "catalog-clear-filters") { state.clearFilters() }
+                    }
+                    if let confirmRebuild { CatalogMenu(confirmRebuild: confirmRebuild) }
+                    InspectorToggle()
+                }
+            }
+    }
+}
+
+/// The Mac's Catalog menu: Refresh, Rebuild catalog…, Download Price History…. A symbol beside the card panel's: the two
+/// share one field of the toolbar, and at 900 pt the search field keeps its room.
+private struct CatalogMenu: View {
+    @Binding var confirmRebuild: Bool
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Menu {
+            Button("Refresh") { Task { await model.refresh(rebuild: false) } }
+            Button("Rebuild catalog…") { confirmRebuild = true }
+            Button(MissingDays.menuTitle) { model.askBackfill() }
+                .disabled(!model.canAskBackfill)
+                .accessibilityIdentifier("catalog-download-history")
+        } label: {
+            ToolbarMenuLabel(title: "Catalog", symbol: "arrow.clockwise")
+        }
+        .menuIndicator(.hidden)
+        .help("Catalog")
+        // Not with a store in memory (`storeFailure`): a sync would do nothing there.
+        .disabled(model.options.offline || model.status.isSyncing || model.storeFailure != nil)
+        .accessibilityIdentifier("catalog-menu")
+    }
+}
+
 /// The Collection's main button.
 private struct QuickAddButton: View {
     @Environment(AppModel.self) private var model
@@ -259,7 +312,7 @@ private struct SortMenu: View {
 }
 
 /// The label of a menu that stands in the toolbar as a symbol.
-struct ToolbarMenuLabel: View {
+private struct ToolbarMenuLabel: View {
     let title: String
     let symbol: String
 

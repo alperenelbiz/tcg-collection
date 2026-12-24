@@ -154,6 +154,14 @@ nonisolated enum Theme {
     static let deckRowHeight: CGFloat = 26
     static let deckHeadingHeight: CGFloat = 30
     static let deckHeadingGap: CGFloat = 16
+    /// The deck's gallery: above and under it and between two rows; a heading with the space under it; between two piles of a
+    /// column, two columns of piles, two cards of a row, and two headings beside each other.
+    static let deckGalleryGap: CGFloat = 14
+    static let deckGalleryHeading: CGFloat = 28
+    static let deckPileGap: CGFloat = 20
+    static let deckPileColumnGap: CGFloat = 12
+    static let deckTileGap: CGFloat = 10
+    static let deckTileHeadingGap: CGFloat = 22
     /// The deck page's list. The Mac: the column of the count (a heading's arrow is as wide), the space between two parts of a row, how far a selected row's fill goes past its texts, and the least of a name a row's marks
     /// leave it. The iPhone (phase 6A feedback 1, A57): the picture's height in a row (card proportion 63 : 88; it spans the
     /// row's two lines). Then the picture's corner radius, and the gap between two parts of a row.
@@ -170,14 +178,6 @@ nonisolated enum Theme {
     static let deckHeaderHeight: CGFloat = 92
     static let deckMargin: CGFloat = 24
     static let deckFieldMaxWidth: CGFloat = 372
-    /// The deck's gallery: above and under it and between two rows; a heading with the space under it; between two piles of a
-    /// column, two columns of piles, two cards of a row, and two headings beside each other.
-    static let deckGalleryGap: CGFloat = 14
-    static let deckGalleryHeading: CGFloat = 28
-    static let deckPileGap: CGFloat = 20
-    static let deckPileColumnGap: CGFloat = 12
-    static let deckTileGap: CGFloat = 10
-    static let deckTileHeadingGap: CGFloat = 22
     /// The corners of a card there, and how far a missing card sinks into the ground.
     static func deckCardRadius(width: CGFloat) -> CGFloat { (width * 0.045).rounded() }
     static let missingShade: Double = 0.45

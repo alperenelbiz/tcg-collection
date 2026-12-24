@@ -213,53 +213,6 @@ struct CatalogNote: View {
     }
 }
 
-/// A gallery's grid (the cell rule): adaptive columns of at least `cellMinWidth`, the gaps and the outer margin. A grid
-/// that is one of several in a page (a deck's groups) has no margin of its own (`padded` false): the page has it.
-struct GalleryGrid<Cells: View>: View {
-    var padded = true
-    /// Where a cell sits in its grid row: `.top` when cells of a row may differ in height (a pending Wanted cell).
-    var alignment: Alignment? = nil
-    /// The least width of a column. The iPhone's galleries without a control under the cell ask for less.
-    var minimum = Theme.cellMinWidth
-    @ViewBuilder let cells: Cells
-    #if os(macOS)
-    @Environment(\.galleryKeys) private var keys
-    #else
-    @Environment(\.dynamicTypeSize) private var typeSize
-    #endif
-
-    /// The iPhone's cells differ in height (`CardCell`'s price under a long finish).
-    private static var alignment: Alignment? {
-        #if os(iOS)
-        .top
-        #else
-        nil
-        #endif
-    }
-
-    private var width: CGFloat {
-        #if os(iOS)
-        typeSize.isAccessibilitySize ? Theme.largeTextCellMinWidth : minimum
-        #else
-        minimum
-        #endif
-    }
-
-    var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: width), spacing: Theme.columnGap, alignment: alignment ?? Self.alignment)],
-                  spacing: Theme.rowGap) {
-            cells
-        }
-        .scrollTargetLayout()
-        #if os(macOS)
-        .onGeometryChange(for: Int.self) {
-            GridMove.columns(width: $0.size.width, minimum: width, gap: Theme.columnGap)
-        } action: { keys?.columns = $0 }
-        #endif
-        .padding(padded ? Theme.margin : 0)
-    }
-}
-
 /// A list screen while the folder is read or its first join runs: the final layout with flat `surface` blocks where the
 /// pictures will be. No shimmer.
 struct LoadingGallery: View {

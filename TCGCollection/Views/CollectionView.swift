@@ -96,7 +96,7 @@ nonisolated struct UnknownPrinting: Hashable, Sendable {
 /// rows are listed by their saved names with one line that says why, and no cell can be selected; while the game's catalog
 /// is still downloading, a row whose product is not in yet is pending in the same way (`CollectionList.content`).
 struct CollectionView: View {
-    @Environment(AppModel.self) private var model
+    @Environment(AppModel.self) var model
     @Bindable var state: CollectionScreenState
 
     var body: some View {
@@ -202,25 +202,6 @@ struct CollectionView: View {
                 listed.selection(of: $0, game: state.gameID)
             }
         }
-    }
-    #else
-    private func rows(_ shown: [CollectionEntry], listed: CollectionContent, picked: [CollectionEntry]?) -> some View {
-        let isList = model.collectionViewMode == .rows
-        return ScrollView {
-            if isList {
-                CollectionRows(entries: shown, listed: listed, state: state)
-            } else {
-                GalleryGrid(minimum: Theme.plainCellMinWidth) {
-                    ForEach(shown) { entry in
-                        PrintingCell(entry: entry, selection: listed.selection(of: entry, game: state.gameID), selected: $state.selected)
-                            .accessibilityIdentifier("collection-cell-\(entry.row.productID)-\(entry.row.finish)")
-                    }
-                }
-            }
-        }
-        .keepsPlace($state.scrolledTo)
-        .accessibilityIdentifier("collection-gallery")
-        .followsSelection(shown, columns: isList ? 1 : nil, selected: $state.selected) { listed.selection(of: $0, game: state.gameID) }
     }
     #endif
 

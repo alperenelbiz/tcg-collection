@@ -31,6 +31,11 @@ extension View {
     func setPageChrome(_ state: SetPageState, name: String, phase: ListPhase, numbers: SetNumbers) -> some View {
         modifier(SetPageChrome(state: state, name: name, totals: SetPage.subtitle(phase, numbers: numbers)))
     }
+
+    /// `confirmRebuild` is the Mac's: here the catalog's actions are in Settings.
+    func catalogChrome(_ state: CatalogScreenState, deckID: String?, sets: [SetRecord], confirmRebuild: Binding<Bool>?) -> some View {
+        modifier(CatalogChrome(state: state, deckID: deckID, sets: sets))
+    }
 }
 
 private struct CollectionChrome: ViewModifier {
@@ -192,6 +197,65 @@ private struct SetPageChrome: ViewModifier {
                     }
                 }
             }
+    }
+}
+
+private struct CatalogChrome: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Bindable var state: CatalogScreenState
+    let deckID: String?
+    let sets: [SetRecord]
+
+    func body(content: Content) -> some View {
+        framed(content)
+            // R3: no subtitle on the iPhone; the count is a line above the gallery.
+            .listTotals(state.subtitle, identifier: "catalog-totals")
+            // All cards: the search tab's field (`PhoneRootView`); a deck's search has its own.
+            .modifier(DeckSearchField(text: $state.text, applies: deckID != nil))
+            // A54: the Set / Rarity / Type menus in one "…" menu; "Clear" stays a button while a filter is on.
+            .toolbar {
+                if state.filtersOn > 0 {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        ClearFiltersButton(identifier: "catalog-clear-filters") { state.clearFilters() }
+                    }
+                }
+                if deckID != nil {
+                    ToolbarItem(placement: .topBarTrailing) { DeckUndoButton() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    MoreMenu(identifier: "catalog-more") { CatalogFilterMenus(state: state, sets: sets) }
+                }
+            }
+    }
+
+    /// All cards: the game's name as the title, and the pages its cells open. A deck's search: "Add to <deck name>" and the
+    /// identifier `deck-add-screen`; its cells open card pages through the deck's stack, which has their destination
+    /// (`listScreen`).
+    @ViewBuilder private func framed(_ view: some View) -> some View {
+        if let deckID {
+            view
+                .navigationTitle("Add to \(model.library.deck(game: state.gameID, id: deckID)?.name ?? "deck")")
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("deck-add-screen")
+        } else {
+            view
+                .navigationTitle(model.game.name)
+        }
+    }
+}
+
+/// A deck's search keeps the field on its own page; All cards' field is the search tab's (`PhoneRootView`).
+private struct DeckSearchField: ViewModifier {
+    @Binding var text: String
+    let applies: Bool
+
+    func body(content: Content) -> some View {
+        if applies {
+            // Always there: the field is what this page is for.
+            content.searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search cards to add")
+        } else {
+            content
+        }
     }
 }
 

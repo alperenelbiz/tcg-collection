@@ -1,4 +1,3 @@
-#if os(macOS)
 import CoreGraphics
 
 /// The Mac's deck gallery of the other games: every card whole, in pictures of one size, the headings beside each other where
@@ -102,4 +101,3 @@ nonisolated enum DeckGrid {
         return widths.isEmpty ? [] : rows + [start..<widths.count]
     }
 }
-#endif

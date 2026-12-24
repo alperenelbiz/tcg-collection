@@ -1,6 +1,28 @@
 #if os(iOS)
 import SwiftUI
 
+extension CollectionView {
+    /// The iPhone's gallery or list of the shown printings; the Mac's is in `CollectionView`.
+    func rows(_ shown: [CollectionEntry], listed: CollectionContent, picked: [CollectionEntry]?) -> some View {
+        let isList = model.collectionViewMode == .rows
+        return ScrollView {
+            if isList {
+                CollectionRows(entries: shown, listed: listed, state: state)
+            } else {
+                GalleryGrid(minimum: Theme.plainCellMinWidth) {
+                    ForEach(shown) { entry in
+                        PrintingCell(entry: entry, selection: listed.selection(of: entry, game: state.gameID), selected: $state.selected)
+                            .accessibilityIdentifier("collection-cell-\(entry.row.productID)-\(entry.row.finish)")
+                    }
+                }
+            }
+        }
+        .keepsPlace($state.scrolledTo)
+        .accessibilityIdentifier("collection-gallery")
+        .followsSelection(shown, columns: isList ? 1 : nil, selected: $state.selected) { listed.selection(of: $0, game: state.gameID) }
+    }
+}
+
 /// The Collection's list on the iPhone: a row per printing, with its count.
 struct CollectionRows: View {
     let entries: [CollectionEntry]

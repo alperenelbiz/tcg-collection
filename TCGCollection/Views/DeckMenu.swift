@@ -124,8 +124,11 @@ struct DeckMoveItems: View {
 extension DeckScreenState {
     /// The line of the deck that is selected.
     func selectedCard(_ library: UserLibrary) -> DeckCard? {
-        guard let selected else { return nil }
-        return library.deck(game: gameID, id: deckID)?.cards.first { $0.id == selected.id }
+        selected.flatMap { card(of: $0, in: library) }
+    }
+
+    func card(of selection: CardSelection, in library: UserLibrary) -> DeckCard? {
+        library.deck(game: gameID, id: deckID)?.cards.first { $0.id == selection.id }
     }
 
     /// "Move to" on the selected line: the selection goes along.

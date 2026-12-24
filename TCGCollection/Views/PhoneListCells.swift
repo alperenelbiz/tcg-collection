@@ -201,4 +201,72 @@ struct SetListRow: View {
         }
     }
 }
+
+/// A result cell of a deck's search (D10): the catalog's cell (`cell`), 8 pt, then a `CountControl` with the deck's copies of the card over all its sections. `+` adds one copy to
+/// the card's default section (`DeckPage.addingOne`) and is off at 999 or more there (`DeckPage.searchCount`); `−` takes one
+/// off that section first, then off the others in the format's order (`DeckPage.takingOne`). The card's kind comes from all
+/// its printings (`printings`, the search's batched read; `AppModel.deckKind`), as on its card page. Both are off while the
+/// printings are not read, the game cannot change, or the deck is gone.
+struct DeckAddCell<Cell: View>: View {
+    let gameID: String
+    let deckID: String
+    let card: CardSummary
+    /// Every printing of the card, newest set first; nil until the search has read them.
+    let printings: [ProductRecord]?
+    @ViewBuilder let cell: Cell
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let library = model.library
+        let game = Games.game(gameID) ?? Games.all[0]
+        let deck = library.deck(game: gameID, id: deckID)
+        let adding = printings.map { DeckCardToAdd(cardKey: card.id, name: card.name, kind: model.deckKind(game: game, printings: $0)) }
+        let count = deck.flatMap { deck in adding.map { DeckPage.searchCount(deck, $0, game: game) } }
+        let usable = count != nil && library.canChange(game: gameID)
+        VStack(alignment: .leading, spacing: 8) {
+            cell
+            HStack(spacing: 8) {
+                CountControl(count: usable ? count?.copies : nil, label: card.name, maximum: count?.plusLimit,
+                             prefix: "deck-add", key: card.id) { new in
+                    guard let adding, let count else { return }
+                    library.changeDeck(game: gameID, id: deckID) { deck in
+                        new > count.copies ? DeckPage.addingOne(deck, adding, game: game) : DeckPage.takingOne(deck, adding, game: game)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .disabled(!usable)
+        }
+    }
+}
+
+/// A gallery's grid (the cell rule): adaptive columns of at least `cellMinWidth`, the gaps and the outer margin. A grid
+/// that is one of several in a page (a deck's groups) has no margin of its own (`padded` false): the page has it.
+struct GalleryGrid<Cells: View>: View {
+    var padded = true
+    /// Where a cell sits in its grid row: `.top` when cells of a row may differ in height (a pending Wanted cell).
+    var alignment: Alignment? = nil
+    /// The least width of a column. The iPhone's galleries without a control under the cell ask for less.
+    var minimum = Theme.cellMinWidth
+    @ViewBuilder let cells: Cells
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The iPhone's cells differ in height (`CardCell`'s price under a long finish).
+    private static var alignment: Alignment? {
+        .top
+    }
+
+    private var width: CGFloat {
+        typeSize.isAccessibilitySize ? Theme.largeTextCellMinWidth : minimum
+    }
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: width), spacing: Theme.columnGap, alignment: alignment ?? Self.alignment)],
+                  spacing: Theme.rowGap) {
+            cells
+        }
+        .scrollTargetLayout()
+        .padding(padded ? Theme.margin : 0)
+    }
+}
 #endif

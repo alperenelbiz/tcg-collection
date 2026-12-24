@@ -71,11 +71,6 @@ private struct CardInspector: ViewModifier {
     }
 }
 
-extension EnvironmentValues {
-    /// The deck beside the card panel: the panel then has the card's copies in it.
-    @Entry var deckOnShow: DeckScreenState?
-}
-
 /// Card and Quick Add, then "esc" and the X that closes the panel.
 private struct InspectorTabs: View {
     /// It stands where a title bar would.
