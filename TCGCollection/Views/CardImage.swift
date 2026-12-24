@@ -76,8 +76,10 @@ struct CardImage: View {
             .task(id: url) { await load() }
     }
 
-    private var url: URL? {
-        guard let product, let game = Games.game(product.gameID) else { return nil }
+    private var url: URL? { product.flatMap { Self.url(for: $0, model: model) } }
+
+    static func url(for product: ProductRecord, model: AppModel) -> URL? {
+        guard let game = Games.game(product.gameID) else { return nil }
         return PictureSource.url(for: product, game: game, ygo: model.ygoIndex)
     }
 
@@ -88,19 +90,20 @@ struct CardImage: View {
             missing = true
             return
         }
+        let loaded = await Self.picture(at: url, size: size, model: model)
+        guard !Task.isCancelled else { return }
+        picture = loaded
+        missing = loaded == nil
+    }
+
+    /// From memory, else from `PictureStore`, decoded; nil when there is none.
+    static func picture(at url: URL, size: PictureSize, model: AppModel) async -> CGImage? {
         let pixels = size.maxPixels
         let key = "\(url.absoluteString)@\(pixels)" as NSString
-        if let hit = Self.cache.object(forKey: key) {
-            picture = hit.image
-            return
-        }
-        guard let data = await model.pictures.data(for: url),
-              let decoded = await Self.decode(data, maxPixels: pixels) else {
-            if !Task.isCancelled { missing = true }
-            return
-        }
-        Self.cache.setObject(Entry(decoded.image), forKey: key, cost: Self.cost(of: decoded.image))
-        if !Task.isCancelled { picture = decoded.image }
+        if let hit = cache.object(forKey: key) { return hit.image }
+        guard let data = await model.pictures.data(for: url), let decoded = await decode(data, maxPixels: pixels) else { return nil }
+        cache.setObject(Entry(decoded.image), forKey: key, cost: cost(of: decoded.image))
+        return decoded.image
     }
 
     /// Off the main actor and off the `PictureStore` actor.

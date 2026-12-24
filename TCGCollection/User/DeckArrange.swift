@@ -8,6 +8,8 @@ nonisolated enum DeckGrouping: String, Sendable, CaseIterable {
     static let key = "deckGrouping"
 
     init(stored: String?) { self = stored.flatMap(Self.init(rawValue:)) ?? .type }
+
+    var title: String { self == .type ? "Type" : "None" }
 }
 
 /// The order of the cards under a heading. In a game without costs `cost` is the order by name.
@@ -17,6 +19,20 @@ nonisolated enum DeckSort: String, Sendable, CaseIterable {
     static let key = "deckSort"
 
     init(stored: String?) { self = stored.flatMap(Self.init(rawValue:)) ?? .name }
+
+    /// "Cost" only in a game whose cards have one in the catalog.
+    static func offered(game: String) -> [DeckSort] { CardMarks.hasCosts(game: game) ? allCases : [.name, .price] }
+
+    /// The order a deck of `game` has with this choice.
+    func shown(game: String) -> DeckSort { Self.offered(game: game).contains(self) ? self : .name }
+
+    var title: String {
+        switch self {
+        case .name: "Name"
+        case .price: "Price"
+        case .cost: "Cost"
+        }
+    }
 }
 
 /// A heading of the deck page with its cards: a section (`id` is the section's), or a card type of the main section

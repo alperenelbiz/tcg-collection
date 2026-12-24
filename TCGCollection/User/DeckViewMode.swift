@@ -16,6 +16,8 @@ nonisolated enum DeckViewMode: String, Sendable, CaseIterable {
     static let first = DeckViewMode.gallery
     #endif
 
+    var title: String { self == .list ? "List" : "Gallery" }
+
     /// The stored value; `first` for nil or a value this build does not know.
     init(stored: String?) {
         self = stored.flatMap(Self.init(rawValue:)) ?? Self.first

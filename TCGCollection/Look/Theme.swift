@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// The look (the dark redesign spec, section 3): flat colours on a dark ground, card pictures as the lead, a blue accent
-/// for the keyboard focus, red only for risk. No gradient, no shadow at rest, no custom glass: the glass is the system's (toolbar,
+/// for the keyboard focus, red only for risk. One gradient, over the art in
+/// the deck page's header (`DeckHeader`); no shadow at rest, no custom glass: the glass is the system's (toolbar,
 /// sidebar). Every view takes its colours, sizes and type from here; a view has no literal colour of its own.
 nonisolated enum Theme {
     // MARK: Colours
@@ -157,6 +158,10 @@ nonisolated enum Theme {
     static let deckRowPictureHeight: CGFloat = 40
     #else
     static let deckRowHeight: CGFloat = 26
+    /// The deck page's header, and the side margin of its texts and of the tools.
+    static let deckHeaderHeight: CGFloat = 92
+    static let deckMargin: CGFloat = 24
+    static let deckFieldMaxWidth: CGFloat = 372
     static let deckRowCountWidth: CGFloat = 26
     /// The deck's card search: narrower cells than the gallery's, so its smallest pane has two columns; the round `+` on a
     /// picture and the badge with the deck's copies.
@@ -244,6 +249,8 @@ nonisolated enum Theme {
     /// The deck summary's count of cards.
     static let summaryCountFont = Font.title2.weight(.semibold)
     #else
+    /// The deck's name in its page's header.
+    static let deckTitleFont = Font.system(size: 25, weight: .bold)
     /// A section of a sheet (a game in the import sheet).
     static let sectionFont = Font.system(size: 13, weight: .semibold)
     /// A card name in the gallery, values, sentences.

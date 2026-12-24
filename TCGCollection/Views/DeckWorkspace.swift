@@ -5,10 +5,8 @@ import SwiftUI
 /// widths and what yields in a narrow page are `DeckLayout`'s; the search's state is `AppModel.deckSearch`.
 struct DeckWorkspace<DeckPane: View>: View {
     @Bindable var state: DeckScreenState
-    /// Always in sight: above the deck, and its header above a search that lies over the deck. Nil until the deck is read.
-    let summary: DeckSummary?
-    /// The deck's own filter in the toolbar has the keys.
-    let filters: Bool
+    /// `DeckSummary.warnings`.
+    let warnings: [String]
     /// The deck, for the rows' layout in the width it has.
     @ViewBuilder let deck: (DeckLayout.Deck) -> DeckPane
 
@@ -26,14 +24,8 @@ struct DeckWorkspace<DeckPane: View>: View {
             let deckWidth = isOver ? width : panes == .deck ? width : width - search - DeckLayout.dividerWidth
             HStack(spacing: 0) {
                 if panes != .deck {
-                    VStack(spacing: 0) {
-                        if isOver, let summary {
-                            CoveredDeckSummary(summary: summary)
-                                .padding([.horizontal, .top], Theme.margin)
-                        }
-                        DeckSearchPane(deckID: state.deckID, state: state.search, entry: state.entry, selected: $state.selected,
-                                       typing: $typing)
-                    }
+                    DeckSearchPane(deckID: state.deckID, state: state.search, entry: state.entry, selected: $state.selected,
+                                   typing: $typing)
                     .frame(width: search)
                 }
                 if !isOver, panes != .deck {
@@ -41,11 +33,8 @@ struct DeckWorkspace<DeckPane: View>: View {
                 }
                 // Under the search it keeps its place, out of sight and reach.
                 VStack(spacing: 0) {
-                    if let summary {
-                        DeckSummaryView(summary: summary, focus: $state.focus)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding([.horizontal, .top], Theme.margin)
-                    }
+                    DeckTools(state: state, showsField: panes == .deck)
+                    DeckWarnings(warnings: warnings)
                     deck(DeckLayout.deck(width: deckWidth - 2 * Theme.margin, searchHidden: panes == .deck))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -57,7 +46,7 @@ struct DeckWorkspace<DeckPane: View>: View {
             .frame(width: width, alignment: .leading)
             .clipped()
             .coordinateSpace(.named(Self.space))
-            .environment(\.typesBesideGallery, typing || filters)
+            .environment(\.typesBesideGallery, typing)
             // Under a card's page there is no card panel, and more room than there will be.
             .onChange(of: Measured(hasRoom: DeckLayout.hasRoomForBoth(width), isOnShow: isOnShow), initial: true) { _, now in
                 if now.isOnShow { setting.measured(hasRoom: now.hasRoom) }
@@ -65,13 +54,11 @@ struct DeckWorkspace<DeckPane: View>: View {
         }
         .onKeyPress(phases: [.down, .repeat], action: countKey)
         .background {
-            // Command-F: the search's field, also while it is hidden behind the deck's own.
-            if setting.isShown {
-                Button("Find a Card to Add") { setting.show() }
-                    .keyboardShortcut("f")
-                    .opacity(0)
-                    .accessibilityHidden(true)
-            }
+            // Command-F: the search, with the keys in its field.
+            Button("Find a Card to Add") { setting.show() }
+                .keyboardShortcut("f")
+                .opacity(0)
+                .accessibilityHidden(true)
         }
         // Another deck does not open behind the search of this one. (A card's page keeps it.)
         .onAppear { setting.shows(deck: "\(state.gameID)|\(state.deckID)") }
@@ -130,43 +117,13 @@ struct DeckWorkspace<DeckPane: View>: View {
     /// `+` and `-` on the selected card change its copies in this deck: a row's in its section, a result's as its `+` does.
     /// The owned copies are the card panel's.
     private func countKey(_ press: KeyPress) -> KeyPress.Result {
-        guard !typing, !filters, press.modifiers.isDisjoint(with: [.command, .control, .option]), state.selected != nil else { return .ignored }
+        guard !typing, press.modifiers.isDisjoint(with: [.command, .control, .option]), state.selected != nil else { return .ignored }
         switch press.typed {
         case "+": state.changeSelected(by: 1, model: model)
         case "-": state.changeSelected(by: -1, model: model)
         default: return .ignored
         }
         return .handled
-    }
-}
-
-/// The summary where the search hides the deck and its warnings. Without the buttons, which look at the hidden cards, and
-/// without the warnings that only say a count again.
-private struct CoveredDeckSummary: View {
-    let summary: DeckSummary
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.lineGap) {
-            DeckSummaryHeader(summary: summary)
-            Group {
-                if let missing = summary.missingText {
-                    Text(missing)
-                        .foregroundStyle(Theme.riskText)
-                        .monospacedDigit()
-                        .accessibilityIdentifier("deck-summary-missing")
-                }
-                if !summary.copyWarnings.isEmpty {
-                    let warnings = summary.copyWarnings.joined(separator: " · ")
-                    Text(warnings)
-                        .foregroundStyle(Theme.muted)
-                        .lineLimit(2)
-                        .help(warnings)
-                        .accessibilityIdentifier("deck-summary-warning")
-                }
-            }
-            .font(Theme.panelLineFont)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -197,25 +154,6 @@ extension DeckScreenState {
                   library.canChange(game: gameID) else { return }
             change(printings)
         }
-    }
-}
-
-/// "Card search" in a deck's toolbar.
-struct DeckSearchToggle: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        let setting = model.deckSearch
-        // Not the plain glass: without the card search the deck's own filter stands beside it with that one.
-        let toggle = Toggle("Card Search", systemImage: "plus.magnifyingglass",
-                            isOn: Binding(get: { setting.isShown }, set: { _ in setting.toggle() }))
-        // Its name too, where the page is wide enough for both panes.
-        Group {
-            if setting.hasRoom { toggle.labelStyle(.titleAndIcon) } else { toggle.labelStyle(.iconOnly) }
-        }
-            .tint(Theme.faint)
-            .help(setting.isShown ? "Hide the Card Search" : "Show the Card Search")
-            .accessibilityIdentifier("deck-search-toggle")
     }
 }
 #endif

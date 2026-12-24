@@ -83,7 +83,7 @@ extension SelectionHostTests {
                                                                           name: $0[0].name, finish: nil, offersPrintings: true) }
         try await Task.sleep(for: .milliseconds(500))
         page.host.look("one-result")
-        await page.host.click(115, 300)
+        await page.host.click(115, 372)
         #expect(cards(page.model).last == "\(Self.dockside)|main|1")
         await type("s", page.host)
         #expect(page.state.search.text == "docks", "the click took the keys")
@@ -103,7 +103,7 @@ extension SelectionHostTests {
         #expect(cards(page.model) == ["\(Self.kaisa)|main|1"])
         #expect(page.model.library.count(game: "riftbound", key: PrintingKey(productID: 721337, finish: "Normal")) == 1)
         // By name: Calm Rune, Dockside Lock-Up, Kai'Sa.
-        await page.host.click(200, 200)
+        await page.host.click(200, 280)
         #expect(page.state.selected?.id == Self.dockside)
         #expect(cards(page.model) == ["\(Self.kaisa)|main|1"], "a press on the picture added the card")
         await page.host.plus()
@@ -219,6 +219,63 @@ extension SelectionHostTests {
         try await Task.sleep(for: .seconds(1))
         #expect(!model.deckSearch.isOver)
         host.look("another-deck")
+    }
+
+    /// The middle of the header's facts and of the tools' line in `page`'s window, whose title bar is above the header.
+    private static let factsY: CGFloat = 100, toolsY: CGFloat = 150
+
+    /// "1 missing" in the header, by its colour.
+    private func missing(_ host: Host) throws -> CGRect {
+        try #require(host.ink(CGRect(x: 0, y: 32, width: host.window.frame.width, height: 92), NSColor(Theme.riskText)), "no missing copies in the header")
+    }
+
+    /// In a narrow page every fact and every tool is inside it, beside the search and without it.
+    @Test(arguments: [false, true]) func theHeaderAndTheToolsFitANarrowPage(search: Bool) async throws {
+        let page = try await page()
+        defer { page.host.window.close() }
+        let host = page.host, model = page.model
+        let whole = try missing(host)
+        if !search { model.deckSearch.hide() }
+        host.window.setFrame(CGRect(x: -3000, y: -3000, width: 660, height: 450), display: true)
+        try await Task.sleep(for: .seconds(1))
+        host.look(search ? "narrow-search" : "narrow")
+        #expect(abs(host.window.frame.width - 660) < 1, "the page made the window grow")
+        #expect(model.deckSearch.isShown == search)
+        let fact = try missing(host)
+        #expect(abs(fact.width - whole.width) < 1 && fact.maxX < 660 - 20, "\(fact), whole \(whole)")
+        // "…", then the panel's button at the right margin.
+        #expect(host.ink(CGRect(x: 660 - 24 - 58, y: Self.toolsY - 13, width: 26, height: 26)) != nil, "no \"…\"")
+        #expect(!model.inspectorOpen)
+        await host.click(660 - 24 - 13, Self.toolsY)
+        #expect(model.inspectorOpen)
+    }
+
+    /// "1 missing" fades the other cards, a second press ends it, and so does the last missing copy.
+    @Test func aPressOnMissingLooksAtTheMissingCards() async throws {
+        let page = try await page()
+        defer { page.host.window.close() }
+        let place = try missing(page.host)
+        func press() async { await page.host.click(place.midX, place.midY) }
+        await press()
+        #expect(page.state.focus == .missing)
+        await press()
+        #expect(page.state.focus == nil)
+        await press()
+        #expect(page.state.focus == .missing)
+        page.model.library.setCount(2, game: "riftbound", key: PrintingKey(productID: 721337, finish: "Normal"), name: "Kai'Sa, Rebel")
+        #expect(await soon { page.state.focus == nil }, "the next missing card would find the page faded")
+    }
+
+    /// A press on "Add a card" opens the search with the keys in its field.
+    @Test func addACardOpensTheSearch() async throws {
+        let page = try await page()
+        defer { page.host.window.close() }
+        page.model.deckSearch.hide()
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(!(page.host.window.firstResponder is NSTextView))
+        await page.host.click(100, Self.toolsY)
+        #expect(page.model.deckSearch.isShown)
+        #expect(await soon { page.host.window.firstResponder is NSTextView })
     }
 
     /// A name that was not found while the next one was being typed is said until it is dismissed.
@@ -393,11 +450,35 @@ extension SelectionHostTests.Host {
         try? await Task.sleep(for: .milliseconds(40))
     }
 
+    /// What is drawn in `rect` (from the window's top left): the bounds of the pixels near `color`, or of those that stand out
+    /// from the ground.
+    func ink(_ rect: CGRect, _ color: NSColor? = nil) -> CGRect? {
+        guard let picture = picture(), let ground = NSColor(Theme.ground).usingColorSpace(.sRGB) else { return nil }
+        let color = color?.usingColorSpace(.sRGB), scale = CGFloat(picture.pixelsWide) / window.frame.width
+        func distance(_ a: NSColor, _ b: NSColor) -> CGFloat {
+            max(abs(a.redComponent - b.redComponent), abs(a.greenComponent - b.greenComponent), abs(a.blueComponent - b.blueComponent))
+        }
+        var bounds: CGRect?
+        for y in Int(rect.minY * scale)..<Int(rect.maxY * scale) {
+            for x in Int(rect.minX * scale)..<Int(rect.maxX * scale) {
+                guard let pixel = picture.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                      color.map({ distance(pixel, $0) < 0.15 }) ?? (distance(pixel, ground) > 0.3) else { continue }
+                let point = CGRect(x: CGFloat(x) / scale, y: CGFloat(y) / scale, width: 1 / scale, height: 1 / scale)
+                bounds = bounds?.union(point) ?? point
+            }
+        }
+        return bounds
+    }
+
+    private func picture() -> NSBitmapImageRep? {
+        guard let view = window.contentView?.superview, let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: picture)
+        return picture
+    }
+
     /// With TEST_RUNNER_TCG_LOOK_DIR=<dir>: a picture of the window, to find where to click.
     func look(_ name: String) {
-        guard let dir = ProcessInfo.processInfo.environment["TCG_LOOK_DIR"], let view = window.contentView?.superview,
-              let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
-        view.cacheDisplay(in: view.bounds, to: picture)
+        guard let dir = ProcessInfo.processInfo.environment["TCG_LOOK_DIR"], let picture = picture() else { return }
         try? picture.representation(using: .png, properties: [:])?.write(to: URL(filePath: dir).appending(path: "\(name).png"))
     }
 }

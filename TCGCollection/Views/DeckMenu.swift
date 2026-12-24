@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The items for a deck: the Mac's "Deck" button and the menu bar's Deck menu, the iPhone's "…" menu. Rename…, Export…,
+/// The items for a deck: the "…" menu of the Mac's tools and of the iPhone, and the menu bar's Deck menu. Rename…, Export…,
 /// Format ▸ (a game with more than one format), Active, Move Up, Move Down (off at the ends), Delete Deck….
 struct DeckMenuItems: View {
     /// Not from the environment: the menu bar has none.
@@ -161,7 +161,7 @@ extension FocusedValues {
     @Entry var deckPage: DeckScreenState?
 }
 
-/// The menu bar's Deck menu: all of the deck page's toolbar. A view of its own, so a change redraws only its items. No
+/// The menu bar's Deck menu: all of the deck page's tools. A view of its own, so a change redraws only its items. No
 /// shortcuts: see `CardsCommands`.
 struct DeckCommands: View {
     let model: AppModel?
@@ -180,6 +180,7 @@ struct DeckCommands: View {
             Divider()
             Toggle("Show Deck as Gallery", isOn: shown(.gallery, model))
             Toggle("Show Deck as Rows", isOn: shown(.list, model))
+            DeckArrangeMenus(model: model, gameID: state.gameID, inMenuBar: true)
         } else {
             Button("Open a Deck First") {}.disabled(true)
         }

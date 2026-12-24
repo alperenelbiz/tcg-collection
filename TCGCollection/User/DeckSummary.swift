@@ -41,6 +41,8 @@ nonisolated struct DeckSummary: Equatable, Sendable {
     /// Deck) says that one; a format with several (Riftbound, Cyberpunk) counts all cards: "49", "cards · 7 to go".
     let count: Int
     let text: String
+    /// Every card of the deck, whatever its section.
+    let cards: Int
     /// How much of the needed cards is there, 0 to 1. A section beyond its size fills no other one.
     let progress: Double
     /// Section by section: every size of a format with several, and the sections nobody has to fill (Side Deck) once they
@@ -51,6 +53,8 @@ nonisolated struct DeckSummary: Equatable, Sendable {
     /// "+ 2 without a price", beside `price`.
     let priceNote: String?
     let missing: Int
+    /// "$36.10"; nil when no missing card has a price.
+    let missingCost: String?
     /// "3 missing · $36.10"; nil when nothing is missing. Always said by the "Missing" button.
     let missingText: String?
     /// One per card type of the main section and one per other section, in the format's order, only with cards. Every card
@@ -85,11 +89,13 @@ nonisolated struct DeckSummary: Equatable, Sendable {
         let goal = needed.reduce(0) { $0 + $1.minimum }
         progress = goal == 0 ? 1 : 1 - Double(toGo) / Double(goal)
 
+        cards = numbers.cards
         price = showsWorth ? numbers.worth.map(Self.money) : nil
         priceNote = price == nil || numbers.unpriced == 0 ? nil : "+ \(numbers.unpriced) without a price"
         missing = numbers.missing
+        missingCost = numbers.missingCost.map(Self.money)
         missingText = numbers.missing == 0 ? nil
-            : (["\(numbers.missing) missing"] + (numbers.missingCost.map { [Self.money($0)] } ?? [])).joined(separator: " · ")
+            : (["\(numbers.missing) missing"] + (missingCost.map { [$0] } ?? [])).joined(separator: " · ")
 
         buttons = sections.flatMap { section -> [FocusButton] in
             guard section.section.id == main else {

@@ -308,8 +308,8 @@ import Testing
         defer { host.window.close() }
         #expect(await soon { state.search.cards?.isEmpty == false })
         try await Task.sleep(for: .milliseconds(700))
-        // The search pane's first picture.
-        await host.click(80, 200, times: 2)
+        // The search pane's first picture, under the deck's header.
+        await host.click(80, 280, times: 2)
         #expect(state.selected?.offersPrintings == true, "the click hit no card")
         #expect(await soon { state.path.count == 1 }, "a double-click in the card search opened nothing")
     }

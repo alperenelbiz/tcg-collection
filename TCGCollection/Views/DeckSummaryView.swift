@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The deck summary (`DeckSummary`), for the Mac's deck pane and the iPhone's deck page and deck panel: the header, then the
+/// The deck summary (`DeckSummary`), for the iPhone's deck page and deck panel (the Mac has `DeckHeader`): the header, then the
 /// buttons that look at a part of the deck. The caller gives it its width and margins, and fades the cards
 /// (`DeckSummary.fades`).
 struct DeckSummaryView: View {

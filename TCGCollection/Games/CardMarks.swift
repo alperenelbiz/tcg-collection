@@ -52,6 +52,8 @@ nonisolated enum CardMarks {
         }
     }
 
+    static func hasCosts(game: String) -> Bool { game == "riftbound" || game == "cyberpunk" }
+
     /// The cost a card is played for; nil where the catalog's `0` only stands for "none".
     static func cost(_ product: ProductRecord, game: GameDefinition) -> Int? {
         let types = words(product.cardType)
