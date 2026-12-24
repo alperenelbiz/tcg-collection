@@ -169,8 +169,16 @@ import Testing
         defer { page.host.window.close() }
         await page.host.wake()
         let field = try #require(page.host.frame("collection-field"))
-        await page.host.click(field.minX + 4, field.midY)        // its padding
-        #expect(editor(page.host) != nil)
+        // On its frame at three sides, and on the text.
+        for (x, y) in [(field.minX + 4, field.midY), (field.midX, field.minY + 3), (field.maxX - 5, field.midY), (field.midX, field.midY)] {
+            page.host.window.makeFirstResponder(nil)
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(editor(page.host) == nil)
+            await page.host.click(x, y)
+            #expect(await soon { editor(page.host) != nil }, "a press at \(x), \(y)")
+        }
+        await page.host.tap("k", code: 40)
+        #expect(await soon { page.state.text == "k" })
     }
 
     @Test func escapeClearsTheTextThenClosesThePanel() async throws {
@@ -220,8 +228,11 @@ import Testing
     @Test func underACardsPageCommandFDoesNothing() async throws {
         let page = try await page()
         defer { page.host.window.close() }
+        let field = try #require(page.host.frame("collection-field"))
         page.state.path.append(CardTarget(gameID: "riftbound", cardKey: "calm rune", startProductID: 722282))
         try await Task.sleep(for: .seconds(1))
+        await page.host.click(field.minX + 4, field.midY)
+        #expect(editor(page.host) == nil, "a press where the field was")
         await find(page.host)
         #expect(editor(page.host) == nil)
         await page.host.tap("d", code: 2)

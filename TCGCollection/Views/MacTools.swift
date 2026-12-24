@@ -122,7 +122,7 @@ private struct ListTools<Menus: View, More: View>: ViewModifier {
             .overlayPreferenceValue(FieldPlace.self) { anchor in
                 GeometryReader { geometry in
                     let place = anchor.map { geometry[$0] } ?? .zero
-                    ListTextField(field: field, typing: $typing, gate: gate)
+                    ListTextField(field: field, typing: $typing, gate: gate, isOnShow: isOnShow)
                         .frame(width: place.width, height: place.height)
                         .offset(x: place.minX, y: place.minY)
                 }
@@ -189,12 +189,15 @@ private struct FieldPlace: PreferenceKey {
         didSet { if field !== oldValue { close() } }
     }
 
+    private var closing: Task<Void, Never>?
+
     func open() {
         field?.refusesFirstResponder = false
-        // Tab went by.
-        Task { [weak self] in
+        // Tab went by. Only the last opening's end counts: an earlier one would shut the gate before a press gets there.
+        closing?.cancel()
+        closing = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(500))
-            self?.close()
+            if !Task.isCancelled { self?.close() }
         }
     }
 
@@ -206,13 +209,19 @@ private struct FieldPlace: PreferenceKey {
 /// Finds AppKit's field behind a `TextField`, and opens its gate before a press on it or a Tab gets there.
 private struct FieldFinder: NSViewRepresentable {
     let gate: FieldGate
+    let isOnShow: Bool
 
     func makeNSView(context: Context) -> Finder { Finder(gate: gate) }
-    func updateNSView(_ view: Finder, context: Context) { view.find() }
+    func updateNSView(_ view: Finder, context: Context) {
+        view.isOnShow = isOnShow
+        view.find()
+    }
     static func dismantleNSView(_ view: Finder, coordinator: ()) { view.stop() }
 
     final class Finder: NSView {
         private let gate: FieldGate
+        /// No page lies over the list.
+        var isOnShow = true
         private var monitor: Any?
 
         init(gate: FieldGate) {
@@ -228,8 +237,7 @@ private struct FieldFinder: NSViewRepresentable {
             guard window != nil else { return }
             find()
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { [weak self] event in
-                self?.look(at: event)
-                return event
+                self?.look(at: event) == true ? nil : event
             }
         }
 
@@ -251,10 +259,19 @@ private struct FieldFinder: NSViewRepresentable {
             gate.field = field(in: content)
         }
 
-        private func look(at event: NSEvent) {
-            guard let window, event.window === window else { return }
+        /// True for a press on the frame around AppKit's field, which gives the field the keys too (SwiftUI's tap gesture
+        /// gets none there).
+        private func look(at event: NSEvent) -> Bool {
+            guard isOnShow, let window, event.window === window, window.attachedSheet == nil else { return false }
             find()
-            if event.type == .keyDown ? event.keyCode == 48 : bounds.contains(convert(event.locationInWindow, from: nil)) { gate.open() }
+            if event.type == .keyDown {
+                if event.keyCode == 48 { gate.open() }
+                return false
+            }
+            guard bounds.contains(convert(event.locationInWindow, from: nil)), !isHiddenOrHasHiddenAncestor else { return false }
+            gate.open()
+            guard let field = gate.field, !field.bounds.contains(field.convert(event.locationInWindow, from: nil)) else { return false }
+            return window.makeFirstResponder(field)
         }
 
         func stop() {
@@ -269,6 +286,7 @@ private struct ListTextField: View {
     let field: ListField
     var typing: FocusState<Bool>.Binding
     let gate: FieldGate
+    let isOnShow: Bool
 
     private static let shape = RoundedRectangle(cornerRadius: Theme.pictureRadius)
 
@@ -280,7 +298,6 @@ private struct ListTextField: View {
             .foregroundStyle(Theme.text)
             .autocorrectionDisabled()
             .focused(typing)
-            .background { FieldFinder(gate: gate).accessibilityHidden(true) }
             .onChange(of: focused) { _, focused in if !focused { gate.close() } }
             // Return ends a field's editing.
             .onSubmit { typing.wrappedValue = true }
@@ -288,15 +305,10 @@ private struct ListTextField: View {
             .accessibilityIdentifier(field.identifier)
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background { FieldFinder(gate: gate, isOnShow: isOnShow).accessibilityHidden(true) }
             .background(Theme.field, in: Self.shape)
             .overlay {
                 Self.shape.strokeBorder(focused ? Theme.accent : Theme.ruleStrong, lineWidth: focused ? 2 : 1).allowsHitTesting(false)
-            }
-            // The whole field takes a click.
-            .contentShape(Self.shape)
-            .onTapGesture {
-                gate.open()
-                typing.wrappedValue = true
             }
             // AppKit takes the typing back in its editor only: the list would still be filtered by the old text.
             .onReceive(Publishers.Merge(NotificationCenter.default.publisher(for: .NSUndoManagerDidUndoChange),

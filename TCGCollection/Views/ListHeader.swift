@@ -74,7 +74,10 @@ private struct ListFactsLine: View {
         let read = onMissing == nil ? facts : others
         HStack(spacing: spacing) {
             ForEach(Array(others.enumerated()), id: \.offset) { _, fact in
-                Text(text(fact)).help(fact.note.map { "\([fact.number, fact.word].filter { !$0.isEmpty }.joined(separator: " ")) + \($0)" } ?? "")
+                Text(text(fact))
+                    // "906 printings found" is read as one.
+                    .padding(.leading, fact.word == "found" ? 4 - spacing : 0)
+                    .help(fact.note.map { "\([fact.number, fact.word].filter { !$0.isEmpty }.joined(separator: " ")) + \($0)" } ?? "")
             }
             if let missing, onMissing == nil { missingText(missing) }
         }

@@ -320,7 +320,17 @@ private extension NSTableView {
             heading.alignment = column.headerCell.alignment
             column.headerCell = heading
         }
-        headerView?.needsDisplay = true
+        guard let headerView, let strip = headerView.superview else { return }
+        headerView.needsDisplay = true
+        let id = NSUserInterfaceItemIdentifier("headings-ground")
+        guard !strip.subviews.contains(where: { $0.identifier == id }) else { return }
+        // The system draws the headings as light on a lighter strip: the page's ground goes between the two.
+        let ground = NSView(frame: headerView.frame)
+        ground.identifier = id
+        ground.wantsLayer = true
+        ground.layer?.backgroundColor = NSColor(Theme.ground).cgColor
+        ground.autoresizingMask = [.width, .height]
+        strip.addSubview(ground, positioned: .below, relativeTo: headerView)
     }
 }
 
@@ -331,8 +341,6 @@ private final class QuietHeading: NSTableHeaderCell {
     private static let inset: CGFloat = 8
 
     override func draw(withFrame frame: NSRect, in view: NSView) {
-        NSColor(Theme.ground).setFill()
-        frame.fill()
         NSColor(Theme.ruleStrong).setFill()
         NSRect(x: frame.minX, y: frame.maxY - 1, width: frame.width, height: 1).fill()
         drawInterior(withFrame: frame, in: view)
