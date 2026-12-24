@@ -34,7 +34,7 @@ final class DeckSearchEntry {
     func enter(_ search: CatalogScreenState, deck deckID: String, model: AppModel, mark: @escaping (CardSelection) -> Void) {
         let gameID = search.gameID, asked = CatalogScreenState.Searched(text: search.text, filter: search.filter)
         guard let game = Games.game(gameID), !CardName.searchKey(asked.text).isEmpty,
-              model.library.canChange(game: gameID), model.library.deck(game: gameID, id: deckID) != nil else { return }
+              Self.canAdd(to: deckID, game: gameID, model: model) else { return }
         about = nil
         // What the Enter before asked about is answered with this one.
         let confirmed = marked
@@ -75,6 +75,8 @@ final class DeckSearchEntry {
                     return
                 }
                 let printings = try await model.reader.printings(game: gameID, cardKey: first.id)
+                // Since the Enter the file may have been refused, the deck deleted, the game or its decks switched off.
+                guard Self.canAdd(to: deckID, game: gameID, model: model) else { return miss(asked.text) }
                 add(first, asked, printings: printings, game: game, deck: deckID, to: search, model: model)
             } catch {
                 if !putBack(Self.unread) { miss(asked.text, unread: true) }
@@ -96,6 +98,10 @@ final class DeckSearchEntry {
         missedUnread = false
     }
 
+    private static func canAdd(to deck: String, game: String, model: AppModel) -> Bool {
+        model.decksWritable(game: game) && model.library.canChange(game: game) && model.library.deck(game: game, id: deck) != nil
+    }
+
     private static func none(_ text: String) -> String { "No card matches \"\(text.trimmingCharacters(in: .whitespaces))\"." }
 
     private func miss(_ text: String, unread: Bool = false) {
@@ -112,8 +118,6 @@ final class DeckSearchEntry {
 
     private func add(_ card: CardSummary, _ asked: CatalogScreenState.Searched, printings: [ProductRecord], game: GameDefinition, deck: String,
                      to search: CatalogScreenState, model: AppModel) {
-        // The game may have been switched off since.
-        guard model.decksWritable(game: game.id) else { return }
         let adding = DeckCardToAdd(cardKey: card.id, name: card.name, kind: model.deckKind(game: game, printings: printings))
         // The deck shows the new card from them until its own join has read it.
         if search.deckPrintings[card.id] == nil { search.deckPrintings[card.id] = printings }

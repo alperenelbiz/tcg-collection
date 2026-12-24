@@ -175,13 +175,18 @@ struct DeckCommands: View {
                 Divider()
                 SelectedRowItems(model: model, state: state, inMenuBar: true)
             }
-            .disabled(!model.library.canChange(game: state.gameID))
+            .disabled(!Self.canChange(state, model: model))
             Divider()
             Toggle("Show Deck as Gallery", isOn: shown(.gallery, model))
             Toggle("Show Deck as Rows", isOn: shown(.list, model))
         } else {
             Button("Open a Deck First") {}.disabled(true)
         }
+    }
+
+    /// Not under a sheet or a dialog (`AppModel.coversUndo`): the deck under it would change, or a second sheet be asked for.
+    static func canChange(_ state: DeckScreenState, model: AppModel) -> Bool {
+        model.library.canChange(game: state.gameID) && !model.coversUndo
     }
 
     private func shown(_ mode: DeckViewMode, _ model: AppModel) -> Binding<Bool> {

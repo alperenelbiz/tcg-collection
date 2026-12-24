@@ -322,15 +322,72 @@ extension SelectionHostTests {
         library.setCount(3, game: "riftbound", key: PrintingKey(productID: 721337, finish: "Normal"), name: "Kai'Sa, Rebel")
         #expect(owned.copies(printings, library: library, game: "riftbound")[Self.kaisa] == 3)
     }
+
+    /// A held Enter is one Enter: it selects the card that only holds the text, and does not add it.
+    @Test func aHeldEnterDoesNotConfirm() async throws {
+        let page = try await page()
+        defer { page.host.window.close() }
+        await type("lock\r", page.host)
+        #expect(await soon { page.state.selected?.id == Self.dockside })
+        for _ in 0..<5 { await page.host.tap("\r", code: 36, repeats: true) }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(cards(page.model).count == 1, "\(cards(page.model))")
+        await type("\r", page.host)
+        #expect(await soon { cards(page.model).last == "\(Self.dockside)|main|1" })
+    }
+
+    /// Enters still being looked up when the deck goes, or the game's decks are switched off: said, not dropped, and the
+    /// second does not clear what the first said.
+    @Test(arguments: [true, false]) func aWaitingEnterThatCannotAddIsSaid(deckGoes: Bool) async throws {
+        let model = try await model("riftbound", category: 89, screen: "deck:d", user: Self.deck)
+        let state = DeckScreenState(gameID: "riftbound", deckID: "d")
+        for _ in 0..<2 {
+            state.search.text = "dock"
+            state.entry.enter(state.search, deck: "d", model: model) { _ in }
+            #expect(state.search.text.isEmpty)
+        }
+        if deckGoes {
+            model.library.removeDeck(game: "riftbound", id: "d")
+        } else {
+            var profile = model.library.profile(game: "riftbound")
+            profile.player = false
+            model.library.setProfile(profile, game: "riftbound")
+        }
+        #expect(await soon { state.entry.missed == ["dock"] })
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(state.entry.missed == ["dock"])
+        #expect(!cards(model).contains { $0.hasPrefix(Self.dockside) })
+        // Now an Enter does nothing, and the text stays in the field.
+        state.search.text = "dock"
+        state.entry.enter(state.search, deck: "d", model: model) { _ in }
+        #expect(state.search.text == "dock")
+        #expect(state.entry.note == "Not added: \"dock\".")
+    }
+
+    /// The menu bar's Deck menu is off under a sheet or a dialog.
+    @Test func theDeckMenuIsOffUnderASheet() async throws {
+        let model = try await model("riftbound", category: 89, screen: "deck:d", user: Self.deck)
+        let state = DeckScreenState(gameID: "riftbound", deckID: "d")
+        #expect(DeckCommands.canChange(state, model: model))
+        model.renamingDeck = true
+        #expect(!DeckCommands.canChange(state, model: model))
+        model.renamingDeck = false
+        let export = UUID()
+        model.coveringDialogs.insert(export)
+        #expect(!DeckCommands.canChange(state, model: model))
+        model.coveringDialogs.remove(export)
+        model.pasteDeck(into: "d")
+        #expect(!DeckCommands.canChange(state, model: model))
+    }
 }
 
 extension SelectionHostTests.Host {
     /// One key without the wait of `press`: a fast typist.
-    func tap(_ characters: String, code: UInt16, _ modifiers: NSEvent.ModifierFlags = []) async {
+    func tap(_ characters: String, code: UInt16, _ modifiers: NSEvent.ModifierFlags = [], repeats: Bool = false) async {
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
                                          windowNumber: window.windowNumber, context: nil, characters: characters,
-                                         charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!
+                                         charactersIgnoringModifiers: characters, isARepeat: repeats, keyCode: code)!
             Self.post(event)
         }
         try? await Task.sleep(for: .milliseconds(40))

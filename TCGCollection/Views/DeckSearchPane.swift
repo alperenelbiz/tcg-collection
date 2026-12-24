@@ -132,7 +132,10 @@ private struct DeckSearchField: View {
                     .autocorrectionDisabled()
                     .focused(typing)
                     .onSubmit {
-                        entry.enter(state, deck: deckID, model: model) { selected = $0 }
+                        // Enter held down must not select a card and add it in one press.
+                        if NSApp.currentEvent?.type != .keyDown || NSApp.currentEvent?.isARepeat == false {
+                            entry.enter(state, deck: deckID, model: model) { selected = $0 }
+                        }
                         // Return ends a field's editing.
                         typing.wrappedValue = true
                     }
