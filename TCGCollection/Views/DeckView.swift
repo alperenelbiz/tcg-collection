@@ -260,13 +260,6 @@ nonisolated enum DeckPage {
         CardFacts.priceText(line.shownPrice).replacingOccurrences(of: "$", with: "")
     }
 
-    /// A57, D13: a list row's price column: the shown printing's price, "No price" when it has none, nil (nothing shown)
-    /// for a card without a printing; its label (`accessibilityText`) still says "no price", as the gallery's.
-    static func rowPriceText(_ line: DeckLine) -> String? {
-        guard line.shown != nil else { return nil }
-        return line.shownPrice.map { CardFacts.priceText($0) } ?? "No price"
-    }
-
     /// D12: the deck in `format`; a card whose section the format lacks goes to its kind's default section there, a card
     /// of unknown kind to the format's first counted section that is not by hand only. No card is lost.
     static func changingFormat(_ deck: Deck, to format: DeckFormat, game: GameDefinition, kinds: [String: CardKind]) -> Deck {
@@ -412,7 +405,7 @@ final class DeckScreenState {
     var path = NavigationPath()
     var selected: CardSelection?
     let join = DeckJoin()
-    /// The button of the summary that is pressed in; the other cards are faded.
+    /// "5 missing" in the header is pressed in; the other cards are faded.
     var focus: DeckFocus?
     /// The headings folded on the deck page (`DeckHeading.id`).
     var folded: Set<String> = []
@@ -431,16 +424,17 @@ final class DeckScreenState {
     /// "Export…" is open (A80), on the deck's text taken when it opened: a deck removed meanwhile never empties it.
     var exporting: DeckExportContent?
 
-    #if os(iOS)
-    /// What the deck's page looks at. The panel in "Add cards" also looks at the cards of a type, which the page has no
-    /// button to end.
-    var pageFocus: DeckFocus? { focus == .missing ? focus : nil }
-    #endif
-
     init(gameID: String, deckID: String) {
         self.gameID = gameID
         self.deckID = deckID
         search = CatalogScreenState(gameID: gameID, search: "")
+    }
+
+    /// Opens the headings under which the deck has grown.
+    func moved(to new: [String: DeckPlace]) {
+        let opened = DeckArrange.opened(from: places, to: new)
+        if !folded.isDisjoint(with: opened) { folded.subtract(opened) }
+        places = new
     }
 
     /// What the deck lists now (`DeckJoin.content`). A card just added from the search is not in the join's read yet: its
@@ -535,8 +529,7 @@ struct DeckView: View {
             #endif
             .onChange(of: DeckArrange.places(headings), initial: true) { _, places in
                 guard phase == .list || phase == .empty else { return }
-                state.folded.subtract(DeckArrange.opened(from: state.places, to: places))
-                state.places = places
+                state.moved(to: places)
             }
             .onChange(of: state.focus) { _, focus in
                 if focus == .missing { state.folded.subtract(DeckArrange.missing(headings)) }
@@ -646,11 +639,11 @@ struct DeckView: View {
                     DeckList(state: state, headings: headings, layout: layout, showsWorth: listed.note != CollectionList.catalogDownloading,
                              format: game.format(deck.format), game: game, summary: summary)
                 } else {
-                    content(phase, deck: deck, listed: listed, summary: summary, game: game)
+                    content(phase, headings: headings, summary: summary, game: game)
                 }
             }
         default:
-            content(phase, deck: deck, listed: listed, summary: summary, game: game)
+            content(phase, headings: headings, summary: summary, game: game)
         }
         #else
         switch phase {
@@ -664,11 +657,11 @@ struct DeckView: View {
                     ForEach(notes, id: \.id) { CatalogNote(text: $0.text, identifier: $0.id) }
                     if phase == .list, model.deckViewMode == .list, let listed, let summary {
                         PhoneDeckList(state: state, headings: headings, showsWorth: listed.note != CollectionList.catalogDownloading,
-                                      game: game, summary: summary)
+                                      game: game, summary: summary, selected: $state.selected)
                             // Larger, not three rows would show under the header.
                             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                     } else {
-                        content(phase, deck: deck, listed: listed, summary: summary, game: game)
+                        content(phase, headings: headings, summary: summary, game: game)
                     }
                 }
                 .accessibilityIdentifier("deck-gallery")
@@ -677,7 +670,7 @@ struct DeckView: View {
                 LoadingGallery()
             }
         default:
-            content(phase, deck: deck, listed: listed, summary: summary, game: game)
+            content(phase, headings: headings, summary: summary, game: game)
         }
         #endif
     }
@@ -706,7 +699,7 @@ struct DeckView: View {
     }
 
     @ViewBuilder
-    private func content(_ phase: DeckPhase, deck: Deck?, listed: DeckContent?, summary: DeckSummary?, game: GameDefinition) -> some View {
+    private func content(_ phase: DeckPhase, headings: [DeckHeading], summary: DeckSummary?, game: GameDefinition) -> some View {
         switch phase {
         case .loading:
             #if os(macOS)
@@ -730,15 +723,11 @@ struct DeckView: View {
                     .accessibilityIdentifier("deck-empty-paste")
             }
         case .list:
-            if let deck, let listed, let summary {
+            if let summary {
                 #if os(iOS)
-                DeckGallery(headings: DeckArrange.headings(listed.sections, game: game, format: game.format(deck.format),
-                                                           grouping: model.deckGrouping, sort: model.deckSort),
-                            game: game, state: state) { summary.fades($0, focus: state.pageFocus) }
+                DeckGallery(headings: headings, game: game, state: state) { summary.fades($0, focus: state.focus) }
                 #else
-                DeckGallery(headings: DeckArrange.headings(listed.sections, game: game, format: game.format(deck.format),
-                                                           grouping: model.deckGrouping, sort: model.deckSort),
-                            game: game, state: state, canChange: model.library.canChange(game: state.gameID)) {
+                DeckGallery(headings: headings, game: game, state: state, canChange: model.library.canChange(game: state.gameID)) {
                     summary.fades($0, focus: state.focus)
                 }
                 #endif
@@ -748,7 +737,8 @@ struct DeckView: View {
 }
 
 #if os(iOS)
-/// The card sheet for the page's selected card. Only this reads the selection, so a tap does not lay the page out again.
+/// The card sheet for the page's selected card. A tap does not lay the list out
+/// again: only this and its rows read the selection. The gallery reads it itself, for the ring.
 private struct PhoneDeckSelection: ViewModifier {
     @Bindable var state: DeckScreenState
     let headings: [DeckHeading]
@@ -759,178 +749,6 @@ private struct PhoneDeckSelection: ViewModifier {
         let lines = folds ? DeckArrange.shown(headings, folded: state.folded, selected: state.selected?.id) : headings.flatMap(\.lines)
         // `+` and `-` are the deck's here.
         content.followsSelection(lines, columns: 1, selected: $state.selected, changesOwned: false) { $0.selection }
-    }
-}
-
-/// One section of the deck in the iPhone's deck panel: its name (15 pt semibold) and `· <count>` in `muted`, its warning right
-/// of it in `muted` (a warning is not a risk), then per group a 12 pt `muted` heading and the group's rows; "No cards" for an
-/// empty one.
-struct DeckSectionBlock<Row: View>: View {
-    let section: DeckSectionView
-    let warning: String?
-    @ViewBuilder let row: (DeckLine) -> Row
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text("\(Text(section.section.name).foregroundStyle(Theme.text))\(Text(" · \(section.count)").foregroundStyle(Theme.muted))")
-                    .font(Theme.deckSectionFont)
-                    .monospacedDigit()
-                    // A long warning wraps; it never squeezes the title.
-                    .fixedSize()
-                    .accessibilityIdentifier("deck-section-\(section.id)")
-                if let warning {
-                    Text(warning)
-                        .font(Theme.bodyFont)
-                        .foregroundStyle(Theme.muted)
-                        .accessibilityIdentifier("deck-warning-\(section.id)")
-                }
-            }
-            if section.groups.isEmpty {
-                Text("No cards")
-                    .font(Theme.lineFont)
-                    .foregroundStyle(Theme.muted)
-            }
-            ForEach(section.groups) { group in
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(group.name)
-                        .font(Theme.lineFont)
-                        .foregroundStyle(Theme.muted)
-                    // A57: one row per card, a 1 pt rule between two rows; no zebra, no box.
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(group.lines.enumerated()), id: \.element.id) { index, line in
-                            if index > 0 {
-                                Theme.rule
-                                    .frame(height: 1)
-                                    .accessibilityHidden(true)
-                            }
-                            row(line)
-                        }
-                    }
-                }
-                .padding(.top, 8)
-            }
-        }
-    }
-}
-
-/// A57: one card of the iPhone's deck list: the shown printing's small picture (A18's rule, as the cell), the card's name (one
-/// line, cut at the end), `×n` in `muted` with ` · k missing` in `risk` (never for a basic card), the price ("No price" when
-/// none) and the count control. A press selects the card, `deck-cell-<cardKey>-<section>` with the gallery cell's label; a card
-/// without a printing (pending, or not in the catalog, D13) has a flat block, its saved name, no price and no "missing", cannot
-/// be selected, and its control works. The caller gives the context menu. `step` gets one step of the control (+1 or −1), which
-/// the caller puts onto the deck's current count (so two fast clicks both count). The Mac's row: `DeckRow`.
-struct DeckListRow: View {
-    let line: DeckLine
-    let format: DeckFormat
-    let canChange: Bool
-    /// The summary's pressed button looks at other cards; the count control stays as it is.
-    var isFaded = false
-    @Binding var selected: CardSelection?
-    let step: (Int) -> Void
-
-    /// The selection's fill reaches this far past the row's ends.
-    private static let hoverPadding: CGFloat = 6
-
-    private var suffix: String { "\(line.card.cardKey)-\(line.card.section)" }
-    private var isSelected: Bool { line.shown != nil && line.selection?.id == selected?.id }
-
-    var body: some View { phoneRow }
-
-    /// The iPhone (402 pt): two lines. The picture (40 pt tall) spans both; line 1 the name (one line, cut at the end) and
-    /// the price at the right; line 2 the count at the left and the control (44 pt) at the right. The part that
-    /// selects covers the row; the control lies on top of it, so a tap on `−` or `+` never selects.
-    private var phoneRow: some View {
-        ZStack(alignment: .bottomTrailing) {
-            cell(phoneTexts)
-            control
-        }
-        .padding(.vertical, 6)
-        .background {
-            if isSelected {
-                RoundedRectangle(cornerRadius: Theme.pictureRadius).fill(Theme.selectedRow)
-                    .padding(.horizontal, -Self.hoverPadding)
-            }
-        }
-    }
-
-    private var phoneTexts: some View {
-        HStack(spacing: Theme.deckRowGap) {
-            picture
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .firstTextBaseline, spacing: Theme.deckRowGap) {
-                    name
-                    if let price { price.lineLimit(1).fixedSize() }
-                }
-                count
-                    .frame(height: CountControl.height, alignment: .leading)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape([.interaction, .accessibility], Rectangle())
-    }
-
-    /// `+` is off at 999 or more (the clamp never lowers a count; `−` always works).
-    private var control: some View {
-        let card = line.card
-        return CountControl(count: card.count, label: "\(line.name), \(format.section(card.section)?.name ?? card.section)",
-                            maximum: DeckRules.maxCount, prefix: "deck-cell", key: suffix) { step($0 - card.count) }
-            .disabled(!canChange)
-    }
-
-    /// The part of the row that selects, with the gallery cell's identifier and label; a card without a printing has only
-    /// those (no hit testing).
-    @ViewBuilder
-    private func cell(_ texts: some View) -> some View {
-        let texts = texts.opacity(isFaded ? Theme.fadedOpacity : 1)
-        if let selection = line.selection {
-            SelectableCell(selection: selection, selected: $selected) { texts }
-            .accessibilityLabel(DeckPage.accessibilityText(line))
-            .accessibilityIdentifier("deck-cell-\(suffix)")
-        } else {
-            texts
-                .allowsHitTesting(false)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(DeckPage.accessibilityText(line))
-                .accessibilityIdentifier("deck-cell-\(suffix)")
-        }
-    }
-
-    private var picture: some View {
-        CardImage(product: line.shown, size: .row)
-            .frame(width: Theme.deckRowPictureHeight * PictureSize.row.aspectRatio, height: Theme.deckRowPictureHeight)
-    }
-
-    private var name: some View {
-        Text(line.name)
-            .font(Theme.bodyFont)
-            .foregroundStyle(Theme.text)
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// `×n` in `muted`, then ` · k missing` in `riskText` (`DeckPage.countText`'s rule: never for a basic card).
-    private var count: some View {
-        let copies = Text("×\(line.card.count)").foregroundStyle(Theme.muted)
-        let text = line.missing > 0 && !line.isBasic
-            ? Text("\(copies)\(Text(" · \(line.missing) missing").foregroundStyle(Theme.riskText))") : copies
-        return text
-            .font(Theme.bodyFont)
-            .monospacedDigit()
-            .lineLimit(1)
-            .fixedSize()
-    }
-
-    /// The shown printing's price, or "No price" (`lineFont`) when it has none; nil for a card without a printing (D13: it
-    /// shows nothing in the price column; its accessibility label still says "no price", as the gallery's).
-    private var price: Text? {
-        DeckPage.rowPriceText(line).map { text in
-            Text(text)
-                .font(line.shownPrice == nil ? Theme.lineFont : Theme.bodyFont)
-                .foregroundStyle(Theme.muted)
-                .monospacedDigit()
-        }
     }
 }
 #endif

@@ -115,7 +115,7 @@ final class CatalogMemory {
 
 /// The catalog of the selected game: search field, three filter menus, and a gallery of cards. All cards shows it as its
 /// root; a deck's "Add cards" pushes it on the deck's stack with the deck as its target (`deckID`, D10): the title "Add to
-/// <deck name>", and under every cell a `CountControl` with the deck's copies of the card over all its sections. A press on
+/// <deck name>", "own 1" under every name, and on every picture a `+` and the deck's copies (`DeckAddCell`). A press on
 /// a cell selects its card; the caller puts the card panel beside it (`cardInspector`).
 struct CatalogSearchView: View {
     /// Placeholder cells while the first search runs: about one window of the gallery.
@@ -128,6 +128,7 @@ struct CatalogSearchView: View {
     /// "Rebuild catalog…" asked for its question: All cards has the Mac's Catalog menu. Nil: no menu.
     var confirmRebuild: Binding<Bool>? = nil
     @State private var sets: [SetRecord] = []
+    @State private var owned = OwnedOfResults()
 
     var body: some View {
         content
@@ -164,7 +165,7 @@ struct CatalogSearchView: View {
                             #if os(iOS)
                             if let deckID {
                                 DeckAddCell(gameID: state.gameID, deckID: deckID, card: card, printings: state.deckPrintings[card.id]) {
-                                    cell(card)
+                                    deckCell(card, deckID: deckID)
                                 }
                             } else {
                                 cell(card)
@@ -194,6 +195,22 @@ struct CatalogSearchView: View {
         }
         .accessibilityIdentifier("card-cell-\(card.id)")
     }
+
+    #if os(iOS)
+    /// A deck's search: how many are owned in the place of the printings.
+    private func deckCell(_ card: CardSummary, deckID: String) -> some View {
+        let library = model.library, game = state.gameID
+        let owned = owned.copies(state.deckPrintings, library: library, game: game)[card.id] ?? 0
+        let copies = library.deck(game: game, id: deckID)?.cards.filter { $0.cardKey == card.id }.reduce(0) { $0 + $1.count } ?? 0
+        let price = card.price(model.prices)
+        return SelectableCell(selection: selection(of: card), selected: $state.selected) {
+            CardCell(content: CellContent(product: card.cover, name: card.name, left: library.canChange(game: game) ? "own \(owned)" : "",
+                                          price: price), selected: card.id == state.selected?.id)
+        }
+        .accessibilityLabel(DeckPage.searchText(name: card.name, copies: copies, owned: owned, price: price))
+        .accessibilityIdentifier("card-cell-\(card.id)")
+    }
+    #endif
 
     /// The card on its cover printing.
     private func selection(of card: CardSummary) -> CardSelection {
@@ -297,6 +314,30 @@ struct CatalogFilterMenus: View {
         FilterMenu(title: "Set", selection: $state.filter.groupID, choices: sets.map { ($0.groupID, $0.name) })
         FilterMenu(title: "Rarity", selection: $state.filter.rarity, choices: (model.facets(game: model.gameID)?.rarities ?? []).map { ($0, $0) })
         FilterMenu(title: "Type", selection: $state.filter.typeFacet, choices: (model.facets(game: model.gameID)?.types ?? []).map { ($0, $0) })
+    }
+}
+
+/// The copies owned of each result, counted once per search and state of the library, not at every selection. Not observed.
+final class OwnedOfResults {
+    private var key: (version: Int, printings: [String: [ProductRecord]])?
+    private var counted: [String: Int] = [:]
+    private(set) var counts = 0
+
+    func copies(_ printings: [String: [ProductRecord]], library: UserLibrary, game: String) -> [String: Int] {
+        // Equal dictionaries that share their storage compare at once.
+        if let key, key.version == library.version, key.printings == printings { return counted }
+        key = (library.version, printings)
+        counted = WantedList.ownedByCard(rows: library.rows(game: game), printings: printings)
+        counts += 1
+        return counted
+    }
+}
+
+extension DeckPage {
+    /// What VoiceOver reads for a result: "Anger, 1 in the deck, own 2, $0.41".
+    nonisolated static func searchText(name: String, copies: Int, owned: Int, price: ShownPrice?) -> String {
+        [name, copies > 0 ? "\(copies) in the deck" : nil, "own \(owned)", price.map { CardFacts.priceText($0) } ?? "no price"]
+            .compactMap { $0 }.joined(separator: ", ")
     }
 }
 

@@ -129,22 +129,6 @@ private struct DeckSearchResults: View {
     }
 }
 
-/// The copies owned of each result, counted once per search and state of the library, not at every selection. Not observed.
-final class OwnedOfResults {
-    private var key: (version: Int, printings: [String: [ProductRecord]])?
-    private var counted: [String: Int] = [:]
-    private(set) var counts = 0
-
-    func copies(_ printings: [String: [ProductRecord]], library: UserLibrary, game: String) -> [String: Int] {
-        // Equal dictionaries that share their storage compare at once.
-        if let key, key.version == library.version, key.printings == printings { return counted }
-        key = (library.version, printings)
-        counted = WantedList.ownedByCard(rows: library.rows(game: game), printings: printings)
-        counts += 1
-        return counted
-    }
-}
-
 /// "Add a card" in the tools, and the field of the open search: one view that moves, with one text.
 struct DeckSearchField: View {
     let deckID: String
@@ -386,14 +370,6 @@ private struct DeckSearchCell: View {
     private func change(_ card: DeckCardToAdd?, _ edit: (Deck, DeckCardToAdd, GameDefinition) -> Deck) {
         guard let card, let deck else { return }
         model.library.changeDeck(game: game.id, id: deck.id) { edit($0, card, game) }
-    }
-}
-
-extension DeckPage {
-    /// What VoiceOver reads for a result: "Anger, 1 in the deck, own 2, $0.41".
-    nonisolated static func searchText(name: String, copies: Int, owned: Int, price: ShownPrice?) -> String {
-        [name, copies > 0 ? "\(copies) in the deck" : nil, "own \(owned)", price.map { CardFacts.priceText($0) } ?? "no price"]
-            .compactMap { $0 }.joined(separator: ", ")
     }
 }
 

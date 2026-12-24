@@ -158,20 +158,40 @@ final class DeckPanelPhoneTests: PhoneUITestCase {
         assertPanel(app, "4 cards, 52 to go")
     }
 
-    /// A type looked at in the open panel fades nothing on the deck's page, which has no button to end it.
-    func testAPartLookedAtInThePanelStaysThere() {
+    /// The open panel: what the rules still want, and the deck page's headings, which fold in both together. A copy added under
+    /// a folded heading opens it.
+    func testThePanelHasThePagesHeadings() {
         let app = launchDeck()
         openSearch(app)
+        XCTAssertLessThanOrEqual(top(app).frame.height, 60, "the closed panel is more than its line")
+        XCTAssertFalse(element(app, "deck-panel-rules").exists)
         top(app).tap()
-        let units = app.buttons["deck-focus-type-Units"].firstMatch
-        XCTAssertTrue(units.waitForExistence(timeout: 10), "no type button")
+        let row = app.buttons["deck-cell-kai sa rebel-main"].firstMatch, units = app.buttons["deck-heading-main|Units"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "the open panel has no cards")
+        XCTAssertTrue(units.exists, "no heading of the type")
+        XCTAssertTrue(app.buttons["deck-heading-runes"].firstMatch.exists)
+        XCTAssertTrue(text(element(app, "deck-panel-rules")).contains("needs"), "nothing about the rules")
+        XCTAssertFalse(app.buttons["deck-focus-type-Units"].exists)
+        for name in ["minus", "plus"] {
+            let step = app.buttons["deck-cell-\(name)-kai sa rebel-main"].firstMatch.frame
+            XCTAssertGreaterThanOrEqual(min(step.width, step.height), 43.5, "\(name) is no touch target")
+        }
         XCTAssertTrue(waitUntil(timeout: 5) { units.isHittable })
         units.tap()
-        XCTAssertTrue(waitUntil(timeout: 5) { units.isSelected })
-        shot("deck-summary-02-units")
+        XCTAssertTrue(waitUntil(timeout: 5) { !row.exists }, "the heading does not fold")
+        shot("deck-panel-07-folded")
+        top(app).tap()
+        XCTAssertTrue(waitUntil(timeout: 5) { !units.exists })
+        tapWhenReady(app, "deck-add-plus-kai sa rebel")
+        top(app).tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "a copy added under a folded heading stays hidden")
+        // The page has the same: folded in the panel, folded there.
+        XCTAssertTrue(waitUntil(timeout: 5) { units.isHittable })
+        units.tap()
+        XCTAssertTrue(waitUntil(timeout: 5) { !row.exists })
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["deck-header-missing"].firstMatch.waitForExistence(timeout: 10), "no deck page")
-        shot("deck-summary-03-page")
+        XCTAssertTrue(waitUntil(timeout: 5) { units.exists && units.value as? String == "folded" })
     }
 
     func testTheLargestText() {

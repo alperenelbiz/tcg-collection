@@ -296,6 +296,23 @@ final class DecksPhoneTests: PhoneUITestCase {
         return app
     }
 
+    /// The gallery of a game without piles: a tap on a tile opens its card's sheet, and the tile stands above it.
+    func testATileOfTheGrid() {
+        let app = launchThreeCards()
+        choose(app, "deck-view-gallery", in: "deck-tools-view")
+        XCTAssertTrue(element(app, "deck-section-main|Units").firstMatch.waitForExistence(timeout: 10), "no gallery")
+        let tile = app.buttons["deck-cell-calm rune-runes"].firstMatch
+        for _ in 0..<4 where !(tile.exists && tile.isHittable) { element(app, "deck-screen").swipeUp(velocity: .slow) }
+        XCTAssertTrue(tile.isHittable, "no tile")
+        tile.tap()
+        let sheet = element(app, "card-panel"), title = element(app, "card-panel-title")
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10), "a tap on a tile opens no sheet")
+        XCTAssertTrue(text(title).contains("Calm Rune"), text(title))
+        XCTAssertTrue(waitUntil(timeout: 5) { tile.frame.height > 60 && tile.frame.maxY <= sheet.frame.minY + 0.5 },
+                      "the tile is under the sheet: \(tile.frame) \(sheet.frame)")
+        shot("deck-grid-sheet")
+    }
+
     /// The header's facts; a tap on "3 missing" presses it (that the other cards fade is seen only in the pictures), a second
     /// one ends that, and so does the last missing copy.
     func testTheHeadersFactsAndItsMissingButton() throws {
