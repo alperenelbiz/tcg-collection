@@ -57,7 +57,7 @@ struct CatalogStoreTests {
         #expect(try await s.rarities(game: "yu-gi-oh") == ["Starlight Rare", "Super Rare", "Ultra Rare"])
     }
 
-    @Test func coverIsThePrintingFromTheNewestSet() async throws {
+    @Test func coverIsThePrintingFromTheFirstRelease() async throws {
         let s = try await filledStore()
         func record(_ id: Int, group: Int) -> ProductRecord {
             ProductRecord(productID: id, gameID: "riftbound", groupID: group, name: "Twin", cardName: "Twin",
@@ -65,13 +65,12 @@ struct CatalogStoreTests {
                           rulesText: "", url: "", fields: [:])
         }
         try await s.replaceProducts(of: 24819, with: [record(1, group: 24819)], at: .now)   // set published 2026-10-23
-        let older = try #require(try await s.sets(game: "riftbound").first { $0.groupID != 24819 && $0.publishedOn != nil })
-        try await s.replaceProducts(of: older.groupID, with: [record(2, group: older.groupID)], at: .now)
+        let first = try #require(try await s.sets(game: "riftbound").first { $0.groupID == 24344 })
+        try await s.replaceProducts(of: first.groupID, with: [record(2, group: first.groupID)], at: .now)
         let hit = try #require(try await s.search(game: "riftbound", text: "twin", filter: .init(), limit: 5).first)
-        let newest = try await s.sets(game: "riftbound").first { $0.groupID == 24819 || $0.groupID == older.groupID }!
         #expect(hit.printings == 2)
-        #expect(hit.cover.groupID == newest.groupID)
-        #expect(try await s.printings(game: "riftbound", cardKey: "twin").first?.groupID == newest.groupID)
+        #expect(hit.cover.groupID == first.groupID)
+        #expect(try await s.printings(game: "riftbound", cardKey: "twin").first?.groupID == first.groupID)
     }
 
     @Test func searchPagesAcrossBatches() async throws {
@@ -124,8 +123,8 @@ struct CatalogStoreTests {
     }
 
     /// Phase 2B task 8 changed the search query for speed. These results were taken from the query before the change:
-    /// the same cards in the same order, each with the same printings (in product id order) and the same cover, for
-    /// every batch size. A card's line is `<card key> [<product ids>] <cover product id>`.
+    /// the same cards in the same order, each with the same printings (in product id order), for every batch size. The
+    /// covers follow `PlainPrinting`: Riftbound's first release, then the lower product id. A card's line is `<card key> [<product ids>] <cover product id>`.
     /// Final fix B2: two names whose key is empty (`_____` and `______`, as the real Magic catalog has) are one card with
     /// the empty key, first in key order; its two rows lie in two batches at batch size 1.
     @Test func searchResultsArePinned() async throws {
@@ -161,27 +160,27 @@ struct CatalogStoreTests {
         for (group, rows) in [(24819, middle), (24344, oldest), (24832, newest)] {
             try await s.replaceProducts(of: group, with: rows, at: .now)
         }
-        let all = [" [15, 70] 70", "ancient dragon [12, 31] 12", "bolt of lightning [5] 5", "card 10 [2, 40] 40", "card 2 [41] 41",
-                   "dragon whelp [7, 20, 33] 20", "dragonlord [8] 8", "lightning bolt [9, 35] 9",
-                   "lightning dragon [50] 50", "shivan dragon [3, 44] 44", "the dragon s hoard [11] 11",
+        let all = [" [15, 70] 15", "ancient dragon [12, 31] 31", "bolt of lightning [5] 5", "card 10 [2, 40] 2", "card 2 [41] 41",
+                   "dragon whelp [7, 20, 33] 7", "dragonlord [8] 8", "lightning bolt [9, 35] 35",
+                   "lightning dragon [50] 50", "shivan dragon [3, 44] 3", "the dragon s hoard [11] 11",
                    "thermal bolt [60] 60", "zap [1] 1"]
-        let dragon = ["ancient dragon [12, 31] 12", "dragon whelp [7, 20, 33] 20", "dragonlord [8] 8",
-                      "lightning dragon [50] 50", "shivan dragon [3, 44] 44", "the dragon s hoard [11] 11"]
+        let dragon = ["ancient dragon [12, 31] 31", "dragon whelp [7, 20, 33] 7", "dragonlord [8] 8",
+                      "lightning dragon [50] 50", "shivan dragon [3, 44] 3", "the dragon s hoard [11] 11"]
         let cases: [(text: String, filter: CardFilter, limit: Int, expected: [String])] = [
             ("", .init(), 50, all),
             ("", .init(), 3, Array(all.prefix(3))),                         // the limit ends the scan after a whole card
-            ("", .init(), 1, [" [15, 70] 70"]),                             // the empty key is a whole card too
+            ("", .init(), 1, [" [15, 70] 15"]),                             // the empty key is a whole card too
             ("dragon", .init(), 50, dragon),
             ("dragon", .init(), 2, Array(dragon.prefix(2))),
             ("a", .init(), 50, all.filter { !$0.hasPrefix(" ") && !$0.hasPrefix("bolt of") && !$0.hasPrefix("lightning bolt") }),
             ("the", .init(), 50, ["the dragon s hoard [11] 11", "thermal bolt [60] 60"]),
-            ("lightning bolt", .init(), 50, ["bolt of lightning [5] 5", "lightning bolt [9, 35] 9"]),
-            ("bolt lightning", .init(), 50, ["bolt of lightning [5] 5", "lightning bolt [9, 35] 9"]),
-            ("DRAGON  whelp", .init(), 50, ["dragon whelp [7, 20, 33] 20"]),
+            ("lightning bolt", .init(), 50, ["bolt of lightning [5] 5", "lightning bolt [9, 35] 35"]),
+            ("bolt lightning", .init(), 50, ["bolt of lightning [5] 5", "lightning bolt [9, 35] 35"]),
+            ("DRAGON  whelp", .init(), 50, ["dragon whelp [7, 20, 33] 7"]),
             ("wyrm", .init(), 50, []),
             ("dragon", .init(rarity: "Rare"), 50, ["ancient dragon [12] 12", "dragon whelp [33] 33",
                                                    "lightning dragon [50] 50", "shivan dragon [44] 44"]),
-            ("", .init(typeFacet: "Spell"), 50, ["bolt of lightning [5] 5", "lightning bolt [9, 35] 9",
+            ("", .init(typeFacet: "Spell"), 50, ["bolt of lightning [5] 5", "lightning bolt [9, 35] 35",
                                                  "thermal bolt [60] 60", "zap [1] 1"]),
             ("dragon", .init(groupID: 24344), 50, ["ancient dragon [31] 31", "dragon whelp [7] 7", "shivan dragon [3] 3"]),
         ]
@@ -259,7 +258,7 @@ struct CatalogStoreTests {
     }
 
     /// Phase 2C task 4: the printings of many cards at once (Wanted), by card key, each card's in the order the card page
-    /// reads them (`printings(game:cardKey:)`, newest set first). Only the game's own products; a key the store has no
+    /// reads them (`printings(game:cardKey:)`). Only the game's own products; a key the store has no
     /// product for is left out; repeated keys and more keys than one batch of 500 holds.
     @Test func printingsOfManyCards() async throws {
         let s = try await filledStore()
@@ -267,7 +266,7 @@ struct CatalogStoreTests {
         let found = try await s.printings(game: "yu-gi-oh", cardKeys: [warrior, token, "gone card", warrior, "dockside lock up"])
         #expect(Set(found.keys) == [warrior, token])
         #expect(found[warrior] == (try await s.printings(game: "yu-gi-oh", cardKey: warrior)))
-        #expect(found[warrior]?.map(\.productID) == [719835, 719834])           // one set: the higher id first
+        #expect(found[warrior]?.map(\.productID) == [719834, 719835])           // the Starlight Rare is special
         #expect(found[token]?.map(\.productID) == [719829])
         #expect(try await s.printings(game: "riftbound", cardKeys: [warrior]).isEmpty)   // another game's card
         #expect(try await s.printings(game: "riftbound", cardKeys: []).isEmpty)
@@ -282,7 +281,7 @@ struct CatalogStoreTests {
         let s = try await filledStore()
         try await s.replaceProducts(of: 24819, with: [product(id: 5, groupID: 24819, name: "Swiftwind Panther Warrior")], at: .now)
         let warrior = "swiftwind panther warrior"
-        #expect(try await s.printings(game: "yu-gi-oh", cardKeys: [warrior])[warrior]?.map(\.productID) == [719835, 719834])
+        #expect(try await s.printings(game: "yu-gi-oh", cardKeys: [warrior])[warrior]?.map(\.productID) == [719834, 719835])
         #expect(try await s.printings(game: "riftbound", cardKeys: [warrior])[warrior]?.map(\.productID) == [5])
         #expect(try await s.printings(game: "cyberpunk", cardKeys: [warrior]).isEmpty)
     }

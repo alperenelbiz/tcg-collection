@@ -14,7 +14,7 @@ final class CardPanelRead {
     private var read: Key?
     @ObservationIgnored private var asked: Key?
 
-    /// Every printing of the selection's card, newest set first; nil until they are read, or when they cannot be.
+    /// Every printing of the selection's card, in the catalog's order; nil until they are read, or when they cannot be.
     func printings(of selection: CardSelection) -> [ProductRecord]? {
         read == Key(game: selection.gameID, cardKey: selection.cardKey) ? printings : nil
     }
@@ -274,7 +274,7 @@ struct CardPanel: View {
             if id != selection.productID, let printing = printings.first(where: { $0.productID == id }) { pick(printing) }
         })) {
             ForEach(printings, id: \.productID) { printing in
-                Text(Self.printingName(printing, set: catalog.setNames[printing.groupID] ?? "")).tag(printing.productID)
+                Text(Self.printingChoice(printing, set: catalog.setNames[printing.groupID] ?? "", prices: model.prices)).tag(printing.productID)
             }
         }
         .pickerStyle(.inline)
@@ -540,6 +540,11 @@ struct CardPanel: View {
 
     static func printingName(_ product: ProductRecord, set: String) -> String {
         [set, product.number, product.rarity].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// A line of the printing menu.
+    static func printingChoice(_ product: ProductRecord, set: String, prices: PriceTable) -> String {
+        printingName(product, set: set) + " · " + CardFacts.priceText(prices.cheapest(game: product.gameID, productIDs: [product.productID]))
     }
 
     /// The finish lines of the card page (B5); a printing that left the catalog has at least the cell's.

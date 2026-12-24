@@ -13,9 +13,9 @@ nonisolated struct CardSummary: Sendable, Identifiable, Hashable {
     /// The card key: all printings of one card share it.
     let id: String
     let name: String
-    /// The printing from the newest set.
+    /// The printing a card shows, of those that passed the filter (`PlainPrinting`).
     let cover: ProductRecord
-    /// Every printing that passed the filter, for the cheapest price.
+    /// Every printing that passed the filter.
     let productIDs: [Int]
 
     var printings: Int { productIDs.count }
@@ -366,16 +366,14 @@ actor CatalogStore: ModelActor {
             return try modelContext.fetch(descriptor)
         }
 
-        let publishDates = Dictionary(
-            try setRows(game: game).compactMap { row in row.publishedOn.map { (row.groupID, $0) } },
-            uniquingKeysWith: { first, _ in first })
+        guard var plain = try plainPrinting(game: game) else { return [] }
 
         var cards: [CardSummary] = []
         var currentKey = ""
         var currentPrintings: [ProductRecord] = []
         var last: (key: String, id: Int)?
         func closeCard() {
-            guard let cover = currentPrintings.max(by: { Self.older($0, than: $1, dates: publishDates) }) else { return }
+            guard let cover = plain.shown(currentPrintings) else { return }
             cards.append(CardSummary(id: currentKey, name: cover.cardName, cover: cover,
                                      productIDs: currentPrintings.map(\.productID)))
             currentPrintings = []
@@ -398,17 +396,12 @@ actor CatalogStore: ModelActor {
         return cards
     }
 
-    /// Every printing of one card, newest set first.
+    /// Every printing of one card, the one it shows first (`PlainPrinting.order`).
     func printings(game: String, cardKey: String) throws -> [ProductRecord] {
-        let rows = try modelContext.fetch(FetchDescriptor<CatalogProduct>(
-            predicate: #Predicate { $0.gameID == game && $0.cardKey == cardKey }))
-        let dates = Dictionary(
-            try setRows(game: game).compactMap { row in row.publishedOn.map { (row.groupID, $0) } },
-            uniquingKeysWith: { first, _ in first })
-        return rows.map(\.record).sorted { Self.older($1, than: $0, dates: dates) }
+        try printings(game: game, cardKeys: [cardKey])[cardKey] ?? []
     }
 
-    /// The printings of many cards of `game` at once (Wanted), by card key, each card's newest set first as
+    /// The printings of many cards of `game` at once (Wanted), by card key, each card's in the order
     /// `printings(game:cardKey:)` gives them. A key the store has no product of the game for is left out. Read in batches
     /// of 500 keys through the `(gameID, cardKey)` index, so a long list never builds one huge `IN` list.
     func printings(game: String, cardKeys: [String]) throws -> [String: [ProductRecord]] {
@@ -422,14 +415,12 @@ actor CatalogStore: ModelActor {
                 found[row.cardKey, default: []].append(row.record)
             }
         }
-        let dates = Dictionary(
-            try setRows(game: game).compactMap { row in row.publishedOn.map { (row.groupID, $0) } },
-            uniquingKeysWith: { first, _ in first })
-        return found.mapValues { $0.sorted { Self.older($1, than: $0, dates: dates) } }
+        guard var plain = try plainPrinting(game: game) else { return found }
+        return found.mapValues { plain.order($0) }
     }
 
     /// The cards of `game` with these exact card keys (a paste's names), by key: the card's name and type from its first
-    /// printing with a card type, newest set first, else from its newest printing (`CardKinds.decidingPrinting`, the printing every deck place takes a kind from).
+    /// printing with a card type, else from its first printing (`CardKinds.decidingPrinting`, the printing every deck place takes a kind from).
     /// A key the store has no product of the game for is left out. In batches of 500 keys (`printings(game:cardKeys:)`).
     func cards(game: String, keys: [String]) throws -> [String: CatalogCard] {
         try printings(game: game, cardKeys: keys).compactMapValues { printings in
@@ -628,10 +619,11 @@ actor CatalogStore: ModelActor {
         try modelContext.fetch(FetchDescriptor<CatalogSet>(predicate: #Predicate { $0.gameID == game }))
     }
 
-    /// True when `a` comes from an older set than `b` (a missing set date counts as oldest; ties by product id).
-    private static func older(_ a: ProductRecord, than b: ProductRecord, dates: [Int: Date]) -> Bool {
-        let da = dates[a.groupID] ?? .distantPast, db = dates[b.groupID] ?? .distantPast
-        return da != db ? da < db : a.productID < b.productID
+    /// For the length of one call: it reads the sets' rows.
+    private func plainPrinting(game: String) throws -> PlainPrinting? {
+        guard let definition = Games.game(game) else { return nil }
+        let sets = Dictionary(try setRows(game: game).map { ($0.groupID, $0) }, uniquingKeysWith: { first, _ in first })
+        return PlainPrinting(game: definition, published: { sets[$0]?.publishedOn }, setName: { sets[$0]?.name })
     }
 
     /// Distinct values of one product property, sorted. Reads only the needed property of each product.

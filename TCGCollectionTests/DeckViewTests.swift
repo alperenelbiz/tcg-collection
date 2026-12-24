@@ -393,7 +393,7 @@ struct DeckViewTests {
     }
 
     /// Fix round 1: the search cell and the card page read a card's printings through two store calls
-    /// (`printings(game:cardKeys:)` for a page of results, `printings(game:cardKey:)` for a page); a card whose newest
+    /// (`printings(game:cardKeys:)` for a page of results, `printings(game:cardKey:)` for a page); a card whose first
     /// printing has no card type lands in the same section from both.
     @Test func theSearchAndTheCardPageAddACardToTheSameSection() async throws {
         let url = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("catalog.store")
@@ -404,7 +404,7 @@ struct DeckViewTests {
         try await store.replaceProducts(of: 1, with: [product(id: 10, game: "yu-gi-oh", groupID: 1, name: "Stardust Dragon",
                                                               number: "TDGS-EN040", rarity: "Ultra Rare", cardType: "Synchro Monster")], at: newer)
         try await store.replaceProducts(of: 2, with: [product(id: 20, game: "yu-gi-oh", groupID: 2, name: "Stardust Dragon",
-                                                              number: "PROMO-EN001", rarity: "Promo")], at: newer)
+                                                              number: "RA01-EN001", rarity: "Ultra Rare")], at: newer)
         let key = "stardust dragon"
         let fromSearch = try await store.printings(game: "yu-gi-oh", cardKeys: [key])[key] ?? []
         let fromPage = try await store.printings(game: "yu-gi-oh", cardKey: key)

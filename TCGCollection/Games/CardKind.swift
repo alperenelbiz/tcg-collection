@@ -31,7 +31,7 @@ nonisolated enum CardKinds {
 
     // MARK: One kind per card (phase 3A task 6, fix round 1)
 
-    /// The printing that decides a card's kind: the first in `printings` (the catalog's order, newest set first) with a
+    /// The printing that decides a card's kind: the first in `printings` (the catalog's order, `PlainPrinting`) with a
     /// card type, else the first. Every place that adds or shows a deck card goes through it (`deckKind`, and
     /// `CatalogStore.cards` for a paste), so a card lands in one section wherever it is added from.
     static func decidingPrinting(_ printings: [ProductRecord]) -> ProductRecord? {

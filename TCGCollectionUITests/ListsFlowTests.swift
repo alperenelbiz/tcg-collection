@@ -404,9 +404,8 @@ final class ListsFlowTests: UITestCase {
     }
 
     /// C2, C12: a pin is the printing on screen and its first finish line. Yu-Gi-Oh!'s Swiftwind Panther Warrior has two
-    /// printings; its page opens on 719835 (Starlight Rare, the newest: one set, the higher id). "Other printings" →
-    /// 719834 (Super Rare), `wanted-plus`, "Want this printing": the entry saves the card's name (not "(Starlight Rare)")
-    /// and pins 719834 1st Edition. Wanted shows that printing's set and that finish's price ($14.50: not its cheapest
+    /// printings; its page opens on 719834 (Super Rare; the Starlight Rare is special). `wanted-plus`, "Want this
+    /// printing": the entry saves the card's name and pins 719834 1st Edition. Wanted shows that printing's set and that finish's price ($14.50: not its cheapest
     /// finish, $9.00, nor the card's cheapest, $3.10). Fix rounds 1 and 2: on another printing's page the pin is named
     /// ("Pinned to Beyond the Brave · BETB-EN001 · Super Rare") with both choices; "Want this printing" moves it there,
     /// "Any printing" on that pinned page clears it in the file (then it is pinned again), and from the first printing's
@@ -417,21 +416,11 @@ final class ListsFlowTests: UITestCase {
         let card = element(app, "card-cell-swiftwind panther warrior")
         XCTAssertTrue(card.waitForExistence(timeout: 20))
         XCTAssertTrue(waitUntilSynced(app))
-        XCTAssertTrue(card.label.hasSuffix("$3.10"), "the fixture prices replaced the test's own: \(card.label)")
+        XCTAssertTrue(card.label.hasSuffix("$9.00"), "the fixture prices replaced the test's own: \(card.label)")
         openPage(card)
         let facts = app.staticTexts["card-facts-line"]
         XCTAssertTrue(facts.waitForExistence(timeout: 10))
-        XCTAssertTrue(text(facts).contains("Starlight Rare"), text(facts))
-        let row = element(app, "printing-row-719834")
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
-        // The printing rows are below the test window's edge: scroll down, then click on the row's text (see
-        // CatalogFlowTests.testPrintingSwitchByRowText).
-        let page = element(app, "card-page")
-        page.scroll(byDeltaX: 0, deltaY: -2000)
-        XCTAssertTrue(waitUntil { row.isHittable }, "the printing row is not on screen")
-        row.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.5)).click()
-        XCTAssertTrue(waitUntil { self.text(facts).contains("Super Rare") }, text(facts))
-        page.scroll(byDeltaX: 0, deltaY: 2000)
+        XCTAssertTrue(text(facts).contains("Super Rare"), text(facts))
         let plus = element(app, "wanted-plus")
         XCTAssertTrue(waitUntil { plus.isHittable }, "the Wanted line is not on screen")
         plus.click()
@@ -762,7 +751,7 @@ final class ListsFlowTests: UITestCase {
         element(app, "sidebar-wanted").click()
     }
 
-    /// A23: Swiftwind Panther Warrior has two printings; its page opens on the newest, 719835 ($3.10, the card's cheapest).
+    /// A23: Swiftwind Panther Warrior has two printings; the card's cheapest is 719835 ($3.10).
     /// An active deck misses 1 copy and its line holds 719834: the Wanted cell shows that printing and its own cheapest
     /// finish price (Unlimited $9.00), and opens that printing's page. The prices are this test's own (`writePinPrices`).
     func testTheDecksPrintingShowsOnWanted() throws {
@@ -990,7 +979,7 @@ final class ListsFlowTests: UITestCase {
         openPage(card)
         let facts = app.staticTexts["card-facts-line"]
         XCTAssertTrue(facts.waitForExistence(timeout: 10))
-        showPrinting(app, 719834, facts: facts, rarity: "Super Rare")
+        XCTAssertTrue(text(facts).contains("Super Rare"), text(facts))
         let long = "1st Edition Holofoil"
         XCTAssertTrue(element(app, "card-finish-\(long)").waitForExistence(timeout: 5))
         assertFinishLines(app, ["1st Edition", "Unlimited"])

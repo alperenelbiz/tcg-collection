@@ -14,7 +14,7 @@ nonisolated enum DeckSearchOrder {
         return Array(ranks.joined())
     }
 
-    /// `best`: the printings of the best names among all of the game (`QuickAddNames`), newest set first; the rest after them.
+    /// `best`: the printings of the best names among all of the game (`QuickAddNames`), in the catalog's order; the rest after them.
     static func merged(best: [[ProductRecord]], rest: [CardSummary]) -> [CardSummary] {
         let first = best.compactMap { printings in
             printings.first.map { CardSummary(id: $0.searchKey, name: $0.cardName, cover: $0, productIDs: printings.map(\.productID)) }

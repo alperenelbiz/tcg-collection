@@ -987,7 +987,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { self.text(self.element(app, "deck-section-side")) == "Side Deck · 1" })
     }
 
-    /// A18: "Add to deck" on the second printing's page (719834, Super Rare) saves that printing on the new line; the deck
+    /// A18: "Add to deck" on a printing's page (719834, Super Rare) saves that printing on the new line; the deck
     /// cell shows it (its own price, $9.00, its cheapest finish) and opens its page. A deck that holds the card without a
     /// printing, with nothing owned, shows the cheapest printing (719835, $3.10). The deck lines' printing buttons stay in
     /// the 900 pt window.
@@ -1006,8 +1006,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(cell.waitForExistence(timeout: 20))
         XCTAssertTrue(waitUntilSynced(app))
         openPage(cell)
-        assertPageRarity(app, "Starlight Rare")                   // the catalog's first printing
-        showPrinting(app, 719834, rarity: "Super Rare")
+        assertPageRarity(app, "Super Rare")                       // the catalog's first printing
         revealOnCardPage(app, "card-add-to-deck").click()
         let wind = app.menuItems["Wind"].firstMatch
         XCTAssertTrue(wind.waitForExistence(timeout: 5))
