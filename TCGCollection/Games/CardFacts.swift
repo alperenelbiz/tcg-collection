@@ -32,10 +32,10 @@ nonisolated enum CardFacts {
         }
     }
 
-    /// `Unit · Domain Fury · Energy 2`; nil when there is nothing to say.
+    /// `Unit · Domain Fury · Energy 2`; nil when there is nothing to say. A wrapped line never starts with the dot.
     static func statsLine(cardType: String, stats: [CardStat]) -> String? {
         let parts = (cardType.isEmpty ? [] : [cardType]) + stats.map { "\($0.label) \($0.value)" }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        return parts.isEmpty ? nil : parts.joined(separator: "\u{A0}· ")
     }
 
     /// `$4.12`; `~$9.50` when only a low price exists; `—` with no price.

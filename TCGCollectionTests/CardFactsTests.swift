@@ -27,7 +27,7 @@ struct CardFactsTests {
     }
 
     @Test func statsLine() {
-        #expect(CardFacts.statsLine(cardType: "Unit", stats: [CardStat(label: "Energy", value: "2")]) == "Unit · Energy 2")
+        #expect(CardFacts.statsLine(cardType: "Unit", stats: [CardStat(label: "Energy", value: "2")]) == "Unit\u{A0}· Energy 2")
         #expect(CardFacts.statsLine(cardType: "", stats: [CardStat(label: "P/T", value: "3/4")]) == "P/T 3/4")
         #expect(CardFacts.statsLine(cardType: "", stats: []) == nil)
     }

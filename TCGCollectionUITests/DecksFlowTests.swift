@@ -915,7 +915,7 @@ final class DecksFlowTests: UITestCase {
         }
     }
 
-    /// Switches the open card page to the printing `productID` (a row of "Other printings", below the window's edge)
+    /// Switches the open card page to the printing `productID` (a row of "Printings", below the window's edge)
     /// and waits until its facts line names `rarity`.
     private func showPrinting(_ app: XCUIApplication, _ productID: Int, rarity: String, file: StaticString = #filePath,
                               line: UInt = #line) {
