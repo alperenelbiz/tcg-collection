@@ -1,11 +1,11 @@
 #if os(macOS)
 import SwiftUI
 
-/// The line of tools above the deck's cards: "Add a card" while the card search is hidden, how the cards are shown, and "…"
+/// The line of tools above the deck's cards: the place of "Add a card" while the card search is hidden, how the cards are shown, and "…"
 /// with what a deck's toolbar had. In a narrow page the grey words go first, then Group and Sort move into "…".
 struct DeckTools: View {
     let state: DeckScreenState
-    /// The card search beside the deck has a field of its own.
+    /// Else the field stands in the open card search.
     let showsField: Bool
     @Environment(AppModel.self) private var model
 
@@ -49,29 +49,12 @@ struct DeckTools: View {
         .frame(height: Theme.deckSearchFieldHeight)
     }
 
-    /// A press on it, as Command-F, opens the card search with the keys in its field.
     private var field: some View {
-        Button { model.deckSearch.show() } label: {
-            Text("Add a card")
-                .font(Theme.bodyFont)
-                .foregroundStyle(Theme.faint)
-                .lineLimit(1)
-                .padding(.horizontal, 12)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .background(Theme.field, in: Self.fieldShape)
-                .overlay { Self.fieldShape.strokeBorder(Theme.ruleStrong) }
-                .contentShape(Self.fieldShape)
-        }
-        .buttonStyle(.plain)
-        .pointerStyle(.horizontalText)
-        .frame(minWidth: 110, idealWidth: 110, maxWidth: Theme.deckFieldMaxWidth)
-        // Before the spacer beside it.
-        .layoutPriority(1)
-        .accessibilityHint("Opens the card search")
-        .accessibilityIdentifier("deck-add-field")
+        DeckFieldPlace()
+            .frame(minWidth: 110, idealWidth: 110, maxWidth: Theme.deckFieldMaxWidth)
+            // Before the spacer beside it.
+            .layoutPriority(1)
     }
-
-    private static let fieldShape = RoundedRectangle(cornerRadius: Theme.pictureRadius)
 
     private func more(_ room: Room) -> some View {
         let library = model.library

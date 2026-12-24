@@ -194,7 +194,10 @@ final class AppModel {
     var screen: Screen {
         didSet {
             defaults.set(screen.storedValue, forKey: Self.screenKey)
-            if screen != oldValue, cardSheet != nil { cardSheet = nil }
+            guard screen != oldValue else { return }
+            if cardSheet != nil { cardSheet = nil }
+            // A deck always opens without its card search.
+            deckSearch.hide()
         }
     }
     /// Screens that a switch made by code opened (`showRoot(of:)`) and whose pages have not changed since: they show their

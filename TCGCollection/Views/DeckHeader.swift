@@ -71,6 +71,7 @@ private struct DeckFacts: View {
     let format: String
     let summary: DeckSummary
     @Binding var focus: DeckFocus?
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         // Closer together, then on two lines, before anything is cut.
@@ -103,11 +104,27 @@ private struct DeckFacts: View {
         if summary.missing > 0 { missing }
     }
 
-    private var missing: some View {
+    @ViewBuilder private var missing: some View {
+        // Under the card search there is no card to fade.
+        if model.deckSearch.isOver {
+            missingText
+                .fixedSize()
+                .accessibilityLabel(summary.missingText ?? "")
+                .accessibilityIdentifier("deck-header-missing")
+        } else {
+            missingButton
+        }
+    }
+
+    private var missingText: some View {
+        Text("\(Text("\(summary.missing) missing").fontWeight(.semibold))\(summary.missingCost.map { " \($0)" } ?? "")")
+            .foregroundStyle(Theme.riskText)
+    }
+
+    private var missingButton: some View {
         let isOn = summary.valid(focus) == .missing
         return Button { focus = isOn ? nil : .missing } label: {
-            Text("\(Text("\(summary.missing) missing").fontWeight(.semibold))\(summary.missingCost.map { " \($0)" } ?? "")")
-                .foregroundStyle(Theme.riskText)
+            missingText
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background(isOn ? Theme.raised : .clear, in: RoundedRectangle(cornerRadius: Theme.pictureRadius))

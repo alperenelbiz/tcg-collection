@@ -24,8 +24,7 @@ struct DeckWorkspace<DeckPane: View>: View {
             let deckWidth = isOver ? width : panes == .deck ? width : width - search - DeckLayout.dividerWidth
             HStack(spacing: 0) {
                 if panes != .deck {
-                    DeckSearchPane(deckID: state.deckID, state: state.search, entry: state.entry, selected: $state.selected,
-                                   typing: $typing)
+                    DeckSearchPane(deckID: state.deckID, state: state.search, entry: state.entry, selected: $state.selected)
                     .frame(width: search)
                 }
                 if !isOver, panes != .deck {
@@ -45,6 +44,16 @@ struct DeckWorkspace<DeckPane: View>: View {
             }
             .frame(width: width, alignment: .leading)
             .clipped()
+            // One field for both places: when the first letter opens the search it only moves, with the keys and the caret.
+            .overlayPreferenceValue(DeckFieldPlace.Key.self) { anchor in
+                GeometryReader { geometry in
+                    let place = anchor.map { geometry[$0] } ?? .zero
+                    DeckSearchField(deckID: state.deckID, state: state.search, entry: state.entry, selected: $state.selected,
+                                    typing: $typing)
+                        .frame(width: place.width, height: place.height)
+                        .offset(x: place.minX, y: place.minY)
+                }
+            }
             .coordinateSpace(.named(Self.space))
             .environment(\.typesBesideGallery, typing)
             // Under a card's page there is no card panel, and more room than there will be.
@@ -57,8 +66,9 @@ struct DeckWorkspace<DeckPane: View>: View {
         }
         .onKeyPress(phases: [.down, .repeat], action: countKey)
         .closesOnEscape {
-            guard isOnShow, setting.isOver else { return .passes }
-            setting.hide()
+            guard isOnShow, setting.isShown else { return .passes }
+            // The keys may be in the results.
+            if state.search.text.isEmpty { setting.hide() } else { state.search.text = "" }
             return .closed
         }
         .background {
@@ -68,12 +78,19 @@ struct DeckWorkspace<DeckPane: View>: View {
                 .opacity(0)
                 .accessibilityHidden(true)
         }
-        // Another deck does not open behind the search of this one. (A card's page keeps it.)
-        .onAppear { setting.shows(deck: "\(state.gameID)|\(state.deckID)") }
+        // Closed by whatever way: the field is empty and has not the keys. (Left with its text, the deck opens again here.)
+        .onChange(of: setting.isWanted, initial: true) { _, wanted in
+            guard !wanted else { return }
+            if !state.search.text.isEmpty { state.search.text = "" }
+            typing = false
+        }
+        // The first name typed does not wait for all of the game's names.
+        .task(id: model.catalogVersion) {
+            if model.catalogSettled(game: state.gameID) { model.quickAdd.names.warm(game: state.gameID, version: model.catalogVersion) }
+        }
         .onChange(of: isOnShow, initial: true) { _, onShow in setting.isOnShow = onShow }
         .onDisappear {
             guard model.screen != .deck(state.deckID) else { return }
-            setting.closeOver()
             if case .deck = model.screen { return }          // the next deck's page has said that it is on show
             setting.isOnShow = false
         }

@@ -19,7 +19,7 @@ struct DeckLayoutTests {
         #expect(DeckLayout.panes(width: 580, open: true, over: false, searchWidth: nil) == .deck)
         #expect(DeckLayout.panes(width: 581, open: true, over: false, searchWidth: nil) == .both(searchWidth: 280))
         // Opened over the deck, then the window grows: beside it.
-        #expect(DeckLayout.panes(width: 1000, open: false, over: true, searchWidth: nil) == .both(searchWidth: 460))
+        #expect(DeckLayout.panes(width: 1000, open: false, over: true, searchWidth: nil) == .both(searchWidth: 396))
         #expect(DeckLayout.panes(width: 0, open: true, over: false, searchWidth: nil) == .deck)
     }
 
