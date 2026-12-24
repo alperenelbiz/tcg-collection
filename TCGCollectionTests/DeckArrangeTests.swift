@@ -1,0 +1,142 @@
+import Testing
+@testable import TCGCollection2
+
+@MainActor
+struct DeckArrangeTests {
+    private struct Entry {
+        var name: String
+        var section: String
+        var count = 1
+        var type = ""
+        var price: Double?
+        var fields: [String: String] = [:]
+        var isKnown = true
+    }
+
+    private func headings(_ entries: [Entry], _ gameID: String, _ format: String = "standard", grouping: DeckGrouping = .type,
+                          sort: DeckSort = .name) -> [DeckHeading] {
+        let game = Games.game(gameID)!, format = game.format(format)
+        let deck = Deck(id: "d", name: "Deck", format: format.id, active: true, cards: entries.map {
+            DeckCard(cardKey: $0.name.lowercased(), name: $0.name, section: $0.section, count: $0.count)
+        })
+        var printings: [String: [ProductRecord]] = [:], prices: [Int: Double] = [:], types: [String: String] = [:]
+        for (id, entry) in entries.enumerated() where entry.isKnown && printings[entry.name.lowercased()] == nil {
+            let key = entry.name.lowercased()
+            printings[key] = [product(id: id, game: gameID, name: entry.name, cardType: entry.type, fields: entry.fields)]
+            prices[id] = entry.price
+            types[key] = entry.type
+        }
+        let sections = DeckMaths.sections(deck, format: format, game: game, printings: printings, ownedByCard: [:],
+                                          ownedByPrinting: [:], isBasic: { _ in false },
+                                          kindOf: { types[$0].map { game.kind(cardType: $0, ygoType: nil) } },
+                                          price: { $0.first.flatMap { prices[$0.productID] }.map { ShownPrice(amount: $0, isLow: false) } })
+        return DeckArrange.headings(sections, game: game, format: format, grouping: grouping, sort: sort)
+    }
+
+    private func names(_ headings: [DeckHeading]) -> [[String]] { headings.map { $0.lines.map(\.name) } }
+
+    private let commander = [
+        Entry(name: "Shock", section: "deck", type: "Instant"),
+        Entry(name: "Forest", section: "deck", count: 30, type: "Basic Land — Forest"),
+        Entry(name: "Bear", section: "deck", type: "Creature — Bear"),
+        Entry(name: "Atraxa", section: "commander", type: "Legendary Creature — Angel"),
+    ]
+
+    private let riftbound = [
+        Entry(name: "Field", section: "battlefields", count: 3, type: "Battlefield"),
+        Entry(name: "Calm Rune", section: "runes", count: 12, type: "Rune"),
+        Entry(name: "Sword", section: "main", count: 2, type: "Gear"),
+        Entry(name: "Bolt", section: "main", count: 3, type: "Spell"),
+        Entry(name: "Yordle", section: "main", count: 3, type: "Unit"),
+        Entry(name: "Jinx", section: "champion", type: "Champion Unit"),
+        Entry(name: "Loose Cannon", section: "legend", type: "Legend"),
+    ]
+
+    // MARK: Headings
+
+    @Test func theTypesOfTheMainSectionStandBesideTheOtherSections() {
+        let magic = headings(commander, "magic-the-gathering", "commander")
+        #expect(magic.map(\.name) == ["Commander", "Creatures", "Instants", "Lands"])
+        #expect(magic.map(\.id) == ["commander", "deck|Creatures", "deck|Instants", "deck|Lands"])
+        #expect(magic.map(\.count) == [1, 1, 1, 30])
+        let yugioh = headings([
+            Entry(name: "Stardust", section: "extra", type: "Synchro Monster"), Entry(name: "Hole", section: "main", type: "Trap Card"),
+            Entry(name: "Pot", section: "main", type: "Spell Card"), Entry(name: "Ash", section: "main", type: "Effect Monster"),
+        ], "yu-gi-oh")
+        #expect(yugioh.map(\.name) == ["Monsters", "Spells", "Traps", "Extra Deck"])
+        let rift = headings(riftbound, "riftbound")
+        #expect(rift.map(\.name) == ["Legend", "Champion", "Units", "Spells", "Gear", "Runes", "Battlefields"])
+        #expect(rift.reduce(0) { $0 + $1.count } == 25)
+    }
+
+    @Test func withoutGroupsTheHeadingsAreTheSectionsWithCards() {
+        let magic = headings(commander, "magic-the-gathering", "commander", grouping: .none)
+        #expect(magic.map(\.id) == ["commander", "deck"])
+        #expect(magic.map(\.name) == ["Commander", "Deck"])
+        #expect(names(magic) == [["Atraxa"], ["Bear", "Forest", "Shock"]], "by name across the types")
+        #expect(headings(riftbound, "riftbound", grouping: .none).map(\.name)
+                == ["Legend", "Champion", "Main Deck", "Runes", "Battlefields"])
+        for grouping in DeckGrouping.allCases { #expect(headings([], "riftbound", grouping: grouping).isEmpty) }
+    }
+
+    /// The side of a deck is one heading, whatever types are in it; a section the format lacks is last, under its own name.
+    @Test func anotherSectionIsOneHeadingAcrossItsTypes() {
+        let all = headings([
+            Entry(name: "Zap", section: "maybe", type: "Instant"), Entry(name: "Shock", section: "sideboard", type: "Instant"),
+            Entry(name: "Wolf", section: "sideboard", type: "Creature — Wolf"), Entry(name: "Bear", section: "deck", type: "Creature — Bear"),
+            Entry(name: "Gone", section: "deck", isKnown: false),
+        ], "magic-the-gathering", "constructed")
+        #expect(all.map(\.id) == ["deck|Creatures", "deck|Other", "sideboard", "maybe"])
+        #expect(all.map(\.name) == ["Creatures", "Other", "Sideboard", "maybe"])
+        #expect(names(all) == [["Bear"], ["Gone"], ["Shock", "Wolf"], ["Zap"]])
+    }
+
+    @Test func theWorthCountsEveryCopy() throws {
+        let all = headings([
+            Entry(name: "A", section: "main", count: 3, type: "Unit", price: 2), Entry(name: "B", section: "main", count: 2, type: "Unit"),
+            Entry(name: "C", section: "main", type: "Unit", price: 0.5), Entry(name: "D", section: "main", type: "Spell"),
+        ], "riftbound")
+        #expect(all.map(\.worth) == [6.5, nil])
+        #expect(all.map(\.count) == [6, 1])
+    }
+
+    // MARK: Orders
+
+    @Test func byPriceTheDearestIsFirstAndNoPriceLast() {
+        let cards = [Entry(name: "None B", section: "main", type: "Unit"), Entry(name: "cheap", section: "main", count: 3, type: "Unit", price: 1),
+                     Entry(name: "Twin B", section: "main", type: "Spell", price: 2), Entry(name: "twin A", section: "main", type: "Unit", price: 2),
+                     Entry(name: "Dear", section: "main", type: "Gear", price: 9), Entry(name: "none A", section: "main", type: "Unit")]
+        #expect(names(headings(cards, "riftbound", grouping: .none, sort: .price))
+                == [["Dear", "twin A", "Twin B", "cheap", "none A", "None B"]])
+        #expect(names(headings(cards, "riftbound", sort: .price)) == [["twin A", "cheap", "none A", "None B"], ["Twin B"], ["Dear"]])
+    }
+
+    @Test func byCostTheLowestIsFirstAndNoCostLast() {
+        func unit(_ name: String, _ cost: String?) -> Entry {
+            Entry(name: name, section: "main", type: "Unit", fields: cost.map { ["Energy Cost": $0] } ?? [:])
+        }
+        let cards = [unit("Ten", "10"), unit("Two B", "2"), unit("Plain", nil), unit("two A", "2"), unit("Zero", "0"),
+                     Entry(name: "Gone", section: "main", isKnown: false)]
+        #expect(names(headings(cards, "riftbound", grouping: .none, sort: .cost)) == [["Zero", "two A", "Two B", "Ten", "Gone", "Plain"]])
+    }
+
+    @Test func inAGameWithoutCostsTheOrderByCostIsTheNames() {
+        #expect(headings(commander, "magic-the-gathering", "commander", grouping: .none, sort: .cost)
+                == headings(commander, "magic-the-gathering", "commander", grouping: .none))
+        let yugioh = [Entry(name: "Pot", section: "main", type: "Spell Card", price: 1), Entry(name: "Ash", section: "main", type: "Effect Monster")]
+        #expect(names(headings(yugioh, "yu-gi-oh", grouping: .none, sort: .cost)) == [["Ash", "Pot"]])
+    }
+
+    @Test func aFoldedHeadingShowsNoCards() {
+        let all = headings(commander, "magic-the-gathering", "commander")
+        #expect(DeckArrange.shown(all, folded: []).map(\.name) == ["Atraxa", "Bear", "Shock", "Forest"])
+        #expect(DeckArrange.shown(all, folded: ["deck|Creatures", "gone"]).map(\.name) == ["Atraxa", "Shock", "Forest"])
+        #expect(DeckArrange.shown(all, folded: Set(all.map(\.id))).isEmpty)
+    }
+
+    @Test func anUnknownStoredChoiceIsTypeAndName() {
+        #expect(DeckGrouping(stored: nil) == .type && DeckGrouping(stored: "color") == .type && DeckGrouping(stored: "none") == .some(.none))
+        #expect(DeckSort(stored: nil) == .name && DeckSort(stored: "rarity") == .name && DeckSort(stored: "cost") == .cost)
+        #expect(DeckGrouping.key == "deckGrouping" && DeckSort.key == "deckSort")
+    }
+}

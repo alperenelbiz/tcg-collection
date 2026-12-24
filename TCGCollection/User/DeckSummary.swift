@@ -65,7 +65,7 @@ nonisolated struct DeckSummary: Equatable, Sendable {
     private let mainSection: String
 
     init(sections: [DeckSectionView], format: DeckFormat, game: GameDefinition, showsWorth: Bool = true) {
-        let main = game.defaultSection(format: format, kind: CardKind(group: CardKind.other, flags: []))
+        let main = game.mainSection(format)
         let numbers = DeckMaths.numbers(sections)
         let sizes = Self.sizes(sections, format: format)
         let needed = sizes.filter { !$0.isOptional && !$0.isInner }

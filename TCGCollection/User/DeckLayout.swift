@@ -90,10 +90,50 @@ nonisolated enum DeckLayout {
         return [0..<heights.count]
     }
 
+    /// The headings with their rows in at most `columns` columns, in their order, the tallest column as short as it can be;
+    /// the first columns are filled first. A heading and each line are one row; a heading stays with its first line, and one
+    /// that goes on in the next column takes a row there too ("…, continued").
+    static func runs(_ headings: [DeckHeading], folded: Set<String>, columns: Int) -> [[DeckRun]] {
+        guard !headings.isEmpty else { return [] }
+        let items = headings.map { (heading: $0, lines: folded.contains($0.id) ? 0 : $0.lines.count) }
+        func fill(_ limit: Int) -> [[DeckRun]] {
+            var result: [[DeckRun]] = [[]], rows = 0
+            for item in items {
+                var drawn = 0
+                repeat {
+                    if rows > 0, rows + min(item.lines, 1) + 1 > limit {
+                        result.append([])
+                        rows = 0
+                    }
+                    let next = min(item.lines, drawn + limit - rows - 1)
+                    result[result.count - 1].append(DeckRun(heading: item.heading, lines: drawn..<next, isContinued: drawn > 0))
+                    rows += 1 + next - drawn
+                    drawn = next
+                } while drawn < item.lines
+            }
+            return result
+        }
+        // The smallest limit that needs no more columns than there are.
+        var low = items.contains { $0.lines > 0 } ? 2 : 1
+        var high = items.reduce(0) { $0 + 1 + $1.lines }
+        while low < high {
+            let middle = (low + high) / 2
+            if fill(middle).count <= max(columns, 1) { high = middle } else { low = middle + 1 }
+        }
+        return fill(low)
+    }
+
     /// The card of the large picture: under the pointer, else the selected one, else the one shown last, else the first.
     /// Each only while the deck has it.
     static func pictured(hovered: String?, selected: String?, last: String?, in lines: [String]) -> String? {
         let there = Set(lines)
         return [hovered, selected, last].compactMap { $0 }.first { there.contains($0) } ?? lines.first
     }
+}
+
+/// A part of a heading in one column: `lines` of it (none when it is folded), under its name, or under "…, continued".
+nonisolated struct DeckRun: Equatable, Sendable {
+    let heading: DeckHeading
+    let lines: Range<Int>
+    let isContinued: Bool
 }

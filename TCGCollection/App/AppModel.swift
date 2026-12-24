@@ -504,6 +504,14 @@ final class AppModel {
         didSet { defaults.set(deckViewMode.rawValue, forKey: DeckViewMode.key) }
     }
 
+    /// The deck page's headings and order, as `deckViewMode` is kept.
+    var deckGrouping: DeckGrouping = .type {
+        didSet { defaults.set(deckGrouping.rawValue, forKey: DeckGrouping.key) }
+    }
+    var deckSort: DeckSort = .name {
+        didSet { defaults.set(deckSort.rawValue, forKey: DeckSort.key) }
+    }
+
     /// The Collection's view, as `deckViewMode` is kept.
     var collectionViewMode: CollectionViewMode = .gallery {
         didSet { defaults.set(collectionViewMode.rawValue, forKey: CollectionViewMode.key) }
@@ -674,6 +682,8 @@ final class AppModel {
         backfillOptedIn = defaults.bool(forKey: Self.priceDaysDownloadKey)
         deckSearch = DeckSearchSetting(defaults)
         deckViewMode = DeckViewMode(stored: defaults.string(forKey: DeckViewMode.key))
+        deckGrouping = DeckGrouping(stored: defaults.string(forKey: DeckGrouping.key))
+        deckSort = DeckSort(stored: defaults.string(forKey: DeckSort.key))
         collectionViewMode = CollectionViewMode(stored: defaults.string(forKey: CollectionViewMode.key))
         inspectorOpen = options.launchInspector(isDebugBuild: Self.isDebugBuild)
             ?? (defaults.object(forKey: Self.inspectorOpenKey) as? Bool) ?? true

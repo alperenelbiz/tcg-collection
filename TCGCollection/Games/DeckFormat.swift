@@ -91,6 +91,11 @@ nonisolated extension GameDefinition {
         let open = format.sections.filter { !$0.byHandOnly }
         return open.first { format.countedSections.contains($0.id) }?.id ?? open.first?.id ?? format.sections[0].id
     }
+
+    /// The section of a card without a kind: the one the deck page splits by card type.
+    func mainSection(_ format: DeckFormat) -> String {
+        defaultSection(format: format, kind: CardKind(group: CardKind.other, flags: []))
+    }
 }
 
 /// The deck data of the four games.

@@ -1688,6 +1688,21 @@ struct AppModelTests {
         #expect(try userFiles(user) == before)
     }
 
+    @MainActor @Test func theDecksGroupsAndOrderAreKeptInThePreferences() {
+        let root = tempRoot(), arguments = ["app", "-store", root.path, "-offline", "YES"]
+        let first = model(arguments)
+        #expect(first.deckGrouping == .type && first.deckSort == .name)
+        #expect(first.defaults.string(forKey: "deckGrouping") == nil && first.defaults.string(forKey: "deckSort") == nil)
+        first.deckGrouping = DeckGrouping.none
+        first.deckSort = .cost
+        let second = model(arguments)
+        #expect(second.deckGrouping == DeckGrouping.none && second.deckSort == .cost)
+        second.defaults.set("color", forKey: "deckGrouping")
+        second.defaults.set("rarity", forKey: "deckSort")
+        let third = model(arguments)
+        #expect(third.deckGrouping == .type && third.deckSort == .name)
+    }
+
     /// The card search beside a deck: open the first time, its state and width kept on the device; opened over the deck it is
     /// neither kept nor a change of what is kept.
     @MainActor @Test func theDeckSearchIsKeptInThePreferences() {
