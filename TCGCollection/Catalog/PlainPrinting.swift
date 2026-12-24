@@ -31,7 +31,8 @@ nonisolated struct PrintingMarks: Sendable {
 
     static let cyberpunk = PrintingMarks(
         showsFirstRelease: true, plainBrackets: ["rare", "epic", "secret"],
-        rarities: ["nr": .promo, "il": .alternate, "io": .alternate, "is": .alternate])
+        rarities: ["nr": .promo, "il": .alternate, "io": .alternate, "is": .alternate],
+        setParts: [("beta", .early)])
 }
 
 /// The order of a card's printings: the normal ones, then the special ones, the mildest first. The first is what a card
@@ -42,6 +43,8 @@ nonisolated struct PlainPrinting {
         case normal
         /// One of several pictures in its set, told apart by its number: `Forest (0280)`.
         case numbered
+        /// An early print before the game's release: Cyberpunk's Beta.
+        case early
         /// The normal picture, given away: a rarity or a set of promos.
         case promo
         /// Another picture, frame or foil, and every bracket not named elsewhere.

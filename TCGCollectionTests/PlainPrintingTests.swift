@@ -7,7 +7,7 @@ struct PlainPrintingTests {
     private static let day: [String: Double] = [
         "Origins": 0, "Riftbound Organized Play Promotional Cards": 0, "Vendetta": 270, "Radiance": 350, "Riftbound Bundles": 390,
         "Pre-Release Beta": 1, "Welcome to Night City - Beta": 1, "Edgerunner Open Season 1": 0, "Welcome to Night City - Retail": 50,
-        "Set 1 Promos": 50, "Fourth Edition": -9_000, "Double Masters 2022": -1_200, "30th Anniversary Edition": -1_000,
+        "Set 1 Promos": 50, "Set 2": 200, "Fourth Edition": -9_000, "Double Masters 2022": -1_200, "30th Anniversary Edition": -1_000,
         "Commander: FINAL FANTASY": -140, "Promo Pack: Aetherdrift": -260, "Aetherdrift": -260, "Legendary Duelists: Season 3": -1_190,
         "Quarter Century Bonanza": -360, "Generation Force": -5_200, "Starter Deck: Yugi": -8_700,
     ]
@@ -79,14 +79,20 @@ struct PlainPrintingTests {
         ]) == [5, 4, 3, 1, 2])
     }
 
-    @Test func cyberpunkShowsItsFirstReleaseAndNoEventPrinting() throws {
+    @Test func cyberpunkShowsRetailThenBetaThenTheSpecialOnes() throws {
         let name = "Alt Cunningham - Soulkiller Architect"
         #expect(try order("cyberpunk", [
             Row(718555, name, "048", "NR", "Edgerunner Open Season 1"), Row(714317, name + " (ILegend)", "B155", "IL", "Welcome to Night City - Beta"),
             Row(717237, name, "009", "R", "Pre-Release Beta"), Row(715013, name + " (Rare)", "106", "R", "Welcome to Night City - Retail"),
             Row(714268, name + " (Rare)", "B106", "R", "Welcome to Night City - Beta"),
-        ]) == [714268, 715013, 718555, 717237, 714317])
-        // Both pictures are normal: their brackets are the ends of their numbers.
+        ]) == [715013, 714268, 718555, 717237, 714317])
+        // Retail has only the special picture: Beta.
+        #expect(try order("cyberpunk", [Row(729836, name + " (ILegend)", "155", "IL", "Welcome to Night City - Retail"),
+                                        Row(714268, name + " (Rare)", "B106", "R", "Welcome to Night City - Beta")]) == [714268, 729836])
+        // A later set does not win over the first Retail one.
+        #expect(try order("cyberpunk", [Row(3, "Chrome Fang", "010", "C", "Set 2"), Row(1, "Chrome Fang", "B002", "C", "Welcome to Night City - Beta"),
+                                        Row(2, "Chrome Fang", "002", "C", "Welcome to Night City - Retail")]) == [2, 3, 1])
+        // Beta only; both brackets are the ends of their numbers.
         #expect(try order("cyberpunk", [Row(1, "V - Streetkid", "013", "NR", "Edgerunner Open Season 1"),
                                         Row(3, "V - Streetkid (b)", "B005b", "R", "Welcome to Night City - Beta"),
                                         Row(2, "V - Streetkid (a)", "B005a", "R", "Welcome to Night City - Beta")]) == [2, 3, 1])
