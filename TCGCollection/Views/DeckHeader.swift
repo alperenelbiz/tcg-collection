@@ -71,6 +71,7 @@ private struct DeckFacts: View {
     let format: String
     let summary: DeckSummary
     @Binding var focus: DeckFocus?
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         // Closer together, then on two lines, before anything is cut.
@@ -103,11 +104,27 @@ private struct DeckFacts: View {
         if summary.missing > 0 { missing }
     }
 
-    private var missing: some View {
+    @ViewBuilder private var missing: some View {
+        // Under the card search there is no card to fade.
+        if model.deckSearch.isOver {
+            missingText
+                .fixedSize()
+                .accessibilityLabel(summary.missingText ?? "")
+                .accessibilityIdentifier("deck-header-missing")
+        } else {
+            missingButton
+        }
+    }
+
+    private var missingText: some View {
+        Text("\(Text("\(summary.missing) missing").fontWeight(.semibold))\(summary.missingCost.map { " \($0)" } ?? "")")
+            .foregroundStyle(Theme.riskText)
+    }
+
+    private var missingButton: some View {
         let isOn = summary.valid(focus) == .missing
         return Button { focus = isOn ? nil : .missing } label: {
-            Text("\(Text("\(summary.missing) missing").fontWeight(.semibold))\(summary.missingCost.map { " \($0)" } ?? "")")
-                .foregroundStyle(Theme.riskText)
+            missingText
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background(isOn ? Theme.raised : .clear, in: RoundedRectangle(cornerRadius: Theme.pictureRadius))
@@ -123,47 +140,6 @@ private struct DeckFacts: View {
         .accessibilityHint(isOn ? "Shows all cards alike" : "Fades the other cards")
         .accessibilityAddTraits(isOn ? .isSelected : [])
         .accessibilityIdentifier("deck-header-missing")
-    }
-}
-
-/// The art of a card, cut out of its picture, fading into the ground at its left. Nothing while the picture loads or when
-/// there is none.
-private struct CoverArt: View {
-    let product: ProductRecord
-    let band: CGSize
-    @Environment(AppModel.self) private var model
-    @State private var picture: CGImage?
-
-    var body: some View {
-        let url = CardImage.url(for: product, model: model), card = DeckCover.card(game: product.gameID, band: band)
-        ZStack(alignment: .topLeading) {
-            if let picture {
-                Image(decorative: picture, scale: 1)
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFill()
-                    .frame(width: card.width, height: card.height)
-                    .offset(x: card.minX, y: card.minY)
-                    .frame(width: band.width, height: band.height, alignment: .topLeading)
-                    .clipped()
-                    .overlay {
-                        // The facts may end over its first quarter: there they still read (4.5:1 on white art).
-                        LinearGradient(stops: [.init(color: Theme.ground, location: 0),
-                                               .init(color: Theme.ground.opacity(0.87), location: 0.27),
-                                               .init(color: Theme.ground.opacity(0.1), location: 0.7),
-                                               .init(color: Theme.ground.opacity(0.1), location: 1)],
-                                       startPoint: .leading, endPoint: .trailing)
-                    }
-            }
-        }
-        .frame(width: band.width, height: band.height)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .task(id: url) {
-            picture = nil
-            guard let url, let loaded = await CardImage.picture(at: url, size: .page, model: model), !Task.isCancelled else { return }
-            picture = loaded
-        }
     }
 }
 

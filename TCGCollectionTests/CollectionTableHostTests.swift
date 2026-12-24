@@ -4,8 +4,8 @@ import SwiftUI
 import Testing
 @testable import TCGCollection2
 
-/// Several selected cards and the table, in the real Collection in a window off the screen (`SelectionHostTests`).
-extension SelectionHostTests {
+/// Several selected cards and the table, in the real Collection in a window off the screen (`HostTesting`).
+@MainActor @Suite(.serialized, .oneWindow) struct CollectionTableHostTests: HostTesting {
     /// By name: Calm Rune ×3, Dockside Lock-Up Foil ×1 and Normal ×2, Kai'Sa ×1.
     private static let user = """
         {"version":1,"collection":[
@@ -61,8 +61,7 @@ extension SelectionHostTests {
     @Test func galleryCmdAndShiftClicks() async throws {
         let (model, state, host) = try await collection(.gallery, inspector: true)
         defer { host.window.close() }
-        // The very first click of a process without its app is lost.
-        await host.click(5, 590)
+        await host.wake()
         await host.click(100, 160)
         #expect(await soon { state.selectedKey == Self.rune } && state.picks.isEmpty)
         await host.click(280, 160, modifiers: .command)
@@ -105,6 +104,8 @@ extension SelectionHostTests {
         #expect(model.library.undoName(game: "riftbound")?.menu == "Remove One Each of 3 Cards")
         try await click(row: 0, host, modifiers: .command)
         #expect(state.picks.ids == [Self.rune, Self.foil, Self.normal, Self.kaisa] || state.picks.ids == [Self.rune, Self.foil, Self.normal])
+        // Half a second after another click on this row, AppKit takes the first of the two for that one's second.
+        try await Task.sleep(for: .seconds(1))
         try await click(row: 0, host, times: 2)
         #expect(await soon { state.path.count == 1 }, "a double-click opened nothing")
     }
@@ -174,7 +175,7 @@ extension SelectionHostTests {
         if mode == .rows {
             try await click(row: 0, host); try await click(row: 1, host, modifiers: .command)
         } else {
-            await host.click(5, 590); await host.click(100, 160); await host.click(280, 160, modifiers: .command)
+            await host.wake(); await host.click(100, 160); await host.click(280, 160, modifiers: .command)
         }
         try #require(state.picks.ids == [Self.rune, Self.foil])
         state.text = "calm"

@@ -24,8 +24,7 @@ struct DeckWorkspace<DeckPane: View>: View {
             let deckWidth = isOver ? width : panes == .deck ? width : width - search - DeckLayout.dividerWidth
             HStack(spacing: 0) {
                 if panes != .deck {
-                    DeckSearchPane(deckID: state.deckID, state: state.search, entry: state.entry, selected: $state.selected,
-                                   typing: $typing)
+                    DeckSearchPane(deckID: state.deckID, state: state.search, entry: state.entry, selected: $state.selected)
                     .frame(width: search)
                 }
                 if !isOver, panes != .deck {
@@ -45,6 +44,16 @@ struct DeckWorkspace<DeckPane: View>: View {
             }
             .frame(width: width, alignment: .leading)
             .clipped()
+            // One field for both places: when the first letter opens the search it only moves, with the keys and the caret.
+            .overlayPreferenceValue(DeckFieldPlace.Key.self) { anchor in
+                GeometryReader { geometry in
+                    let place = anchor.map { geometry[$0] } ?? .zero
+                    DeckSearchField(deckID: state.deckID, state: state.search, entry: state.entry, selected: $state.selected,
+                                    typing: $typing)
+                        .frame(width: place.width, height: place.height)
+                        .offset(x: place.minX, y: place.minY)
+                }
+            }
             .coordinateSpace(.named(Self.space))
             .environment(\.typesBesideGallery, typing)
             // Under a card's page there is no card panel, and more room than there will be.
@@ -57,8 +66,9 @@ struct DeckWorkspace<DeckPane: View>: View {
         }
         .onKeyPress(phases: [.down, .repeat], action: countKey)
         .closesOnEscape {
-            guard isOnShow, setting.isOver else { return .passes }
-            setting.hide()
+            guard isOnShow, setting.isShown else { return .passes }
+            // The keys may be in the results.
+            if state.search.text.isEmpty { setting.hide() } else { state.search.text = "" }
             return .closed
         }
         .background {
@@ -68,12 +78,19 @@ struct DeckWorkspace<DeckPane: View>: View {
                 .opacity(0)
                 .accessibilityHidden(true)
         }
-        // Another deck does not open behind the search of this one. (A card's page keeps it.)
-        .onAppear { setting.shows(deck: "\(state.gameID)|\(state.deckID)") }
+        // Closed by whatever way: the field is empty and has not the keys. (Left with its text, the deck opens again here.)
+        .onChange(of: setting.isWanted, initial: true) { _, wanted in
+            guard !wanted else { return }
+            if !state.search.text.isEmpty { state.search.text = "" }
+            typing = false
+        }
+        // The first name typed does not wait for all of the game's names.
+        .task(id: model.catalogVersion) {
+            if model.catalogSettled(game: state.gameID) { model.quickAdd.names.warm(game: state.gameID, version: model.catalogVersion) }
+        }
         .onChange(of: isOnShow, initial: true) { _, onShow in setting.isOnShow = onShow }
         .onDisappear {
             guard model.screen != .deck(state.deckID) else { return }
-            setting.closeOver()
             if case .deck = model.screen { return }          // the next deck's page has said that it is on show
             setting.isOnShow = false
         }
@@ -132,42 +149,6 @@ struct DeckWorkspace<DeckPane: View>: View {
         default: return .ignored
         }
         return .handled
-    }
-}
-
-extension DeckScreenState {
-    /// The selected card's copies in this deck: a row's in its section, a result's over all sections.
-    func copies(_ library: UserLibrary) -> Int? {
-        guard let selected, let deck = library.deck(game: gameID, id: deckID) else { return nil }
-        return selected.id == selected.cardKey ? DeckRules.copies(deck, cardKey: selected.cardKey) : selectedCard(library)?.count ?? 0
-    }
-
-    /// One copy more or less of the selected card in this deck: a row's in its section, a result's as its `+` does. A row
-    /// that is gone (taken off, moved elsewhere) comes back in its section with `+`.
-    func changeSelected(by delta: Int, model: AppModel) {
-        let library = model.library
-        guard let selected, library.canChange(game: gameID), let game = Games.game(gameID) else { return }
-        if let line = selectedCard(library) { return model.stepDeckCard(line, by: delta, game: gameID, deck: deckID) }
-        if selected.id != selected.cardKey, selected.id.hasPrefix(selected.cardKey + "|") {
-            guard delta > 0 else { return }
-            let section = String(selected.id.dropFirst(selected.cardKey.count + 1))
-            return library.changeDeck(game: gameID, id: deckID) {
-                DeckRules.addingOne($0, cardKey: selected.cardKey, name: selected.name, section: section)
-            }
-        }
-        func change(_ printings: [ProductRecord]) {
-            let card = DeckCardToAdd(cardKey: selected.cardKey, name: selected.name, kind: model.deckKind(game: game, printings: printings))
-            library.changeDeck(game: gameID, id: deckID) {
-                delta > 0 ? DeckPage.addingOne($0, card, game: game) : DeckPage.takingOne($0, card, game: game)
-            }
-        }
-        if let printings = search.deckPrintings[selected.cardKey] { return change(printings) }
-        // The list has moved on to another text.
-        Task {
-            guard let printings = try? await model.reader.printings(game: gameID, cardKey: selected.cardKey), !printings.isEmpty,
-                  library.canChange(game: gameID) else { return }
-            change(printings)
-        }
     }
 }
 #endif

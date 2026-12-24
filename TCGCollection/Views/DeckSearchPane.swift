@@ -1,30 +1,69 @@
 #if os(macOS)
 import SwiftUI
 
-/// The card search beside a deck. A press on a picture selects the card; the `+` on it adds one copy to the card's default
-/// section (`DeckPage.addingOne`), and Enter in the field the first result (`DeckSearchEntry`). The field keeps the keys.
+/// The card search beside a deck, or over it. A press on a picture selects the card; the `+` on it adds one copy to the
+/// card's default section (`DeckPage.addingOne`), and Return in the field the first result (`DeckSearchEntry`). The field
+/// keeps the keys.
 struct DeckSearchPane: View {
     let deckID: String
     let state: CatalogScreenState
     let entry: DeckSearchEntry
     /// The deck page's one selected card.
     @Binding var selected: CardSelection?
-    var typing: FocusState<Bool>.Binding
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         // Nothing here reads the text: a key redraws the field, not up to 300 cells.
         VStack(alignment: .leading, spacing: 0) {
-            DeckSearchField(deckID: deckID, state: state, entry: entry, selected: $selected, typing: typing)
-                .padding([.horizontal, .top], Theme.margin)
-            DeckSearchFilters(state: state)
+            HStack(spacing: 10) {
+                DeckFieldPlace()
+                EscapeButton(help: "Close the Card Search (Esc)", label: "Close the card search") { model.deckSearch.hide() }
+                    .accessibilityIdentifier("deck-search-close")
+            }
+            .padding([.horizontal, .top], Theme.margin)
+            DeckSearchNote(entry: entry)
+                .padding(.horizontal, Theme.margin)
+            DeckSearchFilters(state: state, entry: entry)
                 .padding(.horizontal, Theme.margin)
                 .padding(.vertical, 10)
-            DeckSearchResults(deckID: deckID, state: state, selected: $selected)
+            DeckSearchResults(deckID: deckID, state: state, entry: entry, selected: $selected)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .background { Theme.surface }
         .background { DeckSearchRunner(state: state) }
+        .background { DeckReturnWatcher(deckID: deckID, state: state, entry: entry) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("deck-add-screen")
+    }
+}
+
+/// Where the page's one field stands: in the tools, or in the open search (`DeckWorkspace` draws it there).
+struct DeckFieldPlace: View {
+    struct Key: PreferenceKey {
+        static var defaultValue: Anchor<CGRect>? { nil }
+        static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
+    }
+
+    var body: some View {
+        Color.clear
+            .frame(height: Theme.deckSearchFieldHeight)
+            .anchorPreference(key: Key.self, value: .bounds) { $0 }
+            .accessibilityHidden(true)
+    }
+}
+
+/// Keeps `DeckSearchEntry.ready`: read here at every key, by the cells only when it changes.
+private struct DeckReturnWatcher: View {
+    let deckID: String
+    let state: CatalogScreenState
+    let entry: DeckSearchEntry
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Color.clear
+            .accessibilityHidden(true)
+            .onChange(of: entry.next(state, deck: deckID, model: model), initial: true) { _, next in entry.ready = next }
+            .onDisappear { entry.ready = nil }
     }
 }
 
@@ -43,16 +82,13 @@ private struct DeckSearchRunner: View {
                 guard !Task.isCancelled else { return }
                 await state.search(model: model, forDeck: true)
             }
-            // The first name typed does not wait for all of the game's names.
-            .task(id: model.catalogVersion) {
-                if model.catalogSettled(game: state.gameID) { model.quickAdd.names.warm(game: state.gameID, version: model.catalogVersion) }
-            }
     }
 }
 
 private struct DeckSearchResults: View {
     let deckID: String
     let state: CatalogScreenState
+    let entry: DeckSearchEntry
     @Binding var selected: CardSelection?
     @Environment(AppModel.self) private var model
     @State private var owned = OwnedOfResults()
@@ -80,10 +116,10 @@ private struct DeckSearchResults: View {
                     if let cards = state.cards {
                         ForEach(cards) { card in
                             DeckSearchCell(card: card, printings: printings[card.id], owned: owned[card.id] ?? 0,
-                                           game: game, deck: deck, selected: $selected)
+                                           game: game, deck: deck, entry: entry, selected: $selected)
                         }
                     } else {
-                        ForEach(0..<9, id: \.self) { _ in PlaceholderCell() }
+                        ForEach(0..<9, id: \.self) { _ in PlaceholderCell(fill: Theme.raised) }
                     }
                 }
             }
@@ -109,7 +145,8 @@ final class OwnedOfResults {
     }
 }
 
-private struct DeckSearchField: View {
+/// "Add a card" in the tools, and the field of the open search: one view that moves, with one text.
+struct DeckSearchField: View {
     let deckID: String
     @Bindable var state: CatalogScreenState
     let entry: DeckSearchEntry
@@ -119,100 +156,150 @@ private struct DeckSearchField: View {
 
     @State private var selection: TextSelection?
 
+    private static let shape = RoundedRectangle(cornerRadius: Theme.pictureRadius)
+
     var body: some View {
-        let setting = model.deckSearch
-        VStack(alignment: .leading, spacing: Theme.lineGap) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(Theme.muted)
-                    .accessibilityHidden(true)
-                TextField("Card name", text: $state.text, selection: $selection, prompt: Text("Card name, then Enter to add").foregroundStyle(Theme.faint))
-                    .textFieldStyle(.plain)
-                    .foregroundStyle(Theme.text)
-                    .autocorrectionDisabled()
-                    .focused(typing)
-                    .onSubmit {
-                        // Enter held down must not select a card and add it in one press.
-                        if NSApp.currentEvent?.type != .keyDown || NSApp.currentEvent?.isARepeat == false {
-                            entry.enter(state, deck: deckID, model: model) { selected = $0 }
-                        }
-                        // Return ends a field's editing.
-                        typing.wrappedValue = true
-                    }
-                    // Without a text it is the workspace's (`closesOnEscape`).
-                    .onExitCommand { state.text = "" }
-                    .accessibilityIdentifier("deck-search-field")
-                if !state.text.isEmpty {
-                    Button("Clear the text", systemImage: "xmark.circle.fill") {
-                        state.text = ""
-                        typing.wrappedValue = true
-                    }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Theme.muted)
-                    .help("Clear")
-                    .accessibilityIdentifier("deck-search-clear")
-                }
-            }
+        let setting = model.deckSearch, focused = typing.wrappedValue
+        TextField("Add a card", text: $state.text, selection: $selection, prompt: Text("Add a card").foregroundStyle(Theme.faint))
+            .textFieldStyle(.plain)
             .font(Theme.bodyFont)
-            .padding(.horizontal, 10)
-            .frame(height: Theme.deckSearchFieldHeight)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8))
-            if let note = entry.note {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(note)
-                        .foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("deck-search-note")
-                    if !entry.missed.isEmpty {
-                        Spacer(minLength: 0)
-                        Button("Dismiss") { entry.dismiss() }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(Theme.text)
-                            .accessibilityIdentifier("deck-search-dismiss")
-                    }
+            .foregroundStyle(Theme.text)
+            .autocorrectionDisabled()
+            .focused(typing)
+            .onSubmit {
+                // Enter held down must not select a card and add it in one press.
+                if NSApp.currentEvent?.type != .keyDown || NSApp.currentEvent?.isARepeat == false {
+                    // The text of a search that lost its room: what Return does is seen.
+                    if !state.text.isEmpty, !setting.isShown { setting.show() }
+                    entry.enter(state, deck: deckID, model: model) { selected = $0 }
                 }
-                .font(Theme.lineFont)
+                // Return ends a field's editing.
+                typing.wrappedValue = true
             }
-        }
-        .onChange(of: state.text) { _, text in entry.typed(text) }
-        .onChange(of: entry.stays) {
-            // Once the text is back in the field.
-            Task { selection = state.text.isEmpty ? nil : TextSelection(range: state.text.startIndex..<state.text.endIndex) }
-        }
-        .onChange(of: setting.wantsFocus, initial: true) { _, wants in
-            guard wants else { return }
-            setting.wantsFocus = false
-            // Once the field is in the window.
-            Task { typing.wrappedValue = true }
+            // Without a text it is the workspace's (`closesOnEscape`), or ends the typing.
+            .onExitCommand { if state.text.isEmpty { typing.wrappedValue = false } else { state.text = "" } }
+            .accessibilityIdentifier(setting.isShown ? "deck-search-field" : "deck-add-field")
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.field, in: Self.shape)
+            .overlay {
+                Self.shape.strokeBorder(focused ? Theme.accent : Theme.ruleStrong, lineWidth: focused ? 2 : 1).allowsHitTesting(false)
+            }
+            // The whole field takes a click.
+            .contentShape(Self.shape)
+            .onTapGesture { typing.wrappedValue = true }
+            .onChange(of: state.text) { _, text in
+                entry.typed(text)
+                if !text.isEmpty, !setting.isShown { setting.show() }
+            }
+            .onChange(of: entry.stays) {
+                // Once the text is back in the field.
+                Task { selection = state.text.isEmpty ? nil : TextSelection(range: state.text.startIndex..<state.text.endIndex) }
+            }
+            .onChange(of: setting.wantsFocus, initial: true) { _, wants in
+                guard wants else { return }
+                setting.wantsFocus = false
+                // Once the field is in the window.
+                Task { typing.wrappedValue = true }
+            }
+    }
+}
+
+/// Why a Return added nothing.
+private struct DeckSearchNote: View {
+    let entry: DeckSearchEntry
+
+    var body: some View {
+        if let note = entry.note {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(note)
+                    .foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("deck-search-note")
+                if !entry.missed.isEmpty {
+                    Spacer(minLength: 0)
+                    Button("Dismiss") { entry.dismiss() }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Theme.text)
+                        .accessibilityIdentifier("deck-search-dismiss")
+                }
+            }
+            .font(Theme.lineFont)
+            .padding(.top, 8)
         }
     }
 }
 
-/// Set, Rarity and Type, as in All cards; cut titles rather than a wider pane.
+/// "Set **Any**  Type **Any**  Rarity **Any**", and at the right what Return does; in a narrow pane under them, its line kept
+/// free, so that the results never jump.
 private struct DeckSearchFilters: View {
     @Bindable var state: CatalogScreenState
+    let entry: DeckSearchEntry
     @Environment(AppModel.self) private var model
     @State private var sets: [SetRecord] = []
 
     var body: some View {
-        let facets = model.facets(game: state.gameID)
-        HStack(spacing: 6) {
-            FilterMenu(title: "Set", selection: $state.filter.groupID, choices: sets.map { ($0.groupID, $0.name) })
-            FilterMenu(title: "Rarity", selection: $state.filter.rarity, choices: (facets?.rarities ?? []).map { ($0, $0) })
-            FilterMenu(title: "Type", selection: $state.filter.typeFacet, choices: (facets?.types ?? []).map { ($0, $0) })
-            if state.filtersOn > 0 {
-                ClearFiltersButton(identifier: "catalog-clear-filters") { state.clearFilters() }
-                    .buttonStyle(FieldButtonStyle(font: Theme.lineFont))
-                    .fixedSize()
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) {
+                filters
+                Spacer(minLength: 12)
+                hint
             }
-            Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 6) {
+                filters
+                hint
+            }
         }
-        .menuStyle(.button)
-        .menuIndicator(.hidden)
-        .buttonStyle(FieldButtonStyle(font: Theme.lineFont))
+        .font(Theme.lineFont)
         .lineLimit(1)
         .task(id: model.filtersVersion) { sets = (try? await model.reader.sets(game: state.gameID)) ?? [] }
+    }
+
+    private var filters: some View {
+        let facets = model.facets(game: state.gameID)
+        return HStack(spacing: 14) {
+            DeckSearchFilter(title: "Set", selection: $state.filter.groupID, choices: sets.map { ($0.groupID, $0.name) })
+            DeckSearchFilter(title: "Type", selection: $state.filter.typeFacet, choices: (facets?.types ?? []).map { ($0, $0) })
+            DeckSearchFilter(title: "Rarity", selection: $state.filter.rarity, choices: (facets?.rarities ?? []).map { ($0, $0) })
+            if state.filtersOn > 0 {
+                ClearFiltersButton(identifier: "catalog-clear-filters") { state.clearFilters() }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Theme.muted)
+                    .fixedSize()
+            }
+        }
+    }
+
+    private var hint: some View {
+        Text("return adds the first")
+            .foregroundStyle(Theme.muted)
+            .fixedSize()
+            .opacity(entry.ready == nil ? 0 : 1)
+            .accessibilityHidden(entry.ready == nil)
+            .accessibilityIdentifier("deck-search-hint")
+    }
+}
+
+private struct DeckSearchFilter<Value: Hashable>: View {
+    let title: String
+    @Binding var selection: Value?
+    let choices: [(value: Value, name: String)]
+
+    var body: some View {
+        let value = choices.first { $0.value == selection }?.name ?? "Any"
+        Menu {
+            FilterPicker(title: title, none: "Any", selection: $selection, choices: choices)
+        } label: {
+            Text("\(Text("\(title) ").foregroundStyle(Theme.muted))\(Text(value).fontWeight(.semibold).foregroundStyle(Theme.text))")
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .help(title)
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
+        .accessibilityIdentifier("filter-\(title.lowercased())")
     }
 }
 
@@ -227,12 +314,13 @@ private struct DeckSearchGrid<Cells: View>: View {
                 GridMove.columns(width: $0.size.width, minimum: Theme.deckSearchCellMinWidth, gap: Theme.deckSearchGap)
             } action: { keys?.columns = $0 }
             .padding([.horizontal, .bottom], Theme.margin)
-            // The first row's selection ring and hover.
-            .padding(.top, 6)
+            // The first row's rings and hover.
+            .padding(.top, 8)
     }
 }
 
-/// A result: the catalog's cell with "own n", the neutral `+` on its picture, and the deck's copies as a badge.
+/// A result: the catalog's cell with "own n", the white `+` on its picture, the deck's copies as a dark badge, and the ring
+/// while Return would add it.
 private struct DeckSearchCell: View {
     let card: CardSummary
     /// Every printing of the card; nil until the search has read them.
@@ -240,6 +328,7 @@ private struct DeckSearchCell: View {
     let owned: Int
     let game: GameDefinition
     let deck: Deck?
+    let entry: DeckSearchEntry
     @Binding var selected: CardSelection?
     @Environment(AppModel.self) private var model
 
@@ -252,10 +341,12 @@ private struct DeckSearchCell: View {
         let price = card.price(model.prices)
         SelectableCell(selection: card.selection, selected: $selected) {
             CardCell(content: CellContent(product: card.cover, name: card.name, left: library.canChange(game: game.id) ? "own \(owned)" : "",
-                                          price: price), selected: selected?.id == card.id)
+                                          price: price),
+                     selected: selected?.id == card.id, hoverFill: Theme.selectedRow)
         }
         .accessibilityLabel(DeckPage.searchText(name: card.name, copies: copies, owned: owned, price: price))
         .accessibilityIdentifier("card-cell-\(card.id)")
+        .overlay { DeckReturnRing(cardKey: card.id, entry: entry) }
         .overlay(alignment: .top) {
             // The picture's place in the cell; only the button on it takes a click.
             Color.clear
@@ -274,11 +365,11 @@ private struct DeckSearchCell: View {
                         Text("\(copies)")
                             .font(Theme.sectionFont)
                             .monospacedDigit()
-                            .foregroundStyle(Theme.ground)
+                            .foregroundStyle(Theme.text)
                             .padding(.horizontal, 6)
                             .frame(minWidth: Theme.deckSearchBadge, minHeight: Theme.deckSearchBadge)
-                            .background(Theme.text, in: Capsule())
-                            .padding(7)
+                            .background(Theme.ground, in: RoundedRectangle(cornerRadius: Theme.deckLabelRadius))
+                            .padding(5)
                             .allowsHitTesting(false)
                             .accessibilityIdentifier("deck-add-value-\(card.id)")
                     }
@@ -306,7 +397,22 @@ extension DeckPage {
     }
 }
 
-/// The round `+` on a picture: neutral, or a gallery would hold a dozen accent marks.
+/// A view of its own: a change of the first result redraws the rings, not the cells.
+private struct DeckReturnRing: View {
+    let cardKey: String
+    let entry: DeckSearchEntry
+
+    var body: some View {
+        if entry.ready == cardKey {
+            RoundedRectangle(cornerRadius: Theme.pictureRadius + Theme.deckSearchGap / 2)
+                .strokeBorder(Theme.accent, lineWidth: Theme.deckSearchRing)
+                .padding(-Theme.deckSearchGap / 2)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+/// The round `+` on a picture: white, seen on every card.
 private struct AddButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @State private var hovering = false
@@ -314,10 +420,9 @@ private struct AddButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Theme.sectionFont)
-            .foregroundStyle(isEnabled ? Theme.text : Theme.faint)
+            .foregroundStyle(isEnabled ? Theme.ground : Theme.faint)
             .frame(width: Theme.deckSearchButton, height: Theme.deckSearchButton)
-            .background(hovering && isEnabled ? Theme.addButtonHover : Theme.raised, in: Circle())
-            .overlay { Circle().strokeBorder(Theme.messageOutline) }
+            .background(!isEnabled ? Theme.surface : hovering ? Theme.body : Theme.text, in: Circle())
             .opacity(configuration.isPressed ? 0.7 : 1)
             .contentShape(Circle())
             .onHover { hovering = $0 }

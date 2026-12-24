@@ -1,4 +1,3 @@
-#if os(macOS)
 import CoreGraphics
 
 /// The Mac's deck gallery of a game whose cards have their name at the top (`GameDefinition.titleStrip`): piles, each card's
@@ -82,4 +81,3 @@ nonisolated enum DeckPiles {
         return layout
     }
 }
-#endif

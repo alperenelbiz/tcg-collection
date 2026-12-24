@@ -40,8 +40,6 @@ nonisolated enum Theme {
     static let messageOutline = faint.opacity(0.35)
     /// The 1 pt edge of a card without its picture: with its `raised` fill it is seen on every surface, `raised` too.
     static let pictureEdge = faint.opacity(0.35)
-    /// The round `+` on a picture under the pointer.
-    static let addButtonHover = Color(hex: "#505054")
 
     // MARK: The marks of a card (`CardMarksView`)
 
@@ -156,6 +154,14 @@ nonisolated enum Theme {
     static let deckRowHeight: CGFloat = 26
     static let deckHeadingHeight: CGFloat = 30
     static let deckHeadingGap: CGFloat = 16
+    /// The deck's gallery: above and under it and between two rows; a heading with the space under it; between two piles of a
+    /// column, two columns of piles, two cards of a row, and two headings beside each other.
+    static let deckGalleryGap: CGFloat = 14
+    static let deckGalleryHeading: CGFloat = 28
+    static let deckPileGap: CGFloat = 20
+    static let deckPileColumnGap: CGFloat = 12
+    static let deckTileGap: CGFloat = 10
+    static let deckTileHeadingGap: CGFloat = 22
     /// The deck page's list. The Mac: the column of the count (a heading's arrow is as wide), the space between two parts of a row, how far a selected row's fill goes past its texts, and the least of a name a row's marks
     /// leave it. The iPhone (phase 6A feedback 1, A57): the picture's height in a row (card proportion 63 : 88; it spans the
     /// row's two lines). Then the picture's corner radius, and the gap between two parts of a row.
@@ -172,14 +178,6 @@ nonisolated enum Theme {
     static let deckHeaderHeight: CGFloat = 92
     static let deckMargin: CGFloat = 24
     static let deckFieldMaxWidth: CGFloat = 372
-    /// The deck's gallery: above and under it and between two rows; a heading with the space under it; between two piles of a
-    /// column, two columns of piles, two cards of a row, and two headings beside each other.
-    static let deckGalleryGap: CGFloat = 14
-    static let deckGalleryHeading: CGFloat = 28
-    static let deckPileGap: CGFloat = 20
-    static let deckPileColumnGap: CGFloat = 12
-    static let deckTileGap: CGFloat = 10
-    static let deckTileHeadingGap: CGFloat = 22
     /// The corners of a card there, and how far a missing card sinks into the ground.
     static func deckCardRadius(width: CGFloat) -> CGFloat { (width * 0.045).rounded() }
     static let missingShade: Double = 0.45
@@ -190,9 +188,11 @@ nonisolated enum Theme {
     /// The deck's card search: narrower cells than the gallery's, so its smallest pane has two columns; the round `+` on a
     /// picture and the badge with the deck's copies.
     static let deckSearchCellMinWidth: CGFloat = 112
-    static let deckSearchGap: CGFloat = 14
-    static let deckSearchButton: CGFloat = 30
-    static let deckSearchBadge: CGFloat = 26
+    static let deckSearchGap: CGFloat = 12
+    static let deckSearchButton: CGFloat = 28
+    static let deckSearchBadge: CGFloat = 22
+    /// The ring around the result that Return adds, half of the gap away from it.
+    static let deckSearchRing: CGFloat = 2
     static let deckSearchFieldHeight: CGFloat = 32
     #endif
     /// A selected row's fill in the Mac's Collection table ends this far from the table's sides, as the system's does.

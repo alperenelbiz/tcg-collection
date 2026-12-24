@@ -96,7 +96,7 @@ nonisolated struct UnknownPrinting: Hashable, Sendable {
 /// rows are listed by their saved names with one line that says why, and no cell can be selected; while the game's catalog
 /// is still downloading, a row whose product is not in yet is pending in the same way (`CollectionList.content`).
 struct CollectionView: View {
-    @Environment(AppModel.self) private var model
+    @Environment(AppModel.self) var model
     @Bindable var state: CollectionScreenState
 
     var body: some View {
@@ -111,49 +111,7 @@ struct CollectionView: View {
         let phase = ListPhase.of(listed, game: state.gameID, library: model.library)
         content(phase, shown: shown, listed: listed, picked: picked)
             .listScreen("collection", note: phase == .list ? listed?.note : nil)
-            .navigationTitle("Collection")
-            #if os(macOS)
-            .navigationSubtitle(subtitle(phase, all: all, shown: shown))
-            #else
-            // R3: no subtitle on the iPhone (the bar has no room for it); the totals are a line above the gallery.
-            .listTotals(subtitle(phase, all: all, shown: shown), identifier: "collection-totals")
-            #endif
-            .searchable(text: $state.text)
-            #if os(iOS)
-            // A54: the toolbar's items in one "…" menu; "Clear" stays a button while a filter is on.
-            .toolbar {
-                if state.filtersOn > 0 {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        ClearFiltersButton(identifier: "collection-clear-filters") { state.clearFilters() }
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) { QuickAddButton() }
-                ToolbarItem(placement: .topBarTrailing) {
-                    MoreMenu(identifier: "collection-more") {
-                        importButton
-                        filterMenu
-                        SortMenu(sort: $state.sort, identifier: "collection-sort")
-                    }
-                }
-            }
-            #else
-            .toolbar {
-                ToolbarItemGroup {
-                    // What has no room (a search with a filter on, at 900 pt) goes into the overflow from the end: "Clear"
-                    // stands before what is used less.
-                    CollectionViewSwitch()
-                    filterMenu
-                    if state.filtersOn > 0 {
-                        ClearFiltersButton(identifier: "collection-clear-filters") { state.clearFilters() }
-                    }
-                    // The table sorts by its headings.
-                    if !isTable { SortMenu(sort: $state.sort, identifier: "collection-sort") }
-                    importButton
-                    QuickAddButton()
-                    InspectorToggle()
-                }
-            }
-            #endif
+            .collectionChrome(state, phase: phase, all: all, shown: shown)
             #if os(macOS)
             // Not under a card's page: the menu would change cards that are not in sight.
             .focusedSceneValue(\.selectedCards, state.path.isEmpty ? state.selection(in: shown) : nil)
@@ -245,90 +203,7 @@ struct CollectionView: View {
             }
         }
     }
-    #else
-    private func rows(_ shown: [CollectionEntry], listed: CollectionContent, picked: [CollectionEntry]?) -> some View {
-        let isList = model.collectionViewMode == .rows
-        return ScrollView {
-            if isList {
-                CollectionRows(entries: shown, listed: listed, state: state)
-            } else {
-                GalleryGrid(minimum: Theme.plainCellMinWidth) {
-                    ForEach(shown) { entry in
-                        PrintingCell(entry: entry, selection: listed.selection(of: entry, game: state.gameID), selected: $state.selected)
-                            .accessibilityIdentifier("collection-cell-\(entry.row.productID)-\(entry.row.finish)")
-                    }
-                }
-            }
-        }
-        .keepsPlace($state.scrolledTo)
-        .accessibilityIdentifier("collection-gallery")
-        .followsSelection(shown, columns: isList ? 1 : nil, selected: $state.selected) { listed.selection(of: $0, game: state.gameID) }
-    }
     #endif
-
-    /// The totals line: all printings, or the shown part of them while a filter or the search text is on.
-    private func subtitle(_ phase: ListPhase, all: [CollectionEntry], shown: [CollectionEntry]) -> String {
-        guard phase == .list || phase == .empty else { return "" }
-        return state.filtersOn > 0 || state.searching ? CollectionList.totals(shown, of: all) : CollectionList.totals(all)
-    }
-
-    // MARK: Toolbar
-
-    /// "Import CSV…" as an icon (its name is the help text and the accessibility label), so the toolbar keeps room for
-    /// the two menus and the search field.
-    private var importButton: some View {
-        Button { model.chooseCSVFile() } label: {
-            Label("Import CSV…", systemImage: "square.and.arrow.down")
-        }
-        .help("Import CSV…")
-        .accessibilityIdentifier("collection-import")
-    }
-
-    /// One menu for the four filters, each a submenu: five menus and a search field do not fit the toolbar.
-    private var filterMenu: some View {
-        let playset = model.game.playset
-        return Menu {
-            Picker("Set", selection: $state.groupID) {
-                Text("All").tag(Int?.none)
-                ForEach(state.sets, id: \.groupID) { Text($0.name).tag(Int?.some($0.groupID)) }
-            }
-            .pickerStyle(.menu)
-            .accessibilityIdentifier("collection-filter-set")
-            Picker("Rarity", selection: $state.rarity) {
-                Text("All").tag(String?.none)
-                ForEach(state.rarities, id: \.self) { Text($0).tag(String?.some($0)) }
-            }
-            .pickerStyle(.menu)
-            .accessibilityIdentifier("collection-filter-rarity")
-            Picker("Price", selection: $state.price) {
-                Text("Any price").tag(PriceFilter.any)
-                Text("Under $1.00").tag(PriceFilter.under1)
-                Text("$1.00 or more").tag(PriceFilter.from1)
-                Text("$5.00 or more").tag(PriceFilter.from5)
-                Text("$20.00 or more").tag(PriceFilter.from20)
-            }
-            .pickerStyle(.menu)
-            .accessibilityIdentifier("collection-filter-price")
-            Picker("Playset", selection: $state.playset) {
-                Text("Any number").tag(CollectionRules.PlaysetFilter.any)
-                Text("More than a playset (\(playset))").tag(CollectionRules.PlaysetFilter.moreThanAPlayset)
-                Text("A playset (\(playset)) or fewer").tag(CollectionRules.PlaysetFilter.aPlaysetOrFewer)
-            }
-            .pickerStyle(.menu)
-            .accessibilityIdentifier("collection-filter-playset")
-            Divider()
-            Button("Clear filters") { state.clearFilters() }
-                .disabled(state.filtersOn == 0)
-        } label: {
-            ToolbarMenuLabel(title: filterTitle, symbol: state.filtersOn == 0 ? "line.3.horizontal.decrease"
-                                                                             : "line.3.horizontal.decrease.circle.fill")
-        }
-        .menuIndicator(.hidden)
-        .help(filterTitle)
-        .accessibilityIdentifier("collection-filter")
-    }
-
-    private var filterTitle: String { state.filtersOn == 0 ? "Filter" : "Filter (\(state.filtersOn))" }
 
     // MARK: The join
 
@@ -345,6 +220,56 @@ struct CollectionView: View {
         if groupID != state.groupID { state.groupID = groupID }
         let rarity = CollectionList.validChoice(state.rarity, among: Set(state.rarities), settled: key.catalogSettled)
         if rarity != state.rarity { state.rarity = rarity }
+    }
+}
+
+extension CollectionScreenState {
+    /// The totals line: all printings, or the shown part of them while a filter or the search text is on.
+    func totals(_ phase: ListPhase, all: [CollectionEntry], shown: [CollectionEntry]) -> String {
+        guard phase == .list || phase == .empty else { return "" }
+        return filtersOn > 0 || searching ? CollectionList.totals(shown, of: all) : CollectionList.totals(all)
+    }
+
+    var filterTitle: String { filtersOn == 0 ? "Filter" : "Filter (\(filtersOn))" }
+}
+
+/// What the Collection's one Filter menu holds: the four filters, each a submenu, and "Clear filters".
+struct CollectionFilterItems: View {
+    @Bindable var state: CollectionScreenState
+    let playset: Int
+
+    var body: some View {
+        Picker("Set", selection: $state.groupID) {
+            Text("All").tag(Int?.none)
+            ForEach(state.sets, id: \.groupID) { Text($0.name).tag(Int?.some($0.groupID)) }
+        }
+        .pickerStyle(.menu)
+        .accessibilityIdentifier("collection-filter-set")
+        Picker("Rarity", selection: $state.rarity) {
+            Text("All").tag(String?.none)
+            ForEach(state.rarities, id: \.self) { Text($0).tag(String?.some($0)) }
+        }
+        .pickerStyle(.menu)
+        .accessibilityIdentifier("collection-filter-rarity")
+        Picker("Price", selection: $state.price) {
+            Text("Any price").tag(PriceFilter.any)
+            Text("Under $1.00").tag(PriceFilter.under1)
+            Text("$1.00 or more").tag(PriceFilter.from1)
+            Text("$5.00 or more").tag(PriceFilter.from5)
+            Text("$20.00 or more").tag(PriceFilter.from20)
+        }
+        .pickerStyle(.menu)
+        .accessibilityIdentifier("collection-filter-price")
+        Picker("Playset", selection: $state.playset) {
+            Text("Any number").tag(CollectionRules.PlaysetFilter.any)
+            Text("More than a playset (\(playset))").tag(CollectionRules.PlaysetFilter.moreThanAPlayset)
+            Text("A playset (\(playset)) or fewer").tag(CollectionRules.PlaysetFilter.aPlaysetOrFewer)
+        }
+        .pickerStyle(.menu)
+        .accessibilityIdentifier("collection-filter-playset")
+        Divider()
+        Button("Clear filters") { state.clearFilters() }
+            .disabled(state.filtersOn == 0)
     }
 }
 

@@ -149,14 +149,6 @@ private extension CardMark {
     var isNote: Bool { if case .note = self { true } else { false } }
 }
 
-extension DeckPage {
-    /// A row's red word; a basic card never says it.
-    nonisolated static func missingText(_ line: DeckLine) -> String? {
-        guard line.missing > 0, !line.isBasic else { return nil }
-        return line.missing == 1 && line.card.count == 1 ? "missing" : "\(line.missing) missing"
-    }
-}
-
 /// The deck page's list: rows under headings that fold.
 struct DeckList: View {
     @Bindable var state: DeckScreenState
@@ -287,3 +279,11 @@ private struct DeckHeadingLine<Content: View>: View {
     }
 }
 #endif
+
+extension DeckPage {
+    /// A row's red word; a basic card never says it.
+    nonisolated static func missingText(_ line: DeckLine) -> String? {
+        guard line.missing > 0, !line.isBasic else { return nil }
+        return line.missing == 1 && line.card.count == 1 ? "missing" : "\(line.missing) missing"
+    }
+}

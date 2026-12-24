@@ -11,8 +11,9 @@ nonisolated enum DeckLayout {
     /// One column of rows with their count controls.
     static let deckMinWidth: CGFloat = 300
     static let dividerWidth: CGFloat = 1
-    /// The search's part of a page whose divider was never moved.
+    /// The search in a page whose divider was never moved: this part of it, up to three columns of results.
     static let searchPart: CGFloat = 0.46
+    static let searchFirstWidth: CGFloat = 396
     /// Room for a count, about 20 letters, the marks and the price; a 1,440 pt window has three beside the card panel.
     static let columnMinWidth: CGFloat = 270
     static let columnGap: CGFloat = 24
@@ -34,7 +35,7 @@ nonisolated enum DeckLayout {
     /// `searchWidth`: where the divider was left; nil when it was never moved.
     static func panes(width: CGFloat, open: Bool, over: Bool, searchWidth: CGFloat?) -> Panes {
         guard hasRoomForBoth(width) else { return over ? .search : .deck }
-        return open || over ? .both(searchWidth: clamped(searchWidth ?? width * searchPart, in: width)) : .deck
+        return open || over ? .both(searchWidth: clamped(searchWidth ?? min(width * searchPart, searchFirstWidth), in: width)) : .deck
     }
 
     /// The divider's place, so that both panes keep their smallest width.

@@ -4,9 +4,8 @@ import SwiftUI
 import Testing
 @testable import TCGCollection2
 
-/// The Mac's deck workspace in its real views, off the screen, with the events of `SelectionHostTests` (one suite: two
-/// windows that both want the keys would take them from each other).
-extension SelectionHostTests {
+/// The Mac's deck workspace in its real views, off the screen (`HostTesting`).
+@MainActor @Suite(.serialized, .oneWindow) struct DeckWorkspaceHostTests: HostTesting {
     private static let dockside = "dockside lock up", kaisa = "kai sa rebel"
 
     /// Kai'Sa ×2, one owned.
@@ -29,8 +28,9 @@ extension SelectionHostTests {
         let model = try await model("riftbound", category: 89, screen: "deck:d", user: Self.deck)
         let state = DeckScreenState(gameID: "riftbound", deckID: "d")
         let host = Host(stack(Bindable(state).path, on: .deck("d")) { DeckView(state: state) }, model: model)
-        #expect(await soon { state.search.cards?.isEmpty == false && state.join.read != nil })
+        #expect(await soon { state.join.read != nil })
         model.deckSearch.show()
+        #expect(await soon { state.search.cards?.isEmpty == false })
         #expect(await soon { host.window.firstResponder is NSTextView }, "the field has not the keys")
         return Page(model: model, state: state, host: host)
     }
@@ -119,12 +119,12 @@ extension SelectionHostTests {
         try await Task.sleep(for: .seconds(2))
         #expect(host.window.frame.width == 900)
         #expect(model.deckSearch.hasRoom == !panel)
-        #expect(model.deckSearch.isShown == !panel)
+        #expect(!model.deckSearch.isShown)
         #expect(host.window.firstResponder === sidebar(host), "at launch the keys are the sidebar's")
         model.deckSearch.toggle()
         try await Task.sleep(for: .seconds(1))
         #expect(host.window.frame.width == 900)
-        #expect(model.deckSearch.isShown == panel)
+        #expect(model.deckSearch.isShown && model.deckSearch.isOver == panel)
         model.deckViewMode = .gallery
         try await Task.sleep(for: .seconds(1))
         #expect(host.window.frame.width == 900)
@@ -432,16 +432,197 @@ extension SelectionHostTests {
         #expect(await soon { page.state.folded == ["main|Gear"] && gear() == "folded" })
     }
 
-    /// A press on "Add a card" opens the search with the keys in its field.
-    @Test func addACardOpensTheSearch() async throws {
-        let page = try await page()
+    // MARK: From "Add a card" to the search and back
+
+    /// A deck as it opens: without its search.
+    private func opened(panel: Bool = false) async throws -> Page {
+        let model = try await model("riftbound", category: 89, screen: "deck:d", user: Self.deck)
+        model.inspectorOpen = panel
+        let state = DeckScreenState(gameID: "riftbound", deckID: "d")
+        let host = Host(stack(Bindable(state).path, on: .deck("d")) { DeckView(state: state) }, model: model)
+        try #require(await soon { state.join.read != nil })
+        try await Task.sleep(for: .milliseconds(500))
+        return Page(model: model, state: state, host: host)
+    }
+
+    private func editor(_ host: Host) -> NSTextView? { host.window.firstResponder as? NSTextView }
+
+    private func escape(_ host: Host) async { await host.press("\u{1B}", code: 53) }
+
+    /// The first letter opens the search; it and the ones after it are in the search's field, the caret after them. Also
+    /// where the search lies over the deck, and however fast they come.
+    @Test(arguments: [0, 5, 60], [false, true]) func typingInAddACardOpensTheSearch(pause: Int, over: Bool) async throws {
+        let page = try await opened(panel: over)
         defer { page.host.window.close() }
+        let host = page.host, search = page.model.deckSearch
+        if over {
+            host.window.setFrame(CGRect(x: -3000, y: -3000, width: 860, height: 450), display: true)
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        #expect(!search.isShown && search.hasRoom == !over)
+        await host.click(100, Self.toolsY)
+        try #require(editor(host) != nil, "the field has not the keys")
+        #expect(!search.isShown, "a press alone opened the search")
+        for letter in "ang" {
+            host.send(String(letter))
+            if pause > 0 { try await Task.sleep(for: .milliseconds(pause)) }
+        }
+        #expect(await soon { search.isShown && page.state.search.text == "ang" }, "\(page.state.search.text)")
+        #expect(search.isOver == over)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(editor(host)?.string == "ang")
+        #expect(editor(host)?.selectedRange() == NSRange(location: 3, length: 0))
+        host.send("e")
+        #expect(await soon { page.state.search.text == "ange" })
+        host.look("typed-\(over ? "over" : "beside")")
+        // The field is where the search is.
+        let field = try #require(editor(host)).convert(try #require(editor(host)).bounds, to: nil)
+        #expect(field.minX < 60 && abs(host.window.frame.height - field.midY - Self.searchFieldY) < 8, "\(field)")
+    }
+    /// The middle of the search's field.
+    private static let searchFieldY: CGFloat = 158
+
+    /// One thing at a press: the text, the search, the panel; wherever the keys are.
+    @Test(arguments: [true, false]) func escapeClosesOneThingAtATime(fromTheField: Bool) async throws {
+        let page = try await opened(panel: true)
+        defer { page.host.window.close() }
+        let host = page.host, model = page.model, state = page.state
+        await host.click(100, Self.toolsY)
+        await type("kai", host)
+        #expect(await soon { state.search.searched?.text == "kai" })
+        if !fromTheField {
+            await host.click(80, 300)
+            try #require(state.selected?.id == Self.kaisa, "the click hit no result")
+            try #require(editor(host) == nil)
+        }
+        await escape(host)
+        #expect(state.search.text.isEmpty && model.deckSearch.isShown && model.inspectorOpen)
+        await escape(host)
+        #expect(!model.deckSearch.isShown && model.inspectorOpen)
+        #expect(editor(host) == nil, "the next letter would open it again")
+        await escape(host)
+        #expect(!model.inspectorOpen && !model.deckSearch.isShown)
+    }
+
+    /// X empties the field and closes the search, beside the deck and over it.
+    @Test(arguments: [false, true]) func theCrossClosesTheSearch(over: Bool) async throws {
+        let page = try await opened(panel: over)
+        defer { page.host.window.close() }
+        let host = page.host, search = page.model.deckSearch, width: CGFloat = over ? 860 : 900
+        host.window.setFrame(CGRect(x: -3000, y: -3000, width: width, height: 450), display: true)
+        try await Task.sleep(for: .milliseconds(500))
+        await host.click(100, Self.toolsY)
+        await type("calm", host)
+        try #require(search.isShown && search.isOver == over)
+        try await Task.sleep(for: .milliseconds(700))
+        host.look("cross-\(over)")
+        let paneWidth = over ? width - Theme.inspectorWidth : DeckLayout.searchFirstWidth
+        await host.click(paneWidth - Theme.margin - 13, Self.searchFieldY)
+        #expect(!search.isShown && page.state.search.text.isEmpty)
+        #expect(editor(host) == nil)
+        page.model.closePanel()
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(!search.isShown, "it came back with the room")
+    }
+
+    /// Where the search lies over the deck, there are no cards to fade.
+    @Test func missingIsPlainTextOverACoveredDeck() async throws {
+        let page = try await opened(panel: true)
+        defer { page.host.window.close() }
+        let host = page.host
+        host.window.setFrame(CGRect(x: -3000, y: -3000, width: 860, height: 450), display: true)
+        try await Task.sleep(for: .milliseconds(500))
+        page.model.deckSearch.show()
+        try await Task.sleep(for: .milliseconds(500))
+        let place = try missing(host)
+        await host.click(place.midX, place.midY)
+        #expect(page.state.focus == nil)
         page.model.deckSearch.hide()
         try await Task.sleep(for: .milliseconds(500))
-        #expect(!(page.host.window.firstResponder is NSTextView))
-        await page.host.click(100, Self.toolsY)
-        #expect(page.model.deckSearch.isShown)
-        #expect(await soon { page.host.window.firstResponder is NSTextView })
+        await host.click(place.midX, place.midY)
+        #expect(page.state.focus == .missing)
+    }
+
+    /// Every deck opens without the search and with an empty field, also the one whose search was left open.
+    @Test func aDeckOpensWithoutTheSearch() async throws {
+        let model = try await model("riftbound", category: 89, screen: "deck:d", user: Self.deck.replacingOccurrences(of: "]}]}", with: """
+            ]},{"id":"e","name":"Other","format":"standard","active":false,"cards":[]}]}
+            """))
+        let host = window(model)
+        defer { host.window.close() }
+        try await Task.sleep(for: .seconds(2))
+        #expect(!model.deckSearch.isShown)
+        for screen in [Screen.deck("e"), .collection] {
+            await host.tap("f", code: 3, .command)
+            #expect(await soon { editor(host) != nil })
+            await type("calm", host)
+            #expect(editor(host)?.string == "calm" && model.deckSearch.isShown)
+            model.screen = screen
+            try await Task.sleep(for: .milliseconds(700))
+            #expect(!model.deckSearch.isShown)
+            model.screen = .deck("d")
+            try await Task.sleep(for: .milliseconds(700))
+            #expect(!model.deckSearch.isShown)
+            await host.tap("f", code: 3, .command)
+            #expect(await soon { editor(host) != nil })
+            #expect(editor(host)?.string == "", "the text of the last visit")
+            model.deckSearch.hide()
+            try await Task.sleep(for: .milliseconds(300))
+        }
+    }
+
+    /// The panel's button takes the search's room: the text waits in "Add a card", and the next letter goes on with it.
+    @Test func aTextOutlivesTheRoomForTheSearch() async throws {
+        let page = try await opened()
+        defer { page.host.window.close() }
+        let host = page.host, search = page.model.deckSearch
+        host.window.setFrame(CGRect(x: -3000, y: -3000, width: 860, height: 450), display: true)
+        try await Task.sleep(for: .milliseconds(300))
+        await host.click(100, Self.toolsY)
+        await type("cal", host)
+        #expect(search.isShown && !search.isOver)
+        page.model.inspectorOpen = true
+        #expect(await soon { !search.isShown })
+        #expect(page.state.search.text == "cal")
+        await type("m", host)
+        #expect(await soon { search.isOver })
+        #expect(page.state.search.text == "calm" && editor(host)?.string == "calm")
+    }
+
+    /// What Return would add, as the list and the line above it show it.
+    @Test func theResultThatReturnAdds() async throws {
+        let page = try await page()
+        defer { page.host.window.close() }
+        let entry = page.state.entry
+        #expect(entry.ready == nil, "a blank text adds nothing")
+        await type("dock", page.host)
+        #expect(await soon { entry.ready == Self.dockside })
+        page.host.look("ready")
+        await type("s", page.host)
+        #expect(entry.ready == nil, "the list is of another text")
+        #expect(await soon { entry.ready == Self.dockside })
+        await escape(page.host)
+        #expect(await soon { entry.ready == nil })
+        // Asked first, then added.
+        await type("lock", page.host)
+        #expect(await soon { page.state.search.searched?.text == "lock" })
+        #expect(entry.ready == nil)
+        await type("\r", page.host)
+        #expect(await soon { entry.ready == Self.dockside })
+        page.model.library.removeDeck(game: "riftbound", id: "d")
+        #expect(await soon { entry.ready == nil })
+    }
+
+    /// An Enter whose card is not found after the search was closed: named at its next opening, and it opens nothing.
+    @Test func anEnterThatFindsNothingDoesNotOpenAClosedSearch() async throws {
+        let page = try await page()
+        defer { page.host.window.close() }
+        page.state.search.text = "zzz"
+        page.state.entry.enter(page.state.search, deck: "d", model: page.model) { _ in }
+        page.model.deckSearch.hide()
+        #expect(await soon { page.state.entry.missed == ["zzz"] })
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(page.state.search.text.isEmpty && !page.model.deckSearch.isShown)
     }
 
     /// A name that was not found while the next one was being typed is said until it is dismissed.
@@ -604,7 +785,16 @@ extension SelectionHostTests {
     }
 }
 
-extension SelectionHostTests.Host {
+extension Host {
+    /// One key and no wait at all.
+    func send(_ characters: String) {
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            Self.post(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                       windowNumber: window.windowNumber, context: nil, characters: characters,
+                                       charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 0)!)
+        }
+    }
+
     /// One key without the wait of `press`: a fast typist.
     func tap(_ characters: String, code: UInt16, _ modifiers: NSEvent.ModifierFlags = [], repeats: Bool = false) async {
         for type in [NSEvent.EventType.keyDown, .keyUp] {
