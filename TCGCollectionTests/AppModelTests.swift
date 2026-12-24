@@ -1701,24 +1701,40 @@ struct AppModelTests {
 
         let second = search()
         #expect(!second.isShown && second.width == 412)
-        second.hasRoom = false
+        second.measured(hasRoom: false)
         second.toggle()
         #expect(second.isShown && second.isOver && second.wantsFocus)
         #expect(!search().isShown, "over the deck is not kept")
         second.toggle()
         #expect(!second.isShown)
-        second.hasRoom = true
+        second.measured(hasRoom: true)
         second.show()
         #expect(second.isShown && !second.isOver)
 
+        // Over the deck when the room comes back: beside it from now on, also without room and back again.
+        second.toggle()
+        #expect(!second.isShown)
+        second.measured(hasRoom: false)
+        second.toggle()
+        second.measured(hasRoom: true)
+        #expect(second.isShown && !second.isOver && search().isShown)
+        // Another deck ends what was asked for on this one.
+        second.shows(deck: "a")
+        second.measured(hasRoom: false)
+        second.show()
+        second.shows(deck: "a")
+        #expect(second.isOver && second.wantsFocus)
+        second.shows(deck: "b")
+        #expect(!second.isOver && !second.wantsFocus)
+
         // Closed over the deck: still wanted beside it.
         let third = search()
-        third.hasRoom = false
+        third.measured(hasRoom: false)
         #expect(!third.isShown)
         third.show()
         third.hide()
         #expect(!third.isShown)
-        third.hasRoom = true
+        third.measured(hasRoom: true)
         #expect(third.isShown && search().isShown)
     }
 

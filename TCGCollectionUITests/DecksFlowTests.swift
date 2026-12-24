@@ -345,7 +345,7 @@ final class DecksFlowTests: UITestCase {
         let format = app.menuItems["Format"].firstMatch
         XCTAssertTrue(format.waitForExistence(timeout: 5))
         format.hover()
-        let constructed = app.menuItems["Constructed"].firstMatch
+        let constructed = format.menuItems["Constructed"].firstMatch
         XCTAssertTrue(constructed.waitForExistence(timeout: 5))
         shot("decks-13-format-menu")
         constructed.click()

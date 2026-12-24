@@ -114,6 +114,7 @@ struct TCGCollectionApp: App {
                 DeckSearchCommand(model: model)
             }
             CommandMenu("Cards") { CardsCommands(model: model) }
+            CommandMenu("Deck") { DeckCommands(model: model) }
             #endif
             CommandGroup(after: .appSettings) {
                 // While the first-run question is open, it closes first (`askForFolder`).

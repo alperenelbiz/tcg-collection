@@ -107,12 +107,7 @@ private struct DeckPanel: ViewModifier {
         let open: Bool
     }
 
-    private func listed(_ deck: Deck, game: GameDefinition) -> DeckContent? {
-        let prices = model.prices, gameID = state.gameID
-        return state.join.content(deck, game: game, decks: model.decksInPlay(game: gameID), sharing: model.library.sharing(game: gameID)) {
-            prices.cheapest(game: gameID, productIDs: $0.map(\.productID))
-        }
-    }
+    private func listed(_ deck: Deck, game: GameDefinition) -> DeckContent? { state.content(deck, game: game, model: model) }
 
     private func panel(_ deck: Deck, listed: DeckContent, game: GameDefinition, open: Bool, room: CGFloat) -> some View {
         let summary = DeckPage.summary(listed, deck: deck, game: game)

@@ -5,56 +5,81 @@ import SwiftUI
 /// section (`DeckPage.addingOne`), and Enter in the field the first result (`DeckSearchEntry`). The field keeps the keys.
 struct DeckSearchPane: View {
     let deckID: String
-    @Bindable var state: CatalogScreenState
+    let state: CatalogScreenState
     let entry: DeckSearchEntry
     /// The deck page's one selected card.
     @Binding var selected: CardSelection?
     var typing: FocusState<Bool>.Binding
-    @Environment(AppModel.self) private var model
 
     var body: some View {
+        // Nothing here reads the text: a key redraws the field, not up to 300 cells.
         VStack(alignment: .leading, spacing: 0) {
-            DeckSearchField(deckID: deckID, state: state, entry: entry, typing: typing)
+            DeckSearchField(deckID: deckID, state: state, entry: entry, selected: $selected, typing: typing)
                 .padding([.horizontal, .top], Theme.margin)
             DeckSearchFilters(state: state)
                 .padding(.horizontal, Theme.margin)
                 .padding(.vertical, 10)
-            results
+            DeckSearchResults(deckID: deckID, state: state, selected: $selected)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .background { DeckSearchRunner(state: state) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("deck-add-screen")
-        .task(id: SearchKey(text: state.text, filter: state.filter, catalogVersion: model.catalogVersion,
-                            ygoIndexVersion: model.ygoIndexVersion)) {
-            // Debounce: a new key cancels this task while it sleeps.
-            try? await Task.sleep(for: .milliseconds(300))
-            guard !Task.isCancelled else { return }
-            await state.search(model: model, forDeck: true)
-        }
     }
+}
 
-    @ViewBuilder private var results: some View {
+/// Searches again whenever the text, the menus or the catalog change.
+private struct DeckSearchRunner: View {
+    let state: CatalogScreenState
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Color.clear
+            .accessibilityHidden(true)
+            .task(id: SearchKey(text: state.text, filter: state.filter, catalogVersion: model.catalogVersion,
+                                ygoIndexVersion: model.ygoIndexVersion)) {
+                // Debounce: a new key cancels this task while it sleeps.
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled else { return }
+                await state.search(model: model, forDeck: true)
+            }
+            // The first name typed does not wait for all of the game's names.
+            .task(id: model.catalogVersion) {
+                if model.catalogSettled(game: state.gameID) { model.quickAdd.names.warm(game: state.gameID, version: model.catalogVersion) }
+            }
+    }
+}
+
+private struct DeckSearchResults: View {
+    let deckID: String
+    let state: CatalogScreenState
+    @Binding var selected: CardSelection?
+    @Environment(AppModel.self) private var model
+    @State private var owned = OwnedOfResults()
+
+    var body: some View {
         if let cards = state.cards, cards.isEmpty {
+            let text = state.searched?.text.trimmingCharacters(in: .whitespaces) ?? ""
             Group {
-                if state.catalogEmpty {
+                if state.failed {
+                    EmptyMessage(sentence: DeckSearchEntry.unread)
+                } else if state.catalogEmpty {
                     EmptyCatalogMessage()
                 } else {
-                    EmptyMessage(sentence: state.text.trimmingCharacters(in: .whitespaces).isEmpty
-                                 ? "No card matches these filters."
-                                 : "No card matches \"\(state.text)\".")
+                    EmptyMessage(sentence: text.isEmpty ? "No card matches these filters." : "No card matches \"\(text)\".")
                 }
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("empty-state")
         } else {
             let library = model.library, game = Games.game(state.gameID) ?? Games.all[0]
-            let deck = library.deck(game: game.id, id: deckID)
-            let owned = WantedList.ownedByCard(rows: library.rows(game: game.id), printings: state.deckPrintings)
+            let deck = library.deck(game: game.id, id: deckID), printings = state.deckPrintings
+            let owned = owned.copies(printings, library: library, game: game.id)
             ScrollView {
                 DeckSearchGrid {
                     if let cards = state.cards {
                         ForEach(cards) { card in
-                            DeckSearchCell(card: card, printings: state.deckPrintings[card.id], owned: owned[card.id] ?? 0,
+                            DeckSearchCell(card: card, printings: printings[card.id], owned: owned[card.id] ?? 0,
                                            game: game, deck: deck, selected: $selected)
                         }
                     } else {
@@ -68,12 +93,31 @@ struct DeckSearchPane: View {
     }
 }
 
+/// The copies owned of each result, counted once per search and state of the library, not at every selection. Not observed.
+final class OwnedOfResults {
+    private var key: (version: Int, printings: [String: [ProductRecord]])?
+    private var counted: [String: Int] = [:]
+    private(set) var counts = 0
+
+    func copies(_ printings: [String: [ProductRecord]], library: UserLibrary, game: String) -> [String: Int] {
+        // Equal dictionaries that share their storage compare at once.
+        if let key, key.version == library.version, key.printings == printings { return counted }
+        key = (library.version, printings)
+        counted = WantedList.ownedByCard(rows: library.rows(game: game), printings: printings)
+        counts += 1
+        return counted
+    }
+}
+
 private struct DeckSearchField: View {
     let deckID: String
     @Bindable var state: CatalogScreenState
     let entry: DeckSearchEntry
+    @Binding var selected: CardSelection?
     var typing: FocusState<Bool>.Binding
     @Environment(AppModel.self) private var model
+
+    @State private var selection: TextSelection?
 
     var body: some View {
         let setting = model.deckSearch
@@ -82,13 +126,13 @@ private struct DeckSearchField: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(Theme.muted)
                     .accessibilityHidden(true)
-                TextField("Card name", text: $state.text, prompt: Text("Card name, then Enter to add").foregroundStyle(Theme.faint))
+                TextField("Card name", text: $state.text, selection: $selection, prompt: Text("Card name, then Enter to add").foregroundStyle(Theme.faint))
                     .textFieldStyle(.plain)
                     .foregroundStyle(Theme.text)
                     .autocorrectionDisabled()
                     .focused(typing)
                     .onSubmit {
-                        entry.enter(state, deck: deckID, model: model)
+                        entry.enter(state, deck: deckID, model: model) { selected = $0 }
                         // Return ends a field's editing.
                         typing.wrappedValue = true
                     }
@@ -117,13 +161,27 @@ private struct DeckSearchField: View {
             .frame(height: Theme.deckSearchFieldHeight)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8))
             if let note = entry.note {
-                Text(note)
-                    .font(Theme.lineFont)
-                    .foregroundStyle(Theme.muted)
-                    .accessibilityIdentifier("deck-search-note")
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(note)
+                        .foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("deck-search-note")
+                    if !entry.missed.isEmpty {
+                        Spacer(minLength: 0)
+                        Button("Dismiss") { entry.dismiss() }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(Theme.text)
+                            .accessibilityIdentifier("deck-search-dismiss")
+                    }
+                }
+                .font(Theme.lineFont)
             }
         }
         .onChange(of: state.text) { _, text in entry.typed(text) }
+        .onChange(of: entry.stays) {
+            // Once the text is back in the field.
+            Task { selection = state.text.isEmpty ? nil : TextSelection(range: state.text.startIndex..<state.text.endIndex) }
+        }
         .onChange(of: setting.wantsFocus, initial: true) { _, wants in
             guard wants else { return }
             setting.wantsFocus = false
@@ -173,13 +231,6 @@ private struct DeckSearchGrid<Cells: View>: View {
             .padding([.horizontal, .bottom], Theme.margin)
             // The first row's selection ring and hover.
             .padding(.top, 6)
-    }
-}
-
-private extension CardSummary {
-    /// The card on its cover printing. Its id is the card key, never a deck line's (which has a section).
-    var selection: CardSelection {
-        CardSelection(id: id, product: cover, cardKey: id, name: name, finish: nil, offersPrintings: true)
     }
 }
 

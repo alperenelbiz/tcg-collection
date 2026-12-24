@@ -115,6 +115,20 @@ nonisolated enum DeckPage {
                         kinds: kinds, basics: Set(printings.keys.filter(isBasic)), ownedByPrinting: ownedByPrinting)
     }
 
+    /// `read` with the cards of `found` that it lacks.
+    static func laid(_ found: DeckRead?, under read: DeckRead?) -> DeckRead? {
+        guard let found, var read else { return read }
+        let new = found.keys.subtracting(read.keys)
+        guard !new.isEmpty else { return read }
+        read.keys.formUnion(new)
+        read.printings.merge(found.printings.filter { new.contains($0.key) }) { old, _ in old }
+        read.ownedByCard.merge(found.ownedByCard.filter { new.contains($0.key) }) { old, _ in old }
+        read.kinds.merge(found.kinds.filter { new.contains($0.key) }) { old, _ in old }
+        read.basics.formUnion(found.basics.intersection(new))
+        read.ownedByPrinting.merge(found.ownedByPrinting) { old, _ in old }
+        return read
+    }
+
     /// The section a card is added to (D9, D10: `+` of a deck's search, "Add to deck" on a card page): its kind's default
     /// section in `format`; a card of unknown kind goes where an `Other` card goes.
     static func addSection(game: GameDefinition, format: DeckFormat, kind: CardKind?) -> String {
@@ -378,10 +392,12 @@ extension CatalogJoin where Read == DeckRead {
 
     /// What the deck page lists (`DeckPage.content`); nil until a join of this game has ended. The catalog counts as
     /// settled as it was for the join that made `read`. `decks` and `sharing`: the game's decks and sharing answers in
-    /// memory, so the other active decks' use of this deck's cards needs no catalog read (E4).
+    /// memory, so the other active decks' use of this deck's cards needs no catalog read (E4). `found`: cards the join has not read
+    /// yet (`DeckScreenState.content`).
     func content(_ deck: Deck, game: GameDefinition, decks: [Deck], sharing: [String: Bool],
-                 price: ([ProductRecord]) -> ShownPrice?) -> DeckContent? {
+                 found: DeckRead? = nil, price: ([ProductRecord]) -> ShownPrice?) -> DeckContent? {
         guard let joined, joined.game == game.id else { return nil }
+        let read = DeckPage.laid(found, under: read)
         let available = DeckPage.available(to: deck, needs: DeckPage.needs(decks: decks, sharing: sharing, read: read),
                                            read: read)
         return DeckPage.content(deck, game: game, read: read, available: available, joinFailed: failed,
@@ -439,6 +455,22 @@ final class DeckScreenState {
         self.deckID = deckID
         search = CatalogScreenState(gameID: gameID, search: "")
     }
+
+    /// What the deck lists now (`DeckJoin.content`). A card just added from the search is not in the join's read yet: its
+    /// printings are the search's, so it stands in its own group at once, not under "Other" until the join has run.
+    func content(_ deck: Deck, game: GameDefinition, model: AppModel) -> DeckContent? {
+        var found: DeckRead?
+        if let read = join.read {
+            let new = Set(deck.cards.map(\.cardKey)).subtracting(read.keys)
+            let printings = new.isEmpty ? [:] : search.deckPrintings.filter { new.contains($0.key) }
+            if !printings.isEmpty {
+                found = DeckPage.read(game: game, printings: printings, keys: Set(printings.keys), rows: model.library.rows(game: gameID),
+                                      ygoType: { game.pictures == .ygoprodeck ? model.ygoType(cardName: $0) : nil })
+            }
+        }
+        return join.content(deck, game: game, decks: model.decksInPlay(game: gameID), sharing: model.library.sharing(game: gameID),
+                            found: found) { model.prices.cheapest(game: gameID, productIDs: $0.map(\.productID)) }
+    }
 }
 
 /// The window's deck pages: one state per deck of the window's game. A game switch drops them all (`keep(game:)`), as
@@ -481,6 +513,9 @@ struct DeckView: View {
     @Environment(\.openCardPage) private var openCardPage
     #if os(iOS)
     @Environment(\.dynamicTypeSize) private var typeSize
+    #else
+    /// The deck's own filter has the keys.
+    @FocusState private var filters: Bool
     #endif
     @Bindable var state: DeckScreenState
 
@@ -488,13 +523,7 @@ struct DeckView: View {
         let library = model.library, gameID = state.gameID
         let game = Games.game(gameID) ?? Games.all[0]
         let deck = library.deck(game: gameID, id: state.deckID)
-        let prices = model.prices
-        let decks = model.decksInPlay(game: gameID), sharing = library.sharing(game: gameID)
-        let listed = deck.flatMap {
-            state.join.content($0, game: game, decks: decks, sharing: sharing) {
-                prices.cheapest(game: gameID, productIDs: $0.map(\.productID))
-            }
-        }
+        let listed = deck.flatMap { state.content($0, game: game, model: model) }
         let phase = DeckPage.phase(deck: deck, listed: listed, canChange: library.canChange(game: gameID),
                                    problem: library.problem(game: gameID))
         let join = DeckJoin.deckKey(game: gameID, model: model)
@@ -516,8 +545,14 @@ struct DeckView: View {
             #if os(macOS)
             // The deck's own filter: only without the card search, which has a field of its own.
             .background {
-                if !model.deckSearch.isShown { Color.clear.searchable(text: $state.text, prompt: "Find in deck") }
+                if !model.deckSearch.isShown {
+                    Color.clear
+                        .searchable(text: $state.text, prompt: "Find in deck")
+                        .searchFocused($filters)
+                }
             }
+            // Not under a card's page.
+            .focusedSceneValue(\.deckPage, model.showsRoot(.deck(state.deckID)) || state.path.isEmpty ? state : nil)
             .onChange(of: model.deckSearch.isShown, initial: true) { _, shown in if shown { state.text = "" } }
             #else
             .searchable(text: $state.text)
@@ -541,7 +576,7 @@ struct DeckView: View {
                             Button("Paste…", systemImage: "doc.on.clipboard") { model.pasteDeck(into: state.deckID) }
                                 .accessibilityIdentifier("deck-paste")
                             Divider()
-                            deckMenuItems(deck, game: game, kinds: state.join.read?.kinds ?? [:])
+                            DeckMenuItems(model: model, state: state)
                         }
                         .disabled(deck == nil || !library.canChange(game: gameID))
                     }
@@ -555,7 +590,7 @@ struct DeckView: View {
                         .help("Paste a deck as text")
                         .disabled(deck == nil || !library.canChange(game: gameID))
                         .accessibilityIdentifier("deck-paste")
-                    deckMenu(deck, game: game, kinds: state.join.read?.kinds ?? [:])
+                    deckMenu(deck)
                     DeckSearchToggle()
                     InspectorToggle()
                 }
@@ -635,7 +670,7 @@ struct DeckView: View {
         switch phase {
         case .empty, .list:
             let summary = deck.flatMap { deck in listed.map { DeckPage.summary($0, deck: deck, game: game) } }
-            DeckWorkspace(state: state, summary: summary) { layout in
+            DeckWorkspace(state: state, summary: summary, filters: filters) { layout in
                 if phase == .list, model.deckViewMode == .list, let deck, let listed {
                     rows(DeckPage.filtered(listed.sections, text: state.text), deck: deck, format: game.format(deck.format), layout: layout, summary: summary)
                 } else {
@@ -666,7 +701,7 @@ struct DeckView: View {
                 DeckRow(line: line, sectionName: format.section(line.card.section)?.name ?? line.card.section, canChange: canChange,
                         isFaded: summary?.fades(line, focus: state.focus) ?? false, pointer: state.pointer,
                         selected: $state.selected) { step(by: $0, card: line.card) }
-                    .contextMenu { moveMenu(line.card, format: format, canChange: canChange) }
+                    .contextMenu { DeckMoveItems(model: model, state: state, card: line.card) }
             }
             // `+` and `-` are the deck's here (`DeckWorkspace`).
             .followsSelection(groups.flatMap(\.lines), groups: groups.map(\.lines.count), columns: 1, selected: $state.selected,
@@ -735,7 +770,7 @@ struct DeckView: View {
                                     isFaded: summary.fades(line, focus: state.focus), selected: $state.selected) {
                             step(by: $0, card: line.card)
                         }
-                        .contextMenu { moveMenu(line.card, format: format, canChange: canChange) }
+                        .contextMenu { DeckMoveItems(model: model, state: state, card: line.card) }
                         #endif
                     }
                 }
@@ -812,133 +847,25 @@ struct DeckView: View {
             }
             .disabled(!canChange)
         }
-        .contextMenu { moveMenu(card, format: format, canChange: canChange) }
-    }
-
-    /// D9: a cell's or a row's context menu: "Move to" ▸ every other section of the format (every copy). A79: "Add one to"
-    /// ▸ every other section (one copy more there), and while the line holds 2 copies or more "Move one to" ▸ them.
-    @ViewBuilder
-    private func moveMenu(_ card: DeckCard, format: DeckFormat, canChange: Bool) -> some View {
-        let others = format.sections.filter { $0.id != card.section }
-        Menu("Move to") {
-            ForEach(others) { section in
-                Button(section.name) {
-                    model.library.changeDeck(game: state.gameID, id: state.deckID) {
-                        DeckRules.moving($0, cardKey: card.cardKey, from: card.section, to: section.id)
-                    }
-                }
-            }
-        }
-        .disabled(!canChange)
-        if card.count > 1 {
-            Menu("Move one to") {
-                ForEach(others) { section in
-                    Button(section.name) {
-                        model.library.changeDeck(game: state.gameID, id: state.deckID) {
-                            DeckRules.movingOne($0, cardKey: card.cardKey, from: card.section, to: section.id)
-                        }
-                    }
-                }
-            }
-            .disabled(!canChange)
-        }
-        Menu("Add one to") {
-            ForEach(others) { section in
-                Button(section.name) {
-                    model.library.changeDeck(game: state.gameID, id: state.deckID) {
-                        DeckRules.addingOne($0, cardKey: card.cardKey, name: card.name, section: section.id,
-                                            productID: card.productID)
-                    }
-                }
-            }
-        }
-        .disabled(!canChange)
+        .contextMenu { DeckMoveItems(model: model, state: state, card: card) }
     }
 
     private func step(by delta: Int, card: DeckCard) {
         model.stepDeckCard(card, by: delta, game: state.gameID, deck: state.deckID)
     }
 
-    /// Moves the deck one step along the deck order, from the order at the click (not at the render).
-    private func move(by step: Int) {
-        let library = model.library
-        guard let index = DeckPage.movedIndex(of: state.deckID, in: library.decks(game: state.gameID), by: step) else { return }
-        library.moveDeck(game: state.gameID, id: state.deckID, to: index)
-    }
-
-    /// "Deck": Rename…, Format ▸ (a game with more than one format), Active (a toggle), Move Up, Move Down (off at the ends),
-    /// Delete Deck…. Off while the deck is gone or the game cannot change.
-    private func deckMenu(_ deck: Deck?, game: GameDefinition, kinds: [String: CardKind]) -> some View {
-        let library = model.library, gameID = state.gameID
-        return Menu {
-            deckMenuItems(deck, game: game, kinds: kinds)
+    #if os(macOS)
+    /// "Deck". Off while the deck is gone or the game cannot change.
+    private func deckMenu(_ deck: Deck?) -> some View {
+        Menu("Deck") {
+            DeckMenuItems(model: model, state: state)
             Divider()
-            // The context menu's items, for the selected row. Off without one, so that they can be found.
-            if let deck, let card = deck.cards.first(where: { $0.id == state.selected?.id }) {
-                Section(card.name) { moveMenu(card, format: game.format(deck.format), canChange: library.canChange(game: gameID)) }
-            } else {
-                Section("Select a card of the deck") {
-                    Menu("Move to") {}.disabled(true)
-                    Menu("Add one to") {}.disabled(true)
-                }
-            }
-        } label: {
-            Text("Deck")
+            SelectedRowItems(model: model, state: state)
         }
-        .disabled(deck == nil || !library.canChange(game: gameID))
+        .disabled(deck == nil || !model.library.canChange(game: state.gameID))
         .accessibilityIdentifier("deck-menu")
     }
-
-    /// The "Deck" menu's items (the Mac's "Deck" menu, the iPhone's "…" menu after Add cards and Paste…).
-    @ViewBuilder
-    private func deckMenuItems(_ deck: Deck?, game: GameDefinition, kinds: [String: CardKind]) -> some View {
-        let library = model.library, gameID = state.gameID, deckID = state.deckID
-        Button("Rename…") { model.afterCardSheet { state.renaming = true } }
-            .accessibilityIdentifier("deck-rename")
-        // A80: the deck as text, taken now. It follows the menu's state (off while the game cannot change; the page then
-        // shows no deck anyway).
-        Button("Export…") {
-            if let deck {
-                let content = DeckExportContent(deckName: deck.name, text: DeckExport.text(deck, format: game.format(deck.format)))
-                model.afterCardSheet { state.exporting = content }
-            }
-        }
-            .disabled(deck == nil)
-            .accessibilityIdentifier("deck-export")
-        if game.formats.count > 1 {
-            Menu("Format") {
-                ForEach(game.formats) { format in
-                    Toggle(format.name, isOn: Binding(get: { deck?.format == format.id }, set: { on in
-                        guard on else { return }
-                        library.changeDeck(game: gameID, id: deckID) {
-                            DeckPage.changingFormat($0, to: format, game: game, kinds: kinds)
-                        }
-                    }))
-                    .accessibilityIdentifier("deck-format-\(format.id)")
-                }
-            }
-            .accessibilityIdentifier("deck-format")
-        }
-        Toggle("Active", isOn: Binding(get: { deck?.active ?? false }, set: { on in
-            library.changeDeck(game: gameID, id: deckID) { deck in
-                var deck = deck
-                deck.active = on
-                return deck
-            }
-        }))
-        .accessibilityIdentifier("deck-active")
-        // E6: one step along the deck order (the sidebar's order, which serves the active decks, E4).
-        let decks = library.decks(game: gameID)
-        Button("Move Up") { move(by: -1) }
-            .disabled(DeckPage.movedIndex(of: deckID, in: decks, by: -1) == nil)
-            .accessibilityIdentifier("deck-move-up")
-        Button("Move Down") { move(by: 1) }
-            .disabled(DeckPage.movedIndex(of: deckID, in: decks, by: 1) == nil)
-            .accessibilityIdentifier("deck-move-down")
-        Divider()
-        Button("Delete Deck…") { model.afterCardSheet { state.confirmsDelete = true } }
-            .accessibilityIdentifier("deck-delete")
-    }
+    #endif
 }
 
 /// One section of the deck page: its name (15 pt semibold) and `· <count>` in `muted`, its warning right of it in `muted`

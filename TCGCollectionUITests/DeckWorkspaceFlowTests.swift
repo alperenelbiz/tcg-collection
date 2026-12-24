@@ -173,4 +173,28 @@ final class DeckWorkspaceFlowTests: UITestCase {
         sideboard.click()
         XCTAssertTrue(waitUntil { self.stored() == ["\(Self.kaisa)|main|1", "\(Self.dockside)|main|1", "\(Self.kaisa)|sideboard|1"] }, "\(stored())")
     }
+
+    /// The toolbar's actions are in the menu bar too: the Deck menu, on a deck's page only.
+    func testTheMenuBarHasTheDecksActions() throws {
+        let app = try launchDeck(Self.twoCards)
+        let row = app.buttons["deck-cell-\(Self.kaisa)-main"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.click()
+        XCTAssertTrue(waitUntil { row.isSelected })
+        app.menuBars.menuBarItems["Deck"].click()
+        for item in ["Paste into Deck…", "Rename Deck…", "Export Deck…", "Active Deck", "Move Card to", "Show Deck as Gallery"] {
+            XCTAssertTrue(app.menuItems[item].firstMatch.waitForExistence(timeout: 5) && app.menuItems[item].firstMatch.isEnabled, item)
+        }
+        shot("workspace-08-menu-bar")
+        app.menuItems["Active Deck"].firstMatch.click()
+        XCTAssertTrue(element(app, "sidebar-deck-missing-rb1").waitForExistence(timeout: 5), "Active Deck did nothing")
+        openPage(row)
+        XCTAssertTrue(element(app, "card-page").waitForExistence(timeout: 10))
+        app.menuBars.menuBarItems["Deck"].click()
+        XCTAssertFalse(app.menuItems["Rename Deck…"].firstMatch.exists, "the deck under a card's page can be renamed")
+        app.typeKey(.escape, modifierFlags: [])
+        app.menuBars.menuBarItems["View"].click()
+        XCTAssertFalse(app.menuItems["Show Card Search"].firstMatch.isEnabled, "Show Card Search is on under a card's page")
+        app.typeKey(.escape, modifierFlags: [])
+    }
 }

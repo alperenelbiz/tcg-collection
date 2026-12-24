@@ -15,7 +15,9 @@ final class DeckSearchSetting {
     /// behind its search.
     private(set) var isOver = false
     /// What the deck's page measured last.
-    var hasRoom = true
+    private(set) var hasRoom = true
+    /// A deck's two panes are on show: not under a card's page, not on another screen.
+    var isOnShow = false
     /// Someone asked for the search: its field takes the keys as soon as it is there.
     var wantsFocus = false
 
@@ -56,8 +58,17 @@ final class DeckSearchSetting {
     /// A deck's page has come on show. The search over another one ends. (Not when that one leaves: with a card's page on it,
     /// it left before.)
     func shows(deck: String) {
-        if let last = self.deck, last != deck, isOver { closeOver() }
+        if let last = self.deck, last != deck { closeOver() }
         self.deck = deck
+    }
+
+    /// The page has measured its width. With room again, a search that lay over the deck stands beside it, and stays wanted.
+    func measured(hasRoom: Bool) {
+        if hasRoom, isOver {
+            isOver = false
+            setOpen(true)
+        }
+        if self.hasRoom != hasRoom { self.hasRoom = hasRoom }
     }
 
     func setWidth(_ width: CGFloat) {
@@ -76,14 +87,13 @@ final class DeckSearchSetting {
 struct DeckSearchCommand: View {
     let model: AppModel?
 
-    private var isDeck: Bool {
-        if case .deck = model?.screen { true } else { false }
-    }
-
     var body: some View {
-        Button(isDeck && model?.deckSearch.isShown == true ? "Hide Card Search" : "Show Card Search") { model?.deckSearch.toggle() }
+        Button(model?.deckSearch.isOnShow == true && model?.deckSearch.isShown == true ? "Hide Card Search" : "Show Card Search") {
+            if let search = model?.deckSearch, search.isOnShow { search.toggle() }
+        }
             .keyboardShortcut("f", modifiers: [.command, .option])
-            .disabled(!isDeck)
+            // The shortcut works before a menu has opened, so the action looks for itself.
+            .disabled(model?.deckSearch.isOnShow != true)
     }
 }
 #endif

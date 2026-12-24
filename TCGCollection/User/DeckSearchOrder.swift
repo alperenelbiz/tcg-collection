@@ -14,10 +14,12 @@ nonisolated enum DeckSearchOrder {
         return Array(ranks.joined())
     }
 
-    /// A card of the text's very name that the search's limit cut off goes first. `printings`: the catalog's of that key,
-    /// newest set first; only for a search without a filter.
-    static func with(exact printings: [ProductRecord], in cards: [CardSummary]) -> [CardSummary] {
-        guard let cover = printings.first, !cards.contains(where: { $0.id == cover.searchKey }) else { return cards }
-        return [CardSummary(id: cover.searchKey, name: cover.cardName, cover: cover, productIDs: printings.map(\.productID))] + cards
+    /// `best`: the printings of the best names among all of the game (`QuickAddNames`), newest set first; the rest after them.
+    static func merged(best: [[ProductRecord]], rest: [CardSummary]) -> [CardSummary] {
+        let first = best.compactMap { printings in
+            printings.first.map { CardSummary(id: $0.searchKey, name: $0.cardName, cover: $0, productIDs: printings.map(\.productID)) }
+        }
+        let ids = Set(first.map(\.id))
+        return first + rest.filter { !ids.contains($0.id) }
     }
 }

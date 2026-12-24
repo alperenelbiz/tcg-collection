@@ -58,6 +58,8 @@ nonisolated struct DeckSummary: Equatable, Sendable {
     let buttons: [FocusButton]
     /// The rule warnings of the sections, each with its section's name. The deck page has them beside its section titles.
     let warnings: [String]
+    /// Those of too many copies: the sizes are the counts' ("of 40 · 2 too many").
+    let copyWarnings: [String]
     /// All of it as one sentence, for VoiceOver.
     let sentence: String
     private let mainSection: String
@@ -71,7 +73,8 @@ nonisolated struct DeckSummary: Equatable, Sendable {
         if needed.count == 1, let only = needed.first {
             count = only.count
             text = only.text(saysToGo: true)
-            parts = sizes.filter { $0.isOptional && $0.count > 0 }.map(\.goal)
+            // With 100 cards and no commander the number alone would look right.
+            parts = sizes.filter { $0.isInner ? $0.isBroken : $0.isOptional && $0.count > 0 }.map(\.goal)
         } else {
             let excess = sizes.filter { !$0.isInner }.reduce(0) { $0 + $1.excess }
             count = numbers.cards
@@ -102,6 +105,10 @@ nonisolated struct DeckSummary: Equatable, Sendable {
             section.warning.map { text in
                 format.totals.contains { text.hasPrefix("\($0.name): ") } ? text : "\(section.section.name): \(text)"
             }
+        }
+        // The last part of a section's warning (`DeckMaths.warnings`).
+        copyWarnings = sections.compactMap { section in
+            section.warning.flatMap { text in text.range(of: "more than ").map { String(text[$0.lowerBound...]) } }
         }
         let spokenParts = parts.map { "\($0.name) \($0.count) \($0.text)" }
         let said = ["\(count) \(text)"] + spokenParts + [price.map { "\($0) total" }, priceNote.map { String($0.dropFirst(2)) },
@@ -144,6 +151,7 @@ nonisolated struct DeckSummary: Equatable, Sendable {
         var excess = 0
 
         var minimum: Int { min ?? 0 }
+        var isBroken: Bool { toGo > 0 || excess > 0 }
 
         /// "of 100 · 51 to go". A part leaves the second half out: five of them share a few lines.
         func text(saysToGo: Bool) -> String {
@@ -154,8 +162,8 @@ nonisolated struct DeckSummary: Equatable, Sendable {
             case let (nil, high?): "of at most \(high)"
             case (nil, nil): count == 1 ? "card" : "cards"
             }
-            let short = max == nil ? 0 : Swift.max(0, minimum - count), over = max.map { Swift.max(0, count - $0) } ?? 0
-            return rule + (short > 0 && saysToGo ? " · \(short) to go" : "") + (over > 0 ? " · \(over) too many" : "")
+            // Without a most, "of at least 60" says it all.
+            return rule + (max != nil && toGo > 0 && saysToGo ? " · \(toGo) to go" : "") + (excess > 0 ? " · \(excess) too many" : "")
         }
 
         var goal: Goal { Goal(id: id, name: name, count: count, text: text(saysToGo: false)) }
