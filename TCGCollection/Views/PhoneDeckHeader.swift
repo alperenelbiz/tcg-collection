@@ -113,10 +113,12 @@ private struct PhoneDeckHeader: View {
     private var shade: some View {
         let dark = Theme.ground.opacity(Theme.deckArtTextShade)
         return VStack(spacing: 0) {
-            LinearGradient(colors: [.clear, dark], startPoint: .top, endPoint: .bottom).frame(height: artHeight)
+            LinearGradient(colors: [.clear, dark], startPoint: .top, endPoint: .bottom).frame(height: Theme.deckHeaderArt)
             LinearGradient(stops: [.init(color: dark, location: 0), .init(color: dark, location: 0.6), .init(color: Theme.ground, location: 1)],
                            startPoint: .top, endPoint: .bottom)
         }
+        // With little art above the name the fade begins behind the bar: in that little it would be an edge.
+        .padding(.top, artHeight - Theme.deckHeaderArt)
         .accessibilityHidden(true)
     }
 }

@@ -674,7 +674,7 @@ struct DeckView: View {
                     }
                 }
                 .accessibilityIdentifier("deck-gallery")
-                .modifier(PhoneDeckSelection(state: state, lines: selectable(phase, listed: listed, headings: headings)))
+                .modifier(PhoneDeckSelection(state: state, headings: phase == .list ? headings : [], folds: model.deckViewMode == .list))
             } else {
                 LoadingGallery()
             }
@@ -689,12 +689,6 @@ struct DeckView: View {
     private func cover(_ listed: DeckContent?) -> ProductRecord? {
         guard model.library.problem(game: state.gameID) == nil, model.library.notice == nil else { return nil }
         return listed.flatMap { DeckCover.product($0.sections) }
-    }
-
-    private func selectable(_ phase: DeckPhase, listed: DeckContent?, headings: [DeckHeading]) -> [DeckLine] {
-        guard phase == .list, let listed else { return [] }
-        return model.deckViewMode == .list ? DeckArrange.shown(headings, folded: state.folded, selected: state.selected?.id)
-            : listed.sections.flatMap(\.groups).flatMap(\.lines)
     }
     #endif
 
@@ -794,12 +788,15 @@ struct DeckView: View {
 }
 
 #if os(iOS)
-/// The card sheet for the page's selected card. A modifier of its own, so a selection does not lay the page out again.
+/// The card sheet for the page's selected card. Only this reads the selection, so a tap does not lay the page out again.
 private struct PhoneDeckSelection: ViewModifier {
     @Bindable var state: DeckScreenState
-    let lines: [DeckLine]
+    let headings: [DeckHeading]
+    /// The list's headings fold, the gallery's do not.
+    let folds: Bool
 
     func body(content: Content) -> some View {
+        let lines = folds ? DeckArrange.shown(headings, folded: state.folded, selected: state.selected?.id) : headings.flatMap(\.lines)
         // `+` and `-` are the deck's here.
         content.followsSelection(lines, columns: 1, selected: $state.selected, changesOwned: false) { $0.selection }
     }
