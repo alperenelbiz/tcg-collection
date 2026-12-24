@@ -61,6 +61,8 @@ extension SelectionHostTests {
     @Test func galleryCmdAndShiftClicks() async throws {
         let (model, state, host) = try await collection(.gallery, inspector: true)
         defer { host.window.close() }
+        // The very first click of a process without its app is lost.
+        await host.click(5, 590)
         await host.click(100, 160)
         #expect(await soon { state.selectedKey == Self.rune } && state.picks.isEmpty)
         await host.click(280, 160, modifiers: .command)
@@ -110,6 +112,10 @@ extension SelectionHostTests {
     @Test func returnOpensTheRowsPage() async throws {
         let (_, state, host) = try await collection(.rows)
         defer { host.window.close() }
+        try await click(row: 1, host, times: 2)
+        #expect(await soon { state.path.count == 1 }, "a double-click opened nothing")
+        state.path = NavigationPath()
+        try await Task.sleep(for: .seconds(1))
         try await click(row: 2, host)
         await host.down()
         #expect(state.selectedKey == Self.kaisa)
@@ -137,10 +143,13 @@ extension SelectionHostTests {
     @Test func headingsSortAndCountsDoNot() async throws {
         let (model, state, host) = try await collection(.rows)
         defer { host.window.close() }
-        let table = try #require(table(host)), header = try #require(table.headerView)
+        let table = try #require(table(host))
+        // What the header does with a click; the click itself is the UI test's.
         func heading(_ column: Int) async {
-            let frame = header.convert(header.headerRect(ofColumn: column), to: nil)
-            await host.click(frame.minX + 14, host.window.frame.height - frame.midY)
+            let prototype = table.tableColumns[column].sortDescriptorPrototype
+            let again = table.sortDescriptors.first?.key == prototype?.key
+            table.sortDescriptors = [again ? table.sortDescriptors[0].reversedSortDescriptor as? NSSortDescriptor : prototype].compactMap { $0 }
+            try? await Task.sleep(for: .milliseconds(400))
         }
         await heading(5)
         #expect(state.tableSort == TableSort(column: .owned))
@@ -155,6 +164,24 @@ extension SelectionHostTests {
         #expect(state.selectedKey == Self.rune, "the row moved")
         await heading(2)
         #expect(state.tableSort == TableSort(column: .number))
+    }
+
+    /// The app's window at its smallest: with the sidebar and the panel nothing makes it grow.
+    @Test func theWindowKeepsItsWidth() async throws {
+        let model = try await model("riftbound", category: 89, screen: "collection", user: Self.user)
+        model.inspectorOpen = true
+        let host = Host(RootView(), model: model, height: 450)
+        defer { host.window.close() }
+        try await Task.sleep(for: .seconds(2))
+        look(host, "window-gallery")
+        #expect(host.window.frame.size == CGSize(width: 900, height: 450))
+        model.collectionViewMode = .rows
+        try #require(await soon { table(host)?.numberOfRows == 4 })
+        try await click(row: 1, host)
+        try await click(row: 2, host, modifiers: .shift)
+        try await Task.sleep(for: .milliseconds(600))
+        look(host, "window-table")
+        #expect(host.window.frame.size == CGSize(width: 900, height: 450))
     }
 
     // MARK: 5,000 rows
@@ -200,10 +227,18 @@ extension SelectionHostTests {
             state.tableSort = TableSort(column: .owned)
             try await Task.sleep(for: .milliseconds(800))
         }
-        let all = await longestBlock { await host.press("a", code: 0, modifiers: .command) }
+        try await click(row: 0, host)
+        #expect(state.selected.flatMap { $0.productID }.map { ($0 - 9_000_000) % 4 + 2 } == 2, "not sorted")
+        let whole = try #require(table(host))
+        let all = try await longestBlock {
+            whole.selectAll(nil)
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        #expect(state.picks.ids.count == 5000)
         let bulk = await longestBlock { await host.plus() }
         print("table: 5000 rows, longest block: open \(opening), select \(selecting), + \(adding), sort \(sorting), "
               + "all \(all) (\(state.picks.ids.count) picked), + on them \(bulk)")
+        #expect(model.library.undoName(game: "riftbound")?.menu == "Add One Each of 5000 Cards")
         #expect(opening < .seconds(8) && selecting < .seconds(4) && adding < .seconds(4), "\(opening) \(selecting) \(adding)")
     }
 

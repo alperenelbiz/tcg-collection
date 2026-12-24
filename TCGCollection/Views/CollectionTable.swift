@@ -35,7 +35,7 @@ struct CollectionTable: View {
                 TableColumn("Finish", sortUsing: ColumnOrder(.finish)) { text($0.row.finish) }
                     .width(min: 40, ideal: 66)
                 TableColumn("Owned", sortUsing: ColumnOrder(.owned)) { value(String($0.row.count)) }
-                    .width(min: 40, ideal: 50)
+                    .width(min: 40, ideal: 60)
                     .alignment(.trailing)
                 TableColumn("Price", sortUsing: ColumnOrder(.price)) { value(CardFacts.priceText($0.price)) }
                     .width(min: 44, ideal: 64)
@@ -46,7 +46,9 @@ struct CollectionTable: View {
             .contextMenu(forSelectionType: PrintingKey.self) { keys in
                 BulkMenu(model: model, cards: SelectedCards(gameID: state.gameID, entries: rows.filter { keys.contains($0.id) }))
             } primaryAction: { keys in
-                if keys.count == 1, let entry = rows.first(where: { keys.contains($0.id) }),
+                // Of several, the one touched last.
+                let key = keys.count == 1 ? keys.first : state.selectedKey.flatMap { keys.contains($0) ? $0 : nil }
+                if let entry = rows.first(where: { $0.id == key }),
                    let selection = listed.selection(of: entry, game: state.gameID) {
                     openCardPage(selection.page)
                 }

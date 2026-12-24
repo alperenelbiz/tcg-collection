@@ -19,7 +19,7 @@ final class CardSheetPhoneTests: PhoneUITestCase {
                     "cards": [{"cardKey": "kai sa rebel", "name": "Kai'Sa, Rebel", "section": "main", "count": 1}]}]}
         """
 
-    /// By name, two in a row: Calm Rune Foil and Normal, Dockside Lock-Up Foil and Normal, Kai'Sa Foil and Normal.
+    /// By name, three in a row: Calm Rune Foil and Normal, Dockside Lock-Up Foil; Dockside Lock-Up Normal, Kai'Sa Foil and Normal.
     private func launchLists(screen: String = "collection", extra: [String] = []) -> XCUIApplication {
         launch(extra: ["-screen", screen] + extra, prepare: { root in
             let folder = root.appending(path: "user", directoryHint: .isDirectory)
@@ -80,6 +80,8 @@ final class CardSheetPhoneTests: PhoneUITestCase {
 
     func testATapOpensTheSheetAndPlusAdds() {
         let app = launchLists()
+        XCTAssertTrue(app.buttons[Self.foil].firstMatch.waitForExistence(timeout: 30))
+        let left = app.buttons[Self.foil].firstMatch.frame.minX
         select(app, Self.foil, title: "Dockside Lock-Up")
         XCTAssertTrue(app.buttons[Self.foil].firstMatch.isSelected, "the cell is not selected")
         XCTAssertFalse(element(app, "card-page").exists, "a tap opened the page")
@@ -96,7 +98,7 @@ final class CardSheetPhoneTests: PhoneUITestCase {
         XCTAssertTrue(waitUntil(timeout: 10) { cell.label.contains("×3") }, cell.label)
         XCTAssertEqual(text(app.staticTexts["count-value-Foil"].firstMatch), "3")
         XCTAssertFalse(element(app, "change-message").exists, "the message lies under the sheet")
-        XCTAssertEqual(cell.frame.minX, 16, accuracy: 1, "the list moved sideways")
+        XCTAssertEqual(cell.frame.minX, left, accuracy: 1, "the list moved sideways")
         shot("card-sheet-01-selected")
         XCTAssertTrue(undo.isEnabled)
         XCTAssertEqual(undo.label, "Undo Add Dockside Lock-Up")
@@ -104,7 +106,7 @@ final class CardSheetPhoneTests: PhoneUITestCase {
         XCTAssertTrue(waitUntil(timeout: 10) { cell.label.contains("×2") }, cell.label)
         close(app)
         XCTAssertFalse(cell.isSelected, "a selection without its sheet")
-        XCTAssertEqual(cell.frame.minX, 16, accuracy: 1, "the list moved sideways")
+        XCTAssertEqual(cell.frame.minX, left, accuracy: 1, "the list moved sideways")
     }
 
     func testAnotherCardChangesTheOpenSheet() {
@@ -119,7 +121,7 @@ final class CardSheetPhoneTests: PhoneUITestCase {
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
             .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)))
         XCTAssertTrue(sheet(app).exists, "a scroll of the list closed the sheet")
-        select(app, Self.foil, title: "Dockside Lock-Up")
+        select(app, Self.kaisa, title: "Kai'Sa, Rebel")
         XCTAssertEqual(app.staticTexts.matching(identifier: "card-panel-title").count, 1, "a second sheet")
         shot("card-sheet-02-another-card")
         close(app)

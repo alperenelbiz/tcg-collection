@@ -155,24 +155,35 @@ final class BulkFlowTests: UITestCase {
         waitForRows([Self.rune: 3, Self.foil: 1, Self.normal: 1])
         shot("table-02-several")
 
-        // Sorted by the number owned, then changed: the rows stay where they are.
-        element(app, "collection-screen").tables.buttons["Owned"].firstMatch.click()
-        element(app, "collection-screen").tables.buttons["Owned"].firstMatch.click()
-        XCTAssertTrue(waitUntil { self.row(app, Self.rune).frame.minY < self.row(app, Self.foil).frame.minY })
-        row(app, Self.rune).click()
-        app.typeKey("-", modifierFlags: [])
-        app.typeKey("-", modifierFlags: [])
-        app.typeKey("-", modifierFlags: [])
-        waitForRows([Self.foil: 1, Self.normal: 1])
-        app.typeKey("+", modifierFlags: [])
-        waitForRows([Self.rune: 1, Self.foil: 1, Self.normal: 1])
-
         openPage(row(app, Self.normal))
         XCTAssertTrue(element(app, "card-page").waitForExistence(timeout: 5), "a double-click opened no page")
         app.toolbars.buttons["Back"].firstMatch.click()
         XCTAssertTrue(row(app, Self.normal).waitForExistence(timeout: 5))
         app.typeKey(.return, modifierFlags: [])
         XCTAssertTrue(element(app, "card-page").waitForExistence(timeout: 5), "Return opened no page")
+    }
+
+    /// Without the panel: beside it the last columns need a scroll at 900 pt.
+    func testTheTablesHeadings() throws {
+        let app = try launchCollection(inspector: "NO")
+        showTable(app)
+        let owned = element(app, "collection-screen").tables.buttons["Owned"].firstMatch
+        XCTAssertTrue(owned.waitForExistence(timeout: 5), "no heading")
+        // Sorted by the number owned, high to low, then changed: the rows stay where they are.
+        owned.click()
+        XCTAssertTrue(waitUntil { self.row(app, Self.rune).frame.minY > self.row(app, Self.foil).frame.minY })
+        owned.click()
+        XCTAssertTrue(waitUntil { self.row(app, Self.rune).frame.minY < self.row(app, Self.foil).frame.minY })
+        shot("table-03-by-owned")
+        let place = row(app, Self.rune).frame.minY
+        row(app, Self.rune).click()
+        for _ in 0..<2 { app.typeKey("-", modifierFlags: []) }
+        waitForRows([Self.rune: 1, Self.foil: 1, Self.normal: 2, Self.kaisa: 1])
+        XCTAssertEqual(row(app, Self.rune).frame.minY, place, accuracy: 1, "the row moved")
+        app.typeKey("-", modifierFlags: [])
+        waitForRows([Self.foil: 1, Self.normal: 2, Self.kaisa: 1])
+        app.typeKey("+", modifierFlags: [])
+        waitForRows([Self.rune: 1, Self.foil: 1, Self.normal: 2, Self.kaisa: 1])
     }
 
     /// The view is kept on the device, not in the user folder; a selection made in the table is the gallery's too.
