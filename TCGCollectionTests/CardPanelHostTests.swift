@@ -30,8 +30,7 @@ import Testing
         let host = Host(stack(Bindable(state).path, on: .collection) { CollectionView(state: state) }, model: model)
         try #require(await soon { state.join.entries?.count == 4 })
         try await Task.sleep(for: .milliseconds(700))
-        // The very first click of a process without its app is lost.
-        await host.click(5, 590)
+        await host.wake()
         return (model, state, host)
     }
 
@@ -47,7 +46,7 @@ import Testing
             try #require(await soon { state.search.cards?.isEmpty == false })
         }
         try await Task.sleep(for: .milliseconds(700))
-        await host.click(5, 590)
+        await host.wake()
         return (model, state, host)
     }
 
@@ -386,7 +385,7 @@ import Testing
             : Host(stack(Bindable(sale).path, on: screen) { ForSaleView(state: sale) }, model: model)
         defer { host.window.close() }
         try await Task.sleep(for: .seconds(2))
-        await host.click(5, 590)
+        await host.wake()
         await host.click(600, 520)
         try #require((collection.selected ?? sale.selected) != nil, "the click hit no card")
         #expect(model.inspectorOpen)
@@ -436,7 +435,7 @@ import Testing
         let host = Host(stack(Bindable(state).path, on: .collection) { CollectionView(state: state) }, model: model)
         defer { host.window.close() }
         try await Task.sleep(for: .seconds(2))
-        await host.click(5, 595)
+        await host.wake()
         let before = try #require(scrollView(host)).contentView.bounds.origin.y
         await host.click(100, mode == .rows ? 540 : 160)
         try #require(state.selected != nil && model.inspectorOpen)

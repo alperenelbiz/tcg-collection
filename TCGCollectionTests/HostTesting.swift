@@ -91,6 +91,14 @@ extension Trait where Self == OneWindow {
         try? await Task.sleep(for: .milliseconds(400))
     }
 
+    /// The very first click of a process without its app is lost: one on the window's edge, which selects nothing. AppKit holds
+    /// a press there back for half a second and delivers it after a later one: in the table it then took the selection of
+    /// the test's next click away.
+    func wake() async {
+        await click(5, window.frame.height - 10)
+        try? await Task.sleep(for: .milliseconds(600))
+    }
+
     func press(_ characters: String, code: UInt16, modifiers: NSEvent.ModifierFlags = []) async {
         let arrow = code >= 123 && code <= 126
         for type in [NSEvent.EventType.keyDown, .keyUp] {
