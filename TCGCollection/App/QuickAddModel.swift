@@ -478,6 +478,13 @@ final class QuickAddModel {
     /// The newest step of the game was made since Quick Add was opened.
     var canUndo: Bool { !records.isEmpty && library.steps(game: game, since: mark).count > 0 }
 
+    /// "Undo"; the step by its name when it is not a card of this list (a deck's `+`), so it is not taken for one.
+    var undoTitle: String {
+        guard canUndo, let step = library.undoName(game: game) else { return "Undo" }
+        if case .owned(let key) = step.subject, records.contains(where: { $0.key == key }) { return "Undo" }
+        return "Undo \(step.menu)"
+    }
+
     /// The step a redo makes again was made since Quick Add was opened.
     var canRedo: Bool { !records.isEmpty && library.redoIsNewer(game: game, than: mark) }
 

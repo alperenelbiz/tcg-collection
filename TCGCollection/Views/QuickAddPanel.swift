@@ -78,11 +78,12 @@ struct QuickAddPanel: View {
                     HStack {
                         Text(QuickAddedList.title(added))
                             .font(Theme.sectionFont)
+                            .fixedSize()
                             .accessibilityAddTraits(.isHeader)
                             .accessibilityIdentifier("quick-add-count")
                         Spacer(minLength: 0)
                         let step = model.library.undoName(game: quickAdd.game)
-                        Button("Undo") { model.undo() }
+                        Button { model.undo() } label: { Text(quickAdd.undoTitle).lineLimit(1).truncationMode(.middle) }
                             .buttonStyle(FieldButtonStyle(font: Theme.panelFont))
                             .disabled(!quickAdd.canUndo)
                             .help(step.map { "Undo \($0.menu)" } ?? "Undo")

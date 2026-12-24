@@ -203,6 +203,86 @@ extension SelectionHostTests {
         #expect(state.selectedKey == Self.kaisa)
     }
 
+    // MARK: Beside Quick Add
+
+    private func isTyping(_ host: Host) -> Bool { (host.window.firstResponder as? NSTextView)?.isEditable == true }
+
+    /// The panel turns to Card for a person's selection only. A picked card that comes back while someone types in Quick Add
+    /// is selected again, and nothing more.
+    @Test(arguments: CollectionViewMode.allCases) func aCardAddedBackLeavesQuickAdd(_ mode: CollectionViewMode) async throws {
+        let (model, state, host) = try await collection(mode, inspector: true)
+        defer { host.window.close() }
+        if mode == .rows {
+            for row in 0...2 { try await click(row: row, host, modifiers: row == 0 ? [] : .command) }
+        } else {
+            let entries = try #require(state.join.entries), listed = try #require(state.content(rows: []))
+            for key in [Self.rune, Self.foil, Self.normal] { state.pick(.toggle, key, shown: entries, listed: listed) }
+        }
+        try #require(state.picks.ids.count == 3)
+        model.change(.remove, state.picked(in: state.join.entries ?? []) ?? [], game: "riftbound")
+        #expect(await soon { state.join.entries?.count == 1 })
+        model.openQuickAdd()
+        #expect(await soon { isTyping(host) }, "the field does not have the keys")
+        model.quickAdd.choose(set: 24819)
+        await model.quickAdd.waitForAnswer()
+        model.quickAdd.text = "136"
+        model.quickAdd.enter()
+        #expect(await soon { state.join.entries?.count == 2 })
+        model.quickAdd.text = "r02a"
+        model.quickAdd.enter()
+        #expect(await soon { state.join.entries?.count == 3 })
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(model.inspectorTab == .quickAdd, "the panel turned while someone typed")
+        #expect(isTyping(host), "the field lost the keys")
+        // An undo, and a filter that leaves one of them.
+        model.undo()
+        state.text = "dockside"
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(model.inspectorTab == .quickAdd)
+    }
+
+    /// The arrow keys are a person's selection, in both views.
+    @Test(arguments: CollectionViewMode.allCases) func anArrowShowsTheCard(_ mode: CollectionViewMode) async throws {
+        let (model, state, host) = try await collection(mode, inspector: true)
+        defer { host.window.close() }
+        if mode == .rows { try await click(row: 0, host) } else { await host.click(100, 160) }
+        let first = try #require(state.selectedKey)
+        model.inspectorTab = .quickAdd
+        try await Task.sleep(for: .milliseconds(300))
+        if mode == .rows { await host.down() } else { await host.right() }
+        #expect(state.selectedKey != first, "the arrow moved nothing")
+        #expect(model.inspectorTab == .card)
+    }
+
+    /// "Undo" in Quick Add takes the selected row away with a click that is not the table's.
+    @Test func aClickBesideTheTableGivesItNoKeys() async throws {
+        let (model, state, host) = try await collection(.rows, inspector: true)
+        defer { host.window.close() }
+        model.library.setCount(0, game: "riftbound", key: Self.normal, name: "")
+        #expect(await soon { state.join.entries?.count == 3 })
+        model.openQuickAdd()
+        #expect(await soon { isTyping(host) })
+        model.quickAdd.choose(set: 24819)
+        await model.quickAdd.waitForAnswer()
+        model.quickAdd.text = "136"
+        model.quickAdd.enter()
+        #expect(await soon { table(host)?.numberOfRows == 4 })
+        let listed = try #require(state.content(rows: [])), entry = try #require(listed.entries.first { $0.id == Self.normal })
+        state.selected = listed.selection(of: entry, game: "riftbound")
+        try await Task.sleep(for: .milliseconds(500))
+        let width = host.window.frame.width
+        var y: CGFloat = 200
+        while model.library.count(game: "riftbound", key: Self.normal) == 1, y < 420 {
+            await host.click(width - 45, y)
+            y += 12
+        }
+        try #require(model.library.count(game: "riftbound", key: Self.normal) == 0, "no click hit Undo")
+        #expect(await soon { table(host)?.numberOfRows == 3 })
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(host.window.firstResponder !== table(host), "the table took the keys")
+        #expect(model.inspectorTab == .quickAdd)
+    }
+
     /// The app's window at its smallest: with the sidebar and the panel nothing makes it grow.
     @Test func theWindowKeepsItsWidth() async throws {
         let model = try await model("riftbound", category: 89, screen: "collection", user: Self.user)

@@ -69,10 +69,8 @@ private struct CardInspector: ViewModifier {
             .background { Theme.surface.ignoresSafeArea() }
             .inspectorColumnWidth(min: Theme.inspectorMinWidth, ideal: Theme.inspectorWidth, max: Theme.inspectorMaxWidth)
         }
-        // Another card, not the same one with another printing or finish in its cell.
-        .onChange(of: selected?.id) { _, id in if id != nil { model.inspectorTab = .card } }
-        // A Cmd-click that leaves the card touched last as it is.
-        .onChange(of: several?.entries.map(\.id)) { _, ids in if ids != nil { model.inspectorTab = .card } }
+        // Card opens where a person selects (`SelectableCell`, `ListKeys`, `CollectionTable`), not at every change of the
+        // selection: a card added again, an undo or a filter changes it too, while someone types in Quick Add.
         .onAppear { model.inspectorsShown.insert(id) }
         .onDisappear { model.inspectorsShown.remove(id) }
     }
