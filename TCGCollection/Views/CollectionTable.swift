@@ -15,7 +15,7 @@ struct CollectionTable: View {
     /// Where the selected row stands, or stood last: a card counted down to 0 leaves the table, and the next arrow goes on
     /// from there.
     @State private var place = 0
-    @FocusState private var focused: Bool
+    @State private var keys = TableKeys()
 
     var body: some View {
         ScrollViewReader { reader in
@@ -23,7 +23,7 @@ struct CollectionTable: View {
                 TableColumn("Card", sortUsing: ColumnOrder(.card)) { entry in
                     // Given again: on macOS 27 the cell of a row that goes away draws once more without the table's
                     // environment, and a picture without the model stops the app.
-                    CardColumnCell(entry: entry, state: state).environment(model)
+                    CardColumnCell(entry: entry, state: state, keys: keys).environment(model)
                 }
                     .width(min: 90, ideal: 190)
                 TableColumn("Set", sortUsing: ColumnOrder(.set)) { entry in
@@ -58,7 +58,6 @@ struct CollectionTable: View {
                     openCardPage(selection.page)
                 }
             }
-            .focused($focused)
             .onKeyPress(phases: [.down, .repeat]) { press in handle(press, reader: reader) }
             .onChange(of: rows.firstIndex { $0.id == state.selectedKey }, initial: true) { _, index in
                 if let index { place = index }
@@ -100,7 +99,7 @@ struct CollectionTable: View {
         } set: { new in
             let event = NSApp.currentEvent, modifiers = event?.modifierFlags ?? []
             // A click gives the table the keys, as it does in the gallery. The table did not always take them itself.
-            if let event, [.leftMouseDown, .leftMouseDragged, .leftMouseUp].contains(event.type) { Task { focused = true } }
+            if let event, [.leftMouseDown, .leftMouseDragged, .leftMouseUp].contains(event.type) { Task { keys.take() } }
             state.tableSelected(new, rows: rows, listed: listed, keepsHidden: modifiers.contains(.command))
         }
     }
@@ -138,9 +137,21 @@ struct ColumnOrder: SortComparator {
     func compare(_ lhs: CollectionEntry, _ rhs: CollectionEntry) -> ComparisonResult { .orderedSame }
 }
 
+/// The table's own view, known from one of its rows (`RowFill`), so a click can give it the keys. A `FocusState` did not
+/// always: after Back from a card's page it still said true while the window had the keys, and setting it did nothing.
+private final class TableKeys {
+    weak var table: NSTableView?
+
+    func take() {
+        guard let table, let window = table.window, window.firstResponder !== table else { return }
+        window.makeFirstResponder(table)
+    }
+}
+
 private struct CardColumnCell: View {
     let entry: CollectionEntry
     let state: CollectionScreenState
+    let keys: TableKeys
 
     var body: some View {
         let isSelected = state.picks.isEmpty ? state.selectedKey == entry.id : state.picks.ids.contains(entry.id)
@@ -152,7 +163,7 @@ private struct CardColumnCell: View {
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background { RowFill(isSelected: isSelected) }
+        .background { RowFill(isSelected: isSelected, keys: keys) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(entry.name)
         .accessibilityIdentifier("collection-row-\(entry.row.productID)-\(entry.row.finish)")
@@ -164,13 +175,19 @@ private struct CardColumnCell: View {
 /// where the row is.
 private struct RowFill: NSViewRepresentable {
     let isSelected: Bool
+    let keys: TableKeys
 
-    func makeNSView(context: Context) -> Marker { Marker() }
+    func makeNSView(context: Context) -> Marker {
+        let marker = Marker()
+        marker.keys = keys
+        return marker
+    }
     func updateNSView(_ marker: Marker, context: Context) { marker.isSelected = isSelected }
     static func dismantleNSView(_ marker: Marker, coordinator: ()) { marker.fill.removeFromSuperview() }
 
     final class Marker: NSView {
         let fill = Fill()
+        weak var keys: TableKeys?
         var isSelected = false { didSet { fill.isHidden = !isSelected } }
 
         override func viewDidMoveToWindow() {
@@ -178,7 +195,10 @@ private struct RowFill: NSViewRepresentable {
             var view = superview
             while let now = view, !(now is NSTableRowView) { view = now.superview }
             guard let row = view as? NSTableRowView else { return fill.removeFromSuperview() }
-            (row.superview as? NSTableView)?.selectionHighlightStyle = .none
+            if let table = row.superview as? NSTableView {
+                table.selectionHighlightStyle = .none
+                keys?.table = table
+            }
             fill.isHidden = !isSelected
             fill.frame = row.bounds.insetBy(dx: Theme.tableRowInset, dy: 0)
             fill.autoresizingMask = [.width, .height]
