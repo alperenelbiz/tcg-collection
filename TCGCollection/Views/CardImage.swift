@@ -7,6 +7,8 @@ nonisolated enum PictureSize: Sendable {
     case cell, page
     /// A list row's small picture (the iPhone's deck list, A57): 40 pt tall.
     case row
+    /// The Mac's deck gallery: a card of a pile, up to 201 pt wide, and one of the grid, up to 118 pt.
+    case pile, tile
 
     /// The long side of the decoded picture. A cell: 960 px, enough for the widest gallery cell (316 pt, a picture 461 pt
     /// tall, 922 px at 2×; `CardImageTests`). A page: 1200 px (280 pt wide, 817 px at 2×).
@@ -16,6 +18,8 @@ nonisolated enum PictureSize: Sendable {
         case .page: 1200
         // 40 pt at 3×.
         case .row: 128
+        case .pile: 576
+        case .tile: 344
         }
     }
 
@@ -26,7 +30,7 @@ nonisolated enum PictureSize: Sendable {
 
     var cornerRadius: CGFloat {
         switch self {
-        case .cell: Theme.pictureRadius
+        case .cell, .pile, .tile: Theme.pictureRadius
         case .page: Theme.largePictureRadius
         case .row: Theme.deckRowPictureRadius
         }

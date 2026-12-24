@@ -507,7 +507,7 @@ final class DeckMemory {
     }
 }
 
-/// One deck of the selected game (D8): the Mac's header and tools or the iPhone's summary; then per
+/// One deck of the selected game (D8). The Mac: header, tools, rows or `DeckGallery`. The iPhone: the summary; then per
 /// section its title, count and warning, and per group a small heading and `CardCell`s, each with a `CountControl` under
 /// it. A press on a cell's picture or name selects its card on the cell's shown printing (A18): the card panel shows its
 /// counts. A cell's context menu moves the card to another section of the format (D9). Warnings never block a
@@ -724,15 +724,13 @@ struct DeckView: View {
     private func summary(_ phase: DeckPhase, deck: Deck?, listed: DeckContent?, game: GameDefinition) -> DeckSummary? { nil }
     #endif
 
+    #if os(iOS)
     /// The pressed button while it is on the page: its row makes room for the card sheet and the keyboard, and no card stays
     /// faded by a button that is gone.
     private var shownFocus: DeckFocus? {
-        #if os(iOS)
         typeSize.isAccessibilitySize || (model.cardSheet == nil && !state.pageHasKeyboard) ? state.focus : nil
-        #else
-        state.focus
-        #endif
     }
+    #endif
 
     @ViewBuilder
     private func content(_ phase: DeckPhase, deck: Deck?, listed: DeckContent?, game: GameDefinition) -> some View {
@@ -757,6 +755,7 @@ struct DeckView: View {
             }
         case .list:
             if let deck, let listed {
+                #if os(iOS)
                 let shown = DeckPage.filtered(listed.sections, text: state.text)
                 if shown.isEmpty {
                     underSummary(summary(phase, deck: deck, listed: listed, game: game), phase) {
@@ -765,34 +764,39 @@ struct DeckView: View {
                 } else {
                     sections(shown, deck: deck, format: game.format(deck.format), summary: DeckPage.summary(listed, deck: deck, game: game))
                 }
+                #else
+                let summary = DeckPage.summary(listed, deck: deck, game: game)
+                DeckGallery(headings: DeckArrange.headings(listed.sections, game: game, format: game.format(deck.format),
+                                                           grouping: model.deckGrouping, sort: model.deckSort),
+                            game: game, state: state, canChange: model.library.canChange(game: state.gameID)) {
+                    summary.fades($0, focus: state.focus)
+                }
+                #endif
             }
         }
     }
 
+    #if os(iOS)
     private func sections(_ sections: [DeckSectionView], deck: Deck, format: DeckFormat, summary: DeckSummary) -> some View {
         let canChange = model.library.canChange(game: state.gameID), mode = model.deckViewMode
         let groups = sections.flatMap(\.groups)
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                #if os(iOS)
                 if typeSize.isAccessibilitySize {
                     DeckPageSummary(summary: summary, focus: $state.focus, addCards: addCards(.list))
                         .padding(.bottom, Theme.rowGap)
                 }
-                #endif
                 ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
                     if index > 0 { RuleLine() }
                     DeckSectionBlock(section: section, warning: DeckPage.warning(section, deckHasCards: !deck.cards.isEmpty),
                                      mode: mode) { line in
                         cell(line, format: format, canChange: canChange, isFaded: summary.fades(line, focus: shownFocus))
                     } row: { line in
-                        #if os(iOS)
                         DeckListRow(line: line, format: format, canChange: canChange,
                                     isFaded: summary.fades(line, focus: shownFocus), selected: $state.selected) {
                             step(by: $0, card: line.card)
                         }
                         .contextMenu { DeckMoveItems(model: model, state: state, card: line.card) }
-                        #endif
                     }
                 }
             }
@@ -805,7 +809,6 @@ struct DeckView: View {
                        selected: $state.selected, changesOwned: false) { $0.selection }
     }
 
-    #if os(iOS)
     /// The iPhone: the first two items of the deck's "…" menu (`deck-more`), Gallery and List, two Toggles with the
     /// chosen one ticked. No "View" heading, no `Picker`, no `Section`: on iOS 27 an inline Picker or a Section lost the
     /// items' identifiers (seen: buttons "Gallery" and "List" with none), and the tests need `deck-view-gallery` and
@@ -822,7 +825,6 @@ struct DeckView: View {
         }))
         .accessibilityIdentifier("deck-view-\(mode.rawValue)")
     }
-    #endif
 
     /// D8: the cell, 8 pt, then one line with the card's count in its section (`−` at 1 takes the card out of the
     /// section). The control is off while the game cannot change. The context menu moves the card (D9).
@@ -842,12 +844,14 @@ struct DeckView: View {
         }
         .contextMenu { DeckMoveItems(model: model, state: state, card: card) }
     }
+    #endif
 
     private func step(by delta: Int, card: DeckCard) {
         model.stepDeckCard(card, by: delta, game: state.gameID, deck: state.deckID)
     }
 }
 
+#if os(iOS)
 /// One section of the deck page: its name (15 pt semibold) and `· <count>` in `muted`, its warning right of it in `muted`
 /// (a warning is not a risk), then per group a 12 pt `muted` heading and the group's cells or rows (A58); "No cards" for an
 /// empty one.
@@ -934,7 +938,6 @@ private struct DeckCell: View {
     }
 }
 
-#if os(iOS)
 /// A57: one card of the iPhone's deck list: the shown printing's small picture (A18's rule, as the cell), the card's name (one
 /// line, cut at the end), `×n` in `muted` with ` · k missing` in `risk` (never for a basic card), the price ("No price" when
 /// none) and the count control. A press selects the card, `deck-cell-<cardKey>-<section>` with the gallery cell's label; a card

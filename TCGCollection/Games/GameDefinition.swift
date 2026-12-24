@@ -63,11 +63,17 @@ nonisolated struct GameDefinition: Sendable, Identifiable, Hashable {
     let playset: Int
     /// The `Product Line` values of a TCGplayer CSV that belong to this game.
     let productLines: [String]
+    /// The part of a card's height, from its top, that shows its name; nil where the name is not at the top or too small to
+    /// tell a card by.
+    var titleStrip: Double?
     /// Deck formats, groups, default sections and card kinds (phase 3A); `DeckFormat.swift`.
     var deck: DeckDefinition = .none
 
     static func == (a: GameDefinition, b: GameDefinition) -> Bool { a.id == b.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
+
+    /// The width of a card's picture to its height.
+    var cardShape: Double { pictures == .ygoprodeck ? 59.0 / 86.0 : 63.0 / 88.0 }
 
     /// A product is a card when its type field is filled, or when it has both a `Number` and a `Rarity` and the Number is
     /// not a range (A7: a range with no type field is a sealed or bundle product).
@@ -125,7 +131,7 @@ nonisolated enum Games {
                            .flatMap { [$0, "Snow-Covered \($0)"] }.map(CardName.searchKey)),
                        basicTypeWords: ["Basic"], altArtBasicsAreNormal: false,
                        typeSuffixes: [], excludedSetPrefixes: ["Art Series:"], playset: 4,
-                       productLines: ["Magic", "Magic: The Gathering"], deck: GameDecks.magic),
+                       productLines: ["Magic", "Magic: The Gathering"], titleStrip: 0.115, deck: GameDecks.magic),
         GameDefinition(id: "yu-gi-oh", name: "Yu-Gi-Oh!", categoryID: 2,
                        typeField: "Card Type", textField: "Description", pictures: .ygoprodeck,
                        keptBrackets: ["Skill Card"], wholeNames: [],
