@@ -250,15 +250,15 @@ final class CatalogFlowTests: UITestCase {
         shot("18-after-reset")
     }
 
-    /// Task 4 fix 1: the selected sidebar row is on the accent fill with and without focus in the sidebar (the system's
+    /// Task 4 fix 1: the selected sidebar row is on its own fill with and without focus in the sidebar (the system's
     /// own selection is a grey pill while another control has focus).
-    func testTheSelectedSidebarRowIsAmberWithAndWithoutFocus() {
+    func testTheSelectedSidebarRowIsFilledWithAndWithoutFocus() {
         let app = launch(game: "riftbound")
         XCTAssertTrue(element(app, "card-cell-dockside lock up").waitForExistence(timeout: 20))
         element(app, "sidebar-all-cards").click()                // the sidebar has focus
-        assertAccentFill(app, row: "sidebar-all-cards")
+        assertSelectedFill(app, row: "sidebar-all-cards")
         searchField(app).click()                                 // focus moves to the search field
-        assertAccentFill(app, row: "sidebar-all-cards")
+        assertSelectedFill(app, row: "sidebar-all-cards")
         shot("19-sidebar-selection-search-focused")
     }
 

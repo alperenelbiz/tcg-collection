@@ -98,7 +98,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { rows.count == 1 }, "\(identifiers(app, Self.deckRowMatch))")
         let id = String(rows.firstMatch.identifier.dropFirst("sidebar-deck-".count))
         XCTAssertFalse(element(app, "sidebar-deck-missing-\(id)").exists, "a new deck shows a count")
-        assertAccentFill(app, row: "sidebar-deck-\(id)")
+        assertSelectedFill(app, row: "sidebar-deck-\(id)")
         shot("decks-03-new-deck-page")
         XCTAssertTrue(waitUntil { (try? self.storedDecks(game: "riftbound"))
                 == [StoredDeck(id: id, name: "Deck", format: "standard", active: false, cards: [])] },
@@ -371,7 +371,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(element(app, "collection-screen").waitForExistence(timeout: 10))
         XCTAssertFalse(element(app, "sidebar-deck-mg1").exists)
         XCTAssertTrue(waitUntil { (try? self.storedDecks(game: "magic-the-gathering")) == [] })
-        assertAccentFill(app, row: "sidebar-collection")
+        assertSelectedFill(app, row: "sidebar-collection")
         shot("decks-16-after-delete")
     }
 
@@ -677,7 +677,7 @@ final class DecksFlowTests: UITestCase {
         for step in steps {
             app.typeKey(.downArrow, modifierFlags: [])
             XCTAssertTrue(waitUntil { self.title.hasPrefix(step.title) }, "\(step.row): the window shows \(self.title)")
-            assertAccentFill(app, row: step.row)
+            assertSelectedFill(app, row: step.row)
         }
         shot("decks-27-arrow-down-to-all-cards")
         for step in steps.reversed().dropFirst() {

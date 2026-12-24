@@ -45,7 +45,7 @@ final class ListsFlowTests: UITestCase {
         XCTAssertTrue(element(app, "for-sale-minus-721334-Normal").isEnabled)
         XCTAssertTrue(element(app, "for-sale-sold-721334-Normal").isEnabled)
         XCTAssertTrue(element(app, "for-sale-sort").exists)
-        assertAccentFill(app, row: "sidebar-for-sale")
+        assertSelectedFill(app, row: "sidebar-for-sale")
         shot("lists-03-for-sale-one-cell")
         XCTAssertTrue(waitUntil { (try? self.storedForSale(game: "riftbound"))
                 == [StoredSale(productID: 721334, finish: "Normal", count: 2, name: "Dockside Lock-Up")] },
@@ -107,7 +107,7 @@ final class ListsFlowTests: UITestCase {
         let owned = element(app, "collection-cell-721334-Normal")
         XCTAssertTrue(owned.waitForExistence(timeout: 10))
         XCTAssertTrue(owned.label.hasPrefix("Dockside Lock-Up, ×1, Normal"), owned.label)
-        assertAccentFill(app, row: "sidebar-collection")
+        assertSelectedFill(app, row: "sidebar-collection")
         shot("lists-07-collection-after-sold")
     }
 
@@ -395,7 +395,7 @@ final class ListsFlowTests: UITestCase {
         XCTAssertTrue(element(app, "wanted-cell-minus-dockside lock up").isEnabled)
         XCTAssertTrue(waitUntil { app.windows.firstMatch.title.hasSuffix("2 copies · 1 card · $10.24") }, app.windows.firstMatch.title)
         XCTAssertTrue(element(app, "wanted-sort").exists)
-        assertAccentFill(app, row: "sidebar-wanted")
+        assertSelectedFill(app, row: "sidebar-wanted")
         shot("lists-20-wanted-one-card")
         XCTAssertTrue(waitUntil { (try? self.storedWanted(game: "riftbound"))
                 == [StoredWanted(cardKey: "dockside lock up", name: "Dockside Lock-Up", count: 2)] },
@@ -592,7 +592,7 @@ final class ListsFlowTests: UITestCase {
         element(app, "wanted-search-catalog").click()           // "Search a card"
         let rune = element(app, "card-cell-calm rune")
         XCTAssertTrue(rune.waitForExistence(timeout: 10))
-        assertAccentFill(app, row: "sidebar-all-cards")
+        assertSelectedFill(app, row: "sidebar-all-cards")
         openPage(rune)
         let plus = element(app, "wanted-plus")
         XCTAssertTrue(plus.waitForExistence(timeout: 10))
@@ -937,7 +937,7 @@ final class ListsFlowTests: UITestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 10), "All cards did not open on its gallery")
         XCTAssertFalse(page.exists, "All cards showed the page it kept")
         XCTAssertTrue(searchField(app).exists)
-        assertAccentFill(app, row: "sidebar-all-cards")
+        assertSelectedFill(app, row: "sidebar-all-cards")
         shot("lists-35-search-a-card-shows-the-gallery")
         element(app, "sidebar-wanted").click()
         XCTAssertTrue(search.waitForExistence(timeout: 10))
@@ -975,7 +975,7 @@ final class ListsFlowTests: UITestCase {
         apply.click()
         XCTAssertTrue(app.buttons["collection-cell-721334-Foil"].waitForExistence(timeout: 10), "the Collection did not show its list")
         XCTAssertFalse(page.exists, "the Collection showed the page it kept")
-        assertAccentFill(app, row: "sidebar-collection")
+        assertSelectedFill(app, row: "sidebar-collection")
         shot("lists-36-import-shows-the-collection")
     }
 

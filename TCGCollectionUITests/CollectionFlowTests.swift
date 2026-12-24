@@ -51,7 +51,7 @@ final class CollectionFlowTests: UITestCase {
         XCTAssertTrue(collection.descendants(matching: .staticText).matching(sentence).firstMatch.exists)
         XCTAssertFalse(element(app, "gallery").exists)
         XCTAssertTrue(waitUntilSynced(app))
-        assertAccentFill(app, row: "sidebar-collection")
+        assertSelectedFill(app, row: "sidebar-collection")
         shot("collection-03-empty-collection")
 
         element(app, "sidebar-all-cards").click()
@@ -60,11 +60,11 @@ final class CollectionFlowTests: UITestCase {
         element(app, "sidebar-collection").click()
         XCTAssertTrue(collection.waitForExistence(timeout: 10))
         XCTAssertFalse(element(app, "gallery").exists)
-        assertAccentFill(app, row: "sidebar-collection")
+        assertSelectedFill(app, row: "sidebar-collection")
         shot("collection-04-sidebar-collection-selected")
     }
 
-    /// Task 4 fix 1: the drawn accent fill sits on the list's own selection, so the arrow keys still move it and the
+    /// Task 4 fix 1: the drawn selection fill sits on the list's own selection, so the arrow keys still move it and the
     /// screen follows. The rows are Collection, Wanted, For Sale (phase 2C), Sets (phase 4A), All cards.
     func testTheArrowKeysMoveTheSidebarSelection() {
         let app = launch(game: "riftbound", extra: ["-screen", "collection"])
@@ -73,16 +73,16 @@ final class CollectionFlowTests: UITestCase {
         // Lists: Collection, Wanted, For Sale, Sets; then Catalog: All cards.
         app.typeKey(.downArrow, modifierFlags: [])
         XCTAssertTrue(element(app, "wanted-screen").waitForExistence(timeout: 10))
-        assertAccentFill(app, row: "sidebar-wanted")
+        assertSelectedFill(app, row: "sidebar-wanted")
         app.typeKey(.downArrow, modifierFlags: [])
         XCTAssertTrue(element(app, "for-sale-screen").waitForExistence(timeout: 10))
-        assertAccentFill(app, row: "sidebar-for-sale")
+        assertSelectedFill(app, row: "sidebar-for-sale")
         app.typeKey(.downArrow, modifierFlags: [])
         XCTAssertTrue(element(app, "sets-screen").waitForExistence(timeout: 10))
-        assertAccentFill(app, row: "sidebar-sets")
+        assertSelectedFill(app, row: "sidebar-sets")
         app.typeKey(.downArrow, modifierFlags: [])
         XCTAssertTrue(element(app, "card-cell-dockside lock up").waitForExistence(timeout: 10))
-        assertAccentFill(app, row: "sidebar-all-cards")
+        assertSelectedFill(app, row: "sidebar-all-cards")
         // VoiceOver reads the selection from the row (the static text inside it is never "selected").
         let row = app.outlineRows.containing(.any, identifier: "sidebar-all-cards").firstMatch
         XCTAssertTrue(row.exists && row.isSelected, "the All cards row is not the list's selection")
@@ -91,7 +91,7 @@ final class CollectionFlowTests: UITestCase {
         app.typeKey(.upArrow, modifierFlags: [])
         app.typeKey(.upArrow, modifierFlags: [])
         XCTAssertTrue(element(app, "collection-screen").waitForExistence(timeout: 10))
-        assertAccentFill(app, row: "sidebar-collection")
+        assertSelectedFill(app, row: "sidebar-collection")
         shot("collection-05-arrow-up-to-collection")
     }
 
@@ -179,7 +179,7 @@ final class CollectionFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { !self.element(app, "change-message").exists }, "the message stays")
         element(app, "collection-search-catalog").click()      // "Search a card" switches the sidebar to All cards
         XCTAssertTrue(element(app, "card-cell-dockside lock up").waitForExistence(timeout: 10))
-        assertAccentFill(app, row: "sidebar-all-cards")
+        assertSelectedFill(app, row: "sidebar-all-cards")
     }
 
     /// Five printings of the fixture catalog (three cards; a Riftbound playset is 3): the Filter menu's rarity, price and

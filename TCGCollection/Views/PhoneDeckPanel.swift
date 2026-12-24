@@ -67,7 +67,7 @@ struct DeckPageSummary: View {
     }
 }
 
-/// The page's main button: the accent, in the shape of the buttons beside it.
+/// The page's main button: inverted, in the shape of the buttons beside it.
 private struct AddCardsButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -75,7 +75,7 @@ private struct AddCardsButtonStyle: ButtonStyle {
             .foregroundStyle(Theme.ground)
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
-            .background(Theme.accent, in: Capsule())
+            .background(Theme.text, in: Capsule())
             .opacity(configuration.isPressed ? 0.6 : 1)
             .frame(minHeight: CountControl.height)
             .contentShape(Rectangle())

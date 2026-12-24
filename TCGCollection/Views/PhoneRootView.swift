@@ -295,7 +295,7 @@ private struct CollectionSwitch: View {
         }
         .pickerStyle(.segmented)
         .labelsHidden()
-        // Not the accent (the selected tab and a sheet's default button only), as the other segmented controls.
+        // Not the accent, as the other segmented controls.
         .tint(Theme.faint)
         .accessibilityIdentifier("collection-switch")
     }

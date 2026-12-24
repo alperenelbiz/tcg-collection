@@ -201,7 +201,7 @@ private struct PadKeyStyle: ButtonStyle {
             .minimumScaleFactor(0.6)
             .foregroundStyle(isMain ? Theme.ground : Theme.text)
             .frame(maxWidth: .infinity, minHeight: Theme.quickAddKeyHeight)
-            .background(isMain ? Theme.accent : Theme.raised, in: RoundedRectangle(cornerRadius: Theme.largePictureRadius))
+            .background(isMain ? Theme.text : Theme.raised, in: RoundedRectangle(cornerRadius: Theme.largePictureRadius))
             .opacity(isEnabled ? configuration.isPressed ? 0.6 : 1 : 0.4)
             .contentShape(RoundedRectangle(cornerRadius: Theme.largePictureRadius))
     }

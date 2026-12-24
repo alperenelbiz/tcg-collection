@@ -149,7 +149,7 @@ struct GameProfilesView: View {
             // segmented controls (not the accent).
             .tint(Theme.faint)
             #else
-            // Not the accent (the sidebar row and the default button only): as the import sheet's "Remove".
+            // Not the accent: as the import sheet's "Remove".
             .tint(Theme.raised)
             #endif
             .font(Theme.bodyFont)

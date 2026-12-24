@@ -377,9 +377,9 @@ import Testing
         content.cacheDisplay(in: content.bounds, to: picture)
         // Right of the title, in the row's middle.
         let color = try #require(picture.colorAt(x: picture.pixelsWide * 9 / 10, y: picture.pixelsHigh / 2)?.usingColorSpace(.sRGB))
-        let accent = try #require(NSColor(Theme.accent).usingColorSpace(.sRGB))
-        #expect(abs(color.redComponent - accent.redComponent) < 0.05 && abs(color.greenComponent - accent.greenComponent) < 0.05
-                && abs(color.blueComponent - accent.blueComponent) < 0.05 && color.alphaComponent == 1, "\(color)")
+        let fill = try #require(NSColor(Theme.raised).usingColorSpace(.sRGB))
+        #expect(abs(color.redComponent - fill.redComponent) < 0.05 && abs(color.greenComponent - fill.greenComponent) < 0.05
+                && abs(color.blueComponent - fill.blueComponent) < 0.05 && color.alphaComponent == 1, "\(color)")
     }
 }
 #endif

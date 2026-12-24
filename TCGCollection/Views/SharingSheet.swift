@@ -117,7 +117,7 @@ struct SharingSheet: View {
                minHeight: Theme.sharingSheetMinHeight, idealHeight: Theme.sharingSheetIdealHeight)
         #else
         .presentationDetents([.large])
-        // The accent is the default button's only (it draws its own fill): the plain buttons in `text`.
+        // Not the accent: the plain buttons in `text`.
         .tint(Theme.text)
         #endif
         .presentationBackground(Theme.ground)
@@ -147,7 +147,7 @@ struct SharingSheet: View {
                 Text("Buy more").tag(Bool?.some(false))
             }
             .pickerStyle(.segmented)
-            // Not the accent (the sidebar row and the default button only): the chosen segment is a grey fill, `faint`
+            // Not the accent: the chosen segment is a grey fill, `faint`
             // (white on it reads at 3:1; on `muted` at 2:1).
             .tint(Theme.faint)
             .labelsHidden()

@@ -399,7 +399,7 @@ struct CardPanel: View {
 }
 
 #if os(iOS)
-/// A symbol in a `raised` circle, a touch target: the sheet's Close and Undo. `isMain`: in the accent.
+/// A symbol in a `raised` circle, a touch target: the sheet's Close and Undo. `isMain`: the inverted one.
 struct RoundButtonStyle: ButtonStyle {
     var isMain = false
     @Environment(\.isEnabled) private var isEnabled
@@ -412,7 +412,7 @@ struct RoundButtonStyle: ButtonStyle {
             .foregroundStyle(isMain ? Theme.ground : isEnabled ? Theme.text : Theme.faint)
             .opacity(configuration.isPressed ? 0.6 : 1)
             .frame(width: target, height: target)
-            .background(isMain ? Theme.accent : Theme.raised, in: Circle())
+            .background(isMain ? Theme.text : Theme.raised, in: Circle())
             .contentShape(Circle())
     }
 }

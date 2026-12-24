@@ -396,19 +396,19 @@ class UITestCase: XCTestCase {
         return value.isEmpty ? shown.label : value
     }
 
-    /// Fails unless the sidebar row `identifier` is drawn on the accent fill (#F2B33D): the window's pixel 180 pt from its
-    /// left edge, in the row's middle, right of the row's title. The system's own selection there is grey without focus
-    /// and blue with a system accent of its own. Polls for 3 s, so a selection animation can end.
-    func assertAccentFill(_ app: XCUIApplication, row identifier: String, file: StaticString = #filePath, line: UInt = #line) {
+    /// Fails unless the sidebar row `identifier` is drawn on the selection's fill (`Theme.raised`, #3A3A3D): the window's
+    /// pixel 180 pt from its left edge, in the row's middle, right of the row's title. Polls for 3 s, so a selection
+    /// animation can end.
+    func assertSelectedFill(_ app: XCUIApplication, row identifier: String, file: StaticString = #filePath, line: UInt = #line) {
         let window = app.windows.firstMatch
         let row = element(app, identifier)
         var seen: (red: Double, green: Double, blue: Double)?
-        let amber = waitUntil(timeout: 3) {
+        let filled = waitUntil(timeout: 3) {
             seen = pixel(of: window, at: CGPoint(x: window.frame.minX + 180, y: row.frame.midY))
             guard let c = seen else { return false }
-            return c.red > 0.75 && c.green > 0.5 && c.green < 0.8 && c.blue < 0.35
+            return abs(c.red - 0x3A / 255.0) < 0.025 && abs(c.green - 0x3A / 255.0) < 0.025 && abs(c.blue - 0x3D / 255.0) < 0.025
         }
-        XCTAssertTrue(amber, "\(identifier) is not on the accent fill: \(seen.map { "\($0)" } ?? "no pixel")", file: file, line: line)
+        XCTAssertTrue(filled, "\(identifier) is not on the selection's fill: \(seen.map { "\($0)" } ?? "no pixel")", file: file, line: line)
     }
 
     /// The colour of one point (screen coordinates, as `XCUIElement.frame`) of a window picture, in sRGB.

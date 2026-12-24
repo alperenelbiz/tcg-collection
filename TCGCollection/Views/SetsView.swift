@@ -206,7 +206,7 @@ struct SetsView: View {
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
-                    // Not the accent (the sidebar row and a sheet's default button only), as the sharing sheet's choice.
+                    // Not the accent, as the sharing sheet's choice.
                     .tint(Theme.faint)
                     .fixedSize()
                     .accessibilityIdentifier("sets-scope")

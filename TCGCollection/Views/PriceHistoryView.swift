@@ -128,7 +128,7 @@ struct PriceHistoryView: View {
         }
         .labelsHidden()
         .controlSize(.small)
-        // Not the accent (the selection mark of the sidebar and a sheet's default button only).
+        // Not the accent: that is the keyboard focus only.
         .tint(Theme.faint)
         .fixedSize()
         .accessibilityIdentifier("price-history-finish")

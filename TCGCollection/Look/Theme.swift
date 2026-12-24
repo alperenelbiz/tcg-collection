@@ -1,37 +1,46 @@
 import SwiftUI
 
-/// The look ("The look, as rules", phase 2B plan): flat colours on a dark ground, card pictures as the lead, one warm
-/// accent, red only for risk. No gradient, no shadow at rest, no custom glass: the glass is the system's (toolbar,
+/// The look (the dark redesign spec, section 3): flat colours on a dark ground, card pictures as the lead, a blue accent
+/// for the keyboard focus, red only for risk. No gradient, no shadow at rest, no custom glass: the glass is the system's (toolbar,
 /// sidebar). Every view takes its colours, sizes and type from here; a view has no literal colour of its own.
 nonisolated enum Theme {
     // MARK: Colours
+    // Every text colour reads at 4.5:1 or more on every surface it stands on (`ThemeTests.everyTextReadsOnItsSurface`).
 
     /// Every content background: gallery, card page, sheets' content.
-    static let ground = Color(hex: "#0F0F10")
-    /// A hovered cell, a picture placeholder, a sheet row on hover.
-    static let surface = Color(hex: "#1A1A1B")
-    /// A pressed state, the count control's field.
-    static let raised = Color(hex: "#2A2A2B")
-    /// 1 px rules between groups; never a box around a card.
-    static let rule = Color(hex: "#232324")
-    /// Names, values.
+    static let ground = Color(hex: "#1B1B1C")
+    /// The Mac's sidebar.
+    static let sidebar = Color(hex: "#151516")
+    /// The card panel, the search pane, sheets; a hovered cell, a picture placeholder.
+    static let surface = Color(hex: "#222224")
+    /// Buttons, steppers, a pressed state, the selected sidebar row.
+    static let raised = Color(hex: "#3A3A3D")
+    /// Text fields.
+    static let field = Color(hex: "#111112")
+    /// A selected list row: its texts keep their colours on it.
+    static let selectedRow = Color(hex: "#303034")
+    /// Hairlines between rows and groups; never a box around a card.
+    static let rule = Color(hex: "#29292B")
+    /// Under a heading, around a field.
+    static let ruleStrong = Color(hex: "#3B3B3E")
+    /// Names that matter, numbers. The fill of a sheet's default button (its label in `ground`) and the selection ring.
     static let text = Color(hex: "#FFFFFF")
-    /// Counts, set · rarity · number lines, labels.
-    static let muted = Color(hex: "#B4B4B4")
-    /// Meta, placeholders, the status line.
-    static let faint = Color(hex: "#949494")
-    /// What is selected (the sidebar's row, a list's card) and the default button of a sheet. Nowhere else.
-    static let accent = Color(hex: "#F2B33D")
-    /// The fill of a selected list row: its texts keep their colours on it.
-    static let selectedRow = accent.opacity(0.18)
+    /// Card names in rows.
+    static let body = Color(hex: "#E6E6E6")
+    /// Labels, set · rarity · number lines.
+    static let muted = Color(hex: "#A5A5A8")
+    /// Counts and prices in rows, meta, placeholders, the status line. Not on `raised`.
+    static let faint = Color(hex: "#98989B")
+    /// The keyboard focus only (also the `AccentColor` asset).
+    static let accent = Color(hex: "#8FB8FF")
     /// Only on a fact at risk (a row the import would remove). Never on a normal row.
     static let risk = Color(hex: "#E5484D")
-    /// `risk` as small text on a `raised` or `surface` field, where `risk` itself reads at under 4.5:1.
-    static let riskText = Color(hex: "#FF8084")
+    /// "Missing", and `risk` as small text on a `raised` or `surface` field, where `risk` itself reads at under 4.5:1.
+    static let riskText = Color(hex: "#FF7D6E")
     /// The 1 pt outline of the message after a change: it may lie over a control of the same `raised` surface.
     static let messageOutline = faint.opacity(0.35)
     /// The round `+` on a picture under the pointer.
-    static let addButtonHover = Color(hex: "#444446")
+    static let addButtonHover = Color(hex: "#505054")
 
     // MARK: Sizes (points)
 
@@ -65,8 +74,8 @@ nonisolated enum Theme {
     static let largePictureRadius: CGFloat = 12
     /// Above and below a 1 px rule between groups.
     static let ruleSpacing: CGFloat = 14
-    /// The square a sidebar row's outline icon is fitted into.
-    static let sidebarIconSize: CGFloat = 16
+    /// The height of a gap between two groups of the sidebar's rows.
+    static let sidebarGap: CGFloat = 6
     /// The padding of a sheet's content.
     static let sheetPadding: CGFloat = 24
     /// The import sheet at its smallest, and the size it opens at.
@@ -243,26 +252,26 @@ nonisolated extension Color {
 }
 
 extension View {
-    /// The default button of a sheet (Return): a flat `accent` button with a `ground` label. The system's default button
-    /// draws a white label on the accent, which reads at under 2:1 on amber, and on macOS 27 it ignores a label colour.
+    /// The default button of a sheet (Return): a flat `text` button with a `ground` label. The system's default button
+    /// draws its own accent fill, and on macOS 27 it ignores a label colour.
     /// `onReturn` false: the look without the Return key, for a sheet whose text editor takes Return for a new line.
     func sheetDefaultButton(onReturn: Bool = true) -> some View {
         keyboardShortcut(onReturn ? .defaultAction : nil)
-            .buttonStyle(AccentButtonStyle())
+            .buttonStyle(DefaultButtonStyle())
     }
 }
 
-/// The system push button's size (24 pt high, 13 pt label, 12 pt sides, 6 pt corners), flat: `accent` fill, `ground`
+/// The system push button's size (24 pt high, 13 pt label, 12 pt sides, 6 pt corners), flat: `text` fill, `ground`
 /// label. Only for the default button of a sheet (`sheetDefaultButton`).
-private struct AccentButtonStyle: ButtonStyle {
+private struct DefaultButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        AccentButton(label: configuration.label, isPressed: configuration.isPressed)
+        DefaultButton(label: configuration.label, isPressed: configuration.isPressed)
     }
 }
 
-/// The states of `AccentButtonStyle`: hovered 0.9 and pressed 0.8 opacity of the fill; in an inactive window `raised` with
+/// The states of `DefaultButtonStyle`: hovered 0.9 and pressed 0.8 opacity of the fill; in an inactive window `raised` with
 /// a `muted` label, as a system default button loses its colour there; disabled at 0.4.
-private struct AccentButton: View {
+private struct DefaultButton: View {
     let label: ButtonStyleConfiguration.Label
     let isPressed: Bool
     @Environment(\.isEnabled) private var isEnabled
@@ -287,7 +296,7 @@ private struct AccentButton: View {
             .foregroundStyle(windowIsActive ? Theme.ground : Theme.muted)
             .padding(.horizontal, 12)
             .frame(minHeight: 24)
-            .background((windowIsActive ? Theme.accent : Theme.raised).opacity(isPressed ? 0.8 : hovering ? 0.9 : 1),
+            .background((windowIsActive ? Theme.text : Theme.raised).opacity(isPressed ? 0.8 : hovering ? 0.9 : 1),
                         in: Self.shape)
             .opacity(isEnabled ? 1 : 0.4)
             // Clicks, hover and the keyboard focus ring follow the rounded fill, not a rectangle around it.

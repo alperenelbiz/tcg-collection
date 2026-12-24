@@ -19,7 +19,7 @@ struct QuickAddButton: View {
                 .foregroundStyle(isActive ? Theme.ground : Theme.text)
         }
         .buttonStyle(.glassProminent)
-        .tint(Theme.accent)
+        .tint(Theme.text)
         .help("Quick Add")
         .accessibilityIdentifier("quick-add-open")
     }

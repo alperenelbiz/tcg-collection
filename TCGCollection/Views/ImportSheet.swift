@@ -64,7 +64,7 @@ struct ImportSheet: View {
         #else
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .presentationDetents([.large])
-        // The accent is the default button's only (it draws its own fill): the plain buttons in `text`.
+        // Not the accent: the plain buttons in `text`.
         .tint(Theme.text)
         #endif
         .presentationBackground(Theme.ground)
@@ -199,7 +199,7 @@ struct ImportSheet: View {
             #if os(macOS)
                 .toggleStyle(.checkbox)
             #endif
-                // Not the accent (it is for the sidebar and the default button only) and not red (the count is the row's
+                // Not the accent and not red (the count is the row's
                 // one red mark): the check itself says "Remove".
                 .tint(Theme.raised)
                 .font(Theme.bodyFont)
