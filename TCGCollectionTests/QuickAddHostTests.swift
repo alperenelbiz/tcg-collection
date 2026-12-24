@@ -80,6 +80,21 @@ import Testing
         }
     }
 
+    /// The hint stands only beside a whole text. The widths are the field's room for text in a panel of 260 and 304 pt.
+    @Test(arguments: [(168.0, "11", true), (212.0, "11", true), (168.0, "dockside lock-up", false),
+                      (212.0, "dockside lock-up", false)])
+    func theReturnHint(_ width: Double, _ text: String, _ shown: Bool) throws {
+        let view = NSHostingView(rootView: QuickAddReturnHint(text: text).frame(width: width, height: 40))
+        view.frame = CGRect(x: 0, y: 0, width: width, height: 40)
+        view.layoutSubtreeIfNeeded()
+        let image = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: image)
+        let drawn = (0..<image.pixelsWide).contains { x in
+            (0..<image.pixelsHigh).contains { y in (image.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.1 }
+        }
+        #expect(drawn == shown)
+    }
+
     private func soon(_ condition: () -> Bool) async -> Bool {
         for _ in 0..<60 {
             if condition() { return true }
@@ -139,8 +154,10 @@ import Testing
         model.textUndo.mainWindowIsKey = true
         model.textUndo.canUndo = true
         #expect(model.undoTarget == .library)
+        #expect(!QuickAddPanel.saysReturnAdds(model.quickAdd), "nothing is typed")
         await host.type("63", enter: false)
         try await Task.sleep(for: .milliseconds(500))
+        #expect(QuickAddPanel.saysReturnAdds(model.quickAdd))
         host.picture("mac-2-added")
         #expect(host.window.frame.width == 900, "the window grew")
     }
@@ -153,7 +170,11 @@ import Testing
         #expect(await soon { host.isTyping })
         model.quickAdd.choose(set: 24815)
         await model.quickAdd.waitForAnswer()
-        await host.type("1")
+        await host.type("1", enter: false)
+        await model.quickAdd.waitForAnswer()
+        #expect(!QuickAddPanel.saysReturnAdds(model.quickAdd), "Enter would only go into the matches")
+        await host.enter()
+        #expect(QuickAddPanel.saysReturnAdds(model.quickAdd))
         #expect(owned(model).isEmpty)
         #expect(model.quickAdd.chosen == 719834 || model.quickAdd.chosen == 719835)
         let first = model.quickAdd.chosen

@@ -108,6 +108,11 @@ struct FieldButtonStyle: ButtonStyle {
     var font = Theme.bodyFont
     /// The field takes the width it is given (the card panel's two buttons share a row).
     var fills = false
+    var fill = Theme.raised
+    var radius = Theme.pictureRadius
+    var padding: CGFloat = 10
+    /// The Mac's height; the iPhone's is the touch target.
+    var height = CountControl.height
     @Environment(\.isEnabled) private var isEnabled
     #if os(iOS)
     @Environment(\.touchTarget) private var target
@@ -118,15 +123,15 @@ struct FieldButtonStyle: ButtonStyle {
             .font(font)
             .foregroundStyle(isEnabled ? Theme.text : Theme.faint)
             .opacity(configuration.isPressed ? 0.6 : 1)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, padding)
             .frame(maxWidth: fills ? .infinity : nil)
             #if os(iOS)
             // At least a touch target; a label that wraps makes it taller.
             .frame(minHeight: target)
             #else
-            .frame(height: CountControl.height)
+            .frame(height: height)
             #endif
-            .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.pictureRadius))
-            .contentShape(RoundedRectangle(cornerRadius: Theme.pictureRadius))
+            .background(fill, in: RoundedRectangle(cornerRadius: radius))
+            .contentShape(RoundedRectangle(cornerRadius: radius))
     }
 }

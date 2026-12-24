@@ -47,7 +47,7 @@ struct SeveralCardsPanel: View {
                                 .accessibilityIdentifier("several-deck")
                         }
                         Button { model.change(.remove, entries, game: game) } label: {
-                            label("Remove from collection").foregroundStyle(locked == nil ? Theme.risk : Theme.faint)
+                            label("Remove from collection").foregroundStyle(locked == nil ? Theme.riskText : Theme.faint)
                         }
                         .padding(.top, Theme.tableRowSpacing)
                         .accessibilityIdentifier("several-remove")

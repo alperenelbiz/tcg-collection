@@ -34,12 +34,12 @@ nonisolated enum Theme {
     static let faint = Color(hex: "#98989B")
     /// The keyboard focus only (also the `AccentColor` asset).
     static let accent = Color(hex: "#8FB8FF")
-    /// Only on a fact at risk (a row the import would remove). Never on a normal row.
-    static let risk = Color(hex: "#E5484D")
-    /// "Missing", and `risk` as small text on a `raised` or `surface` field, where `risk` itself reads at under 4.5:1.
+    /// Only on a fact at risk: "missing", a row the import would remove, "Remove from collection". Never on a normal row.
     static let riskText = Color(hex: "#FF7D6E")
     /// The 1 pt outline of the message after a change: it may lie over a control of the same `raised` surface.
     static let messageOutline = faint.opacity(0.35)
+    /// The 1 pt edge of a card without its picture: with its `raised` fill it is seen on every surface, `raised` too.
+    static let pictureEdge = faint.opacity(0.35)
     /// The round `+` on a picture under the pointer.
     static let addButtonHover = Color(hex: "#505054")
 
@@ -208,14 +208,33 @@ nonisolated enum Theme {
     #else
     static let panelPictureWidth: CGFloat = 168
     #endif
-    /// Quick Add: a small picture, a set's row, the Mac's field, a key of the iPhone's pad.
-    static let quickAddPictureWidth: CGFloat = 34
+    /// Quick Add: a small picture, a set's row, a key of the iPhone's pad. The Mac's panel: its sides and the gap between
+    /// its parts, the set and finish buttons, the number field, the found card's picture and the steppers.
     #if os(iOS)
+    static let quickAddPictureWidth: CGFloat = 34
     static let quickAddSetRow: CGFloat = 44
     static let quickAddKeyHeight: CGFloat = 52
     #else
+    static let quickAddPictureWidth: CGFloat = 32
     static let quickAddSetRow: CGFloat = 26
-    static let quickAddFieldHeight: CGFloat = 36
+    static let quickAddMargin: CGFloat = 16
+    static let quickAddSpacing: CGFloat = 12
+    static let quickAddRadius: CGFloat = 8
+    static let quickAddChoiceHeight: CGFloat = 32
+    /// The set button beside the finish; with less than this left for it, the finish goes under it.
+    static let quickAddSetMinWidth: CGFloat = 120
+    static let quickAddFieldHeight: CGFloat = 52
+    static let quickAddFieldFont = Font.system(size: 26, weight: .semibold)
+    static let quickAddFoundWidth: CGFloat = 72
+    static let quickAddStepWidth: CGFloat = 30
+    static let quickAddStepHeight: CGFloat = 28
+    /// Inside the field before the text, the least room between the text and its hint, and the `return` button while off.
+    static let quickAddFieldInset: CGFloat = 14
+    static let quickAddHintGap: CGFloat = 12
+    static let quickAddOffOpacity: Double = 0.5
+    /// Inside a found card's block, and above and below an added card's row.
+    static let quickAddCardPadding: CGFloat = 10
+    static let quickAddRowPadding: CGFloat = 5
     #endif
     static let chartLineWidth: CGFloat = 2
     static let chartDot: CGFloat = 6

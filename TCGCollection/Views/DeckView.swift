@@ -1035,7 +1035,7 @@ struct DeckListRow: View {
     private var count: some View {
         let copies = Text("×\(line.card.count)").foregroundStyle(Theme.muted)
         let text = line.missing > 0 && !line.isBasic
-            ? Text("\(copies)\(Text(" · \(line.missing) missing").foregroundStyle(Theme.risk))") : copies
+            ? Text("\(copies)\(Text(" · \(line.missing) missing").foregroundStyle(Theme.riskText))") : copies
         return text
             .font(Theme.bodyFont)
             .monospacedDigit()

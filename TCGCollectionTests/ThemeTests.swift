@@ -48,11 +48,11 @@ struct ThemeTests {
         #expect(Theme.text == Color(hex: "#FFFFFF")); #expect(Theme.body == Color(hex: "#E6E6E6"))
         #expect(Theme.muted == Color(hex: "#A5A5A8")); #expect(Theme.faint == Color(hex: "#98989B"))
         #expect(Theme.accent == Color(hex: "#8FB8FF"))
-        #expect(Theme.risk == Color(hex: "#E5484D")); #expect(Theme.riskText == Color(hex: "#FF7D6E"))
+        #expect(Theme.riskText == Color(hex: "#FF7D6E"))
         #expect(Theme.ground != Theme.surface)                                  // Color equality compares values
         #expect(Theme.cellMinWidth == 150); #expect(Theme.rowGap == 18)
         #expect(Theme.pictureRadius == 6); #expect(Theme.largePictureRadius == 12)
-        #expect(Theme.ruleSpacing == 14);
+        #expect(Theme.ruleSpacing == 14)
         #expect(Theme.pageTitleFont == .system(size: 22, weight: .semibold))
         #if os(macOS)
         // The iPhone's values of these tokens: `thePhoneSizes` (phase 6A).
