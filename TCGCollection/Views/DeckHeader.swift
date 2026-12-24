@@ -11,20 +11,15 @@ struct DeckHeader: View {
     let cover: ProductRecord?
     @Binding var focus: DeckFocus?
 
-    /// The art's part of the header, and the part the texts have beside it: their end lies on the art's faded side.
-    private static let artPart: CGFloat = 0.6
-    private static let textPart: CGFloat = 0.56
-    /// The window's buttons and the sidebar's stand at the left end while the sidebar is hidden.
-    private static let windowButtonsWidth: CGFloat = 150
-
+    @Environment(AppModel.self) private var model
     @State private var factsWidth: CGFloat = 0
 
     var body: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
-            let leading = max(Theme.deckMargin, Self.windowButtonsWidth - geometry.frame(in: .global).minX)
+            let leading = max(Theme.deckMargin, Theme.windowButtonsWidth - geometry.frame(in: .global).minX)
             let room = width - leading - Theme.deckMargin
-            let besideArt = width * Self.textPart - leading
+            let besideArt = width * Theme.deckHeaderTextPart - leading
             let showsArt = cover != nil && factsWidth <= besideArt
             VStack(alignment: .leading, spacing: 0) {
                 Text(name)
@@ -40,15 +35,17 @@ struct DeckHeader: View {
                     DeckFacts(format: format, summary: summary, focus: $focus)
                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { factsWidth = $0 }
                         // One line or two, about the same middle.
-                        .frame(maxWidth: max(room, 0), minHeight: 44, alignment: .leading)
+                        .frame(maxWidth: max(room, 0), minHeight: Theme.deckFactsHeight, alignment: .leading)
                 }
             }
             .padding(.leading, leading)
-            .padding(.top, 16)
+            .padding(.top, Theme.deckHeaderTop)
             .frame(width: width, height: Theme.deckHeaderHeight, alignment: .topLeading)
             .background(alignment: .trailing) {
                 if showsArt, let cover {
-                    CoverArt(product: cover, band: CGSize(width: width * Self.artPart, height: Theme.deckHeaderHeight))
+                    CoverArt(product: cover, band: CGSize(width: width * Theme.deckHeaderArtPart, height: Theme.deckHeaderHeight))
+                        // Else the art of the deck before stands behind this one's name until its own is loaded.
+                        .id(CardImage.url(for: cover, model: model))
                 }
             }
         }
@@ -76,9 +73,9 @@ private struct DeckFacts: View {
     var body: some View {
         // Closer together, then on two lines, before anything is cut.
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 22) { facts(spacing: 22) }
-            HStack(spacing: 10) { facts(spacing: 10) }
-            FlowLayout(spacing: 10, lineSpacing: 0) { facts(spacing: 10) }
+            HStack(spacing: Theme.deckFactSpacing) { facts(spacing: Theme.deckFactSpacing) }
+            HStack(spacing: Theme.deckFactNarrowSpacing) { facts(spacing: Theme.deckFactNarrowSpacing) }
+            FlowLayout(spacing: Theme.deckFactNarrowSpacing, lineSpacing: 0) { facts(spacing: Theme.deckFactNarrowSpacing) }
         }
         .font(Theme.bodyFont)
         .monospacedDigit()
@@ -125,16 +122,15 @@ private struct DeckFacts: View {
         let isOn = summary.valid(focus) == .missing
         return Button { focus = isOn ? nil : .missing } label: {
             missingText
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
+                .padding(Theme.deckFactPadding)
                 .background(isOn ? Theme.raised : .clear, in: RoundedRectangle(cornerRadius: Theme.pictureRadius))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .fixedSize()
         // The fill reaches past the text, which stands where the other facts do.
-        .padding(.horizontal, -6)
-        .padding(.vertical, -2)
+        .padding(.horizontal, -Theme.deckFactPadding.leading)
+        .padding(.vertical, -Theme.deckFactPadding.top)
         .help(isOn ? "Show all cards alike" : "Fade the other cards")
         .accessibilityLabel(summary.missingText ?? "")
         .accessibilityHint(isOn ? "Shows all cards alike" : "Fades the other cards")

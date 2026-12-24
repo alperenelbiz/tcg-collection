@@ -125,6 +125,20 @@ import Testing
         #expect(await soon { state.path.count == 1 }, "Return opened nothing")
     }
 
+    /// Return with Shift or Command does nothing.
+    @Test(arguments: [NSEvent.ModifierFlags.shift, .command]) func returnWithAModifier(_ modifiers: NSEvent.ModifierFlags) async throws {
+        let (model, state, host) = try await collection(.rows, inspector: true)
+        defer { host.window.close() }
+        try await click(row: 1, host)
+        await host.press("\r", code: 36, modifiers: modifiers)
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(state.path.isEmpty)
+        #expect(state.selectedKey == Self.foil && state.picks.isEmpty)
+        #expect(counts(model) == [3, 1, 2, 1])
+        await host.down()
+        #expect(state.selectedKey == Self.normal, "the table lost the keys")
+    }
+
     /// `-` to 0 takes the row away; the card stays selected, `+` brings it back, and the arrows go on from its place.
     @Test func aRowThatIsGone() async throws {
         let (model, state, host) = try await collection(.rows)

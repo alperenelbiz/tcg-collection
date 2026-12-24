@@ -92,6 +92,20 @@ struct DeckPilesTests {
         #expect(piles([heading("a", 3)]).next(from: 1, .right) == 1)
     }
 
+    /// A card without a printing cannot be selected: the nearest one that can, in the same column.
+    @Test func theArrowsPassOverCardsWithoutAPrinting() {
+        let layout = piles([heading("a", 5), heading("b", 3), heading("c", 1), heading("d", 1)], width: 300)
+        #expect(layout.next(from: 0, .right) { $0 != 5 } == 6)
+        #expect(layout.next(from: 1, .right) { $0 < 5 || $0 == 8 } == 8)
+        #expect(layout.next(from: 0, .down) { $0 != 1 } == 2 && layout.next(from: 2, .up) { $0 != 1 } == 0)
+        #expect(layout.next(from: 5, .left) { $0 > 4 } == 9)
+        #expect(layout.next(from: 0, .right) { $0 < 5 } == 0 && layout.next(from: 0, .down) { $0 == 0 } == 0)
+        // A column with none is passed over.
+        let three = piles([heading("a", 2), heading("b", 2), heading("c", 2)])
+        #expect(three.next(from: 0, .right) { !(2...3).contains($0) } == 4)
+        #expect(three.next(from: 4, .left) { !(2...3).contains($0) } == 0)
+    }
+
     // MARK: The grid
 
     private let field = CardKind(group: "Battlefields", flags: [CardKind.battlefield])
@@ -136,6 +150,10 @@ struct DeckPilesTests {
         #expect(layout.next(from: 4, .down) == 10 && layout.next(from: 10, .up) == 4)
         #expect(layout.next(from: 13, .down) == 16, "the last of a shorter row")
         #expect(layout.next(from: 16, .down) == 19 && layout.next(from: 19, .down) == 19)
+        // Past a card without a printing: the nearest other one of the row, and a row without any.
+        #expect(layout.next(from: 1, .down) { $0 != 6 } == 5 && layout.next(from: 2, .right) { $0 != 3 } == 4)
+        #expect(layout.next(from: 13, .down) { !(14...16).contains($0) } == 20)
+        #expect(layout.next(from: 5, .up) { $0 > 4 } == 5)
     }
 
     @Test func headingsStandBesideEachOtherWhereTheyFit() {

@@ -5,16 +5,29 @@ import SwiftUI
 struct SelectableCell<Content: View>: View {
     let selection: CardSelection
     /// The list's selected card.
-    @Binding var selected: CardSelection?
+    private let selected: CardSelection?
+    /// Not the binding itself: a `Binding(get:set:)` counts as changed at every update, and drew every row of a deck again.
+    private let select: (CardSelection?) -> Void
     /// Where several cards can be selected (the Mac's Collection): what a click with these modifiers does to them. It does
     /// the whole selecting for `.toggle` and `.range`, and is told of a plain click after it.
     var pick: ((CardPick) -> Void)?
     /// Selected among several; nil: when its id is the single selection's.
     var isPicked: Bool?
-    @ViewBuilder let content: Content
+    let content: Content
+
+    init(selection: CardSelection, selected: Binding<CardSelection?>, pick: ((CardPick) -> Void)? = nil, isPicked: Bool? = nil,
+         @ViewBuilder content: () -> Content) {
+        self.selection = selection
+        self.selected = selected.wrappedValue
+        select = { selected.wrappedValue = $0 }
+        self.pick = pick
+        self.isPicked = isPicked
+        self.content = content()
+    }
 
     #if os(macOS)
-    @Environment(\.openCardPage) private var openCardPage
+    // Its page is opened through these too: with the environment's `openCardPage`, a closure, every cell drew again at every
+    // arrow key.
     @Environment(\.galleryKeys) private var keys
     @Environment(AppModel.self) private var model
     #endif
@@ -24,7 +37,7 @@ struct SelectableCell<Content: View>: View {
     var body: some View {
         let isSelected = isPicked ?? (selected?.id == selection.id)
         #if os(iOS)
-        Button { selected = pressed } label: { content }
+        Button { select(pressed) } label: { content }
             .buttonStyle(.plain)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
         #else
@@ -44,7 +57,7 @@ struct SelectableCell<Content: View>: View {
                 openPage(pressed.page, NSApp.currentEvent?.modifierFlags ?? [])
             })
             .accessibilityAddTraits(isSelected ? .isSelected : [])
-            .accessibilityAction(named: "Card page") { openCardPage(pressed.page) }
+            .accessibilityAction(named: "Card page") { keys?.openPage(pressed.page) }
         #endif
     }
 
@@ -55,13 +68,13 @@ struct SelectableCell<Content: View>: View {
         } else if let pick, modifiers.contains(.command) {
             pick(.toggle)
         } else {
-            selected = pressed
+            select(pressed)
             pick?(.only)
         }
     }
 
     private func openPage(_ page: CardPage, _ modifiers: NSEvent.ModifierFlags) {
-        if pick == nil || modifiers.isDisjoint(with: [.shift, .command]) { openCardPage(page) }
+        if pick == nil || modifiers.isDisjoint(with: [.shift, .command]) { keys?.openPage(page) }
     }
     #endif
 }
@@ -73,6 +86,8 @@ enum CardPick { case only, toggle, range }
 /// What a gallery and the cells and grids inside it tell each other for the keyboard.
 final class GalleryKeys {
     fileprivate(set) var takeFocus: () -> Void = {}
+    /// The stack's `openCardPage`.
+    fileprivate(set) var openPage: @MainActor (CardPage) -> Void = { _ in }
     /// How many columns the grids have now (`GalleryGrid`).
     var columns = 1
 }
@@ -107,11 +122,12 @@ extension View {
     /// `groups`: the sizes of the grids of a page that has several; `columns`: 1 for rows, nil for a grid's own number.
     /// Where several cards can be selected: `extend` takes the range to a cell (Shift with an arrow), and `changeAll` changes
     /// the owned copies of all of them, false when there are not several.
-    /// `next`: the arrows' own way through a page that is no grid of equal cells, by the cells' places in `cells`.
+    /// `next`: the arrows' own way through a page that is no grid of equal cells, by the cells' places in `cells`; its last
+    /// argument says which cells can be selected.
     /// `selection` is nil for a cell that cannot be selected (still pending): the arrows pass over it.
     func followsSelection<Cell: Identifiable>(
         _ cells: [Cell], groups: [Int]? = nil, columns: Int? = nil, selected: Binding<CardSelection?>, changesOwned: Bool = true,
-        opensPage: Bool = true, next: ((Int, GridMove.Direction) -> Int)? = nil,
+        opensPage: Bool = true, next: ((Int, GridMove.Direction, (Int) -> Bool) -> Int)? = nil,
         extend: ((Cell) -> Void)? = nil, changeAll: ((Int) -> Bool)? = nil, selection: @escaping (Cell) -> CardSelection?
     ) -> some View {
         let now = SelectedCell(cells, selected: selected.wrappedValue, selection: selection)
@@ -153,7 +169,7 @@ private struct ListKeys<Cell: Identifiable>: ViewModifier {
     @Binding var selected: CardSelection?
     let changesOwned: Bool
     let opensPage: Bool
-    let next: ((Int, GridMove.Direction) -> Int)?
+    let next: ((Int, GridMove.Direction, (Int) -> Bool) -> Int)?
     let extend: ((Cell) -> Void)?
     let changeAll: ((Int) -> Bool)?
     let selection: (Cell) -> CardSelection?
@@ -173,7 +189,7 @@ private struct ListKeys<Cell: Identifiable>: ViewModifier {
     @Binding var selected: CardSelection?
     let changesOwned: Bool
     let opensPage: Bool
-    let next: ((Int, GridMove.Direction) -> Int)?
+    let next: ((Int, GridMove.Direction, (Int) -> Bool) -> Int)?
     let extend: ((Cell) -> Void)?
     let changeAll: ((Int) -> Bool)?
     let selection: (Cell) -> CardSelection?
@@ -192,6 +208,7 @@ private struct ListKeys<Cell: Identifiable>: ViewModifier {
     @State private var place = 0
 
     func body(content: Content) -> some View {
+        let _ = (keys.openPage = openCardPage)
         ScrollViewReader { reader in
             content
                 .environment(\.galleryKeys, keys)
@@ -238,7 +255,7 @@ private struct ListKeys<Cell: Identifiable>: ViewModifier {
         guard !cells.isEmpty else { return .ignored }
         let columns = columns ?? keys.columns, groups = groups ?? [cells.count], from = now.index
         func step(_ from: Int?) -> Int? {
-            if let from, let arrow = self.next { return arrow(from, direction) }
+            if let from, let arrow = self.next { return arrow(from, direction) { selection(cells[$0]) != nil } }
             return GridMove.index(from: from, groups: groups, columns: columns, direction)
         }
         var next = from == nil && selected != nil ? GridMove.index(fromLost: place, count: cells.count, direction) : step(from)

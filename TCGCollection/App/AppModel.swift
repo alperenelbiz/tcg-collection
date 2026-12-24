@@ -196,6 +196,7 @@ final class AppModel {
             defaults.set(screen.storedValue, forKey: Self.screenKey)
             guard screen != oldValue else { return }
             if cardSheet != nil { cardSheet = nil }
+            panelOpener = nil
             // A deck always opens without its card search.
             deckSearch.hide()
         }
@@ -537,7 +538,7 @@ final class AppModel {
             }
         }
     }
-    /// The card whose press opened the panel, until the panel closes.
+    /// The card whose press opened the panel, until the panel closes or another screen shows.
     @ObservationIgnored var panelOpener: CardSelection?
     #if os(macOS)
     /// What a second click there would do, until the next first click (`CardPanelEvents`).

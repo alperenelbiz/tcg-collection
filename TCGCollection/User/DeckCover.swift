@@ -6,8 +6,6 @@ nonisolated enum DeckCover {
     private static let leads = ["commander", "legend", "champion", "legends"]
     /// Cut off the art's sides, so that no frame edge stands in the band.
     private static let sideInset: CGFloat = 0.03
-    /// Width to height.
-    private static let cardShape: CGFloat = 63.0 / 88.0
 
     /// The first card with a printing in the first of `leads` that has one; else the deck's dearest card. Without any
     /// price the deck's first card.
@@ -46,7 +44,7 @@ nonisolated enum DeckCover {
 
     /// The whole card's frame in a band's space, so that the art's width fills the band and its faces are in it.
     static func card(game: String, band: CGSize) -> CGRect {
-        let art = art(game: game).insetBy(dx: sideInset, dy: 0), width = band.width / art.width, height = width / cardShape
+        let art = art(game: game).insetBy(dx: sideInset, dy: 0), width = band.width / art.width, height = width / CGFloat((Games.game(game) ?? Games.all[0]).cardShape)
         let top = max(art.minY * height, min(faces(game: game) * height - band.height / 2, art.maxY * height - band.height))
         return CGRect(x: -art.minX * width, y: -top, width: width, height: height)
     }

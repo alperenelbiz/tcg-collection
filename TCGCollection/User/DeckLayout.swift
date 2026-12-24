@@ -95,6 +95,41 @@ nonisolated enum DeckLayout {
         return fill(low)
     }
 
+    /// The card an arrow key goes to from `shown[index]` (`DeckArrange.shown`): up and down in the list's order, left and right
+    /// to the nearest row of the column beside it. The same card at an edge. Only to a card that `canSelect`.
+    static func next(from index: Int, _ direction: GridMove.Direction, shown: [DeckLine], runs: [[DeckRun]],
+                     canSelect: (Int) -> Bool = { _ in true }) -> Int {
+        switch direction {
+        case .up: return shown[..<index].indices.last(where: canSelect) ?? index
+        case .down: return shown[(index + 1)...].indices.first(where: canSelect) ?? index
+        case .left, .right: break
+        }
+        let places = Dictionary(shown.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var from: (column: Int, y: CGFloat)?
+        let columns = runs.enumerated().map { column, runs in
+            var y: CGFloat = 0, cards: [(card: Int, y: CGFloat)] = []
+            for run in runs {
+                // Folded away, the selected card counts as its heading.
+                if run.lines.isEmpty, run.heading.lines.contains(where: { $0.id == shown[index].id }) {
+                    from = (column, y + (Theme.deckHeadingHeight - Theme.deckRowHeight) / 2)
+                }
+                y += Theme.deckHeadingHeight
+                for line in run.heading.lines[run.lines] {
+                    if let card = places[line.id] {
+                        if card == index { from = (column, y) }
+                        cards.append((card, y))
+                    }
+                    y += Theme.deckRowHeight
+                }
+                y += Theme.deckHeadingGap
+            }
+            return cards.filter { canSelect($0.card) }
+        }
+        guard let from else { return index }
+        let onward = direction == .left ? Array(columns[..<from.column].reversed()) : Array(columns[(from.column + 1)...])
+        return onward.first { !$0.isEmpty }?.min { abs($0.y - from.y) < abs($1.y - from.y) }?.card ?? index
+    }
+
     /// How many of the `left` rows of a heading of `lines` go into a column with room for `room`; nil: none may.
     private static func rows(_ left: Int, of lines: Int, room: Int, fits: Bool) -> Int? {
         guard fits else { return nil }

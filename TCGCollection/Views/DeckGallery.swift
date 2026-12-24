@@ -18,15 +18,15 @@ struct DeckGallery: View {
             let width = geometry.size.width - 2 * Theme.deckMargin
             if let strip = game.titleStrip {
                 let layout = DeckPiles.columns(headings, width: width, shape: game.cardShape, strip: strip)
-                page(next: layout.next) { piles(layout) }
+                page(next: layout.next(from:_:canSelect:)) { piles(layout) }
             } else {
                 let layout = DeckGrid.layout(headings, width: width, shape: game.cardShape)
-                page(next: layout.next) { grid(layout) }
+                page(next: layout.next(from:_:canSelect:)) { grid(layout) }
             }
         }
     }
 
-    private func page(next: @escaping (Int, GridMove.Direction) -> Int, @ViewBuilder _ cards: () -> some View) -> some View {
+    private func page(next: @escaping (Int, GridMove.Direction, (Int) -> Bool) -> Int, @ViewBuilder _ cards: () -> some View) -> some View {
         ScrollView {
             cards()
                 .padding(.leading, Theme.deckMargin)

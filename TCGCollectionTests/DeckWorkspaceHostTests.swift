@@ -234,7 +234,11 @@ import Testing
         let page = try await page()
         defer { page.host.window.close() }
         let host = page.host, model = page.model
-        let whole = try missing(host)
+        try model.prices.replace("riftbound", with: GamePrices(day: "2026-12-01", finishes: ["Normal"], rows: [
+            721337: [0: Price(market: 1250, low: nil, mid: nil, high: nil)],
+        ]), paths: model.paths)
+        try await Task.sleep(for: .milliseconds(500))
+        let whole = try missing(host), facts = try #require(host.frame("deck-summary"))
         if !search { model.deckSearch.hide() }
         host.window.setFrame(CGRect(x: -3000, y: -3000, width: 660, height: 450), display: true)
         try await Task.sleep(for: .seconds(1))
@@ -243,6 +247,18 @@ import Testing
         #expect(model.deckSearch.isShown == search)
         let fact = try missing(host)
         #expect(abs(fact.width - whole.width) < 1 && fact.maxX < 660 - 20, "\(fact), whole \(whole)")
+        // The format, the count and the price, as wide as in the wide page, left of the missing ones or above them.
+        let narrow = try #require(host.frame("deck-summary"))
+        #expect(abs(narrow.width - facts.width) <= 24, "\(narrow), whole \(facts)")
+        #expect(narrow.minX >= 0 && narrow.maxX <= 660 - 24)
+        let summary = try #require(host.accessible("deck-summary"))
+        let label = try #require(summary.value(forKey: "accessibilityLabel") as? String)
+        #expect(label.contains("2 cards") && label.contains("$2,500.00"), "\(label)")
+        // The format is the first of them, the price the last.
+        let start = CGRect(x: narrow.minX, y: narrow.minY, width: 24, height: narrow.height)
+        #expect(host.ink(start, NSColor(Theme.muted)) != nil, "no format")
+        let end = CGRect(x: narrow.maxX - 24, y: narrow.minY, width: 24, height: narrow.height)
+        #expect(host.ink(end, NSColor(Theme.text)) != nil, "no price")
         // "…", then the panel's button at the right margin.
         #expect(host.ink(CGRect(x: 660 - 24 - 58, y: Self.toolsY - 13, width: 26, height: 26)) != nil, "no \"…\"")
         #expect(!model.inspectorOpen)
@@ -324,6 +340,27 @@ import Testing
         #expect(page.state.selected?.id == "calm rune|runes")
         await page.host.press(String(UnicodeScalar(NSUpArrowFunctionKey)!), code: 126)
         #expect(page.state.selected?.id == "\(Self.kaisa)|main")
+    }
+
+    /// In a wide page the units and the gear stand in the first column, the runes in the second.
+    @Test func leftAndRightGoAcrossTheColumns() async throws {
+        let page = try await list()
+        defer { page.host.window.close() }
+        page.host.window.setFrame(CGRect(x: -3000, y: -3000, width: 900, height: 600), display: true)
+        try await Task.sleep(for: .milliseconds(600))
+        page.host.look("list-columns")
+        await page.host.click(100, Self.rowY(0) - 20)
+        try #require(page.state.selected?.id == "\(Self.kaisa)|main", "the click hit \(page.state.selected?.id ?? "nothing")")
+        page.model.closePanel()
+        try await Task.sleep(for: .milliseconds(600))
+        await page.host.right()
+        #expect(page.state.selected?.id == "calm rune|runes")
+        await page.host.right()
+        #expect(page.state.selected?.id == "calm rune|runes")
+        await page.host.left()
+        #expect(page.state.selected?.id == "\(Self.kaisa)|main")
+        await page.host.down()
+        #expect(page.state.selected?.id == "\(Self.dockside)|main")
     }
 
     /// Folded away, the selected card stays selected, and the arrows go on from its heading.
@@ -541,6 +578,25 @@ import Testing
         try await Task.sleep(for: .milliseconds(500))
         await host.click(place.midX, place.midY)
         #expect(page.state.focus == .missing)
+    }
+
+    /// Nothing without a warning; several on two lines at most, the whole text for VoiceOver.
+    @Test func theWarningsLine() async throws {
+        let model = try await model("riftbound", category: 89, screen: "deck:d", user: Self.deck), id = "deck-summary-warning"
+        func shown(_ warnings: [String]) async throws -> (text: String, height: CGFloat)? {
+            let host = Host(VStack { DeckWarnings(warnings: warnings); Spacer() }, model: model)
+            defer { host.window.close() }
+            try await Task.sleep(for: .milliseconds(300))
+            guard let element = host.accessible(id) else { return nil }
+            let text = element.value(forKey: "accessibilityValue") as? String ?? element.value(forKey: "accessibilityLabel") as? String
+            return (text ?? "", host.frame(id)?.height ?? 0)
+        }
+        #expect(try await shown([]) == nil)
+        let one = try #require(try await shown(["Runes: needs 12 cards"])), two = try #require(try await shown(["Runes: needs 12 cards", "Legend: needs 1 card"]))
+        #expect(one.text == "Runes: needs 12 cards" && two.text == "Runes: needs 12 cards · Legend: needs 1 card")
+        let many = Array(repeating: "Main Deck: more than 3 copies of a card with a long name", count: 20), long = try #require(try await shown(many))
+        #expect(long.text == many.joined(separator: " · "))
+        #expect(one.height == two.height && long.height > one.height && long.height < 3 * one.height, "\(one.height), \(long.height)")
     }
 
     /// The deck of one kind of card is too small: said over the deck and in the search that covers it, once.
@@ -888,6 +944,12 @@ extension Host {
             return (value("accessibilityChildren", of: element) as? [NSObject] ?? []).lazy.compactMap(find).first
         }
         return find(window)
+    }
+
+    /// The element's place in the window, from its top left.
+    func frame(_ identifier: String) -> CGRect? {
+        guard let frame = (accessible(identifier)?.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue else { return nil }
+        return CGRect(x: frame.minX - window.frame.minX, y: window.frame.maxY - frame.maxY, width: frame.width, height: frame.height)
     }
 
     /// Every identifier, in VoiceOver's order.

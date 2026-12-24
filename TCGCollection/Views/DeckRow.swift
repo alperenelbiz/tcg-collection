@@ -171,7 +171,7 @@ struct DeckList: View {
 
     var body: some View {
         let canChange = model.library.canChange(game: state.gameID), widestPrice = DeckArrange.widestPrice(headings)
-        let selected = state.selected
+        let selected = state.selected, shown = DeckArrange.shown(headings, folded: state.folded, selected: selected?.id)
         DeckRows(headings: headings, layout: layout, showsWorth: showsWorth, folded: $state.folded) { line in
             DeckRow(line: line, marks: marks(line), widestPrice: widestPrice,
                     sectionName: format.section(line.card.section)?.name ?? line.card.section, canChange: canChange,
@@ -183,8 +183,10 @@ struct DeckList: View {
             .contextMenu { DeckMoveItems(model: model, state: state, card: line.card) }
         }
         // `+` and `-` are the deck's here (`DeckWorkspace`).
-        .followsSelection(DeckArrange.shown(headings, folded: state.folded, selected: selected?.id), columns: 1,
-                          selected: $state.selected, changesOwned: false) { $0.selection }
+        .followsSelection(shown, selected: $state.selected, changesOwned: false, next: { index, direction, canSelect in
+            DeckLayout.next(from: index, direction, shown: shown,
+                            runs: DeckLayout.runs(headings, folded: state.folded, columns: layout.columns), canSelect: canSelect)
+        }) { $0.selection }
     }
 
     private func marks(_ line: DeckLine) -> [CardMark] {

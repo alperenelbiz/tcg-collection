@@ -500,7 +500,7 @@ private struct QuickAddStepper: View {
 
 extension FieldButtonStyle {
     /// Quick Add's buttons on the Mac: taller and rounder than a `CountControl`'s neighbour.
-    static func quickAdd(fills: Bool = false, fill: Color = Theme.raised, padding: CGFloat = 12,
+    static func quickAdd(fills: Bool = false, fill: Color = Theme.raised, padding: CGFloat = Theme.quickAddButtonPadding,
                          height: CGFloat = Theme.quickAddChoiceHeight) -> FieldButtonStyle {
         FieldButtonStyle(font: Theme.panelFont, fills: fills, fill: fill, radius: Theme.quickAddRadius, padding: padding,
                          height: height)

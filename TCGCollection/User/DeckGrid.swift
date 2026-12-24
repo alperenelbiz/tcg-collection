@@ -27,8 +27,8 @@ nonisolated enum DeckGrid {
         func size(of line: DeckLine) -> CGSize { DeckGrid.size(of: line, card: card) }
 
         /// The card an arrow key goes to from the card `index` (its place among all cards): left and right in their order, up
-        /// and down to the nearest one of the row above or below. The same card at an edge.
-        func next(from index: Int, _ direction: GridMove.Direction) -> Int {
+        /// and down to the nearest one of the row above or below. The same card at an edge. Only to a card that `canSelect`.
+        func next(from index: Int, _ direction: GridMove.Direction, canSelect: (Int) -> Bool = { _ in true }) -> Int {
             var starts: [Int] = [], count = 0
             for row in rows {
                 starts.append(count)
@@ -36,12 +36,18 @@ nonisolated enum DeckGrid {
             }
             guard (0..<count).contains(index), let row = starts.lastIndex(where: { $0 <= index }) else { return index }
             switch direction {
-            case .left: return max(index - 1, 0)
-            case .right: return min(index + 1, count - 1)
+            case .left: return (0..<index).last(where: canSelect) ?? index
+            case .right: return (index + 1..<count).first(where: canSelect) ?? index
             case .up, .down:
-                let other = row + (direction == .up ? -1 : 1), middle = rows[row][index - starts[row]]
-                guard rows.indices.contains(other) else { return index }
-                return starts[other] + (rows[other].indices.min { abs(rows[other][$0] - middle) < abs(rows[other][$1] - middle) } ?? 0)
+                let middle = rows[row][index - starts[row]]
+                let onward = direction == .up ? Array((0..<row).reversed()) : Array(row + 1..<rows.count)
+                for other in onward {
+                    let cards = rows[other].indices.filter { canSelect(starts[other] + $0) }
+                    if let nearest = cards.min(by: { abs(rows[other][$0] - middle) < abs(rows[other][$1] - middle) }) {
+                        return starts[other] + nearest
+                    }
+                }
+                return index
             }
         }
     }

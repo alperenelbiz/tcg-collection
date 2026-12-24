@@ -66,6 +66,13 @@ struct DeckCoverTests {
         }
     }
 
+    @Test func theCoverHasItsGamesCardShape() {
+        for game in Games.all {
+            let card = DeckCover.card(game: game.id, band: CGSize(width: 570, height: 92))
+            #expect(abs(card.width / card.height - game.cardShape) < 0.0001, "\(game.id)")
+        }
+    }
+
     /// The band is as wide as asked, and lies inside the art also where that is lower than the band.
     @Test func theBandLiesInTheArt() {
         for game in Games.all {

@@ -269,6 +269,17 @@ import Testing
         #expect(await soon { state.path == page("calm rune", 722282) })
     }
 
+    /// The card that opened the panel is of this screen only: a deck would else take it for a result of its search.
+    @Test func anotherScreenForgetsWhatOpenedThePanel() async throws {
+        let (model, state, host) = try await collection(panel: false)
+        defer { host.window.close() }
+        await host.click(100, 160)
+        try #require(state.selected != nil && model.panelOpener?.id == state.selected?.id)
+        model.screen = .allCards
+        #expect(model.panelOpener == nil)
+        #expect(model.inspectorOpen)
+    }
+
     @Test func aSlowDoubleClickInTheGallery() async throws {
         let (_, state, host) = try await collection(panel: false)
         defer { host.window.close() }
@@ -280,14 +291,32 @@ import Testing
         #expect(state.path.count == 1)
     }
 
-    /// A third click falls where the second was: nothing more happens.
+    /// A third click falls where the second was, and there the opened page has a "+" by now: nothing more happens.
     @Test(arguments: CollectionViewMode.allCases) func aTripleClickOpensOnePage(_ mode: CollectionViewMode) async throws {
-        let (_, state, host) = try await collection(mode, panel: false)
+        let (model, state, host) = try await collection(mode, panel: false)
         defer { host.window.close() }
-        await host.click(630, mode == .rows ? try rowY(1, host) : 160, times: 3)
+        if mode == .rows {
+            // Rows down to that "+".
+            for finish in 1...6 {
+                model.library.addCopies(1, game: "riftbound", key: PrintingKey(productID: 721337, finish: "Finish \(finish)"), name: "Kai'Sa, Rebel")
+            }
+            try #require(await soon { state.join.entries?.count == 10 && table(host)?.numberOfRows == 10 })
+        }
+        state.path = page("kai sa rebel", 721337)
+        try await Task.sleep(for: .seconds(1))
+        let plus = try #require(host.frame("sale-plus-Normal"))
+        state.path = NavigationPath()
+        try await Task.sleep(for: .seconds(1))
+        await host.click(plus.midX, plus.midY, times: 2)
+        let sum = { model.library.rows(game: "riftbound").reduce(0) { $0 + $1.count } + model.library.forSale(game: "riftbound").reduce(0) { $0 + $1.count } }
+        let before = sum()
         #expect(await soon { state.path.count == 1 }, "\(state.path.count) pages")
-        try await Task.sleep(for: .milliseconds(500))
+        await host.laterClick(plus.midX, plus.midY, count: 3)
         #expect(state.path.count == 1)
+        #expect(sum() == before, "the page's + took the click")
+        // The next click is an ordinary one.
+        await host.click(plus.midX, plus.midY)
+        #expect(sum() == before + 1)
     }
 
     /// With Command or Shift a double-click does the same whether the panel was open or not, and opens no page.
@@ -332,30 +361,6 @@ import Testing
 
     // MARK: The pressed card stays in sight
 
-    /// The selection ring (a card) or fill (a row): a run of its colour at least `length` pt wide, from the window's top.
-    private func selectionY(_ host: Host, _ color: Color, length: CGFloat, in rect: CGRect) -> ClosedRange<CGFloat>? {
-        // A window in use gives a white picture where a white glass button stands (the Collection).
-        host.window.resignKey()
-        guard let picture = host.picture(), let color = NSColor(color).usingColorSpace(.sRGB) else { return nil }
-        let scale = CGFloat(picture.pixelsWide) / host.window.frame.width
-        var found: ClosedRange<CGFloat>?
-        for y in Int(rect.minY * scale)..<Int(rect.maxY * scale) {
-            var run = 0
-            for x in Int(rect.minX * scale)..<Int(rect.maxX * scale) {
-                let pixel = picture.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)
-                let isNear = pixel.map { max(abs($0.redComponent - color.redComponent), abs($0.greenComponent - color.greenComponent),
-                                             abs($0.blueComponent - color.blueComponent)) < 0.02 } ?? false
-                run = isNear ? run + 1 : 0
-                if CGFloat(run) >= length * scale {
-                    let here = CGFloat(y) / scale
-                    found = (found?.lowerBound ?? here)...here
-                    break
-                }
-            }
-        }
-        return found
-    }
-
     private static func manyRows(_ key: String) -> String {
         let rows = (0..<60).map { #"{"productID":\#(9_000_000 + $0),"finish":"Normal","count":2,"condition":"","name":"Card \#(100 + $0)"}"# }.joined(separator: ",")
         return #"{"version":1,"collection":[\#(rows)],"\#(key)":[\#(key == "collection" ? "" : rows)]}"#
@@ -366,12 +371,12 @@ import Testing
         return host.window.contentView.flatMap { all(in: $0).max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) } }
     }
 
-    private func expectRing(_ host: Host, _ name: String) {
-        host.window.resignKey()
-        host.look(name)
-        let ring = selectionY(host, Theme.text, length: 100, in: CGRect(x: 0, y: 60, width: 590, height: 540))
-        // Its upper and its lower edge.
-        #expect(ring.map { $0.upperBound - $0.lowerBound > 150 } == true, "\(name): \(ring.map { "\($0)" } ?? "no ring in sight")")
+    /// Asked of the accessibility tree: a picture of the Collection is white now and then (its white glass button).
+    private func expectInSight(_ selected: CardSelection?, _ cell: String, _ host: Host) throws {
+        host.look(cell)
+        let selected = try #require(selected)
+        let frame = try #require(host.frame("\(cell)-\(selected.id.replacingOccurrences(of: "|", with: "-"))"), "no cell of \(selected.id)")
+        #expect(min(frame.maxY, host.window.frame.height) - max(frame.minY, 52) > 150, "\(cell): \(frame)")
     }
 
     /// A press in the last row in sight; the grid has fewer columns afterwards, so the card's row is further down.
@@ -390,7 +395,7 @@ import Testing
         try #require((collection.selected ?? sale.selected) != nil, "the click hit no card")
         #expect(model.inspectorOpen)
         try await Task.sleep(for: .seconds(1))
-        expectRing(host, "last-row-\(screen == .collection ? "collection" : "for-sale")")
+        try expectInSight(collection.selected ?? sale.selected, screen == .collection ? "collection-cell" : "for-sale-cell", host)
     }
 
     /// Far down a set's page.
@@ -424,7 +429,7 @@ import Testing
         try #require(page.selected != nil, "the clicks hit no card")
         #expect(model.inspectorOpen)
         try await Task.sleep(for: .seconds(1))
-        expectRing(host, "far-down-a-set")
+        try expectInSight(page.selected, "set-cell", host)
     }
 
     /// Nothing scrolls for a card that is still in sight, nor in the table, whose rows do not move.
@@ -572,11 +577,13 @@ import Testing
 
 extension Host {
     /// The second click of a double-click whose first came with `click`, some 400 ms before.
-    func secondClick(_ x: CGFloat, _ y: CGFloat) async {
+    func secondClick(_ x: CGFloat, _ y: CGFloat) async { await laterClick(x, y, count: 2) }
+
+    func laterClick(_ x: CGFloat, _ y: CGFloat, count: Int) async {
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             Self.post(NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: window.frame.height - y), modifierFlags: [],
                                          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                                         context: nil, eventNumber: 0, clickCount: 2, pressure: 1)!)
+                                         context: nil, eventNumber: 0, clickCount: count, pressure: 1)!)
             try? await Task.sleep(for: .milliseconds(30))
         }
         try? await Task.sleep(for: .milliseconds(400))

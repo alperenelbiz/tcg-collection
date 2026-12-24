@@ -1,4 +1,7 @@
 import Foundation
+#if os(macOS)
+import AppKit
+#endif
 
 /// What the headings of the deck page are: the card types of the main section, or the sections alone. Kept as
 /// `DeckViewMode` is: one choice for every deck, on this device.
@@ -101,10 +104,16 @@ nonisolated enum DeckArrange {
         })
     }
 
-    /// The longest text of the price column: its width is the column's.
+    #if os(macOS)
+    /// A text as wide as the widest price of the column: that one with a 0 for every digit, which are all as wide.
     static func widestPrice(_ headings: [DeckHeading]) -> String {
-        headings.lazy.flatMap(\.lines).map(DeckPage.columnPrice).max { $0.count < $1.count } ?? ""
+        let shapes = Set(headings.lazy.flatMap(\.lines).map { line in
+            String(DeckPage.columnPrice(line).map { $0.isNumber ? "0" : $0 })
+        })
+        let font = NSFont.monospacedDigitSystemFont(ofSize: Theme.bodySize, weight: .semibold)
+        return shapes.map { (text: $0, width: ($0 as NSString).size(withAttributes: [.font: font]).width) }.max { $0.width < $1.width }?.text ?? ""
     }
+    #endif
 
     private static func heading(_ id: String, _ name: String, _ lines: [DeckLine], game: GameDefinition, sort: DeckSort) -> DeckHeading? {
         guard !lines.isEmpty else { return nil }
