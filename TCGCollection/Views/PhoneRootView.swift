@@ -259,7 +259,7 @@ extension View {
     func collectionSwitch() -> some View {
         safeAreaInset(edge: .top, spacing: 0) { CollectionSwitch() }
             // The switch and the tab say it already, and beside the game menu and three buttons the title was cut.
-            .toolbar { ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) } }
+            .toolbar(removing: .title)
     }
 }
 
