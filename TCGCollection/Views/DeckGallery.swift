@@ -103,7 +103,7 @@ struct DeckGallery: View {
             Text("\(pile.heading.name), continued")
                 #if os(iOS)
                 .font(Theme.panelFont)
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 #else
                 .font(Theme.sectionFont)
                 #endif
@@ -209,8 +209,9 @@ private struct DeckGalleryTitle: View {
         }
         #if os(iOS)
         .font(Theme.panelFont)
-        // As high as the layout's titles (`Theme.deckGalleryHeading`).
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        // Over one card of a grid there is room for little more than "Champion 1".
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .minimumScaleFactor(0.8)
         #else
         .font(Theme.bodyFont)
         #endif
@@ -306,7 +307,8 @@ private struct DeckGalleryCard: View {
             .padding(.trailing, Theme.deckLabelInset)
             .frame(maxHeight: .infinity, alignment: .top)
             #if os(iOS)
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            // Larger, a price would lie over the card's title.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
             #endif
         } else {
             ZStack(alignment: .bottomTrailing) {
