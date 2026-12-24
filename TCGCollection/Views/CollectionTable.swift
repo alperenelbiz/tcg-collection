@@ -63,6 +63,10 @@ struct CollectionTable: View {
                 if let index { place = index }
             }
             .onAppear { if let key = state.selectedKey { reader.scrollTo(key) } }
+            // Back from a card's page: Return and the arrows go on where they were.
+            .onChange(of: state.path.isEmpty) { _, isRoot in
+                if isRoot, state.selectedKey != nil { Task { keys.take() } }
+            }
         }
     }
 

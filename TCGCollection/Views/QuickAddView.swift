@@ -103,7 +103,8 @@ struct QuickAddSetSearch: View {
         .font(Theme.panelFont)
         .foregroundStyle(Theme.text)
         .onChange(of: text) { marked = 0 }
-        .onAppear { focused = true }
+        // In a turn of its own: in this one the field is not in the Mac's window yet, and the keys went nowhere.
+        .onAppear { Task { focused = true } }
     }
 
     private func row(_ set: SetRecord, isMarked: Bool) -> some View {

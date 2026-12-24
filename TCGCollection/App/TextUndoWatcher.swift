@@ -110,7 +110,18 @@ final class TextUndoWatcher {
         if model.textUndo != now { model.textUndo = now }
     }
 
-    @objc private func textDidChange() { model.textWasTyped() }
+    @objc private func textDidChange(_ note: Notification) {
+        if Self.isTyped(isEmpty: (note.object as? NSText)?.string.isEmpty ?? false, event: NSApp.currentEvent) { model.textWasTyped() }
+    }
+
+    /// False when the app itself emptied a field after Enter (Quick Add, a deck's card search): AppKit posts the same
+    /// notification, and Cmd-Z would bring the text back instead of taking back the card just added. A person empties a text
+    /// with a key that is not Return.
+    static func isTyped(isEmpty: Bool, event: NSEvent?) -> Bool {
+        guard isEmpty else { return true }
+        guard let event, event.type == .keyDown else { return false }
+        return event.keyCode != 36 && event.keyCode != 76
+    }
     @objc private func menuWillShow() {
         model.menuIsOpen = true
         Self.read(model, keyWindow: NSApp.keyWindow)

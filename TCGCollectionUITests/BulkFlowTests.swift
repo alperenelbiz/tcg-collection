@@ -27,6 +27,8 @@ final class BulkFlowTests: UITestCase {
     private func row(_ app: XCUIApplication, _ key: String) -> XCUIElement { element(app, "collection-row-\(key)") }
 
     private func click(_ element: XCUIElement, holding keys: XCUIElement.KeyModifierFlags) {
+        // A lazy grid drops and makes its lower cells again for a moment after a click.
+        XCTAssertTrue(element.waitForExistence(timeout: 5))
         XCUIElement.perform(withKeyModifiers: keys) { element.click() }
     }
 
@@ -141,7 +143,7 @@ final class BulkFlowTests: UITestCase {
         showTable(app)
         XCTAssertEqual(app.windows.firstMatch.frame.size, CGSize(width: 900, height: 450), "the table made the window grow")
         XCTAssertFalse(element(app, "collection-sort").exists, "the headings sort")
-        for item in ["collection-view", "collection-import", "collection-filter", "inspector-toggle"] {
+        for item in ["collection-view-gallery", "collection-import", "collection-filter", "inspector-toggle"] {
             XCTAssertTrue(element(app, item).isHittable, "\(item) is not in the toolbar")
         }
         shot("table-01")
@@ -167,7 +169,7 @@ final class BulkFlowTests: UITestCase {
     func testTheTablesHeadings() throws {
         let app = try launchCollection(inspector: "NO")
         showTable(app)
-        let owned = element(app, "collection-screen").tables.buttons["Owned"].firstMatch
+        let owned = app.windows.firstMatch.buttons["Owned"].firstMatch
         XCTAssertTrue(owned.waitForExistence(timeout: 5), "no heading")
         // Sorted by the number owned, high to low, then changed: the rows stay where they are.
         owned.click()

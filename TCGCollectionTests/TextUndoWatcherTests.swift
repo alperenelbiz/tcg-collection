@@ -144,5 +144,18 @@ import Testing
         #expect(try TextUndoWatcher.handle(z([.maskCommand, .maskShift]), model: model, keyWindow: main))
         #expect(model.library.rows(game: "riftbound").count == 1)
     }
+
+    /// Enter in Quick Add adds a card and empties the field: Cmd-Z then takes back the card, not the text.
+    @Test func aFieldEmptiedByTheAppIsNotTyping() throws {
+        func key(_ code: UInt16) throws -> NSEvent {
+            try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                                          characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code))
+        }
+        #expect(TextUndoWatcher.isTyped(isEmpty: false, event: nil))
+        #expect(try TextUndoWatcher.isTyped(isEmpty: false, event: key(36)))
+        #expect(try TextUndoWatcher.isTyped(isEmpty: true, event: key(51)))
+        #expect(try !TextUndoWatcher.isTyped(isEmpty: true, event: key(36)) && !TextUndoWatcher.isTyped(isEmpty: true, event: key(76)))
+        #expect(!TextUndoWatcher.isTyped(isEmpty: true, event: nil))
+    }
 }
 #endif

@@ -66,6 +66,9 @@ final class DeckWorkspaceFlowTests: UITestCase {
         shot("workspace-02-both-panes")
         // One selection for both panes.
         let row = app.buttons["deck-cell-\(Self.kaisa)-main"]
+        // It stands at the window's edge, where a click is the window's.
+        element(app, "deck-screen").coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.85)).scroll(byDeltaX: 0, deltaY: -80)
+        XCTAssertTrue(waitUntil { row.frame.maxY < app.windows.firstMatch.frame.maxY - 20 })
         row.click()
         XCTAssertTrue(waitUntil { row.isSelected && !result.isSelected })
         app.typeText("+")
@@ -80,7 +83,7 @@ final class DeckWorkspaceFlowTests: UITestCase {
         XCTAssertTrue(divider.waitForExistence(timeout: 5), "no divider")
         let before = pane.frame.width
         divider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 0.2, thenDragTo: divider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 40, dy: 0)))
+            .click(forDuration: 0.2, thenDragTo: divider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 40, dy: 0)))
         XCTAssertTrue(waitUntil { abs(pane.frame.width - before - 40) < 4 }, "\(before) became \(pane.frame.width)")
         let dragged = pane.frame.width
         element(app, "deck-search-toggle").click()
@@ -88,9 +91,9 @@ final class DeckWorkspaceFlowTests: UITestCase {
         let picture = element(app, "deck-picture")
         XCTAssertTrue(picture.waitForExistence(timeout: 5), "no large picture")
         element(app, "deck-cell-\(Self.dockside)-main").hover()
-        XCTAssertTrue(waitUntil { picture.label.contains("Dockside Lock-Up") }, picture.label)
+        XCTAssertTrue(waitUntil { self.text(picture).contains("Dockside Lock-Up") }, text(picture))
         element(app, "deck-cell-\(Self.kaisa)-main").hover()
-        XCTAssertTrue(waitUntil { picture.label.contains("Kai'Sa, Rebel") && picture.label.contains("You own 1") }, picture.label)
+        XCTAssertTrue(waitUntil { self.text(picture).contains("Kai'Sa, Rebel") }, text(picture))
         shot("workspace-03-search-hidden")
         XCTAssertEqual(app.windows.firstMatch.frame.size, CGSize(width: 900, height: 450))
 

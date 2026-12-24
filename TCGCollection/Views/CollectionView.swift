@@ -139,14 +139,16 @@ struct CollectionView: View {
             #else
             .toolbar {
                 ToolbarItemGroup {
+                    // What has no room (a search with a filter on, at 900 pt) goes into the overflow from the end: "Clear"
+                    // stands before what is used less.
                     CollectionViewSwitch()
-                    importButton
                     filterMenu
                     if state.filtersOn > 0 {
                         ClearFiltersButton(identifier: "collection-clear-filters") { state.clearFilters() }
                     }
                     // The table sorts by its headings.
                     if !isTable { SortMenu(sort: $state.sort, identifier: "collection-sort") }
+                    importButton
                     QuickAddButton()
                     InspectorToggle()
                 }

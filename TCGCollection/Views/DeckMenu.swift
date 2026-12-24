@@ -148,8 +148,9 @@ struct SelectedRowItems: View {
             Section(card.name) { DeckMoveItems(model: model, state: state, card: card, inMenuBar: inMenuBar) }
         } else {
             Section("Select a card of the deck") {
-                Menu(inMenuBar ? "Move Card to" : "Move to") {}.disabled(true)
-                Menu(inMenuBar ? "Add One Copy to" : "Add one to") {}.disabled(true)
+                // Buttons: a menu without items stays on in AppKit, whatever `disabled` says.
+                Button(inMenuBar ? "Move Card to" : "Move to") {}.disabled(true)
+                Button(inMenuBar ? "Add One Copy to" : "Add one to") {}.disabled(true)
             }
         }
     }

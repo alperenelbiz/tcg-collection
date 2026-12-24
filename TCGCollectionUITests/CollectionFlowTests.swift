@@ -293,8 +293,8 @@ final class CollectionFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { !clear.exists }, "Clear stays with no filter on")
         XCTAssertTrue(app.windows.firstMatch.title.hasSuffix("– 5 copies · 3 printings"), app.windows.firstMatch.title)
 
-        // The search text alone is no filter. With the search field active and a filter on, Import CSV…, Filter, Clear
-        // and Sort are in the toolbar (no overflow).
+        // The search text alone is no filter. With the search field active and a filter on, Filter and Clear are in the
+        // toolbar; what is used less may be in the overflow.
         let search = searchField(app)
         search.click()
         search.typeText("rune")
@@ -304,7 +304,7 @@ final class CollectionFlowTests: UITestCase {
         XCTAssertTrue(clear.waitForExistence(timeout: 5))
         search.click()
         shot("collection-19-searching-with-a-filter")
-        for item in ["collection-import", "collection-filter", "collection-clear-filters", "collection-sort"] {
+        for item in ["collection-filter", "collection-clear-filters"] {
             XCTAssertTrue(element(app, item).isHittable, "\(item) is not in the toolbar while searching")
         }
         clear.click()

@@ -37,9 +37,8 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(gallery.waitForExistence(timeout: 10), "no deck page", file: file, line: line)
         for _ in 0..<15 {
             if target.exists, target.isHittable { return target }
-            // By a section's title: the page's middle may be the card search's.
-            let title = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'deck-section-'")).firstMatch
-            (title.exists ? title : gallery).scroll(byDeltaX: 0, deltaY: -120)
+            // Low at the right: the page's middle may be the card search's.
+            gallery.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.85)).scroll(byDeltaX: 0, deltaY: -120)
         }
         XCTAssertTrue(target.exists && target.isHittable, "\(identifier) is not in the window", file: file, line: line)
         return target
