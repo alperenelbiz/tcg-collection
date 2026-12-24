@@ -210,7 +210,11 @@ nonisolated enum Theme {
     static let panelTabHeight: CGFloat = 27
     static let panelTabsHeight: CGFloat = 44
     static let panelTopTabsHeight: CGFloat = 54
+    static let panelTabPadding: CGFloat = 11
     static let panelRowHeight: CGFloat = 36
+    /// Under the picture in a low window: a name of two lines, the set with the price, two rows.
+    static let panelUnderPicture: CGFloat = 164
+    static let panelPictureMinHeight: CGFloat = 120
     #endif
     /// Quick Add: a small picture, a set's row, a key of the iPhone's pad. The Mac's panel: its sides and the gap between
     /// its parts, the set and finish buttons, the number field, the found card's picture and the steppers.

@@ -53,6 +53,8 @@ struct CollectionTable: View {
             } primaryAction: { keys in
                 // Of several, the one touched last.
                 let key = PickedCards.lead(of: keys, selected: state.selectedKey, shown: rows.map(\.id))
+                // With them a click changes the selection and opens nothing, as in the gallery.
+                guard NSApp.currentEvent?.modifierFlags.isDisjoint(with: [.command, .shift]) != false else { return }
                 if let entry = rows.first(where: { $0.id == key }),
                    let selection = listed.selection(of: entry, game: state.gameID) {
                     openCardPage(selection.page)
@@ -66,7 +68,7 @@ struct CollectionTable: View {
             // A press on the selected row, which changes no selection.
             .background {
                 TablePresses(keys: keys) { row in
-                    if state.picks.isEmpty, rows.indices.contains(row), rows[row].id == state.selectedKey { model.openCard() }
+                    if state.picks.isEmpty, rows.indices.contains(row), rows[row].id == state.selectedKey { openCard() }
                 }
             }
             // Back from a card's page: Return and the arrows go on where they were.
@@ -104,6 +106,14 @@ struct CollectionTable: View {
         return .handled
     }
 
+    private func openCard() {
+        let page = state.selected?.page
+        model.openCard(state.selected) { modifiers in
+            // With them the table's own second click changes nothing.
+            if let page, modifiers.isDisjoint(with: [.command, .shift]) { openCardPage(page) }
+        }
+    }
+
     private var selection: Binding<Set<PrintingKey>> {
         Binding {
             state.picks.isEmpty ? Set([state.selectedKey].compactMap { $0 }) : state.picks.ids
@@ -117,7 +127,7 @@ struct CollectionTable: View {
             state.tableSelected(new, rows: rows, listed: listed, keepsHidden: modifiers.contains(.command))
             guard before != (state.selectedKey, state.picks.ids) else { return }
             if isClick, state.selectedKey != nil {
-                model.openCard()
+                openCard()
             } else if event?.type == .keyDown && keys.hasKeys {
                 model.inspectorTab = .card
             }
@@ -166,9 +176,15 @@ private final class TableKeys {
 
     /// The event is a click on the table, not one somewhere else that made it change.
     func isClicked(_ event: NSEvent?) -> Bool {
-        guard let event, [.leftMouseDown, .leftMouseDragged, .leftMouseUp].contains(event.type),
+        // With Control a click asks for the menu.
+        guard let event, [.leftMouseDown, .leftMouseDragged, .leftMouseUp].contains(event.type), !event.modifierFlags.contains(.control),
               let table, let window = table.window, event.window === window else { return false }
         return table.visibleRect.contains(table.convert(event.locationInWindow, from: nil))
+    }
+
+    /// The row under a click.
+    func row(_ event: NSEvent) -> Int? {
+        table.map { $0.row(at: $0.convert(event.locationInWindow, from: nil)) }.flatMap { $0 < 0 ? nil : $0 }
     }
 
     func take() {
@@ -200,9 +216,8 @@ private struct TablePresses: NSViewRepresentable {
             guard window != nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
                 if let self, event.clickCount == 1, event.modifierFlags.isDisjoint(with: [.command, .shift]), let keys, keys.isClicked(event),
-                   let table = keys.table {
-                    let row = table.row(at: table.convert(event.locationInWindow, from: nil))
-                    if row >= 0 { Task { self.pressed(row) } }
+                   let row = keys.row(event) {
+                    Task { self.pressed(row) }
                 }
                 return event
             }

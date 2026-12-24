@@ -77,7 +77,7 @@ struct QuickAddSetSearch: View {
                     .onKeyPress(.downArrow) { move(1, sets.count) }
                     .onKeyPress(.upArrow) { move(-1, sets.count) }
                     .onKeyPress(.escape) {
-                        done()
+                        if text.isEmpty { done() } else { text = "" }
                         return .handled
                     }
                     .padding(.horizontal, 10)

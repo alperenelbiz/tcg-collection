@@ -1671,14 +1671,14 @@ struct AppModelTests {
         #expect(first.inspectorTab == .card)
         let second = model(arguments)
         #expect(!second.inspectorOpen, "open after a relaunch")
-        second.openCard()
-        #expect(second.inspectorOpen && second.panelOpenedByPress)
+        second.openCard(nil) { _ in }
+        #expect(second.inspectorOpen && second.secondClick != nil)
         #expect(model(arguments).inspectorOpen)
         // Beside an open panel nothing moves: a double-click is the cell's own.
-        second.panelOpenedByPress = false
+        second.secondClick = nil
         second.inspectorTab = .quickAdd
-        second.openCard()
-        #expect(second.inspectorTab == .card && !second.panelOpenedByPress)
+        second.openCard(nil) { _ in }
+        #expect(second.inspectorTab == .card && second.secondClick == nil)
     }
 
     /// A58: the deck page's view is a device preference (`deckViewMode`), kept across launches on one root, and never
@@ -1760,7 +1760,7 @@ struct AppModelTests {
         second.shows(deck: "b")
         #expect(!second.isOver && !second.wantsFocus)
 
-        // Closed over the deck: still wanted beside it.
+        // Closed over the deck: it does not come back beside it.
         let third = search()
         third.measured(hasRoom: false)
         #expect(!third.isShown)
@@ -1768,7 +1768,7 @@ struct AppModelTests {
         third.hide()
         #expect(!third.isShown)
         third.measured(hasRoom: true)
-        #expect(third.isShown && search().isShown)
+        #expect(!third.isShown && !search().isShown)
     }
 
     /// Every file of the user folder with its bytes.

@@ -39,7 +39,6 @@ private struct CardInspector: ViewModifier {
     @Binding var selected: CardSelection?
     let several: SelectedCards?
     @Environment(AppModel.self) private var model
-    @Environment(\.openCardPage) private var openCardPage
     @Environment(\.deckOnShow) private var deckOnShow
     @State private var id = UUID()
 
@@ -64,7 +63,7 @@ private struct CardInspector: ViewModifier {
             .background { Theme.surface.ignoresSafeArea() }
             .inspectorColumnWidth(min: Theme.inspectorMinWidth, ideal: Theme.inspectorWidth, max: Theme.inspectorMaxWidth)
         }
-        .background { CardPanelEvents(model: model) { if let selected { openCardPage(selected.page) } }.accessibilityHidden(true) }
+        .background { CardPanelEvents(model: model).accessibilityHidden(true) }
         // Card opens where a person selects (`SelectableCell`, `ListKeys`, `CollectionTable`), not at every change of the
         // selection: a card added again, an undo or a filter changes it too, while someone types in Quick Add.
         .onAppear { model.inspectorsShown.insert(id) }
@@ -122,7 +121,7 @@ private struct InspectorTabs: View {
             Text(title)
                 .font(isOn ? Theme.sectionFont : Theme.panelFont)
                 .lineLimit(1)
-                .padding(.horizontal, 11)
+                .padding(.horizontal, Theme.panelTabPadding)
                 .frame(height: Theme.panelTabHeight)
         }
         .buttonStyle(PanelTabStyle(isOn: isOn))

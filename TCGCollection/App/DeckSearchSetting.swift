@@ -43,8 +43,8 @@ final class DeckSearchSetting {
     }
 
     func hide() {
-        // Closed over the deck, it still belongs beside it where there is room.
-        if hasRoom { setOpen(false) }
+        // Also over the deck: with room again it does not come back by itself.
+        setOpen(false)
         closeOver()
     }
 

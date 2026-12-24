@@ -111,6 +111,16 @@ import Testing
     }
 
     #if os(macOS)
+    /// As wide as the panel where there is height; else smaller in its shape, and never nothing.
+    @Test func thePictureLeavesRoomInALowPanel() {
+        let ratio = PictureSize.page.aspectRatio
+        #expect(CardPanel.pictureSize(in: CGSize(width: 304, height: 846)).width == 272)
+        let low = CardPanel.pictureSize(in: CGSize(width: 304, height: 396))
+        #expect(abs(low.height - (396 - Theme.panelUnderPicture)) < 0.01 && abs(low.width / low.height - ratio) < 0.001)
+        #expect(CardPanel.pictureSize(in: CGSize(width: 304, height: 100)).height == Theme.panelPictureMinHeight)
+        #expect(CardPanel.pictureSize(in: .zero).width == 0)
+    }
+
     @Test func theOwnRowsAreNamedByTheirFinish() {
         #expect(CardPanel.ownTitle("Foil", of: ["Foil"]) == "Own")
         #expect(CardPanel.ownTitle("Foil", of: ["Normal", "Foil"]) == "Own · Foil")

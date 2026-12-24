@@ -29,29 +29,41 @@ struct SelectableCell<Content: View>: View {
             .accessibilityAddTraits(isSelected ? .isSelected : [])
         #else
         Button {
-            let modifiers = NSApp.currentEvent?.modifierFlags ?? []
-            if let pick, modifiers.contains(.shift) {
-                pick(.range)
-            } else if let pick, modifiers.contains(.command) {
-                pick(.toggle)
-            } else {
-                selected = pressed
-                pick?(.only)
-            }
+            press(NSApp.currentEvent?.modifierFlags ?? [])
             // Also a press on the selected card, which changes no selection.
-            model.openCard()
+            let page = pressed.page
+            model.openCard(selection) { modifiers in
+                press(modifiers)
+                openPage(page, modifiers)
+            }
             // Not with a change of the selection: a click on the selected card brings the keys back from a text field.
             keys?.takeFocus()
         } label: { content }
             .buttonStyle(.plain)
             .simultaneousGesture(TapGesture(count: 2).onEnded {
-                let modifiers = NSApp.currentEvent?.modifierFlags ?? []
-                if pick == nil || modifiers.isDisjoint(with: [.shift, .command]) { openCardPage(pressed.page) }
+                openPage(pressed.page, NSApp.currentEvent?.modifierFlags ?? [])
             })
             .accessibilityAddTraits(isSelected ? .isSelected : [])
             .accessibilityAction(named: "Card page") { openCardPage(pressed.page) }
         #endif
     }
+
+    #if os(macOS)
+    private func press(_ modifiers: NSEvent.ModifierFlags) {
+        if let pick, modifiers.contains(.shift) {
+            pick(.range)
+        } else if let pick, modifiers.contains(.command) {
+            pick(.toggle)
+        } else {
+            selected = pressed
+            pick?(.only)
+        }
+    }
+
+    private func openPage(_ page: CardPage, _ modifiers: NSEvent.ModifierFlags) {
+        if pick == nil || modifiers.isDisjoint(with: [.shift, .command]) { openCardPage(page) }
+    }
+    #endif
 }
 
 /// A click where several cards can be selected: plain, with Cmd, with Shift.
@@ -187,6 +199,7 @@ private struct ListKeys<Cell: Identifiable>: ViewModifier {
                 .onKeyPress(phases: [.down, .repeat]) { press in handle(press, reader: reader) }
                 .onChange(of: focused) { _, focused in if !focused { asked = false } }
                 .onChange(of: now.index, initial: true) { _, index in if let index { place = index } }
+                .modifier(RevealsPressedCard(selected: selected, cell: now.index.map { cells[$0].id }, reader: reader))
                 .onAppear {
                     keys.takeFocus = {
                         asked = true
@@ -248,6 +261,37 @@ private struct ListKeys<Cell: Identifiable>: ViewModifier {
                                                            sale: library.forSale(game: game).filter { $0.productID == id })[0]
         library.addCopies(delta, game: game, key: PrintingKey(productID: id, finish: finish), name: selected.savedName)
         return .handled
+    }
+}
+#endif
+
+#if os(macOS)
+/// A press that opens the card panel makes the list narrower: once its width has settled, the pressed card is in sight.
+private struct RevealsPressedCard<ID: Hashable>: ViewModifier {
+    let selected: CardSelection?
+    let cell: ID?
+    let reader: ScrollViewProxy
+    @Environment(AppModel.self) private var model
+    @State private var width: CGFloat = 0
+    /// The card to show; nil once it was.
+    @State private var pressed: String?
+
+    private struct Waiting: Equatable {
+        let pressed: String?
+        let width: CGFloat
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .onChange(of: model.inspectorOpen) { _, isOpen in
+                pressed = isOpen && selected != nil && model.panelOpener?.id == selected?.id ? selected?.id : nil
+            }
+            .task(id: Waiting(pressed: pressed, width: width)) {
+                guard let pressed, (try? await Task.sleep(for: .milliseconds(150))) != nil else { return }
+                self.pressed = nil
+                if selected?.id == pressed, let cell { withAnimation(.easeOut(duration: 0.2)) { reader.scrollTo(cell) } }
+            }
     }
 }
 #endif

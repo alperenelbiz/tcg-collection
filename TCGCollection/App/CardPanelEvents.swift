@@ -1,43 +1,45 @@
 import SwiftUI
 
+#if os(macOS)
 extension AppModel {
     /// A press on a card shows its panel. The keys, an undo, a filter and code change a selection without it.
-    func openCard() {
+    /// `secondClick`: what the list does with the second click of a double-click on this card.
+    func openCard(_ card: CardSelection?, secondClick: @escaping (NSEvent.ModifierFlags) -> Void) {
         inspectorTab = .card
         guard !inspectorOpen else { return }
+        // First: the lists look at it when the panel opens.
+        panelOpener = card
+        self.secondClick = secondClick
         inspectorOpen = true
-        panelOpenedByPress = true
     }
 
     /// The selection stays.
     func closePanel() { inspectorOpen = false }
 }
 
-#if os(macOS)
 /// Behind a list with a card panel. It sees two events of its window before the views do:
 ///
 /// - Escape, the innermost first: a sheet, a dialog and a menu get no event here; a field with text keeps it and clears
 ///   itself; then the views with a `closesOnEscape`; then the panel.
 /// - The second click of a double-click whose first click opened the panel. The list has moved by then: under the pointer is
-///   another card, or a button of the panel. It opens the page of the card the first one selected.
+///   another card, or a button of the panel. It does what it would have done on the first one's card, and the rest of the
+///   clicks at that place do nothing.
 struct CardPanelEvents: NSViewRepresentable {
     let model: AppModel
-    let openPage: () -> Void
 
-    func makeNSView(context: Context) -> Watcher { Watcher(model: model, openPage: openPage) }
-    func updateNSView(_ view: Watcher, context: Context) { view.openPage = openPage }
+    func makeNSView(context: Context) -> Watcher { Watcher(model: model) }
+    func updateNSView(_ view: Watcher, context: Context) {}
     static func dismantleNSView(_ view: Watcher, coordinator: ()) { view.stop() }
 
     final class Watcher: NSView {
         private let model: AppModel
-        fileprivate var openPage: () -> Void
         private var monitor: Any?
-        /// The second click was taken: its end is too.
-        private var takesMouseUp = false
+        /// The second click was taken; so are the ones that follow it, up to the next first click.
+        private var takesClicks = false
+        private var action: ((NSEvent.ModifierFlags) -> Void)?
 
-        init(model: AppModel, openPage: @escaping () -> Void) {
+        init(model: AppModel) {
             self.model = model
-            self.openPage = openPage
             super.init(frame: .zero)
         }
 
@@ -47,7 +49,7 @@ struct CardPanelEvents: NSViewRepresentable {
             super.viewDidMoveToWindow()
             stop()
             guard window != nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .leftMouseUp]) { [weak self] event in
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
                 self?.takes(event) == true ? nil : event
             }
         }
@@ -59,21 +61,27 @@ struct CardPanelEvents: NSViewRepresentable {
 
         private func takes(_ event: NSEvent) -> Bool {
             // The first click of another double-click, in any window.
-            if event.type == .leftMouseDown, event.clickCount == 1 { model.panelOpenedByPress = false }
+            if event.type == .leftMouseDown, event.clickCount == 1 {
+                model.secondClick = nil
+                takesClicks = false
+            }
             guard let window, event.window === window, window.attachedSheet == nil else { return false }
             switch event.type {
             case .keyDown:
                 return takesEscape(event, in: window)
             case .leftMouseDown:
-                takesMouseUp = event.clickCount == 2 && model.panelOpenedByPress
-                if takesMouseUp { model.panelOpenedByPress = false }
-                return takesMouseUp
+                if let second = model.secondClick, event.clickCount == 2 {
+                    model.secondClick = nil
+                    action = second
+                    takesClicks = true
+                }
+                return takesClicks
             case .leftMouseUp:
-                guard takesMouseUp else { return false }
-                takesMouseUp = false
-                // With Command or Shift a double-click opens nothing.
-                if event.modifierFlags.isDisjoint(with: [.command, .shift]) { openPage() }
-                return true
+                action?(event.modifierFlags)
+                action = nil
+                return takesClicks
+            case .leftMouseDragged:
+                return takesClicks
             default:
                 return false
             }

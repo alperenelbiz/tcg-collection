@@ -58,14 +58,29 @@ struct CardPanel: View {
         let catalogVersion: Int
     }
 
+    #if os(macOS)
+    /// In a low window the picture leaves room under it, always the same, so that it does not jump from card to card.
+    static func pictureSize(in panel: CGSize) -> CGSize {
+        let ratio = PictureSize.page.aspectRatio
+        let width = min(max(panel.width - 2 * Theme.panelMargin, 0), max(panel.height - Theme.panelUnderPicture, Theme.panelPictureMinHeight) * ratio)
+        return CGSize(width: width, height: width / ratio)
+    }
+
     var body: some View {
+        GeometryReader { panel($0.size) }
+    }
+    #else
+    var body: some View { panel(.zero) }
+    #endif
+
+    private func panel(_ size: CGSize) -> some View {
         let library = model.library, game = selection.gameID
         // A refused file reads as no rows: its counts are not known, so none is shown (not a false 0).
         let locked = library.countsLocked(game: game)
         let printings = catalog.printings(of: selection)
-        ScrollView {
+        return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                header(printings)
+                header(printings, panel: size)
                 counts(locked: locked != nil, printings: printings)
                     .disabled(locked != nil)
                 if let locked {
@@ -118,7 +133,7 @@ struct CardPanel: View {
 
     // MARK: The card
 
-    @ViewBuilder private func header(_ printings: [ProductRecord]?) -> some View {
+    @ViewBuilder private func header(_ printings: [ProductRecord]?, panel: CGSize) -> some View {
         #if os(iOS)
         HStack(alignment: .top, spacing: Theme.margin) {
             picture
@@ -137,10 +152,16 @@ struct CardPanel: View {
         }
         #else
         VStack(alignment: .leading, spacing: Theme.lineGap) {
+            let size = Self.pictureSize(in: panel)
             picture
+                .frame(width: size.width)
+                .frame(maxWidth: .infinity)
                 .padding(.bottom, Theme.deckRowGap)
             Text(selection.name)
                 .font(Theme.panelTitleFont)
+                // Where the picture is smaller for want of room, a name of three lines would push the rows out again.
+                .lineLimit(size.width < panel.width - 2 * Theme.panelMargin ? 2 : nil)
+                .help(selection.name)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("card-panel-title")
@@ -375,7 +396,7 @@ struct CardPanel: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(title)
                     #if os(macOS)
-                    .foregroundStyle(Theme.muted)
+                    .foregroundStyle(Theme.body)
                     #endif
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier(identifier ?? "", isEnabled: identifier != nil)
@@ -391,7 +412,7 @@ struct CardPanel: View {
         }
         #if os(macOS)
         .frame(minHeight: Theme.panelRowHeight)
-        .overlay(alignment: .bottom) { Theme.rule.frame(height: 1).accessibilityHidden(true) }
+        .overlay(alignment: .bottom) { Theme.ruleStrong.frame(height: 1).accessibilityHidden(true) }
         #endif
     }
 

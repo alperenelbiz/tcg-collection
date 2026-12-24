@@ -51,7 +51,7 @@ struct DeckWorkspace<DeckPane: View>: View {
             .onChange(of: Measured(hasRoom: DeckLayout.hasRoomForBoth(width), isOnShow: isOnShow), initial: true) { _, now in
                 guard now.isOnShow else { return }
                 // A press on a result opened the card panel: the results stay in sight, over the deck.
-                let keeps = model.panelOpenedByPress && state.selected.map { $0.id == $0.cardKey } == true
+                let keeps = model.panelOpener.map { $0.id == $0.cardKey && $0.id == state.selected?.id } == true
                 setting.measured(hasRoom: now.hasRoom, keepsSearch: keeps)
             }
         }

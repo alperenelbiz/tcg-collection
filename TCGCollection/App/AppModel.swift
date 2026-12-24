@@ -1,3 +1,6 @@
+#if os(macOS)
+import AppKit
+#endif
 import Foundation
 
 /// The sync state the sidebar shows at its bottom.
@@ -525,11 +528,18 @@ final class AppModel {
     var inspectorOpen = true {
         didSet {
             defaults.set(inspectorOpen, forKey: Self.inspectorOpenKey)
-            if !inspectorOpen { quickAddClosed() }
+            if !inspectorOpen {
+                panelOpener = nil
+                quickAddClosed()
+            }
         }
     }
-    /// The last press of the mouse opened the panel (`CardPanelEvents`).
-    @ObservationIgnored var panelOpenedByPress = false
+    /// The card whose press opened the panel, until the panel closes.
+    @ObservationIgnored var panelOpener: CardSelection?
+    #if os(macOS)
+    /// What a second click there would do, until the next first click (`CardPanelEvents`).
+    @ObservationIgnored var secondClick: ((NSEvent.ModifierFlags) -> Void)?
+    #endif
 
     // MARK: Quick Add (`AppModel+QuickAdd.swift`)
 
