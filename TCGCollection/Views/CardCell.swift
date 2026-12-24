@@ -13,6 +13,11 @@ nonisolated struct CellContent: Sendable {
     var isCount = false
 }
 
+extension EnvironmentValues {
+    /// The cell's count and price make room for a control over them (`PointerControl`).
+    @Entry var hidesCellLine = false
+}
+
 /// One cell of a gallery (the cell rule of "The look, as rules"): the picture (59:86, radius 6), 7 pt below it the name
 /// on one line, then one line with `left` and the price right-aligned. No badge, no box, no border. Hover puts
 /// `surface` behind the cell with 6 pt padding. The selected card has a `text` ring around its picture. The caller makes
@@ -25,6 +30,7 @@ struct CardCell: View {
     /// The hovered cell's ground; another one where the list itself is `surface`.
     var hoverFill = Theme.surface
 
+    @Environment(\.hidesCellLine) private var hidesLine
     @State private var hovering = false
 
     /// The hover background reaches this far past the cell; with the 16 pt column gap two of them never touch.
@@ -56,7 +62,7 @@ struct CardCell: View {
             .font(Theme.lineFont)
             .foregroundStyle(Theme.faint)
             .monospacedDigit()
-            .opacity(opacity)
+            .opacity(hidesLine ? 0 : opacity)
             .padding(.top, 1)
         }
         .background {
