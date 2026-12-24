@@ -268,31 +268,6 @@ nonisolated enum DeckPage {
         return line.shownPrice.map { CardFacts.priceText($0) } ?? "No price"
     }
 
-    /// A section's warning, only on a deck with at least one card: an empty deck shows its empty message, not every bound
-    /// it does not meet yet.
-    static func warning(_ section: DeckSectionView, deckHasCards: Bool) -> String? {
-        deckHasCards ? section.warning : nil
-    }
-
-    /// The lines whose card key (the folded card name), or for a card without a printing whose folded saved name, holds
-    /// every folded word of `text` (the catalog search's rule); groups and sections without such a line are left out. All
-    /// of `sections` for a text without a word.
-    static func filtered(_ sections: [DeckSectionView], text: String) -> [DeckSectionView] {
-        let words = CardName.searchKey(text).split(separator: " ")
-        guard !words.isEmpty else { return sections }
-        return sections.compactMap { section in
-            let groups = section.groups.compactMap { group -> DeckGroup? in
-                let lines = group.lines.filter { line in
-                    let key = line.shown?.searchKey ?? CardName.searchKey(line.name)
-                    return words.allSatisfy { key.contains($0) }
-                }
-                return lines.isEmpty ? nil : DeckGroup(name: group.name, lines: lines)
-            }
-            return groups.isEmpty ? nil : DeckSectionView(section: section.section, count: section.count, groups: groups,
-                                                         warning: section.warning)
-        }
-    }
-
     /// D12: the deck in `format`; a card whose section the format lacks goes to its kind's default section there, a card
     /// of unknown kind to the format's first counted section that is not by hand only. No card is lost.
     static func changingFormat(_ deck: Deck, to format: DeckFormat, game: GameDefinition, kinds: [String: CardKind]) -> Deck {
@@ -435,9 +410,6 @@ extension CatalogJoin where Read == DeckRead {
 final class DeckScreenState {
     let gameID: String
     let deckID: String
-    #if os(iOS)
-    var text = ""
-    #endif
     var path = NavigationPath()
     var selected: CardSelection?
     let join = DeckJoin()
@@ -449,8 +421,6 @@ final class DeckScreenState {
     @ObservationIgnored var places: [String: DeckPlace]?
     /// The iPhone's deck panel in "Add cards" shows the whole deck.
     var panelOpen = false
-    /// The iPhone: the deck page's own search has the keyboard.
-    var pageHasKeyboard = false
     /// "Add cards": the catalog search pushed on this deck's stack (search text, filters, results), kept with the deck.
     let search: CatalogScreenState
     /// Enter in the Mac's search beside the deck.
@@ -461,6 +431,12 @@ final class DeckScreenState {
     var confirmsDelete = false
     /// "Export…" is open (A80), on the deck's text taken when it opened: a deck removed meanwhile never empties it.
     var exporting: DeckExportContent?
+
+    #if os(iOS)
+    /// What the deck's page looks at. The panel in "Add cards" also looks at the cards of a type, which the page has no
+    /// button to end.
+    var pageFocus: DeckFocus? { focus == .missing ? focus : nil }
+    #endif
 
     init(gameID: String, deckID: String) {
         self.gameID = gameID
@@ -522,17 +498,14 @@ private struct DeckInspector: ViewModifier {
     func body(content: Content) -> some View { content.cardInspector($state.selected) }
 }
 
-/// One deck of the selected game (D8). The Mac: header, tools, rows or `DeckGallery`. The iPhone: the summary; then per
-/// section its title, count and warning, and per group a small heading and `CardCell`s, each with a `CountControl` under
-/// it. A press on a cell's picture or name selects its card on the cell's shown printing (A18): the card panel shows its
+/// One deck of the selected game (D8). The Mac: header, tools, rows or `DeckGallery`. The iPhone: `PhoneDeckPage` with tools and
+/// `PhoneDeckList`, or per section its title and count, and per group a small heading and `CardCell`s, each with a
+/// `CountControl` under it. A press on a cell's picture or name selects its card on the cell's shown printing (A18): the card panel shows its
 /// counts. A cell's context menu moves the card to another section of the format (D9). Warnings never block a
 /// change (spec 5.3).
 struct DeckView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openCardPage) private var openCardPage
-    #if os(iOS)
-    @Environment(\.dynamicTypeSize) private var typeSize
-    #endif
     @Bindable var state: DeckScreenState
 
     var body: some View {
@@ -550,16 +523,18 @@ struct DeckView: View {
         let summary = deck.flatMap { deck in
             phase == .list || phase == .empty ? listed.map { DeckPage.summary($0, deck: deck, game: game) } : nil
         }
-        #if os(macOS)
         let headings = headings(phase == .list ? listed : nil, deck: deck, game: game)
-        #else
-        let headings: [DeckHeading] = []
-        #endif
-        page(phase, deck: deck, listed: listed, headings: headings, summary: summary, game: game)
-            .safeAreaInset(edge: .top, spacing: 0) { CatalogNote(text: unreadable, identifier: "deck-unreadable-cards") }
-            .listScreen("deck", note: phase == .list ? listed?.note : nil)
+        let note = phase == .list ? listed?.note : nil
+        page(phase, deck: deck, listed: listed, headings: headings, summary: summary,
+             notes: [(note, "deck-catalog-note"), (unreadable, "deck-unreadable-cards")], game: game)
             #if os(macOS)
+            .safeAreaInset(edge: .top, spacing: 0) { CatalogNote(text: unreadable, identifier: "deck-unreadable-cards") }
+            .listScreen("deck", note: note)
             .deckHeader(header(phase, deck: deck, listed: listed, summary: summary, game: game))
+            #else
+            // The page has its notes under its tools: above them lies the cover's art.
+            .listScreen("deck", note: nil)
+            #endif
             .onChange(of: DeckArrange.places(headings), initial: true) { _, places in
                 guard phase == .list || phase == .empty else { return }
                 state.folded.subtract(DeckArrange.opened(from: state.places, to: places))
@@ -568,28 +543,17 @@ struct DeckView: View {
             .onChange(of: state.focus) { _, focus in
                 if focus == .missing { state.folded.subtract(DeckArrange.missing(headings)) }
             }
-            #endif
             .navigationTitle(deck?.name ?? "Deck")
-            #if os(iOS)
-            // R3: no subtitle on the iPhone: the summary is above the sections (`pinnedDeckSummary`).
-            .pinnedDeckSummary(summary, state: state, addCards: addCards(phase))
-            #endif
             #if os(macOS)
             // Not under a card's page.
             .focusedSceneValue(\.deckPage, model.showsRoot(.deck(state.deckID)) || state.path.isEmpty ? state : nil)
-            #else
-            .searchable(text: $state.text)
             #endif
             #if os(iOS)
-            // A54: a pushed page's actions in one "…" menu: Paste…, then the Mac's "Deck" menu. Undo is a button beside it,
-            // "Add cards" one of the summary.
+            // A54: a pushed page's actions in one "…" menu: Paste…, then the Mac's "Deck" menu. Undo is a button beside it.
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { DeckUndoButton() }
                 ToolbarItem(placement: .topBarTrailing) {
                     MoreMenu(identifier: "deck-more") {
-                        // A58: the view, gallery or list; it works also while the deck cannot change.
-                        viewPicker
-                        Divider()
                         Group {
                             Button("Paste…", systemImage: "doc.on.clipboard") { model.pasteDeck(into: state.deckID) }
                                 .accessibilityIdentifier("deck-paste")
@@ -671,10 +635,11 @@ struct DeckView: View {
         #endif
     }
 
-    /// The Mac: the card search beside the deck, while there is a deck to add to.
+    /// The Mac: the card search beside the deck, while there is a deck to add to. The iPhone: header and tools, which scroll
+    /// away with the cards. `notes`: the iPhone's, each with its identifier.
     @ViewBuilder
     private func page(_ phase: DeckPhase, deck: Deck?, listed: DeckContent?, headings: [DeckHeading], summary: DeckSummary?,
-                      game: GameDefinition) -> some View {
+                      notes: [(text: String?, id: String)], game: GameDefinition) -> some View {
         #if os(macOS)
         switch phase {
         case .empty, .list:
@@ -690,9 +655,42 @@ struct DeckView: View {
             content(phase, deck: deck, listed: listed, summary: summary, game: game)
         }
         #else
-        content(phase, deck: deck, listed: listed, summary: summary, game: game)
+        switch phase {
+        case .loading, .empty, .list:
+            if let deck {
+                PhoneDeckPage(name: deck.name, format: game.format(deck.format).name, summary: summary, cover: cover(listed),
+                              focus: $state.focus) {
+                    if phase == .list {
+                        PhoneDeckTools(gameID: state.gameID, warnings: summary?.warnings ?? []) { openSearch() }
+                    }
+                    ForEach(notes, id: \.id) { CatalogNote(text: $0.text, identifier: $0.id) }
+                    if phase == .list, model.deckViewMode == .list, let listed, let summary {
+                        PhoneDeckList(state: state, headings: headings, showsWorth: listed.note != CollectionList.catalogDownloading,
+                                      game: game, summary: summary)
+                            // Larger, not three rows would show under the header.
+                            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                    } else {
+                        content(phase, deck: deck, listed: listed, summary: summary, game: game)
+                    }
+                }
+                .accessibilityIdentifier("deck-gallery")
+                .modifier(PhoneDeckSelection(state: state, headings: phase == .list ? headings : [], folds: model.deckViewMode == .list))
+            } else {
+                LoadingGallery()
+            }
+        default:
+            content(phase, deck: deck, listed: listed, summary: summary, game: game)
+        }
         #endif
     }
+
+    #if os(iOS)
+    /// None under the library's lines (a problem, a notice), which stand above the page and have no ground of their own.
+    private func cover(_ listed: DeckContent?) -> ProductRecord? {
+        guard model.library.problem(game: state.gameID) == nil, model.library.notice == nil else { return nil }
+        return listed.flatMap { DeckCover.product($0.sections) }
+    }
+    #endif
 
     #if os(macOS)
     /// Nil where the page has no deck to show.
@@ -701,52 +699,24 @@ struct DeckView: View {
         return DeckHeader(name: deck.name, format: game.format(deck.format).name, summary: summary,
                           cover: listed.flatMap { DeckCover.product($0.sections) }, focus: $state.focus)
     }
+    #endif
 
     private func headings(_ listed: DeckContent?, deck: Deck?, game: GameDefinition) -> [DeckHeading] {
         guard let listed, let deck else { return [] }
         return DeckArrange.headings(listed.sections, game: game, format: game.format(deck.format), grouping: model.deckGrouping,
                                     sort: model.deckSort)
     }
-    #endif
-
-    #if os(iOS)
-    /// An empty deck has its "Add cards" under its sentence.
-    private func addCards(_ phase: DeckPhase) -> (() -> Void)? {
-        phase == .list ? { openSearch() } : nil
-    }
-
-    /// At the accessibility text sizes the summary stands above the page's sentence, as above its cards (`sections`).
-    @ViewBuilder
-    private func underSummary(_ summary: DeckSummary?, _ phase: DeckPhase, @ViewBuilder _ message: () -> some View) -> some View {
-        if let summary, typeSize.isAccessibilitySize {
-            ScrollView {
-                DeckPageSummary(summary: summary, focus: $state.focus, addCards: addCards(phase))
-                    .padding(Theme.margin)
-                message()
-            }
-        } else {
-            message()
-        }
-    }
-    #else
-    private func underSummary(_ summary: DeckSummary?, _ phase: DeckPhase, @ViewBuilder _ message: () -> some View) -> some View {
-        message()
-    }
-    #endif
-
-    #if os(iOS)
-    /// The pressed button while it is on the page: its row makes room for the card sheet and the keyboard, and no card stays
-    /// faded by a button that is gone.
-    private var shownFocus: DeckFocus? {
-        typeSize.isAccessibilitySize || (model.cardSheet == nil && !state.pageHasKeyboard) ? state.focus : nil
-    }
-    #endif
 
     @ViewBuilder
     private func content(_ phase: DeckPhase, deck: Deck?, listed: DeckContent?, summary: DeckSummary?, game: GameDefinition) -> some View {
         switch phase {
         case .loading:
+            #if os(macOS)
             LoadingGallery()
+            #else
+            // Under the header, which has the deck's name already.
+            EmptyView()
+            #endif
         case .unavailable:
             Color.clear
         case .gone:
@@ -755,26 +725,17 @@ struct DeckView: View {
                     .accessibilityIdentifier("deck-open-collection")
             }
         case .empty:
-            underSummary(summary, phase) {
-                EmptyMessage(sentence: "This deck has no cards yet.") {
-                    Button("Add cards") { openSearch() }
-                        .accessibilityIdentifier("deck-empty-add-cards")
-                    Button("Paste…") { model.pasteDeck(into: state.deckID) }
-                        .buttonStyle(.sheet)
-                        .accessibilityIdentifier("deck-empty-paste")
-                }
+            EmptyMessage(sentence: "This deck has no cards yet.") {
+                Button("Add cards") { openSearch() }
+                    .accessibilityIdentifier("deck-empty-add-cards")
+                Button("Paste…") { model.pasteDeck(into: state.deckID) }
+                    .buttonStyle(.sheet)
+                    .accessibilityIdentifier("deck-empty-paste")
             }
         case .list:
             if let deck, let listed, let summary {
                 #if os(iOS)
-                let shown = DeckPage.filtered(listed.sections, text: state.text)
-                if shown.isEmpty {
-                    underSummary(summary, phase) {
-                        EmptyMessage(sentence: "No card matches \"\(state.text)\".")
-                    }
-                } else {
-                    sections(shown, deck: deck, format: game.format(deck.format), summary: summary)
-                }
+                sections(listed.sections, format: game.format(deck.format), summary: summary)
                 #else
                 DeckGallery(headings: DeckArrange.headings(listed.sections, game: game, format: game.format(deck.format),
                                                            grouping: model.deckGrouping, sort: model.deckSort),
@@ -787,53 +748,19 @@ struct DeckView: View {
     }
 
     #if os(iOS)
-    private func sections(_ sections: [DeckSectionView], deck: Deck, format: DeckFormat, summary: DeckSummary) -> some View {
-        let canChange = model.library.canChange(game: state.gameID), mode = model.deckViewMode
-        let groups = sections.flatMap(\.groups)
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                if typeSize.isAccessibilitySize {
-                    DeckPageSummary(summary: summary, focus: $state.focus, addCards: addCards(.list))
-                        .padding(.bottom, Theme.rowGap)
-                }
-                ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
-                    if index > 0 { RuleLine() }
-                    DeckSectionBlock(section: section, warning: DeckPage.warning(section, deckHasCards: !deck.cards.isEmpty),
-                                     mode: mode) { line in
-                        cell(line, format: format, canChange: canChange, isFaded: summary.fades(line, focus: shownFocus))
-                    } row: { line in
-                        DeckListRow(line: line, format: format, canChange: canChange,
-                                    isFaded: summary.fades(line, focus: shownFocus), selected: $state.selected) {
-                            step(by: $0, card: line.card)
-                        }
-                        .contextMenu { DeckMoveItems(model: model, state: state, card: line.card) }
-                    }
-                }
+    private func sections(_ sections: [DeckSectionView], format: DeckFormat, summary: DeckSummary) -> some View {
+        let canChange = model.library.canChange(game: state.gameID)
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(sections.filter { $0.count > 0 }.enumerated()), id: \.element.id) { index, section in
+                if index > 0 { RuleLine() }
+                // Its warning stands under the tools.
+                DeckSectionBlock(section: section, warning: nil, mode: .gallery) { line in
+                    cell(line, format: format, canChange: canChange, isFaded: summary.fades(line, focus: state.pageFocus))
+                } row: { _ in EmptyView() }
             }
-            .padding(Theme.margin)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .accessibilityIdentifier("deck-gallery")
-        // `+` and `-` count the deck's copies here, under the cells: the keys change no owned count.
-        .followsSelection(groups.flatMap(\.lines), groups: groups.map(\.lines.count), columns: mode == .list ? 1 : nil,
-                       selected: $state.selected, changesOwned: false) { $0.selection }
-    }
-
-    /// The iPhone: the first two items of the deck's "…" menu (`deck-more`), Gallery and List, two Toggles with the
-    /// chosen one ticked. No "View" heading, no `Picker`, no `Section`: on iOS 27 an inline Picker or a Section lost the
-    /// items' identifiers (seen: buttons "Gallery" and "List" with none), and the tests need `deck-view-gallery` and
-    /// `deck-view-list`.
-    @ViewBuilder
-    private var viewPicker: some View {
-        viewToggle("Gallery", mode: .gallery)
-        viewToggle("List", mode: .list)
-    }
-
-    private func viewToggle(_ title: String, mode: DeckViewMode) -> some View {
-        Toggle(title, isOn: Binding(get: { model.deckViewMode == mode }, set: { on in
-            if on { model.deckViewMode = mode }
-        }))
-        .accessibilityIdentifier("deck-view-\(mode.rawValue)")
+        .padding(.horizontal, Theme.margin)
+        .padding(.top, 6)
     }
 
     /// D8: the cell, 8 pt, then one line with the card's count in its section (`−` at 1 takes the card out of the
@@ -862,6 +789,20 @@ struct DeckView: View {
 }
 
 #if os(iOS)
+/// The card sheet for the page's selected card. Only this reads the selection, so a tap does not lay the page out again.
+private struct PhoneDeckSelection: ViewModifier {
+    @Bindable var state: DeckScreenState
+    let headings: [DeckHeading]
+    /// The list's headings fold, the gallery's do not.
+    let folds: Bool
+
+    func body(content: Content) -> some View {
+        let lines = folds ? DeckArrange.shown(headings, folded: state.folded, selected: state.selected?.id) : headings.flatMap(\.lines)
+        // `+` and `-` are the deck's here.
+        content.followsSelection(lines, columns: 1, selected: $state.selected, changesOwned: false) { $0.selection }
+    }
+}
+
 /// One section of the deck page: its name (15 pt semibold) and `· <count>` in `muted`, its warning right of it in `muted`
 /// (a warning is not a risk), then per group a 12 pt `muted` heading and the group's cells or rows (A58); "No cards" for an
 /// empty one.

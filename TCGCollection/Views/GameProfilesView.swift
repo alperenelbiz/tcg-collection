@@ -145,9 +145,7 @@ struct GameProfilesView: View {
             .toggleStyle(.checkbox)
             #endif
             #if os(iOS)
-            // A switch's tint is its "on" track: `raised` would read as off on the dark ground. `faint`, as the
-            // segmented controls (not the accent).
-            .tint(Theme.faint)
+            .tint(Theme.switchOn)
             #else
             // Not the accent: as the import sheet's "Remove".
             .tint(Theme.raised)

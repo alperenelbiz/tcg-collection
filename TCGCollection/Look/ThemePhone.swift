@@ -3,5 +3,30 @@ import SwiftUI
 
 /// The iPhone's own sizes and fonts.
 extension Theme {
+    /// A switch that is on. The accent is white here, and so is the switch's knob.
+    static let switchOn = faint
+
+    /// The deck page's header: the art free of text above the deck's name (little of it at the accessibility text sizes, where
+    /// the cards need the room), and the name's size at the standard text size.
+    static let deckHeaderArt: CGFloat = 56
+    static let deckHeaderArtLargeText: CGFloat = 8
+    static let deckNameSize: CGFloat = 24
+    /// How much ground lies over the art: on all of it, behind the clock and the bar's buttons, behind the texts. No less: on
+    /// white art the clock and the facts then read at 4.5:1, just.
+    static let deckArtShade: Double = 0.3
+    static let deckArtBarShade: Double = 0.5
+    static let deckArtTextShade: Double = 0.82
+
+    /// Lines of tools and rows of cards: touch targets.
+    static let toolHeight: CGFloat = 44
+    static let toolGap: CGFloat = 22
+    static let toolFieldRadius: CGFloat = 8
+    static let phoneRowHeight: CGFloat = 44
+    static let phoneHeadingGap: CGFloat = 14
+    /// The column of the count, at the standard text size (a heading's arrow is as wide), and the space between two parts of a row.
+    static let deckRowCountWidth: CGFloat = 20
+    static let deckRowSpacing: CGFloat = 8
+    /// How far a selected row's fill goes past its texts.
+    static let deckRowInset: CGFloat = 8
 }
 #endif

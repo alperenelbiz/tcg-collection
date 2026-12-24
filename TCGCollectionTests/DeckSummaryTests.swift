@@ -222,7 +222,10 @@ struct DeckSummaryTests {
                                             Entry(key: "r", section: "runes", count: 12, group: "Runes", owned: 12)], riftbound))]
         for (name, summary) in decks {
             for width in [260.0, 420.0] {
-                let view = DeckSummaryView(summary: summary, focus: .constant(.missing), showsWarnings: true)
+                let view = VStack(alignment: .leading, spacing: DeckSummaryHeader.gap) {
+                    DeckSummaryHeader(summary: summary)
+                    DeckFocusButtons(summary: summary, focus: .constant(.missing))
+                }
                     .frame(width: width).padding(16).background(Theme.ground).environment(\.colorScheme, .dark)
                 let renderer = ImageRenderer(content: view)
                 renderer.scale = 2

@@ -15,12 +15,6 @@ struct DeckUndoButton: View {
 }
 
 extension View {
-    /// The deck page's summary, in the place of the totals line. At the accessibility text sizes it would fill the screen:
-    /// there it is the first thing of the scrolling page instead (`DeckView`).
-    func pinnedDeckSummary(_ summary: DeckSummary?, state: DeckScreenState, addCards: (() -> Void)?) -> some View {
-        modifier(PinnedDeckSummary(summary: summary, state: state, addCards: addCards))
-    }
-
     /// Whether the keyboard is up.
     fileprivate func followsKeyboard(_ change: @escaping (Bool) -> Void) -> some View {
         onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in change(true) }
@@ -30,83 +24,6 @@ extension View {
     /// "Add cards": the deck in a panel at the bottom of its search.
     func deckPanel(_ state: DeckScreenState) -> some View {
         modifier(DeckPanel(state: state))
-    }
-}
-
-/// The summary of a deck page, with "Add cards" beside its type buttons: under them at the accessibility text sizes.
-struct DeckPageSummary: View {
-    let summary: DeckSummary
-    @Binding var focus: DeckFocus?
-    /// Nil: no button (an empty deck has one under its sentence; a deck that cannot change).
-    let addCards: (() -> Void)?
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: DeckSummaryHeader.gap) {
-            DeckSummaryHeader(summary: summary)
-            if typeSize.isAccessibilitySize {
-                DeckFocusButtons(summary: summary, focus: $focus)
-                button
-            } else {
-                HStack(spacing: Theme.lineGap * 2) {
-                    DeckFocusButtons(summary: summary, focus: $focus)
-                        // The row reaches the screen's edge at its left only.
-                        .padding(.trailing, addCards == nil ? 0 : Theme.margin)
-                    button
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private var button: some View {
-        if let addCards {
-            Button("Add cards", action: addCards)
-                .buttonStyle(AddCardsButtonStyle())
-                .accessibilityIdentifier("deck-add-cards")
-        }
-    }
-}
-
-/// The page's main button: inverted, in the shape of the buttons beside it.
-private struct AddCardsButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(Theme.panelLineFont.weight(.semibold))
-            .foregroundStyle(Theme.ground)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 5)
-            .background(Theme.text, in: Capsule())
-            .opacity(configuration.isPressed ? 0.6 : 1)
-            .frame(minHeight: CountControl.height)
-            .contentShape(Rectangle())
-            .fixedSize()
-    }
-}
-
-private struct PinnedDeckSummary: ViewModifier {
-    let summary: DeckSummary?
-    @Bindable var state: DeckScreenState
-    let addCards: (() -> Void)?
-    @Environment(AppModel.self) private var model
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    func body(content: Content) -> some View {
-        content.safeAreaInset(edge: .top, spacing: 0) {
-            if let summary, !typeSize.isAccessibilitySize {
-                Group {
-                    // The card sheet and the keyboard take half the screen: the room left is the cards'.
-                    if model.cardSheet == nil, !state.pageHasKeyboard {
-                        DeckPageSummary(summary: summary, focus: $state.focus, addCards: addCards)
-                    } else {
-                        DeckSummaryHeader(summary: summary, showsParts: false)
-                    }
-                }
-                    .padding(.horizontal, Theme.margin)
-                    .padding(.vertical, Theme.lineGap)
-                    .background(Theme.ground)
-            }
-        }
-        .followsKeyboard { state.pageHasKeyboard = $0 }
     }
 }
 

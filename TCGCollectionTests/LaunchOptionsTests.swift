@@ -34,6 +34,18 @@ struct LaunchOptionsTests {
         #expect(inspector(["-inspector", "NO"]) == nil)
         #expect(inspector(["-store", "/tmp/a", "-inspector", "NO"], debug: false) == nil)
     }
+    /// `-phoneWidth <points>` (DEBUG, with `-store`): a narrower iPhone; anything else is nil.
+    @Test func thePhoneWidthNeedsATestRootAndADebugBuild() {
+        func width(_ arguments: [String], debug: Bool = true) -> CGFloat? {
+            LaunchOptions(arguments: ["app"] + arguments).launchPhoneWidth(isDebugBuild: debug)
+        }
+        #expect(width(["-store", "/tmp/a", "-phoneWidth", "375"]) == 375)
+        for bad in ["0", "-5", "wide", "375.5", "20000"] {
+            #expect(width(["-store", "/tmp/a", "-phoneWidth", bad]) == nil, "\(bad)")
+        }
+        #expect(width(["-phoneWidth", "375"]) == nil)
+        #expect(width(["-store", "/tmp/a", "-phoneWidth", "375"], debug: false) == nil)
+    }
     @Test func aFlagWithoutAValueIsIgnored() { #expect(LaunchOptions(arguments: ["app", "-game"]).game == nil) }
     @Test func parsesTheFixturesFlag() {
         #expect(LaunchOptions(arguments: ["app", "-fixtures", "/tmp/f"]).fixtures?.path == "/tmp/f")

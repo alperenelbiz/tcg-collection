@@ -275,10 +275,13 @@ final class CardSheetPhoneTests: PhoneUITestCase {
         element(app, "sidebar-deck-rb1").tap()
         select(app, "deck-cell-kai sa rebel-main", title: "Kai'Sa, Rebel")
         shot("card-sheet-07-deck")
-        // The summary makes room for the sheet: "Add cards" comes back without it.
+        let cell = app.buttons["deck-cell-kai sa rebel-main"].firstMatch
+        XCTAssertTrue(waitUntil(timeout: 10) { cell.frame.maxY <= app.staticTexts["card-panel-title"].firstMatch.frame.minY },
+                      "the row lies under the sheet: \(cell.frame)")
         close(app)
         let add = app.buttons["deck-add-cards"].firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 5))
+        if !add.isHittable { element(app, "deck-screen").swipeDown() }
         add.tap()
         XCTAssertTrue(waitUntil(timeout: 10) { !self.sheet(app).exists }, "the deck's card lies over Add cards")
         select(app, "card-cell-calm rune", title: "Calm Rune")

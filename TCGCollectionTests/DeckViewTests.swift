@@ -160,17 +160,6 @@ struct DeckViewTests {
         #expect(DeckPage.countText(line(count: 12, missing: 12, isBasic: true)) == "×12")
     }
 
-    /// An empty deck is not a wall of warnings: a section's warning shows only once the deck has a card; then every unmet
-    /// bound shows.
-    @Test func aWarningShowsOnlyOnADeckWithCards() {
-        let format = riftbound.format("standard")
-        let legend = DeckSectionView(section: format.sections[0], count: 0, groups: [], warning: "needs 1 card")
-        #expect(DeckPage.warning(legend, deckHasCards: false) == nil)
-        #expect(DeckPage.warning(legend, deckHasCards: true) == "needs 1 card")
-        let fine = DeckSectionView(section: format.sections[0], count: 1, groups: [], warning: nil)
-        #expect(DeckPage.warning(fine, deckHasCards: true) == nil)
-    }
-
     /// The page lays the live deck on its last join, as Wanted does: sections in the format's order with their groups, a
     /// card added since the join is pending (no picture, `×n`, no "missing"), the catalog's line while it downloads; on a
     /// settled catalog a card the join looked up and did not find is "not in the catalog" (D13) and not missing.
@@ -236,18 +225,6 @@ struct DeckViewTests {
         let fallback = DeckPage.read(game: yugioh, printings: ["swiftwind panther warrior": [untyped, typed]],
                                      keys: ["swiftwind panther warrior"], rows: [], ygoType: { _ in nil })
         #expect(fallback.kinds["swiftwind panther warrior"] == CardKind(group: "Monsters", flags: []))
-    }
-
-    /// The search filters the cells: only matching lines, sections and groups without a match are left out.
-    @Test func theSearchFiltersTheCells() {
-        let live = deck([card("kai sa rebel", "main", 2), card("dockside lock up", "main", 2), card("calm rune", "runes", 12)])
-        let content = DeckPage.content(live, game: riftbound, read: read(["kai sa rebel", "dockside lock up", "calm rune"]),
-                                       available: [:], joinFailed: false, catalogHasProducts: true, catalogSettled: true, price: none)
-        #expect(DeckPage.filtered(content.sections, text: "") == content.sections)
-        let rune = DeckPage.filtered(content.sections, text: "Rune")
-        #expect(rune.map(\.id) == ["runes"] && rune[0].groups.flatMap(\.lines).map(\.card.cardKey) == ["calm rune"])
-        #expect(DeckPage.filtered(content.sections, text: "kaisa").isEmpty)
-        #expect(DeckPage.filtered(content.sections, text: "kai sa").flatMap { $0.groups.flatMap(\.lines) }.count == 1)
     }
 
     /// D12: a format change keeps every card; a card in a section the new format lacks goes to its kind's default section

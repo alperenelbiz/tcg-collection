@@ -71,6 +71,38 @@ struct DeckMenuItems: View {
     }
 }
 
+/// What moves a card of the deck between the sections of its format (D9, A79).
+struct DeckMoves {
+    let model: AppModel
+    let state: DeckScreenState
+    let card: DeckCard
+
+    /// Every section but the card's.
+    var others: [DeckSection] {
+        let game = Games.game(state.gameID) ?? Games.all[0]
+        return game.format(model.library.deck(game: state.gameID, id: state.deckID)?.format ?? "").sections.filter { $0.id != card.section }
+    }
+
+    func move(to section: String) {
+        change { DeckRules.moving($0, cardKey: card.cardKey, from: card.section, to: section) }
+        #if os(macOS)
+        state.selectionMoved(from: card, to: section)
+        #endif
+    }
+
+    func moveOne(to section: String) {
+        change { DeckRules.movingOne($0, cardKey: card.cardKey, from: card.section, to: section) }
+    }
+
+    func addOne(to section: String) {
+        change { DeckRules.addingOne($0, cardKey: card.cardKey, name: card.name, section: section, productID: card.productID) }
+    }
+
+    private func change(_ edit: (Deck) -> Deck) {
+        model.library.changeDeck(game: state.gameID, id: state.deckID, edit)
+    }
+}
+
 /// D9: a cell's or a row's context menu: "Move to" ▸ every other section of the format (every copy). A79: "Add one to"
 /// ▸ every other section (one copy more there), and while the line holds 2 copies or more "Move one to" ▸ them.
 struct DeckMoveItems: View {
@@ -80,44 +112,21 @@ struct DeckMoveItems: View {
     var inMenuBar = false
 
     var body: some View {
-        let library = model.library, gameID = state.gameID
-        let game = Games.game(gameID) ?? Games.all[0]
-        let others = game.format(library.deck(game: gameID, id: state.deckID)?.format ?? "").sections.filter { $0.id != card.section }
+        let moves = DeckMoves(model: model, state: state, card: card), others = moves.others
         Group {
             Menu(inMenuBar ? "Move Card to" : "Move to") {
-                ForEach(others) { section in
-                    Button(section.name) {
-                        change { DeckRules.moving($0, cardKey: card.cardKey, from: card.section, to: section.id) }
-                        #if os(macOS)
-                        state.selectionMoved(from: card, to: section.id)
-                        #endif
-                    }
-                }
+                ForEach(others) { section in Button(section.name) { moves.move(to: section.id) } }
             }
             if card.count > 1 {
                 Menu(inMenuBar ? "Move One Copy to" : "Move one to") {
-                    ForEach(others) { section in
-                        Button(section.name) {
-                            change { DeckRules.movingOne($0, cardKey: card.cardKey, from: card.section, to: section.id) }
-                        }
-                    }
+                    ForEach(others) { section in Button(section.name) { moves.moveOne(to: section.id) } }
                 }
             }
             Menu(inMenuBar ? "Add One Copy to" : "Add one to") {
-                ForEach(others) { section in
-                    Button(section.name) {
-                        change {
-                            DeckRules.addingOne($0, cardKey: card.cardKey, name: card.name, section: section.id, productID: card.productID)
-                        }
-                    }
-                }
+                ForEach(others) { section in Button(section.name) { moves.addOne(to: section.id) } }
             }
         }
-        .disabled(!library.canChange(game: gameID))
-    }
-
-    private func change(_ edit: (Deck) -> Deck) {
-        model.library.changeDeck(game: state.gameID, id: state.deckID, edit)
+        .disabled(!model.library.canChange(game: state.gameID))
     }
 }
 
