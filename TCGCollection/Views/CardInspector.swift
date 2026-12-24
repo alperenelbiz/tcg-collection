@@ -6,9 +6,10 @@ extension View {
     ///
     /// The Mac: on the list, inside its navigation stack, so a card page pushed on the stack takes the column's place and Back
     /// brings it back (macOS 27, probed 2026-12-23). After the list's insets and its identifier: the panel is beside them.
-    @ViewBuilder func cardInspector(_ selected: Binding<CardSelection?>) -> some View {
+    /// `several`: the selected cards when they are more than one (the Mac's Collection).
+    @ViewBuilder func cardInspector(_ selected: Binding<CardSelection?>, several: SelectedCards? = nil) -> some View {
         #if os(macOS)
-        modifier(CardInspector(selected: selected))
+        modifier(CardInspector(selected: selected, several: several))
         #else
         modifier(CardSheetLink(selected: selected))
         #endif
@@ -32,6 +33,7 @@ private struct CoversInspector: ViewModifier {
 #if os(macOS)
 private struct CardInspector: ViewModifier {
     @Binding var selected: CardSelection?
+    let several: SelectedCards?
     @Environment(AppModel.self) private var model
     @State private var id = UUID()
 
@@ -54,6 +56,8 @@ private struct CardInspector: ViewModifier {
                 .accessibilityIdentifier("inspector-tab")
                 if model.inspectorTab == .quickAdd {
                     QuickAddPanel()
+                } else if let several {
+                    SeveralCardsPanel(cards: several)
                 } else if let selected {
                     CardPanel(selection: selected) { self.selected = $0 }
                         // Another card starts at the panel's top.
@@ -67,6 +71,8 @@ private struct CardInspector: ViewModifier {
         }
         // Another card, not the same one with another printing or finish in its cell.
         .onChange(of: selected?.id) { _, id in if id != nil { model.inspectorTab = .card } }
+        // A Cmd-click that leaves the card touched last as it is.
+        .onChange(of: several?.entries.map(\.id)) { _, ids in if ids != nil { model.inspectorTab = .card } }
         .onAppear { model.inspectorsShown.insert(id) }
         .onDisappear { model.inspectorsShown.remove(id) }
     }

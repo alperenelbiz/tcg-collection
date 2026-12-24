@@ -1,0 +1,257 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+import Testing
+@testable import TCGCollection2
+
+/// Several selected cards and the table, in the real Collection in a window off the screen (`SelectionHostTests`).
+extension SelectionHostTests {
+    /// By name: Calm Rune ×3, Dockside Lock-Up Foil ×1 and Normal ×2, Kai'Sa ×1.
+    private static let user = """
+        {"version":1,"collection":[
+         {"productID":722282,"finish":"Normal","count":3,"condition":"","name":"Calm Rune (R02a)"},
+         {"productID":721334,"finish":"Foil","count":1,"condition":"","name":"Dockside Lock-Up"},
+         {"productID":721334,"finish":"Normal","count":2,"condition":"","name":"Dockside Lock-Up"},
+         {"productID":721337,"finish":"Normal","count":1,"condition":"","name":"Kai'Sa, Rebel"}],
+         "decks":[{"id":"d","name":"Wind","format":"standard","active":false,"cards":[]}]}
+        """
+    private static let rune = PrintingKey(productID: 722282, finish: "Normal"), foil = PrintingKey(productID: 721334, finish: "Foil")
+    private static let normal = PrintingKey(productID: 721334, finish: "Normal"), kaisa = PrintingKey(productID: 721337, finish: "Normal")
+
+    private func collection(_ mode: CollectionViewMode, inspector: Bool = false) async throws
+        -> (model: AppModel, state: CollectionScreenState, host: Host) {
+        let model = try await model("riftbound", category: 89, screen: "collection", user: Self.user)
+        model.collectionViewMode = mode
+        model.inspectorOpen = inspector
+        let state = CollectionScreenState(gameID: "riftbound")
+        let host = Host(stack(Bindable(state).path, on: .collection) { CollectionView(state: state) }, model: model)
+        try #require(await soon { state.join.entries?.count == 4 })
+        try await Task.sleep(for: .milliseconds(700))
+        return (model, state, host)
+    }
+
+    private func table(_ host: Host) -> NSTableView? {
+        func find(in view: NSView) -> NSTableView? {
+            if let table = view as? NSTableView, table.numberOfColumns == 7 { return table }
+            return view.subviews.lazy.compactMap { find(in: $0) }.first
+        }
+        return host.window.contentView.flatMap { find(in: $0) }
+    }
+
+    private func click(row: Int, _ host: Host, times: Int = 1, modifiers: NSEvent.ModifierFlags = []) async throws {
+        let table = try #require(table(host))
+        let frame = table.convert(table.rect(ofRow: row), to: nil)
+        await host.click(frame.minX + 60, host.window.frame.height - frame.midY, times: times, modifiers: modifiers)
+    }
+
+    /// For a look: `TEST_RUNNER_TCG_LOOK_DIR=<dir>` writes the window as a PNG file.
+    private func look(_ host: Host, _ name: String) {
+        guard let dir = ProcessInfo.processInfo.environment["TCG_LOOK_DIR"], let view = host.window.contentView?.superview,
+              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: dir).appending(path: "\(name).png"))
+    }
+
+    private func counts(_ model: AppModel) -> [Int] {
+        [Self.rune, Self.foil, Self.normal, Self.kaisa].map { model.library.count(game: "riftbound", key: $0) }
+    }
+
+    // MARK: The gallery
+
+    @Test func galleryCmdAndShiftClicks() async throws {
+        let (model, state, host) = try await collection(.gallery, inspector: true)
+        defer { host.window.close() }
+        // The very first click of a process without its app is lost.
+        await host.click(5, 590)
+        await host.click(100, 160)
+        #expect(await soon { state.selectedKey == Self.rune } && state.picks.isEmpty)
+        await host.click(280, 160, modifiers: .command)
+        #expect(state.picks.ids == [Self.rune, Self.foil])
+        look(host, "gallery-several")
+        await host.plus()
+        #expect(counts(model) == [4, 2, 2, 1])
+        #expect(model.library.undoName(game: "riftbound")?.menu == "Add One Each of 2 Cards")
+        // The last copy of the foil goes, and the picked cards in sight are one.
+        await host.minus(); await host.minus()
+        #expect(counts(model) == [2, 0, 2, 1])
+        await host.click(100, 160)
+        #expect(state.picks.isEmpty && state.selectedKey == Self.rune, "a click selects one")
+        await host.click(280, 160, modifiers: .shift)
+        #expect(state.picks.ids == [Self.rune, Self.normal])
+        await host.press(String(UnicodeScalar(NSRightArrowFunctionKey)!), code: 124, modifiers: .shift)
+        #expect(state.picks.ids == [Self.rune, Self.normal, Self.kaisa])
+        await host.left()
+        #expect(state.picks.isEmpty && state.selectedKey == Self.normal)
+    }
+
+    // MARK: The table
+
+    @Test func theTableSelectsChangesAndOpens() async throws {
+        let (model, state, host) = try await collection(.rows, inspector: true)
+        defer { host.window.close() }
+        try #require(table(host) != nil, "no table")
+        #expect(host.window.frame.width == 900)
+        look(host, "table")
+        try await click(row: 1, host)
+        #expect(state.selectedKey == Self.foil && state.picks.isEmpty)
+        look(host, "table-one")
+        await host.plus()
+        #expect(counts(model) == [3, 2, 2, 1])
+        try await click(row: 3, host, modifiers: .shift)
+        #expect(state.picks.ids == [Self.foil, Self.normal, Self.kaisa])
+        look(host, "table-several")
+        await host.minus()
+        #expect(counts(model) == [3, 1, 1, 0])
+        #expect(model.library.undoName(game: "riftbound")?.menu == "Remove One Each of 3 Cards")
+        try await click(row: 0, host, modifiers: .command)
+        #expect(state.picks.ids == [Self.rune, Self.foil, Self.normal, Self.kaisa] || state.picks.ids == [Self.rune, Self.foil, Self.normal])
+        try await click(row: 0, host, times: 2)
+        #expect(await soon { state.path.count == 1 }, "a double-click opened nothing")
+    }
+
+    @Test func returnOpensTheRowsPage() async throws {
+        let (_, state, host) = try await collection(.rows)
+        defer { host.window.close() }
+        try await click(row: 1, host, times: 2)
+        #expect(await soon { state.path.count == 1 }, "a double-click opened nothing")
+        state.path = NavigationPath()
+        try await Task.sleep(for: .seconds(1))
+        try await click(row: 2, host)
+        let keys = "key window \(host.window.isKeyWindow), \(NSApp.keyWindow == nil ? "none" : "one"), \(String(describing: host.window.firstResponder))"
+        await host.down()
+        #expect(state.selectedKey == Self.kaisa, "\(keys)")
+        await host.press("\r", code: 36)
+        #expect(await soon { state.path.count == 1 }, "Return opened nothing")
+    }
+
+    /// `-` to 0 takes the row away; the card stays selected, `+` brings it back, and the arrows go on from its place.
+    @Test func aRowThatIsGone() async throws {
+        let (model, state, host) = try await collection(.rows)
+        defer { host.window.close() }
+        try await click(row: 1, host)
+        await host.minus()
+        #expect(counts(model) == [3, 0, 2, 1])
+        #expect(state.selectedKey == Self.foil, "the selection went with the row")
+        await host.plus()
+        #expect(counts(model) == [3, 1, 2, 1])
+        #expect(await soon { state.join.entries?.count == 4 })
+        await host.minus()
+        await host.down()
+        #expect(state.selectedKey == Self.normal)
+    }
+
+    /// A heading sorts, a second click reverses; a changed count moves no row until the next sort.
+    @Test func headingsSortAndCountsDoNot() async throws {
+        let (model, state, host) = try await collection(.rows)
+        defer { host.window.close() }
+        let table = try #require(table(host))
+        // What the header does with a click; the click itself is the UI test's.
+        func heading(_ column: Int) async {
+            let prototype = table.tableColumns[column].sortDescriptorPrototype
+            let again = table.sortDescriptors.first?.key == prototype?.key
+            table.sortDescriptors = [again ? table.sortDescriptors[0].reversedSortDescriptor as? NSSortDescriptor : prototype].compactMap { $0 }
+            try? await Task.sleep(for: .milliseconds(400))
+        }
+        await heading(5)
+        #expect(state.tableSort == TableSort(column: .owned))
+        await heading(5)
+        #expect(state.tableSort == TableSort(column: .owned, ascending: false))
+        #expect(state.sort == .count, "the menu does not follow")
+        try await click(row: 0, host)
+        #expect(state.selectedKey == Self.rune)
+        await host.minus(); await host.minus()
+        #expect(counts(model) == [1, 1, 2, 1])
+        try await click(row: 0, host)
+        #expect(state.selectedKey == Self.rune, "the row moved")
+        await heading(2)
+        #expect(state.tableSort == TableSort(column: .number))
+    }
+
+    /// The app's window at its smallest: with the sidebar and the panel nothing makes it grow.
+    @Test func theWindowKeepsItsWidth() async throws {
+        let model = try await model("riftbound", category: 89, screen: "collection", user: Self.user)
+        model.inspectorOpen = true
+        let host = Host(RootView(), model: model, height: 450)
+        defer { host.window.close() }
+        try await Task.sleep(for: .seconds(2))
+        look(host, "window-gallery")
+        #expect(host.window.frame.size == CGSize(width: 900, height: 450))
+        model.collectionViewMode = .rows
+        try #require(await soon { table(host)?.numberOfRows == 4 })
+        try await click(row: 1, host)
+        try await click(row: 2, host, modifiers: .shift)
+        try await Task.sleep(for: .milliseconds(600))
+        look(host, "window-table")
+        #expect(host.window.frame.size == CGSize(width: 900, height: 450))
+    }
+
+    // MARK: 5,000 rows
+
+    /// The longest time the main thread was busy while `work` ran.
+    private func longestBlock(_ work: () async throws -> Void) async rethrows -> Duration {
+        let clock = ContinuousClock()
+        var longest = Duration.zero
+        let beat = Task {
+            var last = clock.now
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(2))
+                longest = max(longest, clock.now - last)
+                last = clock.now
+            }
+        }
+        try await work()
+        beat.cancel()
+        return longest
+    }
+
+    @Test func fiveThousandRows() async throws {
+        let rows = (0..<5000).map { #"{"productID":\#(9_000_000 + $0),"finish":"Normal","count":\#($0 % 4 + 2),"condition":"","name":"Card \#($0)"}"# }
+        let model = try await model("riftbound", category: 89, screen: "collection",
+                                    user: #"{"version":1,"collection":["# + rows.joined(separator: ",") + "]}")
+        model.inspectorOpen = true
+        let state = CollectionScreenState(gameID: "riftbound")
+        let host = Host(stack(Bindable(state).path, on: .collection) { CollectionView(state: state) }, model: model)
+        defer { host.window.close() }
+        try #require(await soon { state.join.entries?.count == 5000 })
+        try await Task.sleep(for: .seconds(1))
+        let opening = try await longestBlock {
+            model.collectionViewMode = .rows
+            try #require(await soon { table(host)?.numberOfRows == 5000 })
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        let selecting = try await longestBlock { try await click(row: 3, host) }
+        let first = try #require(state.selectedKey)
+        let count = model.library.count(game: "riftbound", key: first)
+        let adding = await longestBlock { await host.plus() }
+        #expect(model.library.count(game: "riftbound", key: first) == count + 1)
+        let sorting = try await longestBlock {
+            state.tableSort = TableSort(column: .owned)
+            try await Task.sleep(for: .milliseconds(800))
+        }
+        try await click(row: 0, host)
+        #expect(state.selected.flatMap { $0.productID }.map { ($0 - 9_000_000) % 4 + 2 } == 2, "not sorted")
+        let whole = try #require(table(host))
+        let all = try await longestBlock {
+            whole.selectAll(nil)
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        #expect(state.picks.ids.count == 5000)
+        let bulk = await longestBlock { await host.plus() }
+        print("table: 5000 rows, longest block: open \(opening), select \(selecting), + \(adding), sort \(sorting), "
+              + "all \(all) (\(state.picks.ids.count) picked), + on them \(bulk)")
+        #expect(model.library.undoName(game: "riftbound")?.menu == "Add One Each of 5000 Cards")
+        #expect(opening < .seconds(8) && selecting < .seconds(4) && adding < .seconds(4), "\(opening) \(selecting) \(adding)")
+    }
+
+    @Test func addToDeckTakesTheDefaultSections() async throws {
+        let (model, state, host) = try await collection(.gallery)
+        defer { host.window.close() }
+        await model.addToDeck(state.join.entries ?? [], deck: "d", game: "riftbound").value
+        let cards = try #require(model.library.deck(game: "riftbound", id: "d")).cards
+        #expect(cards.first { $0.name == "Calm Rune" }?.section == "runes")
+        #expect(cards.first { $0.name == "Dockside Lock-Up" }?.count == 2)
+        #expect(cards.reduce(0) { $0 + $1.count } == 4)
+        #expect(model.library.undoName(game: "riftbound")?.menu == "Add 4 Cards to Wind")
+    }
+}
+#endif

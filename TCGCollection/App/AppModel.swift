@@ -497,6 +497,11 @@ final class AppModel {
         didSet { defaults.set(deckViewMode.rawValue, forKey: DeckViewMode.key) }
     }
 
+    /// The Collection's view, as `deckViewMode` is kept.
+    var collectionViewMode: CollectionViewMode = .gallery {
+        didSet { defaults.set(collectionViewMode.rawValue, forKey: CollectionViewMode.key) }
+    }
+
     // MARK: The Mac's inspector
 
     nonisolated static let inspectorOpenKey = "inspectorOpen"
@@ -658,6 +663,7 @@ final class AppModel {
         knownFollowed = defaults.stringArray(forKey: Self.followedGamesKey)
         backfillOptedIn = defaults.bool(forKey: Self.priceDaysDownloadKey)
         deckViewMode = DeckViewMode(stored: defaults.string(forKey: DeckViewMode.key))
+        collectionViewMode = CollectionViewMode(stored: defaults.string(forKey: CollectionViewMode.key))
         inspectorOpen = options.launchInspector(isDebugBuild: Self.isDebugBuild)
             ?? (defaults.object(forKey: Self.inspectorOpenKey) as? Bool) ?? true
         for game in Games.all {

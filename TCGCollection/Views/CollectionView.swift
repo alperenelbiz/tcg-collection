@@ -11,11 +11,23 @@ final class CollectionScreenState: GameScreenState {
     var rarity: String?
     var price: PriceFilter = .any
     var playset: CollectionRules.PlaysetFilter = .any
-    var sort: CollectionSort = .name
+    /// The gallery's, from the Sort menu.
+    var sort: CollectionSort = .name {
+        didSet { if tableSort.menuSort != sort { tableSort = TableSort(sort) } }
+    }
+    /// The Mac table's, from its headings. A heading that says what a menu item says moves the menu too.
+    var tableSort = TableSort(.name) {
+        didSet { if let menu = tableSort.menuSort, menu != sort { sort = menu } }
+    }
     var path = NavigationPath()
     /// The printing at the top of the gallery.
     var scrolledTo: PrintingKey?
-    var selected: CardSelection?
+    var selected: CardSelection? {
+        // An arrow, a click, another card shown by its cell: the selection is one card again.
+        didSet { if selected?.id != oldValue?.id, !picks.isEmpty { picks = PickedCards() } }
+    }
+    /// Several selected cards (the Mac); `selected` is then the one touched last.
+    var picks = PickedCards<PrintingKey>()
     @ObservationIgnored let order = OrderKeeper<PrintingKey>()
     /// The rows joined with the catalog.
     let join = RowsJoin()
@@ -40,8 +52,8 @@ final class CollectionScreenState: GameScreenState {
 
     /// The gallery's order holds until one of these changes: what the person sorts and searches by, and what the catalog
     /// and the prices gave the last join.
-    var orderKey: AnyHashable {
-        [text, groupID, rarity, price, playset, sort, join.orderKey] as [AnyHashable]
+    func orderKey(table: Bool) -> AnyHashable {
+        [text, groupID, rarity, price, playset, table ? tableSort as AnyHashable : sort, join.orderKey] as [AnyHashable]
     }
 
     func clearFilters() {
@@ -91,9 +103,10 @@ struct CollectionView: View {
         let listed = state.content(rows: model.library.rows(game: state.gameID))
         let all = listed?.entries ?? []
         let shown = listed.map {
-            CollectionList.shown($0, text: state.text, groupID: state.groupID, rarity: state.rarity, price: state.price,
-                                 playset: state.playset, playsetSize: model.game.playset, sort: state.sort)
-        }.map { state.order.ordered($0, for: state.orderKey) } ?? []
+            CollectionList.matching($0, text: state.text, groupID: state.groupID, rarity: state.rarity, price: state.price,
+                                    playset: state.playset, playsetSize: model.game.playset)
+        }.map { state.order.ordered($0, for: state.orderKey(table: isTable), sort: sorted) } ?? []
+        let picked = state.picked(in: shown)
         let phase = ListPhase.of(listed, game: state.gameID, library: model.library)
         content(phase, shown: shown, listed: listed)
             .listScreen("collection", note: phase == .list ? listed?.note : nil)
@@ -114,6 +127,7 @@ struct CollectionView: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) { QuickAddButton() }
+                ToolbarItem(placement: .topBarTrailing) { CollectionViewSwitch() }
                 ToolbarItem(placement: .topBarTrailing) {
                     MoreMenu(identifier: "collection-more") {
                         importButton
@@ -125,19 +139,48 @@ struct CollectionView: View {
             #else
             .toolbar {
                 ToolbarItemGroup {
+                    CollectionViewSwitch()
                     importButton
                     filterMenu
                     if state.filtersOn > 0 {
                         ClearFiltersButton(identifier: "collection-clear-filters") { state.clearFilters() }
                     }
-                    SortMenu(sort: $state.sort, identifier: "collection-sort")
+                    // The table sorts by its headings.
+                    if !isTable { SortMenu(sort: $state.sort, identifier: "collection-sort") }
                     QuickAddButton()
                     InspectorToggle()
                 }
             }
             #endif
+            #if os(macOS)
+            // Not under a card's page: the menu would change cards that are not in sight.
+            .focusedSceneValue(\.selectedCards, state.path.isEmpty ? state.selection(in: shown) : nil)
+            .cardInspector(panelSelection(picked, listed: listed),
+                           several: picked.flatMap { $0.count > 1 ? SelectedCards(gameID: state.gameID, entries: $0) : nil })
+            #else
             .cardInspector($state.selected)
+            #endif
             .task(id: RowsJoin.key(game: state.gameID, model: model)) { await joinRows() }
+    }
+
+    /// The Mac's table; its rows are sorted by its headings.
+    private var isTable: Bool {
+        #if os(macOS)
+        model.collectionViewMode == .rows
+        #else
+        false
+        #endif
+    }
+
+    private func sorted(_ entries: [CollectionEntry]) -> [CollectionEntry] {
+        isTable ? state.tableSort.sorted(entries) : CollectionList.sorted(entries, by: state.sort)
+    }
+
+    /// The single card of the panel: of several picked cards, the one a filter leaves in sight.
+    private func panelSelection(_ picked: [CollectionEntry]?, listed: CollectionContent?) -> Binding<CardSelection?> {
+        guard let picked else { return $state.selected }
+        let only = picked.first.flatMap { listed?.selection(of: $0, game: state.gameID) }
+        return Binding { only } set: { state.selected = $0 }
     }
 
     @ViewBuilder private func content(_ phase: ListPhase, shown: [CollectionEntry], listed: CollectionContent?) -> some View {
@@ -162,22 +205,60 @@ struct CollectionView: View {
                         Button("Clear filters") { state.clearFilters() }
                     }
                 }
-            } else {
-                ScrollView {
-                    GalleryGrid {
-                        ForEach(shown) { entry in
-                            PrintingCell(entry: entry, selection: listed?.selection(of: entry, game: state.gameID),
-                                         selected: $state.selected)
-                                .accessibilityIdentifier("collection-cell-\(entry.row.productID)-\(entry.row.finish)")
-                        }
-                    }
-                }
-                .keepsPlace($state.scrolledTo)
-                .accessibilityIdentifier("collection-gallery")
-                .followsSelection(shown, selected: $state.selected) { listed?.selection(of: $0, game: state.gameID) }
+            } else if let listed {
+                rows(shown, listed: listed)
             }
         }
     }
+
+    #if os(macOS)
+    @ViewBuilder private func rows(_ shown: [CollectionEntry], listed: CollectionContent) -> some View {
+        if isTable {
+            CollectionTable(rows: shown, listed: listed, state: state)
+        } else {
+            ScrollView {
+                GalleryGrid {
+                    ForEach(shown) { entry in
+                        let selection = listed.selection(of: entry, game: state.gameID)
+                        PrintingCell(entry: entry, selection: selection, selected: $state.selected,
+                                     pick: { state.pick($0, entry.id, shown: shown, listed: listed) },
+                                     isPicked: state.picks.isEmpty ? nil : state.picks.ids.contains(entry.id))
+                            .accessibilityIdentifier("collection-cell-\(entry.row.productID)-\(entry.row.finish)")
+                            .contextMenu {
+                                if selection != nil { BulkMenu(model: model, cards: state.menuCards(entry, shown: shown)) }
+                            }
+                    }
+                }
+            }
+            .keepsPlace($state.scrolledTo)
+            .accessibilityIdentifier("collection-gallery")
+            .followsSelection(shown, selected: $state.selected,
+                              extend: { state.pick(.range, $0.id, shown: shown, listed: listed) },
+                              changeAll: { state.changeAll(by: $0, shown: shown, model: model) }) {
+                listed.selection(of: $0, game: state.gameID)
+            }
+        }
+    }
+    #else
+    private func rows(_ shown: [CollectionEntry], listed: CollectionContent) -> some View {
+        let isList = model.collectionViewMode == .rows
+        return ScrollView {
+            if isList {
+                CollectionRows(entries: shown, listed: listed, state: state)
+            } else {
+                GalleryGrid(minimum: Theme.plainCellMinWidth) {
+                    ForEach(shown) { entry in
+                        PrintingCell(entry: entry, selection: listed.selection(of: entry, game: state.gameID), selected: $state.selected)
+                            .accessibilityIdentifier("collection-cell-\(entry.row.productID)-\(entry.row.finish)")
+                    }
+                }
+            }
+        }
+        .keepsPlace($state.scrolledTo)
+        .accessibilityIdentifier("collection-gallery")
+        .followsSelection(shown, columns: isList ? 1 : nil, selected: $state.selected) { listed.selection(of: $0, game: state.gameID) }
+    }
+    #endif
 
     /// The totals line: all printings, or the shown part of them while a filter or the search text is on.
     private func subtitle(_ phase: ListPhase, all: [CollectionEntry], shown: [CollectionEntry]) -> String {

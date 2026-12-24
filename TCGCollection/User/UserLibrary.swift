@@ -323,6 +323,13 @@ final class UserLibrary {
         change(game, name: name) { $0.collection = rows }
     }
 
+    /// Refused as `setCount` is. A bulk action on several printings (`BulkChange`): one change, one write, one undo step.
+    @discardableResult
+    func change(_ action: BulkAction, keys: [PrintingKey], game: String) -> Bool {
+        guard let (file, name) = BulkChange.applied(action, to: keys, in: files[game] ?? GameUserFile()) else { return false }
+        return change(game, name: name) { $0 = file }
+    }
+
     /// Refused as `setCount` is. 0 removes the card from the list.
     func setWanted(_ count: Int, game: String, cardKey: String, name: String) {
         change(game) { $0.wanted = ListRules.settingWanted($0.wanted, count: count, cardKey: cardKey, name: name) }

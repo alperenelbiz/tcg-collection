@@ -126,7 +126,8 @@ extension CatalogJoin where Read == [CollectionEntry] {
             let sets = try await reader.sets(game: game)
             menu = (products, sets)
             let names = Dictionary(sets.map { ($0.groupID, $0.name) }, uniquingKeysWith: { first, _ in first })
-            return CollectionList.entries(rows: rows, products: products, setNames: names) { prices.shown(game: game, key: $0) }
+            let codes = Dictionary(sets.map { ($0.groupID, $0.abbreviation) }, uniquingKeysWith: { first, _ in first })
+            return CollectionList.entries(rows: rows, products: products, setNames: names, setCodes: codes) { prices.shown(game: game, key: $0) }
         }
         return stored == nil ? nil : menu
     }
@@ -218,20 +219,32 @@ struct GalleryGrid<Cells: View>: View {
     var padded = true
     /// Where a cell sits in its grid row: `.top` when cells of a row may differ in height (a pending Wanted cell).
     var alignment: Alignment? = nil
+    /// The least width of a column. The iPhone's galleries without a control under the cell ask for less.
+    var minimum = Theme.cellMinWidth
     @ViewBuilder let cells: Cells
     #if os(macOS)
     @Environment(\.galleryKeys) private var keys
+    #else
+    @Environment(\.dynamicTypeSize) private var typeSize
     #endif
 
+    private var width: CGFloat {
+        #if os(iOS)
+        typeSize.isAccessibilitySize ? Theme.largeTextCellMinWidth : minimum
+        #else
+        minimum
+        #endif
+    }
+
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: Theme.cellMinWidth), spacing: Theme.columnGap, alignment: alignment)],
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: width), spacing: Theme.columnGap, alignment: alignment)],
                   spacing: Theme.rowGap) {
             cells
         }
         .scrollTargetLayout()
         #if os(macOS)
         .onGeometryChange(for: Int.self) {
-            GridMove.columns(width: $0.size.width, minimum: Theme.cellMinWidth, gap: Theme.columnGap)
+            GridMove.columns(width: $0.size.width, minimum: width, gap: Theme.columnGap)
         } action: { keys?.columns = $0 }
         #endif
         .padding(padded ? Theme.margin : 0)
@@ -246,7 +259,7 @@ struct LoadingGallery: View {
 
     var body: some View {
         ScrollView {
-            GalleryGrid { ForEach(0..<Self.placeholders, id: \.self) { _ in PlaceholderCell() } }
+            GalleryGrid(minimum: Theme.plainCellMinWidth) { ForEach(0..<Self.placeholders, id: \.self) { _ in PlaceholderCell() } }
         }
     }
 }
@@ -257,13 +270,16 @@ struct PrintingCell: View {
     let entry: CollectionEntry
     let selection: CardSelection?
     @Binding var selected: CardSelection?
+    /// The Mac's Collection (`SelectableCell`).
+    var pick: ((CardPick) -> Void)?
+    var isPicked: Bool?
 
     var body: some View {
-        let isSelected = selection != nil && selection?.id == selected?.id
+        let isSelected = isPicked ?? (selection != nil && selection?.id == selected?.id)
         let cell = CardCell(content: CellContent(product: entry.product, name: entry.name, left: entry.countText,
                                                  price: entry.price), selected: isSelected)
         if let selection {
-            SelectableCell(selection: selection, selected: $selected) { cell }
+            SelectableCell(selection: selection, selected: $selected, pick: pick, isPicked: isPicked) { cell }
                 .accessibilityLabel(entry.accessibilityText)
         } else {
             cell

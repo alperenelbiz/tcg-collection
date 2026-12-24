@@ -6,6 +6,11 @@ struct SelectableCell<Content: View>: View {
     let selection: CardSelection
     /// The list's selected card.
     @Binding var selected: CardSelection?
+    /// Where several cards can be selected (the Mac's Collection): what a click with these modifiers does to them. It does
+    /// the whole selecting for `.toggle` and `.range`, and is told of a plain click after it.
+    var pick: ((CardPick) -> Void)?
+    /// Selected among several; nil: when its id is the single selection's.
+    var isPicked: Bool?
     @ViewBuilder let content: Content
 
     #if os(macOS)
@@ -17,26 +22,40 @@ struct SelectableCell<Content: View>: View {
     private var pressed: CardSelection { CardSelection.pressing(selection, selected: selected) }
 
     var body: some View {
-        let isSelected = selected?.id == selection.id
+        let isSelected = isPicked ?? (selected?.id == selection.id)
         #if os(iOS)
         Button { selected = pressed } label: { content }
             .buttonStyle(.plain)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
         #else
         Button {
-            selected = pressed
+            let modifiers = NSApp.currentEvent?.modifierFlags ?? []
+            if let pick, modifiers.contains(.shift) {
+                pick(.range)
+            } else if let pick, modifiers.contains(.command) {
+                pick(.toggle)
+            } else {
+                selected = pressed
+                pick?(.only)
+            }
             // Also a press on the selected card, which changes no selection.
             model.inspectorTab = .card
             // Not with a change of the selection: a click on the selected card brings the keys back from a text field.
             keys?.takeFocus()
         } label: { content }
             .buttonStyle(.plain)
-            .simultaneousGesture(TapGesture(count: 2).onEnded { openCardPage(pressed.page) })
+            .simultaneousGesture(TapGesture(count: 2).onEnded {
+                let modifiers = NSApp.currentEvent?.modifierFlags ?? []
+                if pick == nil || modifiers.isDisjoint(with: [.shift, .command]) { openCardPage(pressed.page) }
+            })
             .accessibilityAddTraits(isSelected ? .isSelected : [])
             .accessibilityAction(named: "Card page") { openCardPage(pressed.page) }
         #endif
     }
 }
+
+/// A click where several cards can be selected: plain, with Cmd, with Shift.
+enum CardPick { case only, toggle, range }
 
 #if os(macOS)
 /// What a gallery and the cells and grids inside it tell each other for the keyboard.
@@ -44,6 +63,13 @@ final class GalleryKeys {
     fileprivate(set) var takeFocus: () -> Void = {}
     /// How many columns the grids have now (`GalleryGrid`).
     var columns = 1
+}
+
+extension KeyPress {
+    /// What the key types. `characters` is the key's own character on some layouts: `+` is Shift-4 on a Turkish keyboard.
+    var typed: String {
+        NSApp.currentEvent.flatMap { $0.type == .keyDown ? $0.characters : nil } ?? characters
+    }
 }
 
 extension EnvironmentValues {
@@ -65,14 +91,16 @@ extension View {
     /// owned copies of the selected printing (not where a list counts something else: `changesOwned`). A click on a card
     /// gives it the focus; a text field keeps its own keys.
     /// `groups`: the sizes of the grids of a page that has several; `columns`: 1 for rows, nil for a grid's own number.
+    /// Where several cards can be selected: `extend` takes the range to a cell (Shift with an arrow), and `changeAll` changes
+    /// the owned copies of all of them, false when there are not several.
     /// `selection` is nil for a cell that cannot be selected (still pending): the arrows pass over it.
     func followsSelection<Cell: Identifiable>(
         _ cells: [Cell], groups: [Int]? = nil, columns: Int? = nil, selected: Binding<CardSelection?>, changesOwned: Bool = true,
-        selection: @escaping (Cell) -> CardSelection?
+        extend: ((Cell) -> Void)? = nil, changeAll: ((Int) -> Bool)? = nil, selection: @escaping (Cell) -> CardSelection?
     ) -> some View {
         let now = SelectedCell(cells, selected: selected.wrappedValue, selection: selection)
         return modifier(ListKeys(cells: cells, groups: groups, columns: columns, now: now, selected: selected,
-                                 changesOwned: changesOwned, selection: selection))
+                                 changesOwned: changesOwned, extend: extend, changeAll: changeAll, selection: selection))
             .onChange(of: now, initial: true) { _, now in
                 guard let old = selected.wrappedValue else { return }
                 let new = old.following(now.selection)
@@ -108,6 +136,8 @@ private struct ListKeys<Cell: Identifiable>: ViewModifier {
     let now: SelectedCell
     @Binding var selected: CardSelection?
     let changesOwned: Bool
+    let extend: ((Cell) -> Void)?
+    let changeAll: ((Int) -> Bool)?
     let selection: (Cell) -> CardSelection?
 
     func body(content: Content) -> some View {
@@ -124,6 +154,8 @@ private struct ListKeys<Cell: Identifiable>: ViewModifier {
     let now: SelectedCell
     @Binding var selected: CardSelection?
     let changesOwned: Bool
+    let extend: ((Cell) -> Void)?
+    let changeAll: ((Int) -> Bool)?
     let selection: (Cell) -> CardSelection?
 
     @Environment(AppModel.self) private var model
@@ -163,17 +195,16 @@ private struct ListKeys<Cell: Identifiable>: ViewModifier {
     private func handle(_ press: KeyPress, reader: ScrollViewProxy) -> KeyPress.Result {
         guard press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
         switch press.key {
-        case .leftArrow: return move(.left, reader: reader)
-        case .rightArrow: return move(.right, reader: reader)
-        case .upArrow: return move(.up, reader: reader)
-        case .downArrow: return move(.down, reader: reader)
+        case .leftArrow: return move(.left, extends: press.modifiers.contains(.shift), reader: reader)
+        case .rightArrow: return move(.right, extends: press.modifiers.contains(.shift), reader: reader)
+        case .upArrow: return move(.up, extends: press.modifiers.contains(.shift), reader: reader)
+        case .downArrow: return move(.down, extends: press.modifiers.contains(.shift), reader: reader)
         case .return:
             guard let selected, press.phase == .down else { return .ignored }
             openCardPage(selected.page)
             return .handled
         default:
-            // `press.characters` is the key's own character on some layouts: `+` is Shift-4 on a Turkish keyboard.
-            switch NSApp.currentEvent.flatMap({ $0.type == .keyDown ? $0.characters : nil }) ?? press.characters {
+            switch press.typed {
             case "+": return changeOwned(by: 1)
             case "-": return changeOwned(by: -1)
             default: return .ignored
@@ -181,7 +212,7 @@ private struct ListKeys<Cell: Identifiable>: ViewModifier {
         }
     }
 
-    private func move(_ direction: GridMove.Direction, reader: ScrollViewProxy) -> KeyPress.Result {
+    private func move(_ direction: GridMove.Direction, extends: Bool, reader: ScrollViewProxy) -> KeyPress.Result {
         guard !cells.isEmpty else { return .ignored }
         let columns = columns ?? keys.columns, groups = groups ?? [cells.count], from = now.index
         var next = from == nil && selected != nil
@@ -193,12 +224,15 @@ private struct ListKeys<Cell: Identifiable>: ViewModifier {
             next = further == index ? nil : further
         }
         guard let index = next, let found = selection(cells[index]) else { return .handled }
-        if index != from { selected = found }
+        if index != from {
+            if extends, let extend { extend(cells[index]) } else { selected = found }
+        }
         reader.scrollTo(cells[index].id)
         return .handled
     }
 
     private func changeOwned(by delta: Int) -> KeyPress.Result {
+        if changeAll?(delta) == true { return .handled }
         guard changesOwned, let selected, let id = selected.productID else { return .ignored }
         let library = model.library, game = selected.gameID
         guard library.canChange(game: game) else { return .handled }
