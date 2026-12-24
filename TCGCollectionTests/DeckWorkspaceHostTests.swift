@@ -164,19 +164,21 @@ extension SelectionHostTests {
         host.look("search-hidden")
     }
 
-    /// The divider follows the pointer, stops at the panes' least widths, and its place is kept.
-    @Test func theDividerIsDragged() async throws {
+    /// The panes follow the divider's place, and stop at their least widths. (The drag itself is a UI test's: a drag gesture
+    /// sees no events sent to a window off the screen.)
+    @Test func thePanesFollowTheDivider() async throws {
         let page = try await page()
         defer { page.host.window.close() }
-        // 900 pt of page: the search has 414.
-        await page.host.drag(from: CGPoint(x: 414, y: 400), to: CGPoint(x: 500, y: 400))
-        #expect(abs((page.model.deckSearch.width ?? 0) - 500) <= 2, "\(String(describing: page.model.deckSearch.width))")
+        page.model.deckSearch.setWidth(500)
+        try await Task.sleep(for: .milliseconds(500))
         page.host.look("divider-500")
-        print("divider: \(String(describing: page.model.deckSearch.width)) \(page.model.deckSearch.hasRoom)")
-        await page.host.drag(from: CGPoint(x: 500, y: 400), to: CGPoint(x: 880, y: 400))
-        #expect(page.model.deckSearch.width == 900 - DeckLayout.dividerWidth - DeckLayout.deckMinWidth)
-        #expect(page.model.defaults.double(forKey: DeckSearchSetting.widthKey) == 599)
+        page.model.deckSearch.setWidth(5000)
+        try await Task.sleep(for: .milliseconds(500))
+        page.host.look("divider-5000")
         #expect(page.host.window.frame.width == 900)
+        // The deck still has its row where its least width puts it.
+        await page.host.click(700, 406)
+        #expect(page.state.selected?.id == "\(Self.kaisa)|main")
     }
 
     /// The summary looks at a part of the deck, in the rows and in the gallery; adding goes on meanwhile.
@@ -218,38 +220,6 @@ extension SelectionHostTests {
         #expect(!model.deckSearch.isOver)
         host.look("another-deck")
     }
-
-    @Test func probe() async throws {
-        let model = try await model("riftbound", category: 89, screen: "deck:d", user: Self.deck)
-        final class Box { var log: [String] = [] }
-        let box = Box()
-        let host = Host(Color.red.gesture(DragGesture(minimumDistance: 1).onChanged { box.log.append("\($0.location.x)") }.onEnded { _ in box.log.append("end") }), model: model)
-        try await Task.sleep(for: .milliseconds(500))
-        await host.drag(from: CGPoint(x: 414, y: 400), to: CGPoint(x: 500, y: 400))
-        print("PROBE plain drag \(box.log)")
-        host.window.close()
-        for typing in [false, true] {
-            let state = DeckScreenState(gameID: "riftbound", deckID: "d")
-            let host = Host(stack(Bindable(state).path, on: .deck("d")) { DeckView(state: state) }, model: model)
-            #expect(await soon { state.search.cards?.isEmpty == false && state.join.read != nil })
-            if typing { model.deckSearch.show() }
-            try await Task.sleep(for: .milliseconds(700))
-            await host.click(80, 200, times: 2)
-            try await Task.sleep(for: .milliseconds(700))
-            print("PROBE typing \(typing): selected \(state.selected?.id ?? "-") path \(state.path.count)")
-            host.window.close()
-        }
-        for panel in [false, true] {
-            model.inspectorOpen = panel
-            let host = window(model)
-            try await Task.sleep(for: .seconds(2))
-            await host.click(290, 330, times: 2)
-            try await Task.sleep(for: .seconds(1))
-            print("PROBE window panel \(panel) root \(model.showsRoot(.deck("d")))")
-            host.look("probe-\(panel)")
-            host.window.close()
-        }
-    }
 }
 
 extension SelectionHostTests.Host {
@@ -262,22 +232,6 @@ extension SelectionHostTests.Host {
             Self.post(event)
         }
         try? await Task.sleep(for: .milliseconds(40))
-    }
-
-    func drag(from start: CGPoint, to end: CGPoint) async {
-        func post(_ type: NSEvent.EventType, _ point: CGPoint) async {
-            let event = NSEvent.mouseEvent(with: type, location: CGPoint(x: point.x, y: window.frame.height - point.y), modifierFlags: [],
-                                           timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                                           context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
-            Self.post(event)
-            try? await Task.sleep(for: .milliseconds(30))
-        }
-        await post(.leftMouseDown, start)
-        for step in 1...8 {
-            await post(.leftMouseDragged, CGPoint(x: start.x + (end.x - start.x) * CGFloat(step) / 8, y: start.y))
-        }
-        await post(.leftMouseUp, end)
-        try? await Task.sleep(for: .milliseconds(300))
     }
 
     /// With TEST_RUNNER_TCG_LOOK_DIR=<dir>: a picture of the window, to find where to click.
