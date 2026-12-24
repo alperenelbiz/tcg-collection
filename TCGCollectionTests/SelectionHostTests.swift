@@ -83,6 +83,7 @@ import Testing
         func right() async { await press(String(UnicodeScalar(NSRightArrowFunctionKey)!), code: 124) }
         func down() async { await press(String(UnicodeScalar(NSDownArrowFunctionKey)!), code: 125) }
         func left() async { await press(String(UnicodeScalar(NSLeftArrowFunctionKey)!), code: 123) }
+        func up() async { await press(String(UnicodeScalar(NSUpArrowFunctionKey)!), code: 126) }
     }
 
     /// True as soon as `condition` holds, for 6 s at most.

@@ -172,6 +172,21 @@ nonisolated enum Theme {
     static let deckHeaderHeight: CGFloat = 92
     static let deckMargin: CGFloat = 24
     static let deckFieldMaxWidth: CGFloat = 372
+    /// The deck's gallery: above and under it and between two rows; a heading with the space under it; between two piles of a
+    /// column, two columns of piles, two cards of a row, and two headings beside each other.
+    static let deckGalleryGap: CGFloat = 14
+    static let deckGalleryHeading: CGFloat = 28
+    static let deckPileGap: CGFloat = 20
+    static let deckPileColumnGap: CGFloat = 12
+    static let deckTileGap: CGFloat = 10
+    static let deckTileHeadingGap: CGFloat = 22
+    /// The corners of a card there, and how far a missing card sinks into the ground.
+    static func deckCardRadius(width: CGFloat) -> CGFloat { (width * 0.045).rounded() }
+    static let missingShade: Double = 0.45
+    /// "×3" and "missing" on a card: the label's corners, its padding, and its distance from the card's edge.
+    static let deckLabelRadius: CGFloat = 4
+    static let deckLabelPadding = EdgeInsets(top: 1.5, leading: 5, bottom: 1.5, trailing: 5)
+    static let deckLabelInset: CGFloat = 5
     /// The deck's card search: narrower cells than the gallery's, so its smallest pane has two columns; the round `+` on a
     /// picture and the badge with the deck's copies.
     static let deckSearchCellMinWidth: CGFloat = 112
@@ -277,6 +292,8 @@ nonisolated enum Theme {
     /// The deck summary's count of cards.
     static let summaryCountFont = Font.title2.weight(.semibold)
     #else
+    /// "×3" and "missing" on a card of the deck's gallery.
+    static let deckLabelFont = Font.system(size: 12, weight: .semibold)
     /// The deck's name in its page's header.
     static let deckTitleFont = Font.system(size: 25, weight: .bold)
     /// A section of a sheet (a game in the import sheet).

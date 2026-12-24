@@ -95,14 +95,16 @@ extension View {
     /// `groups`: the sizes of the grids of a page that has several; `columns`: 1 for rows, nil for a grid's own number.
     /// Where several cards can be selected: `extend` takes the range to a cell (Shift with an arrow), and `changeAll` changes
     /// the owned copies of all of them, false when there are not several.
+    /// `next`: the arrows' own way through a page that is no grid of equal cells, by the cells' places in `cells`.
     /// `selection` is nil for a cell that cannot be selected (still pending): the arrows pass over it.
     func followsSelection<Cell: Identifiable>(
         _ cells: [Cell], groups: [Int]? = nil, columns: Int? = nil, selected: Binding<CardSelection?>, changesOwned: Bool = true,
-        opensPage: Bool = true, extend: ((Cell) -> Void)? = nil, changeAll: ((Int) -> Bool)? = nil, selection: @escaping (Cell) -> CardSelection?
+        opensPage: Bool = true, next: ((Int, GridMove.Direction) -> Int)? = nil,
+        extend: ((Cell) -> Void)? = nil, changeAll: ((Int) -> Bool)? = nil, selection: @escaping (Cell) -> CardSelection?
     ) -> some View {
         let now = SelectedCell(cells, selected: selected.wrappedValue, selection: selection)
         return modifier(ListKeys(cells: cells, groups: groups, columns: columns, now: now, selected: selected,
-                                 changesOwned: changesOwned, opensPage: opensPage, extend: extend, changeAll: changeAll, selection: selection))
+                                 changesOwned: changesOwned, opensPage: opensPage, next: next, extend: extend, changeAll: changeAll, selection: selection))
             .onChange(of: now, initial: true) { _, now in
                 guard let old = selected.wrappedValue else { return }
                 let new = old.following(now.selection)
@@ -139,6 +141,7 @@ private struct ListKeys<Cell: Identifiable>: ViewModifier {
     @Binding var selected: CardSelection?
     let changesOwned: Bool
     let opensPage: Bool
+    let next: ((Int, GridMove.Direction) -> Int)?
     let extend: ((Cell) -> Void)?
     let changeAll: ((Int) -> Bool)?
     let selection: (Cell) -> CardSelection?
@@ -158,6 +161,7 @@ private struct ListKeys<Cell: Identifiable>: ViewModifier {
     @Binding var selected: CardSelection?
     let changesOwned: Bool
     let opensPage: Bool
+    let next: ((Int, GridMove.Direction) -> Int)?
     let extend: ((Cell) -> Void)?
     let changeAll: ((Int) -> Bool)?
     let selection: (Cell) -> CardSelection?
@@ -220,12 +224,14 @@ private struct ListKeys<Cell: Identifiable>: ViewModifier {
     private func move(_ direction: GridMove.Direction, extends: Bool, reader: ScrollViewProxy) -> KeyPress.Result {
         guard !cells.isEmpty else { return .ignored }
         let columns = columns ?? keys.columns, groups = groups ?? [cells.count], from = now.index
-        var next = from == nil && selected != nil
-            ? GridMove.index(fromLost: place, count: cells.count, direction)
-            : GridMove.index(from: from, groups: groups, columns: columns, direction)
+        func step(_ from: Int?) -> Int? {
+            if let from, let arrow = self.next { return arrow(from, direction) }
+            return GridMove.index(from: from, groups: groups, columns: columns, direction)
+        }
+        var next = from == nil && selected != nil ? GridMove.index(fromLost: place, count: cells.count, direction) : step(from)
         // Past the cells that cannot be selected, to the first one that can.
         while let index = next, selection(cells[index]) == nil {
-            let further = GridMove.index(from: index, groups: groups, columns: columns, direction)
+            let further = step(index)
             next = further == index ? nil : further
         }
         guard let index = next, let found = selection(cells[index]) else { return .handled }
