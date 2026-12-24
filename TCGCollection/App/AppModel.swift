@@ -330,6 +330,9 @@ final class AppModel {
     /// message after a change keeps clear of it.
     var deckPanelHeight: CGFloat = 0
     var deckPanelOpen = false
+    /// While an iPhone's deck screen is shown: the undo steps after it were made since that screen was opened
+    /// (`markDeckScreen`).
+    var deckUndoMark: Int?
     /// What waits for the card sheet to go (`afterCardSheet`).
     @ObservationIgnored private var afterSheet: [Waiting] = []
 

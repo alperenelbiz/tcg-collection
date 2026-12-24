@@ -420,6 +420,8 @@ final class DeckScreenState {
     var focus: DeckFocus?
     /// The iPhone's deck panel in "Add cards" shows the whole deck.
     var panelOpen = false
+    /// The iPhone: the deck page's own search has the keyboard.
+    var pageHasKeyboard = false
     /// "Add cards": the catalog search pushed on this deck's stack (search text, filters, results), kept with the deck.
     let search: CatalogScreenState
     /// Enter in the Mac's search beside the deck.
@@ -511,7 +513,7 @@ struct DeckView: View {
             .navigationSubtitle(game.formats.count > 1 ? deck.map { game.format($0.format).name } ?? "" : "")
             #else
             // R3: no subtitle on the iPhone: the summary is above the sections (`pinnedDeckSummary`).
-            .pinnedDeckSummary(summary(phase, deck: deck, listed: listed, game: game), focus: $state.focus)
+            .pinnedDeckSummary(summary(phase, deck: deck, listed: listed, game: game), state: state, addCards: addCards(phase))
             #endif
             #if os(macOS)
             // The deck's own filter: only without the card search, which has a field of its own.
@@ -523,15 +525,10 @@ struct DeckView: View {
             .searchable(text: $state.text)
             #endif
             #if os(iOS)
-            // A54: a pushed page's actions in one "…" menu: Paste…, then the Mac's "Deck" menu. Undo and "Add cards" are
-            // buttons beside it.
+            // A54: a pushed page's actions in one "…" menu: Paste…, then the Mac's "Deck" menu. Undo is a button beside it,
+            // "Add cards" one of the summary.
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { DeckUndoButton(gameID: gameID) }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Add cards", systemImage: "plus") { openSearch() }
-                        .disabled(deck == nil || !library.canChange(game: gameID))
-                        .accessibilityIdentifier("deck-add-cards")
-                }
+                ToolbarItem(placement: .topBarTrailing) { DeckUndoButton() }
                 ToolbarItem(placement: .topBarTrailing) {
                     MoreMenu(identifier: "deck-more") {
                         // A58: the view, gallery or list; it works also while the deck cannot change.
@@ -680,7 +677,42 @@ struct DeckView: View {
         guard phase == .list || phase == .empty, let deck, let listed else { return nil }
         return DeckPage.summary(listed, deck: deck, game: game)
     }
+
+    /// An empty deck has its "Add cards" under its sentence.
+    private func addCards(_ phase: DeckPhase) -> (() -> Void)? {
+        phase == .list ? { openSearch() } : nil
+    }
+
+    /// At the accessibility text sizes the summary stands above the page's sentence, as above its cards (`sections`).
+    @ViewBuilder
+    private func underSummary(_ summary: DeckSummary?, _ phase: DeckPhase, @ViewBuilder _ message: () -> some View) -> some View {
+        if let summary, typeSize.isAccessibilitySize {
+            ScrollView {
+                DeckPageSummary(summary: summary, focus: $state.focus, addCards: addCards(phase))
+                    .padding(Theme.margin)
+                message()
+            }
+        } else {
+            message()
+        }
+    }
+    #else
+    private func underSummary(_ summary: DeckSummary?, _ phase: DeckPhase, @ViewBuilder _ message: () -> some View) -> some View {
+        message()
+    }
+
+    private func summary(_ phase: DeckPhase, deck: Deck?, listed: DeckContent?, game: GameDefinition) -> DeckSummary? { nil }
     #endif
+
+    /// The pressed button while it is on the page: its row makes room for the card sheet and the keyboard, and no card stays
+    /// faded by a button that is gone.
+    private var shownFocus: DeckFocus? {
+        #if os(iOS)
+        typeSize.isAccessibilitySize || (model.cardSheet == nil && !state.pageHasKeyboard) ? state.focus : nil
+        #else
+        state.focus
+        #endif
+    }
 
     @ViewBuilder
     private func content(_ phase: DeckPhase, deck: Deck?, listed: DeckContent?, game: GameDefinition) -> some View {
@@ -695,17 +727,21 @@ struct DeckView: View {
                     .accessibilityIdentifier("deck-open-collection")
             }
         case .empty:
-            EmptyMessage(sentence: "This deck has no cards yet.") {
-                Button("Add cards") { openSearch() }
-                    .accessibilityIdentifier("deck-empty-add-cards")
-                Button("Paste…") { model.pasteDeck(into: state.deckID) }
-                    .accessibilityIdentifier("deck-empty-paste")
+            underSummary(summary(phase, deck: deck, listed: listed, game: game), phase) {
+                EmptyMessage(sentence: "This deck has no cards yet.") {
+                    Button("Add cards") { openSearch() }
+                        .accessibilityIdentifier("deck-empty-add-cards")
+                    Button("Paste…") { model.pasteDeck(into: state.deckID) }
+                        .accessibilityIdentifier("deck-empty-paste")
+                }
             }
         case .list:
             if let deck, let listed {
                 let shown = DeckPage.filtered(listed.sections, text: state.text)
                 if shown.isEmpty {
-                    EmptyMessage(sentence: "No card matches \"\(state.text)\".")
+                    underSummary(summary(phase, deck: deck, listed: listed, game: game), phase) {
+                        EmptyMessage(sentence: "No card matches \"\(state.text)\".")
+                    }
                 } else {
                     sections(shown, deck: deck, format: game.format(deck.format), summary: DeckPage.summary(listed, deck: deck, game: game))
                 }
@@ -720,7 +756,7 @@ struct DeckView: View {
             VStack(alignment: .leading, spacing: 0) {
                 #if os(iOS)
                 if typeSize.isAccessibilitySize {
-                    DeckSummaryView(summary: summary, focus: $state.focus)
+                    DeckPageSummary(summary: summary, focus: $state.focus, addCards: addCards(.list))
                         .padding(.bottom, Theme.rowGap)
                 }
                 #endif
@@ -728,11 +764,11 @@ struct DeckView: View {
                     if index > 0 { RuleLine() }
                     DeckSectionBlock(section: section, warning: DeckPage.warning(section, deckHasCards: !deck.cards.isEmpty),
                                      mode: mode) { line in
-                        cell(line, format: format, canChange: canChange, isFaded: summary.fades(line, focus: state.focus))
+                        cell(line, format: format, canChange: canChange, isFaded: summary.fades(line, focus: shownFocus))
                     } row: { line in
                         #if os(iOS)
                         DeckListRow(line: line, format: format, canChange: canChange,
-                                    isFaded: summary.fades(line, focus: state.focus), selected: $state.selected) {
+                                    isFaded: summary.fades(line, focus: shownFocus), selected: $state.selected) {
                             step(by: $0, card: line.card)
                         }
                         .contextMenu { moveMenu(line.card, format: format, canChange: canChange) }

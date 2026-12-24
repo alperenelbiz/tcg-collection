@@ -235,4 +235,48 @@ import Testing
         model.showsQuickAdd = false
         #expect(model.gestureRedoName?.menu == "Add Anger")
     }
+
+    // MARK: A deck's screens on the iPhone
+
+    /// Undo there takes back nothing made before the deck was opened: not the deck itself, not a change on another screen.
+    @Test func aDecksScreensUndoOnlyWhatWasChangedThere() async throws {
+        let model = await model()
+        let deck = try #require(model.library.addDeck(game: Self.rift, name: "Wind", format: "standard"))
+        model.screen = .deck(deck)
+        model.markDeckScreen()
+        #expect(model.deckScreenUndoName == nil && model.gestureUndoName == nil, "the deck's creation")
+        let card = DeckCard(cardKey: "anger", name: "Anger", section: "main", count: 0)
+        model.stepDeckCard(card, by: 1, game: Self.rift, deck: deck)
+        #expect(model.deckScreenUndoName?.menu == "Add Anger to Wind" && model.gestureUndoName != nil)
+        model.undo()
+        #expect(model.deckScreenUndoName == nil && model.gestureRedoName != nil)
+        model.stepDeckCard(card, by: 1, game: Self.rift, deck: deck)
+
+        model.screen = .collection
+        model.markDeckScreen()
+        addAnger(model)
+        #expect(model.gestureUndoName?.menu == "Add Anger")
+        model.screen = .deck(deck)
+        model.markDeckScreen()
+        #expect(model.deckScreenUndoName == nil && model.gestureUndoName == nil && model.gestureRedoName == nil)
+        #expect(model.library.undoName(game: Self.rift) != nil)
+    }
+
+    /// The open panel says nothing of a count it shows; an undo and any other change it does.
+    @Test func theOpenDeckPanelHidesOnlyTheMessageOfItsOwnCounts() async throws {
+        let model = await model()
+        let deck = try #require(model.library.addDeck(game: Self.rift, name: "Wind", format: "standard"))
+        model.screen = .deck(deck)
+        model.markDeckScreen()
+        let card = DeckCard(cardKey: "anger", name: "Anger", section: "main", count: 0)
+        model.stepDeckCard(card, by: 1, game: Self.rift, deck: deck)
+        #expect(!model.panelShowsChange)
+        model.deckPanelOpen = true
+        #expect(model.panelShowsChange)
+        model.stepDeckCard(card, by: 1, game: Self.rift, deck: deck)
+        model.undo()
+        #expect(model.changeMessage?.canUndo == false && !model.panelShowsChange)
+        addAnger(model)
+        #expect(!model.panelShowsChange)
+    }
 }

@@ -147,7 +147,7 @@ struct CatalogSearchView: View {
                     }
                 }
                 if deckID != nil {
-                    ToolbarItem(placement: .topBarTrailing) { DeckUndoButton(gameID: state.gameID) }
+                    ToolbarItem(placement: .topBarTrailing) { DeckUndoButton() }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     MoreMenu(identifier: "catalog-more") { filterMenus }

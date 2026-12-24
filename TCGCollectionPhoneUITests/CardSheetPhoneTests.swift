@@ -275,6 +275,8 @@ final class CardSheetPhoneTests: PhoneUITestCase {
         element(app, "sidebar-deck-rb1").tap()
         select(app, "deck-cell-kai sa rebel-main", title: "Kai'Sa, Rebel")
         shot("card-sheet-07-deck")
+        // The summary makes room for the sheet: "Add cards" comes back without it.
+        close(app)
         let add = app.buttons["deck-add-cards"].firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 5))
         add.tap()

@@ -63,7 +63,10 @@ struct PhoneRootView: View {
         .searchable(text: Binding(get: { catalog.state(game: model.gameID, search: model.options.search).text },
                                   set: { catalog.state(game: model.gameID, search: model.options.search).text = $0 }))
         .searchPresentationToolbarBehavior(.avoidHidingContent)
-        .onChange(of: model.screen, initial: true) { _, screen in last[PhoneTabs.tab(of: screen)] = screen }
+        .onChange(of: model.screen, initial: true) { _, screen in
+            last[PhoneTabs.tab(of: screen)] = screen
+            model.markDeckScreen()
+        }
         // Every tab of the old game starts afresh, not only the one on show.
         .onChange(of: model.gameID) { _, game in
             catalog.keep(game: game)
@@ -125,10 +128,10 @@ struct PhoneRootView: View {
     private func tabContent(_ tab: PhoneTab) -> some View {
         stacks(of: shown(in: tab))
             // Around the stack, so it stays over pushed pages; before the inset, so it stands above the status line.
-            // Above a deck's closed panel; not over the open one, which has Undo in its bar.
+            // Above a deck's closed panel; over the open one only what that does not show itself.
             .overlay(alignment: .bottom) {
-                if tab != .decks || !model.deckPanelOpen {
-                    ChangeMessageView().padding(.bottom, tab == .decks ? model.deckPanelHeight : 0)
+                if tab != .decks || !model.panelShowsChange {
+                    ChangeMessageView().padding(.bottom, tab == .decks && !model.deckPanelOpen ? model.deckPanelHeight : 0)
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) { PhoneStatusLine() }
