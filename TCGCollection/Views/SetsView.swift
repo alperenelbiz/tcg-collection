@@ -141,7 +141,7 @@ final class SetsScreenState: GameScreenState {
 typealias SetsMemory = ScreenMemory<SetsScreenState>
 
 /// The game's sets (A27, F7, F9): a table of one row per set, its name and release month, how many targets of its master
-/// set are owned (`187 / 412`) and what the missing ones cost. The toolbar has "My sets" / "All sets", Sort and one search
+/// set are owned, how many are missing and what those cost. The tools have "My sets" / "All sets", Sort and one search
 /// field (name or abbreviation). A click opens the set's page in this screen's own navigation stack.
 struct SetsView: View {
     @Environment(AppModel.self) private var model
@@ -169,8 +169,13 @@ struct SetsView: View {
             .navigationDestination(for: SetPageTarget.self) { target in
                 let page = state.page(target.groupID)
                 SetPageView(state: page, name: rows.first { $0.id == target.groupID }?.set.name ?? "")
+                    #if os(iOS)
                     .safeAreaInset(edge: .top, spacing: 0) { LibraryLines(inSidebar: false) }
+                    #endif
                     .cardInspector(Bindable(page).selected)
+                    #if os(macOS)
+                    .environment(\.reachesWindowTop, true)
+                    #endif
                     .environment(\.openCardPage, openCardPage)
             }
             .setsChrome(state, phase: phase, scope: scope, shown: shown.count, all: all)
@@ -190,16 +195,34 @@ struct SetsView: View {
                 EmptyMessage(sentence: "No set matches \"\(state.text)\".", identifier: "empty-state") { EmptyView() }
             } else {
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: Theme.tableRowSpacing) {
+                    LazyVStack(alignment: .leading, spacing: SetRowsLayout.spacing) {
                         ForEach(shown) { row in SetListRow(row: row) }
                     }
                     .scrollTargetLayout()
-                    .padding(Theme.margin)
+                    .modifier(SetRowsLayout())
                 }
                 .scrollPosition(id: $state.scrolledTo, anchor: .top)
             }
         }
     }
+}
+
+/// Around the list's rows. The Mac's rows have their own height and hairline, and stand under the header's margin.
+private struct SetRowsLayout: ViewModifier {
+    #if os(macOS)
+    static let spacing: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, Theme.deckMargin)
+            .padding(.top, Theme.deckListTop)
+            .padding(.bottom, Theme.deckMargin)
+    }
+    #else
+    static let spacing = Theme.tableRowSpacing
+
+    func body(content: Content) -> some View { content.padding(Theme.margin) }
+    #endif
 }
 
 /// The Sets list while the folder is read or its first rows are made: the rows' layout with flat `surface` blocks. No
@@ -209,7 +232,7 @@ private struct LoadingSetRows: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: Theme.tableRowSpacing) {
+            LazyVStack(alignment: .leading, spacing: SetRowsLayout.spacing) {
                 ForEach(0..<Self.placeholders, id: \.self) { _ in
                     HStack(spacing: Theme.columnGap) {
                         VStack(alignment: .leading, spacing: 4) {
@@ -222,10 +245,15 @@ private struct LoadingSetRows: View {
                         block(width: 72, height: 11)
                             .frame(width: Theme.setCostWidth, alignment: .trailing)
                     }
+                    #if os(macOS)
+                    .frame(height: Theme.setRowHeight)
+                    .background(alignment: .bottom) { Theme.rule.frame(height: 1) }
+                    #else
                     .padding(.vertical, 6)
+                    #endif
                 }
             }
-            .padding(Theme.margin)
+            .modifier(SetRowsLayout())
         }
         .accessibilityHidden(true)
     }
@@ -235,16 +263,24 @@ private struct LoadingSetRows: View {
     }
 }
 
+extension SetSort {
+    var title: String {
+        switch self {
+        case .newest: "Newest"
+        case .name: "Name"
+        case .complete: "Most complete"
+        case .cost: "Cost to complete"
+        }
+    }
+}
+
 /// What the Sets list's Sort menu holds: Newest (the default), Name, Most complete, Cost to complete.
 struct SetSortPicker: View {
     @Binding var sort: SetSort
 
     var body: some View {
         Picker("Sort", selection: $sort) {
-            Text("Newest").tag(SetSort.newest)
-            Text("Name").tag(SetSort.name)
-            Text("Most complete").tag(SetSort.complete)
-            Text("Cost to complete").tag(SetSort.cost)
+            ForEach(SetSort.allCases, id: \.self) { Text($0.title).tag($0) }
         }
         .pickerStyle(.inline)
         .labelsHidden()

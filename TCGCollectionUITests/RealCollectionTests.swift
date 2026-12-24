@@ -1076,7 +1076,7 @@ final class RealCollectionTests: UITestCase {
     /// Sets on a real Riftbound collection, offline (A26, A27, F1, F2, F8). Skipped unless `TCG_REAL_STORE` is set and its
     /// root has `user/riftbound.json`. One launch on `-screen sets` (the copy has no set index file: the app makes it at
     /// launch, in the background):
-    /// 1. The list opens on "My sets" with at least one row. The first row's `owned / total` equals the count the test makes
+    /// 1. The list opens on "My sets" with at least one row. The first row's owned count equals the count the test makes
     ///    from the file and from the set index the app wrote (`support/sets-riftbound.json`): an owned target is a row of
     ///    the set's products with a count of 1 or more (F2; F1 makes every owned row a target). The total is checked only
     ///    on a root without price files (`support/prices-riftbound.json` absent): then it is one Normal target per product
@@ -1113,7 +1113,7 @@ final class RealCollectionTests: UITestCase {
         let before = try storedCollection(game: "riftbound")
         XCTAssertTrue(waitUntil(timeout: 60) { !self.setRows(app).isEmpty }, "no set row")
         times.append("launch -> the first Sets row (the index made at launch): \(seconds(launched))")
-        XCTAssertEqual(setsSegment(app, "My sets", in: "sets-scope").value as? Int, 1, "the list does not open on My sets")
+        XCTAssertEqual(toolValue(app, "sets-scope"), "My sets", "the list does not open on My sets")
         let rows = setRows(app)
         let first = try XCTUnwrap(Int(try XCTUnwrap(rows.first).dropFirst("sets-row-".count)))
         let indexFile = root.appending(path: "support/sets-riftbound.json")
@@ -1122,9 +1122,9 @@ final class RealCollectionTests: UITestCase {
         let expected = try XCTUnwrap(setNumbers(groupID: first, index: index, rows: before), "the first row's set is not in the index")
         let count = element(app, "sets-count-\(first)")
         XCTAssertTrue(count.waitForExistence(timeout: 30), "no count on the row of \(first): \(app.buttons["sets-row-\(first)"].label)")
-        XCTAssertTrue(waitUntil { self.text(count).hasPrefix("\(expected.owned) / ") }, "\(text(count)), not \(expected.owned) owned")
+        XCTAssertTrue(waitUntil { self.setRowNumbers(app, first).owned == expected.owned }, "\(text(count)), not \(expected.owned) owned")
         XCTAssertGreaterThan(expected.owned, 0, "My sets lists a set with nothing owned")
-        let shownTotal = try XCTUnwrap(Int(text(count).split(separator: "/").last?.trimmingCharacters(in: .whitespaces) ?? ""), text(count))
+        let shownTotal = expected.owned + setRowNumbers(app, first).missing
         if unpriced { XCTAssertEqual(shownTotal, expected.total, "the total of \(first) is not one Normal target per product + the other owned finishes") }
         let subtitle = "\(expected.owned) of \(shownTotal)"
         shot("real-sets-1-my-sets")
@@ -1137,23 +1137,20 @@ final class RealCollectionTests: UITestCase {
         XCTAssertTrue(waitUntil(timeout: 30) { !self.setCellIDs(app).isEmpty }, "no cell on the set's page")
         times.append("row click -> the page's cells (\(index[first]?.count ?? 0) products): \(seconds(clicked))")
         shot("real-sets-2-set-page")
-        setsSegment(app, "Owned", in: "set-filter").click()
+        showCells(app, "owned")
         let owned = collectSetCells(app)
         XCTAssertEqual(owned, Set(expected.ownedKeys.map { "set-cell-\($0)" }), "the Owned cells are not the owned targets of the file")
         app.toolbars.buttons["Back"].firstMatch.click()
 
         // 3. One `+` on a missing target of the first set that is not complete.
         let shownIDs = setRows(app).compactMap { Int($0.dropFirst("sets-row-".count)) }
-        let open = try XCTUnwrap(shownIDs.first { id in
-            let parts = text(element(app, "sets-count-\(id)")).split(separator: "/").map { $0.trimmingCharacters(in: .whitespaces) }
-            return parts.count == 2 && parts[0] != parts[1]
-        }, "every set shown is complete")
-        let openBefore = text(element(app, "sets-count-\(open)"))
-        let parts = openBefore.split(separator: "/").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+        let open = try XCTUnwrap(shownIDs.first { setRowNumbers(app, $0).missing > 0 }, "every set shown is complete")
+        let openBefore = setRowNumbers(app, open)
+        let parts = [openBefore.owned, openBefore.owned + openBefore.missing]
         app.buttons["sets-row-\(open)"].click()
         XCTAssertTrue(waitUntil(timeout: 30) { app.windows.firstMatch.title.hasSuffix(" – \(parts[0]) of \(parts[1])") },
                       app.windows.firstMatch.title)
-        setsSegment(app, "Missing", in: "set-filter").click()
+        showCells(app, "missing")
         XCTAssertTrue(waitUntil(timeout: 30) { !self.setCellIDs(app).isEmpty }, "no missing cell")
         let missing = try XCTUnwrap(setCellIDs(app).first)
         let suffix = String(missing.dropFirst("set-cell-".count))
@@ -1180,8 +1177,8 @@ final class RealCollectionTests: UITestCase {
         try assertOtherListsEqual(initial)
         shot("real-sets-3-after-plus")
         app.toolbars.buttons["Back"].firstMatch.click()
-        let openCount = element(app, "sets-count-\(open)")
-        XCTAssertTrue(waitUntil { self.text(openCount) == "\(parts[0] + 1) / \(parts[1])" }, text(openCount))
+        XCTAssertTrue(waitUntil { self.setRowNumbers(app, open) == (openBefore.owned + 1, openBefore.missing - 1) },
+                      "\(setRowNumbers(app, open))")
 
         // 4. `−` on it again: the collection as before.
         app.buttons["sets-row-\(open)"].click()
@@ -1190,7 +1187,7 @@ final class RealCollectionTests: UITestCase {
         XCTAssertTrue(waitUntil { app.windows.firstMatch.title.hasSuffix(" – \(parts[0]) of \(parts[1])") },
                       app.windows.firstMatch.title)
         app.toolbars.buttons["Back"].firstMatch.click()
-        XCTAssertTrue(waitUntil { self.text(openCount) == openBefore }, text(openCount))
+        XCTAssertTrue(waitUntil { self.setRowNumbers(app, open) == openBefore }, "\(setRowNumbers(app, open))")
         quit(app)
 
         let final = try XCTUnwrap(storedUserFile(game: "riftbound"))
@@ -1216,10 +1213,12 @@ final class RealCollectionTests: UITestCase {
             + "BEGINSWITH 'set-cell-minus-' AND NOT identifier BEGINSWITH 'set-cell-plus-'"))
     }
 
-    /// A segment of a segmented picker (`sets-scope`, `set-filter`).
-    private func setsSegment(_ app: XCUIApplication, _ title: String, in picker: String) -> XCUIElement {
-        let radio = app.radioButtons[title].firstMatch
-        return radio.exists ? radio : element(app, picker).buttons[title].firstMatch
+    /// What a row says is owned and missing ("1,234 owned", "56 missing"; "Complete": 0).
+    private func setRowNumbers(_ app: XCUIApplication, _ id: Int) -> (owned: Int, missing: Int) {
+        func number(_ identifier: String) -> Int {
+            Int(text(element(app, identifier)).filter(\.isNumber)) ?? 0
+        }
+        return (number("sets-count-\(id)"), number("sets-missing-\(id)"))
     }
 
     /// Every cell of the set page on screen, scrolled through from the top (a lazy grid makes a cell near the window only).
@@ -1249,7 +1248,7 @@ final class RealCollectionTests: UITestCase {
 
     /// On a set's page: Owned, `name` in the search field, `−` on the cell `suffix` until the file has no row of it.
     private func takeOff(_ app: XCUIApplication, suffix: String, name: String) throws {
-        setsSegment(app, "Owned", in: "set-filter").click()
+        showCells(app, "owned")
         let field = searchField(app)
         XCTAssertTrue(field.waitForExistence(timeout: 5), "no search field")
         field.click()

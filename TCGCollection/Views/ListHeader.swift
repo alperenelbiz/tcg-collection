@@ -11,6 +11,8 @@ struct ListHeader: View {
     var showsMissing = false
     /// A press on what is missing. Nil: that fact is a text.
     var onMissing: (() -> Void)?
+    /// Pushed on a list: the name leaves room for the system's Back; the facts stand under it.
+    var isPushed = false
 
     /// The window's buttons and the sidebar's stand at the left end while the sidebar is hidden.
     private static let windowButtonsWidth: CGFloat = 150
@@ -19,6 +21,7 @@ struct ListHeader: View {
         GeometryReader { geometry in
             let leading = max(Theme.deckMargin, Self.windowButtonsWidth - geometry.frame(in: .global).minX)
             let room = max(geometry.size.width - leading - Theme.deckMargin, 0)
+            let back = isPushed ? Theme.backWidth : 0
             VStack(alignment: .leading, spacing: 0) {
                 Text(name)
                     .font(Theme.deckTitleFont)
@@ -28,7 +31,8 @@ struct ListHeader: View {
                     .help(name)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("list-header-name")
-                    .frame(maxWidth: room, alignment: .leading)
+                    .frame(maxWidth: max(room - back, 0), alignment: .leading)
+                    .padding(.leading, back)
                 if !facts.isEmpty {
                     ListFactsLine(facts: facts, showsMissing: showsMissing, onMissing: onMissing)
                         // One line or two, about the same middle.

@@ -25,12 +25,13 @@ extension View {
 
     /// `scope`: the one in effect (A27), not the one asked for. `all`: the sets of the scope without the search text.
     func setsChrome(_ state: SetsScreenState, phase: ListPhase, scope: SetScope, shown: Int, all: Int) -> some View {
-        modifier(SetsChrome(state: state, scope: scope,
+        modifier(SetsChrome(state: state, scope: scope, facts: phase == .list ? ListFacts.sets(shown, found: state.searching) : [],
                             totals: phase == .list ? SetMaths.subtitle(shown: shown, of: all, searching: state.searching) : ""))
     }
 
     func setPageChrome(_ state: SetPageState, name: String, phase: ListPhase, numbers: SetNumbers) -> some View {
-        modifier(SetPageChrome(state: state, name: name, totals: SetPage.subtitle(phase, numbers: numbers)))
+        modifier(SetPageChrome(state: state, name: name, facts: phase == .list ? ListFacts.set(numbers) : [],
+                               totals: SetPage.subtitle(phase, numbers: numbers)))
     }
 
     /// `deckID` is the iPhone's: the Mac searches for a deck's cards in `DeckSearchPane`.
@@ -163,67 +164,82 @@ private struct ForSaleChrome: ViewModifier {
 }
 
 private struct SetsChrome: ViewModifier {
+    @Environment(AppModel.self) private var model
     @Bindable var state: SetsScreenState
     let scope: SetScope
+    let facts: [ListFact]
     let totals: String
 
     func body(content: Content) -> some View {
         content
+            .listTools(ListField(text: $state.text, prompt: "Find a set", identifier: "sets-field"),
+                       isOnShow: model.showsRoot(.sets) || state.path.isEmpty, moreID: "sets-more", hasMore: false, hasPanel: false) { room in
+                ToolMenu(name: "Show", value: scope.title, showsName: room == .words, id: "sets-scope") {
+                    ForEach([SetScope.mine, .all], id: \.self) { choice in
+                        Toggle(choice.title, isOn: Binding(get: { scope == choice }, set: { if $0 { state.scope = choice } }))
+                            .accessibilityIdentifier("sets-scope-\(choice.rawValue)")
+                    }
+                }
+                if room != .least {
+                    ToolMenu(name: "Sort", value: state.sort.title, showsName: room == .words, id: "sets-sort") {
+                        SetSortPicker(sort: $state.sort)
+                    }
+                }
+            } more: { _ in
+                Menu("Sort") { SetSortPicker(sort: $state.sort) }
+                    .accessibilityIdentifier("sets-sort")
+            }
+            .listPage(ListHeader(name: "Sets", facts: facts))
             .navigationTitle("Sets")
             .navigationSubtitle(totals)
-            .searchable(text: $state.text)
-            .toolbar {
-                ToolbarItemGroup {
-                    Picker("Sets", selection: Binding(get: { scope }, set: { state.scope = $0 })) {
-                        Text("My sets").tag(SetScope.mine)
-                        Text("All sets").tag(SetScope.all)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    // Not the accent, as the sharing sheet's choice.
-                    .tint(Theme.faint)
-                    .fixedSize()
-                    .accessibilityIdentifier("sets-scope")
-                    Menu {
-                        SetSortPicker(sort: $state.sort)
-                    } label: {
-                        ToolbarMenuLabel(title: "Sort", symbol: "arrow.up.arrow.down")
-                    }
-                    .menuIndicator(.hidden)
-                    .help("Sort")
-                    .accessibilityIdentifier("sets-sort")
-                }
-            }
     }
 }
 
+private extension SetScope {
+    var title: String { self == .mine ? "My sets" : "All sets" }
+}
+
 private struct SetPageChrome: ViewModifier {
+    @Environment(AppModel.self) private var model
     @Bindable var state: SetPageState
     let name: String
+    let facts: [ListFact]
     let totals: String
 
     func body(content: Content) -> some View {
         content
+            // Under the header and the tools; the iPhone's stand over the page (`SetsView`).
+            .safeAreaInset(edge: .top, spacing: 0) { LibraryLines(inSidebar: false) }
             .setScreen()
+            .listTools(ListField(text: $state.text, prompt: "Find in this set", identifier: "set-field"),
+                       // A card's page over the set.
+                       isOnShow: model.pagesShown.isEmpty, moreID: "set-more", hasMore: false) { room in
+                if room != .least {
+                    ToolMenu(name: "Show", value: state.filter.title, showsName: true, id: "set-filter") { SetFilterItems(state: state) }
+                }
+            } more: { _ in
+                Menu("Show") { SetFilterItems(state: state) }
+                    .accessibilityIdentifier("set-filter")
+            }
+            .listPage(ListHeader(name: name, facts: facts, showsMissing: state.filter == .missing,
+                                 onMissing: { state.filter = state.filter == .missing ? .all : .missing }, isPushed: true))
             .navigationTitle(name)
             .navigationSubtitle(totals)
-            .searchable(text: $state.text)
-            .toolbar {
-                ToolbarItemGroup {
-                    Picker("Show", selection: $state.filter) {
-                        Text("All").tag(SetFilter.all)
-                        Text("Missing").tag(SetFilter.missing)
-                        Text("Owned").tag(SetFilter.owned)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    // Not the accent, as the Sets list's scope.
-                    .tint(Theme.faint)
-                    .fixedSize()
-                    .accessibilityIdentifier("set-filter")
-                    InspectorToggle()
-                }
-            }
+    }
+}
+
+private extension SetFilter {
+    var title: String { rawValue.capitalized }
+}
+
+private struct SetFilterItems: View {
+    let state: SetPageState
+
+    var body: some View {
+        ForEach(SetFilter.allCases, id: \.self) { filter in
+            Toggle(filter.title, isOn: Binding(get: { state.filter == filter }, set: { if $0 { state.filter = filter } }))
+                .accessibilityIdentifier("set-filter-\(filter.rawValue)")
+        }
     }
 }
 

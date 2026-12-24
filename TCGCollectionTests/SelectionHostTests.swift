@@ -152,7 +152,7 @@ import Testing
         #expect(await soon { (page.products?.count ?? 0) >= 3 })
         try await Task.sleep(for: .milliseconds(700))
         // By number: Kai'Sa, Dockside Lock-Up, Calm Rune.
-        await host.click(280, 200)
+        await host.click(280, 240)
         try #require(page.selected?.productID == 721334, "the click selected \(page.selected?.id ?? "nothing")")
         await host.plus()
         #expect(await soon { model.library.rows(game: "riftbound").map(\.productID) == [721334] })
@@ -173,7 +173,7 @@ import Testing
         state.path.append(SetPageTarget(groupID: set.id))
         #expect(await soon { state.page(set.id).products?.isEmpty == false })
         try await Task.sleep(for: .milliseconds(700))
-        await host.click(100, 200, times: 2)
+        await host.click(100, 240, times: 2)
         #expect(state.page(set.id).selected != nil, "the click hit no card")
         #expect(await soon { state.path.count == 2 }, "a double-click on a set's page opened nothing")
     }

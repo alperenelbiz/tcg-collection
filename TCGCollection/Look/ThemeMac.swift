@@ -6,5 +6,14 @@ extension Theme {
     /// A row of the Collection's table, and what brings its first column under the page's title: the table keeps 16 pt of its own.
     static let tableRowHeight: CGFloat = 28
     static let tableMargin: CGFloat = deckMargin - 16
+    /// A set in the Sets list, and its columns, right-aligned and fixed, so that the numbers of all rows stand under each other:
+    /// "1,234 owned", "1,234 missing", "$12,345.67". In a list narrower than `setRowWideWidth` the price goes under "missing".
+    static let setRowHeight: CGFloat = 44
+    static let setOwnedWidth: CGFloat = 84
+    static let setMissingWidth: CGFloat = 92
+    static let setPriceWidth: CGFloat = 84
+    static let setRowWideWidth: CGFloat = 460
+    /// What the title of a page pushed on a list leaves for the system's Back.
+    static let backWidth: CGFloat = 32
 }
 #endif

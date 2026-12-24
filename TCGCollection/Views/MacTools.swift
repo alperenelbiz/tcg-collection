@@ -82,10 +82,11 @@ struct ListField {
 extension View {
     /// The list under its line of tools: the field, the list's `menus`, "…" with `more`, and the card panel's button while the
     /// panel is closed. `isOnShow`: no page lies over the list. Command-F gives the field the keys; Escape clears its text,
-    /// also with the keys on a card, before it closes the panel.
-    func listTools(_ field: ListField, isOnShow: Bool, moreID: String, @ViewBuilder menus: @escaping (ListToolsRoom) -> some View,
+    /// also with the keys on a card, before it closes the panel. `hasMore` false: nothing stands in "…" but what a narrow line
+    /// moves there. `hasPanel` false: a list without a card panel.
+    func listTools(_ field: ListField, isOnShow: Bool, moreID: String, hasMore: Bool = true, hasPanel: Bool = true, @ViewBuilder menus: @escaping (ListToolsRoom) -> some View,
                    @ViewBuilder more: @escaping (ListToolsRoom) -> some View) -> some View {
-        modifier(ListTools(field: field, isOnShow: isOnShow, moreID: moreID, menus: menus, more: more))
+        modifier(ListTools(field: field, isOnShow: isOnShow, moreID: moreID, hasMore: hasMore, hasPanel: hasPanel, menus: menus, more: more))
     }
 
     /// A menu drawn as its label alone.
@@ -98,6 +99,8 @@ private struct ListTools<Menus: View, More: View>: ViewModifier {
     let field: ListField
     let isOnShow: Bool
     let moreID: String
+    let hasMore: Bool
+    let hasPanel: Bool
     @ViewBuilder let menus: (ListToolsRoom) -> Menus
     @ViewBuilder let more: (ListToolsRoom) -> More
 
@@ -158,13 +161,15 @@ private struct ListTools<Menus: View, More: View>: ViewModifier {
             Spacer(minLength: 0)
             menus(room)
             HStack(spacing: 6) {
-                Menu { more(room) } label: { ToolSymbol(name: "ellipsis") }
-                    .toolMenu()
-                    .help("More")
-                    .accessibilityLabel("More")
-                    .accessibilityIdentifier(moreID)
+                if hasMore || room == .least {
+                    Menu { more(room) } label: { ToolSymbol(name: "ellipsis") }
+                        .toolMenu()
+                        .help("More")
+                        .accessibilityLabel("More")
+                        .accessibilityIdentifier(moreID)
+                }
                 // The open panel has its own X.
-                if !model.inspectorOpen {
+                if hasPanel, !model.inspectorOpen {
                     Button { model.inspectorOpen = true } label: { ToolSymbol(name: "sidebar.trailing") }
                         .buttonStyle(.plain)
                         .help("Show the Card Panel")
