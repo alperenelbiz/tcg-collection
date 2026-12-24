@@ -112,6 +112,7 @@ final class UndoPhoneTests: PhoneUITestCase {
         element(app, "sidebar-deck-rb1").tap()
         let plus = app.buttons["deck-cell-plus-vanished long-main"].firstMatch
         XCTAssertTrue(plus.waitForExistence(timeout: 30), "no cell control")
+        for _ in 0..<4 where !plus.isHittable { element(app, "deck-screen").swipeUp(velocity: .slow) }
         XCTAssertTrue(waitUntil(timeout: 20) { plus.isEnabled && plus.isHittable }, "+ is off")
         let screen = app.windows.firstMatch.frame
         plus.tap()

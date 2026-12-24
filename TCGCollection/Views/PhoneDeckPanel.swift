@@ -31,12 +31,20 @@ extension View {
 private struct PinnedDeckSummary: ViewModifier {
     let summary: DeckSummary?
     @Binding var focus: DeckFocus?
+    @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
 
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .top, spacing: 0) {
             if let summary, !typeSize.isAccessibilitySize {
-                DeckSummaryView(summary: summary, focus: $focus)
+                Group {
+                    // The card sheet takes half the screen: the room above it is the cards'.
+                    if model.cardSheet == nil {
+                        DeckSummaryView(summary: summary, focus: $focus)
+                    } else {
+                        DeckSummaryHeader(summary: summary, showsParts: false)
+                    }
+                }
                     .padding(.horizontal, Theme.margin)
                     .padding(.vertical, Theme.lineGap)
                     .background(Theme.ground)
@@ -72,6 +80,7 @@ private struct DeckPanel: ViewModifier {
         let listed = deck.flatMap { listed($0, game: game) }
         let shows = listed != nil && !(typing && typeSize.isAccessibilitySize)
         let open = shows && state.panelOpen
+        let cover = Cover(height: shows ? closedHeight : 0, open: open)
         // The deck page's join does not run while its page is covered.
         let key = DeckJoin.deckKey(game: state.gameID, model: model)
         content
@@ -92,19 +101,20 @@ private struct DeckPanel: ViewModifier {
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
-            .onChange(of: Cover(height: shows ? closedHeight : 0, open: open), initial: true) { _, now in
-                model.deckPanelHeight = now.height
-                model.deckPanelOpen = now.open
-            }
-            .onDisappear {
-                model.deckPanelHeight = 0
-                model.deckPanelOpen = false
-            }
+            .onChange(of: cover) { _, now in tell(now) }
+            // Also after Back from a card's page, which `onDisappear` had cleared for.
+            .onAppear { tell(cover) }
+            .onDisappear { tell(Cover(height: 0, open: false)) }
     }
 
     private struct Cover: Equatable {
         let height: CGFloat
         let open: Bool
+    }
+
+    private func tell(_ cover: Cover) {
+        model.deckPanelHeight = cover.height
+        model.deckPanelOpen = cover.open
     }
 
     private func listed(_ deck: Deck, game: GameDefinition) -> DeckContent? {
@@ -145,8 +155,9 @@ private struct DeckPanel: ViewModifier {
                 .fill(Theme.faint)
                 .frame(width: 36, height: 5)
                 .frame(maxWidth: .infinity)
-            // At the accessibility sizes the section titles say it; the parts would fill the panel.
-            DeckSummaryHeader(summary: summary, showsParts: open && !typeSize.isAccessibilitySize)
+            // Not where they would take the cards' room: under the card sheet, at the accessibility sizes. The section
+            // titles say them too.
+            DeckSummaryHeader(summary: summary, showsParts: open && model.cardSheet == nil && !typeSize.isAccessibilitySize)
             if !open, !typing, let missing = summary.missingText {
                 Text(missing)
                     .font(Theme.panelLineFont)
