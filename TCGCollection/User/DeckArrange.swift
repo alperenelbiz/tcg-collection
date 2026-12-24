@@ -63,9 +63,12 @@ nonisolated enum DeckArrange {
         }
     }
 
-    /// The cards on show, for the arrow keys.
-    static func shown(_ headings: [DeckHeading], folded: Set<String>) -> [DeckLine] {
-        headings.filter { !folded.contains($0.id) }.flatMap(\.lines)
+    /// The cards on show, for the arrow keys; the `selected` one (`DeckLine.id`) also under a folded heading, so the arrows
+    /// go on from there.
+    static func shown(_ headings: [DeckHeading], folded: Set<String>, selected: String? = nil) -> [DeckLine] {
+        headings.flatMap { heading in
+            folded.contains(heading.id) ? heading.lines.filter { $0.id == selected } : heading.lines
+        }
     }
 
     private static func heading(_ id: String, _ name: String, _ lines: [DeckLine], game: GameDefinition, sort: DeckSort) -> DeckHeading? {

@@ -249,9 +249,16 @@ nonisolated enum DeckPage {
         line.missing > 0 && !line.isBasic ? "×\(line.card.count) · \(line.missing) missing" : "×\(line.card.count)"
     }
 
-    /// What VoiceOver and the UI tests read for a cell: name, the count text and the price of the shown printing.
-    static func accessibilityText(_ line: DeckLine) -> String {
-        [line.name, countText(line), line.shownPrice.map { CardFacts.priceText($0) } ?? "no price"].joined(separator: ", ")
+    /// What VoiceOver and the UI tests read for a cell: name, the count text, the price of the shown printing, and the marks
+    /// where the cell shows them.
+    static func accessibilityText(_ line: DeckLine, marks: [CardMark] = []) -> String {
+        ([line.name, countText(line), line.shownPrice.map { CardFacts.priceText($0) } ?? "no price"]
+            + CardMarks.spoken(marks, game: line.shown?.gameID ?? "")).joined(separator: ", ")
+    }
+
+    /// The price column of the Mac's rows: "7.90", "~7.90" for a low price, "—" without one.
+    static func columnPrice(_ line: DeckLine) -> String {
+        CardFacts.priceText(line.shownPrice).replacingOccurrences(of: "$", with: "")
     }
 
     /// A57, D13: a list row's price column: the shown printing's price, "No price" when it has none, nil (nothing shown)
@@ -444,9 +451,6 @@ final class DeckScreenState {
     let search: CatalogScreenState
     /// Enter in the Mac's search beside the deck.
     let entry = DeckSearchEntry()
-    #if os(macOS)
-    let pointer = DeckPointer()
-    #endif
     /// "Rename…" is open.
     var renaming = false
     /// "Delete Deck…" asks.
@@ -646,7 +650,7 @@ struct DeckView: View {
             let summary = deck.flatMap { deck in listed.map { DeckPage.summary($0, deck: deck, game: game) } }
             DeckWorkspace(state: state, warnings: summary?.warnings ?? []) { layout in
                 if phase == .list, model.deckViewMode == .list, let deck, let listed {
-                    rows(DeckPage.filtered(listed.sections, text: state.text), deck: deck, format: game.format(deck.format), layout: layout, summary: summary)
+                    rows(listed, format: game.format(deck.format), game: game, layout: layout, summary: summary)
                 } else {
                     content(phase, deck: deck, listed: listed, game: game)
                 }
@@ -668,27 +672,29 @@ struct DeckView: View {
                           cover: listed.flatMap { DeckCover.product($0.sections) }, focus: $state.focus)
     }
 
-    /// The compact rows.
-    @ViewBuilder
-    private func rows(_ sections: [DeckSectionView], deck: Deck, format: DeckFormat, layout: DeckLayout.Deck,
+    /// The list of rows under headings that fold.
+    private func rows(_ listed: DeckContent, format: DeckFormat, game: GameDefinition, layout: DeckLayout.Deck,
                       summary: DeckSummary?) -> some View {
-        if sections.isEmpty {
-            EmptyMessage(sentence: "No card matches \"\(state.text)\".")
-        } else {
-            let canChange = model.library.canChange(game: state.gameID), read = state.join.read
-            let groups = sections.flatMap(\.groups)
-            DeckRows(sections: sections, layout: layout, pointer: state.pointer, selected: state.selected,
-                     owned: { line in line.shown == nil ? nil : read?.ownedByCard[line.card.cardKey] ?? 0 },
-                     warning: { DeckPage.warning($0, deckHasCards: !deck.cards.isEmpty) }) { line in
-                DeckRow(line: line, sectionName: format.section(line.card.section)?.name ?? line.card.section, canChange: canChange,
-                        isFaded: summary?.fades(line, focus: state.focus) ?? false, pointer: state.pointer,
-                        selected: $state.selected) { step(by: $0, card: line.card) }
-                    .contextMenu { DeckMoveItems(model: model, state: state, card: line.card) }
-            }
-            // `+` and `-` are the deck's here (`DeckWorkspace`).
-            .followsSelection(groups.flatMap(\.lines), groups: groups.map(\.lines.count), columns: 1, selected: $state.selected,
-                              changesOwned: false) { $0.selection }
+        let canChange = model.library.canChange(game: state.gameID)
+        let headings = DeckArrange.headings(listed.sections, game: game, format: format, grouping: model.deckGrouping,
+                                            sort: model.deckSort)
+        // The worth waits for the catalog, as the header's does.
+        return DeckRows(headings: headings, columns: layout.columns, showsWorth: listed.note != CollectionList.catalogDownloading,
+                        folded: $state.folded) { line in
+            DeckRow(line: line, marks: marks(line, game: game), sectionName: format.section(line.card.section)?.name ?? line.card.section,
+                    canChange: canChange, isFaded: summary?.fades(line, focus: state.focus) ?? false,
+                    selected: $state.selected) { step(by: $0, card: line.card) }
+                .contextMenu { DeckMoveItems(model: model, state: state, card: line.card) }
         }
+        // `+` and `-` are the deck's here (`DeckWorkspace`).
+        .followsSelection(DeckArrange.shown(headings, folded: state.folded, selected: state.selected?.id), columns: 1,
+                          selected: $state.selected, changesOwned: false) { $0.selection }
+    }
+
+    private func marks(_ line: DeckLine, game: GameDefinition) -> [CardMark] {
+        line.shown.map {
+            CardMarks.marks($0, game: game, ygoType: game.pictures == .ygoprodeck ? model.ygoType(cardName: $0.cardName) : nil)
+        } ?? []
     }
     #endif
 
@@ -1031,7 +1037,7 @@ struct DeckListRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// `×n` in `muted`, then ` · k missing` in `risk` (`DeckPage.countText`'s rule: never for a basic card).
+    /// `×n` in `muted`, then ` · k missing` in `riskText` (`DeckPage.countText`'s rule: never for a basic card).
     private var count: some View {
         let copies = Text("×\(line.card.count)").foregroundStyle(Theme.muted)
         let text = line.missing > 0 && !line.isBasic

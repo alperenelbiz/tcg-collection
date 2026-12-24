@@ -35,7 +35,7 @@ struct DeckWorkspace<DeckPane: View>: View {
                 VStack(spacing: 0) {
                     DeckTools(state: state, showsField: panes == .deck)
                     DeckWarnings(warnings: warnings)
-                    deck(DeckLayout.deck(width: deckWidth - 2 * Theme.margin, searchHidden: panes == .deck))
+                    deck(DeckLayout.deck(width: deckWidth - 2 * Theme.deckMargin))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                     .frame(width: deckWidth)

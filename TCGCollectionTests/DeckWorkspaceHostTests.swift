@@ -94,7 +94,7 @@ extension SelectionHostTests {
         let page = try await page()
         defer { page.host.window.close() }
         page.host.look("both-panes")
-        await page.host.click(560, 406)
+        await page.host.click(560, 258)
         try #require(page.state.selected?.id == "\(Self.kaisa)|main", "the click hit no row")
         await page.host.plus()
         #expect(cards(page.model) == ["\(Self.kaisa)|main|3"])
@@ -177,7 +177,7 @@ extension SelectionHostTests {
         page.host.look("divider-5000")
         #expect(page.host.window.frame.width == 900)
         // The deck still has its row where its least width puts it.
-        await page.host.click(700, 406)
+        await page.host.click(700, 258)
         #expect(page.state.selected?.id == "\(Self.kaisa)|main")
     }
 
@@ -266,6 +266,110 @@ extension SelectionHostTests {
         #expect(await soon { page.state.focus == nil }, "the next missing card would find the page faded")
     }
 
+    // MARK: The list
+
+    /// A unit and a gear of the main section, and a rune. Kai'Sa and the gear are a copy short.
+    private static let threeHeadings = """
+        {"version":1,"collection":[{"productID":721337,"finish":"Normal","count":1,"condition":"","name":"Kai'Sa, Rebel"}],
+         "decks":[{"id":"d","name":"Wind","format":"standard","active":false,"cards":
+          [{"cardKey":"\(kaisa)","name":"Kai'Sa, Rebel","section":"main","count":2},
+           {"cardKey":"\(dockside)","name":"Dockside Lock-Up","section":"main","count":1},
+           {"cardKey":"calm rune","name":"Calm Rune","section":"runes","count":12}]}]}
+        """
+
+    /// The deck's list alone, 540 pt wide: one column of three headings with a card each.
+    private func list() async throws -> Page {
+        let model = try await model("riftbound", category: 89, screen: "deck:d", user: Self.threeHeadings)
+        model.deckSearch.hide()
+        let state = DeckScreenState(gameID: "riftbound", deckID: "d")
+        let host = Host(stack(Bindable(state).path, on: .deck("d")) { DeckView(state: state) }, model: model)
+        #expect(await soon { state.join.read != nil })
+        host.window.setFrame(CGRect(x: -3000, y: -3000, width: 540, height: 600), display: true)
+        try await Task.sleep(for: .milliseconds(600))
+        return Page(model: model, state: state, host: host)
+    }
+
+    /// The middle of the list's headings and rows while nothing is folded: the header, the tools and two lines of warnings are
+    /// above them.
+    private static let listTop: CGFloat = 220
+    private static func headingY(_ index: CGFloat) -> CGFloat {
+        listTop + index * (Theme.deckHeadingHeight + Theme.deckRowHeight + Theme.deckHeadingGap) + Theme.deckHeadingHeight / 2
+    }
+    private static func rowY(_ index: CGFloat) -> CGFloat { headingY(index) + (Theme.deckHeadingHeight + Theme.deckRowHeight) / 2 }
+
+    @Test func aPressOnAHeadingFoldsIt() async throws {
+        let page = try await list()
+        defer { page.host.window.close() }
+        page.host.look("list")
+        await page.host.click(100, Self.headingY(1))
+        #expect(page.state.folded == ["main|Gear"])
+        // The rune's row has moved up by the gear's.
+        await page.host.click(100, Self.rowY(2) - Theme.deckRowHeight)
+        #expect(page.state.selected?.id == "calm rune|runes", "\(page.state.selected?.id ?? "nothing")")
+        page.host.look("list-folded")
+        await page.host.click(100, Self.headingY(1))
+        #expect(page.state.folded.isEmpty)
+        await page.host.click(100, Self.rowY(1))
+        #expect(page.state.selected?.id == "\(Self.dockside)|main")
+    }
+
+    @Test func theArrowsSkipAFoldedHeading() async throws {
+        let page = try await list()
+        defer { page.host.window.close() }
+        await page.host.click(100, Self.rowY(0))
+        try #require(page.state.selected?.id == "\(Self.kaisa)|main", "the click hit no row")
+        page.state.folded = ["main|Gear"]
+        try await Task.sleep(for: .milliseconds(300))
+        await page.host.down()
+        #expect(page.state.selected?.id == "calm rune|runes")
+        await page.host.press(String(UnicodeScalar(NSUpArrowFunctionKey)!), code: 126)
+        #expect(page.state.selected?.id == "\(Self.kaisa)|main")
+    }
+
+    /// Folded away, the selected card stays selected, and the arrows go on from its heading.
+    @Test func foldingKeepsTheSelection() async throws {
+        let page = try await list()
+        defer { page.host.window.close() }
+        for (code, key, next) in [(UInt16(125), NSDownArrowFunctionKey, "calm rune|runes"), (126, NSUpArrowFunctionKey, "\(Self.kaisa)|main")] {
+            page.state.folded = []
+            try await Task.sleep(for: .milliseconds(300))
+            await page.host.click(100, Self.rowY(1))
+            await page.host.click(100, Self.headingY(1))
+            #expect(page.state.folded == ["main|Gear"])
+            #expect(page.state.selected?.id == "\(Self.dockside)|main")
+            await page.host.press(String(UnicodeScalar(key)!), code: code)
+            #expect(page.state.selected?.id == next)
+        }
+    }
+
+    @Test func plusOnASelectedRowAddsACopy() async throws {
+        let page = try await list()
+        defer { page.host.window.close() }
+        await page.host.click(100, Self.rowY(1))
+        await page.host.plus()
+        #expect(cards(page.model).contains("\(Self.dockside)|main|2"))
+        page.host.look("list-selected")
+    }
+
+    /// The control is not seen without the pointer, also in the selected row, and is there for VoiceOver.
+    @Test func theCountControlAnswersWithoutThePointer() async throws {
+        let page = try await list()
+        defer { page.host.window.close() }
+        await page.host.click(100, Self.rowY(0))
+        try #require(page.state.selected?.id == "\(Self.kaisa)|main")
+        // Between the marks and the price.
+        let gap = CGRect(x: 474, y: Self.rowY(0) - 9, width: 26, height: 18)
+        #expect(page.host.ink(gap, NSColor(Theme.raised), within: 0.03) == nil, "the control is seen")
+        #expect(page.host.pressAccessible("deck-cell-plus-\(Self.kaisa)-main"), "VoiceOver finds no +")
+        #expect(await soon { cards(page.model).first == "\(Self.kaisa)|main|3" })
+        #expect(page.host.pressAccessible("deck-cell-minus-\(Self.kaisa)-main"))
+        #expect(await soon { cards(page.model).first == "\(Self.kaisa)|main|2" })
+        func gear() -> String? { page.host.accessible("deck-heading-main|Gear")?.value(forKey: "accessibilityValue") as? String }
+        #expect(gear() == "open")
+        #expect(page.host.pressAccessible("deck-heading-main|Gear"))
+        #expect(await soon { page.state.folded == ["main|Gear"] && gear() == "folded" })
+    }
+
     /// A press on "Add a card" opens the search with the keys in its field.
     @Test func addACardOpensTheSearch() async throws {
         let page = try await page()
@@ -322,7 +426,7 @@ extension SelectionHostTests {
         let page = try await page()
         defer { page.host.window.close() }
         let state = page.state, model = page.model
-        await page.host.click(560, 406)
+        await page.host.click(560, 258)
         try #require(state.selected?.id == "\(Self.kaisa)|main", "the click hit no row")
         await page.host.minus()
         await page.host.minus()
@@ -452,7 +556,7 @@ extension SelectionHostTests.Host {
 
     /// What is drawn in `rect` (from the window's top left): the bounds of the pixels near `color`, or of those that stand out
     /// from the ground.
-    func ink(_ rect: CGRect, _ color: NSColor? = nil) -> CGRect? {
+    func ink(_ rect: CGRect, _ color: NSColor? = nil, within tolerance: CGFloat = 0.15) -> CGRect? {
         guard let picture = picture(), let ground = NSColor(Theme.ground).usingColorSpace(.sRGB) else { return nil }
         let color = color?.usingColorSpace(.sRGB), scale = CGFloat(picture.pixelsWide) / window.frame.width
         func distance(_ a: NSColor, _ b: NSColor) -> CGFloat {
@@ -462,12 +566,33 @@ extension SelectionHostTests.Host {
         for y in Int(rect.minY * scale)..<Int(rect.maxY * scale) {
             for x in Int(rect.minX * scale)..<Int(rect.maxX * scale) {
                 guard let pixel = picture.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
-                      color.map({ distance(pixel, $0) < 0.15 }) ?? (distance(pixel, ground) > 0.3) else { continue }
+                      color.map({ distance(pixel, $0) < tolerance }) ?? (distance(pixel, ground) > 0.3) else { continue }
                 let point = CGRect(x: CGFloat(x) / scale, y: CGFloat(y) / scale, width: 1 / scale, height: 1 / scale)
                 bounds = bounds?.union(point) ?? point
             }
         }
         return bounds
+    }
+
+    /// The element VoiceOver finds by its identifier. SwiftUI's nodes answer the accessibility methods without saying that
+    /// they do (`NSAccessibilityProtocol`), so they are asked by name.
+    func accessible(_ identifier: String) -> NSObject? {
+        // SwiftUI makes the tree only once an assistive app is there.
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+        func value(_ name: String, of element: NSObject) -> Any? {
+            element.responds(to: Selector(name)) ? element.value(forKey: name) : nil
+        }
+        func find(_ element: NSObject) -> NSObject? {
+            if value("accessibilityIdentifier", of: element) as? String == identifier { return element }
+            return (value("accessibilityChildren", of: element) as? [NSObject] ?? []).lazy.compactMap(find).first
+        }
+        return find(window)
+    }
+
+    func pressAccessible(_ identifier: String) -> Bool {
+        guard let element = accessible(identifier) else { return false }
+        _ = element.perform(#selector(NSAccessibilityProtocol.accessibilityPerformPress))
+        return true
     }
 
     private func picture() -> NSBitmapImageRep? {

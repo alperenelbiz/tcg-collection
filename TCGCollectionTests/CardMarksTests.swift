@@ -145,6 +145,24 @@ struct CardMarksTests {
         #expect(marks("yu-gi-oh", ["Card Type": cardType], ygoType: ygoType) == expected)
     }
 
+    /// What VoiceOver hears of them.
+    @Test func theMarksInWords() {
+        func words(_ marks: [CardMark], _ game: String) -> String { CardMarks.spoken(marks, game: game).joined(separator: ", ") }
+        #expect(words([.note("5 might"), .number("6", .neutral), .domain(.order), .domain(.order)], "riftbound") == "5 might, energy 6, 2 order")
+        #expect(words([.domain(.fury), .domain(.mind)], "riftbound") == "fury, mind")
+        #expect(words([.number("7", .neutral), .domain(.fury), .domain(.mind), .domain(.fury)], "riftbound") == "energy 7, 2 fury, mind")
+        #expect(words([.note("8+ power"), .number("6", .yellow)], "cyberpunk") == "8+ power, yellow cost 6")
+        #expect(words([.number("6", .cyan)], "cyberpunk") == "blue cost 6")
+        #expect(words([.number("6", .neutral)], "cyberpunk") == "cost 6")
+        #expect(words([.note("Ritual"), .frame(.periwinkle)], "yu-gi-oh") == "Ritual monster")
+        #expect(words([.note("Ritual"), .frame(.teal)], "yu-gi-oh") == "Ritual spell")
+        #expect(words([.note("Xyz"), .frame(.gray)], "yu-gi-oh") == "Xyz monster")
+        #expect(words([.note("Pendulum"), .frame(.orange)], "yu-gi-oh") == "Pendulum effect monster")
+        #expect(words([.frame(.paleYellow)], "yu-gi-oh") == "normal monster")
+        #expect(words([.frame(.pink)], "yu-gi-oh") == "trap")
+        #expect(words([.frame(.gray)], "yu-gi-oh") == "")
+    }
+
     @Test func magicHasNoMarks() {
         #expect(marks("magic-the-gathering", ["SubType": "Creature — Wizard", "Cost": "3", "Color": "Red"]).isEmpty)
     }

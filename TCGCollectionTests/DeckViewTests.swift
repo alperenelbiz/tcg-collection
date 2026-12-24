@@ -67,6 +67,18 @@ struct DeckViewTests {
         #expect(DeckPage.accessibilityText(gone) == "Vanished, ×1, no price")
     }
 
+    /// The Mac's row: the price without its sign, and the marks in the row's label.
+    @Test func aRowsPriceAndLabel() {
+        var priced = line(count: 1, missing: 0)
+        #expect(DeckPage.columnPrice(priced) == "—")
+        priced.shownPrice = ShownPrice(amount: 7.9, isLow: false)
+        #expect(DeckPage.columnPrice(priced) == "7.90")
+        #expect(DeckPage.accessibilityText(priced, marks: [.number("6", .neutral), .domain(.order), .domain(.order)])
+                == "\(priced.name), ×1, $7.90, energy 6, 2 order")
+        priced.shownPrice = ShownPrice(amount: 1234.5, isLow: true)
+        #expect(DeckPage.columnPrice(priced) == "~1,234.50")
+    }
+
     // MARK: The sidebar
 
     /// A14, D7: an active deck shows its missing copies as a number; one that misses nothing, one that is not active, and
@@ -475,10 +487,10 @@ struct DeckViewTests {
         }
         let owned = shownLine(DeckCard(cardKey: "twin", name: "Twin", section: "main", count: 1))
         #expect(owned?.shown?.productID == 2)
-        #expect(owned.map(DeckPage.accessibilityText) == "Twin, ×1, $3.00")
+        #expect(owned.map { DeckPage.accessibilityText($0) } == "Twin, ×1, $3.00")
         let chosen = shownLine(DeckCard(cardKey: "twin", name: "Twin", section: "main", count: 1, productID: 1))
         #expect(chosen?.shown?.productID == 1)
-        #expect(chosen.map(DeckPage.accessibilityText) == "Twin, ×1, $1.00")
+        #expect(chosen.map { DeckPage.accessibilityText($0) } == "Twin, ×1, $1.00")
     }
 
     // MARK: Sharing between decks (E4, E6)

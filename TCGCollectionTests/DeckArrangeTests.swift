@@ -132,6 +132,9 @@ struct DeckArrangeTests {
         #expect(DeckArrange.shown(all, folded: []).map(\.name) == ["Atraxa", "Bear", "Shock", "Forest"])
         #expect(DeckArrange.shown(all, folded: ["deck|Creatures", "gone"]).map(\.name) == ["Atraxa", "Shock", "Forest"])
         #expect(DeckArrange.shown(all, folded: Set(all.map(\.id))).isEmpty)
+        // The selected card keeps its place, so the arrows go on from there.
+        #expect(DeckArrange.shown(all, folded: ["deck|Creatures"], selected: "bear|deck").map(\.name) == ["Atraxa", "Bear", "Shock", "Forest"])
+        #expect(DeckArrange.shown(all, folded: ["deck|Lands"], selected: "bear|deck").map(\.name) == ["Atraxa", "Bear", "Shock"])
     }
 
     @Test func anUnknownStoredChoiceIsTypeAndName() {

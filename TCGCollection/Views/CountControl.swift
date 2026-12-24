@@ -34,6 +34,8 @@ struct CountControl: View {
     #endif
     /// The width of the number, so the field keeps its size from 0 to 99.
     private static let numberWidth: CGFloat = 28
+    /// Of the whole field, up to 99.
+    static let width = stepWidth * 2 + numberWidth
 
     init(count: Int?, label: String, maximum: Int? = nil, prefix: String = "count", key: String? = nil,
          spoken: (remove: String, add: String)? = nil, font: Font = Theme.bodyFont, set: @escaping (Int) -> Void) {

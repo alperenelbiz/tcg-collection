@@ -151,18 +151,27 @@ nonisolated enum Theme {
     #else
     static let chartHeight: CGFloat = 132
     #endif
-    /// The deck page's list. The Mac: one compact line per card, the count's column, and a column's gap. The iPhone (phase 6A
-    /// feedback 1, A57): the picture's height in a row (card proportion 63 : 88; it spans the row's two lines). Then the
-    /// picture's corner radius, and the gap between two parts of a row.
+    /// The Mac's deck list: a card's line and a heading, each with the hairline under it, and the space above a heading
+    /// that is not a column's first (`DeckLayout.runs`).
+    static let deckRowHeight: CGFloat = 26
+    static let deckHeadingHeight: CGFloat = 30
+    static let deckHeadingGap: CGFloat = 16
+    /// The deck page's list. The Mac: the columns of the count (a heading's arrow is as wide) and of the price, the space
+    /// between two parts of a row, how far a selected row's fill goes past its texts, and the least of a name a row's marks
+    /// leave it. The iPhone (phase 6A feedback 1, A57): the picture's height in a row (card proportion 63 : 88; it spans the
+    /// row's two lines). Then the picture's corner radius, and the gap between two parts of a row.
     #if os(iOS)
     static let deckRowPictureHeight: CGFloat = 40
     #else
-    static let deckRowHeight: CGFloat = 26
+    static let deckRowCountWidth: CGFloat = 16
+    static let deckRowPriceWidth: CGFloat = 40
+    static let deckRowSpacing: CGFloat = 6
+    static let deckRowInset: CGFloat = 7
+    static let deckRowNameWidth: CGFloat = 110
     /// The deck page's header, and the side margin of its texts and of the tools.
     static let deckHeaderHeight: CGFloat = 92
     static let deckMargin: CGFloat = 24
     static let deckFieldMaxWidth: CGFloat = 372
-    static let deckRowCountWidth: CGFloat = 26
     /// The deck's card search: narrower cells than the gallery's, so its smallest pane has two columns; the round `+` on a
     /// picture and the badge with the deck's copies.
     static let deckSearchCellMinWidth: CGFloat = 112

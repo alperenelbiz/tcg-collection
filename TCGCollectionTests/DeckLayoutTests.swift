@@ -37,70 +37,20 @@ struct DeckLayoutTests {
         }
     }
 
-    @Test func theColumnsAndThePicture() {
-        // The mock: 1,034 pt inside the margins, the picture and three columns.
-        let wide = DeckLayout.deck(width: 1034, searchHidden: true)
-        #expect(wide.columns == 3 && wide.showsPicture)
-        // A 1,280 pt window beside a 230 pt sidebar.
-        #expect(DeckLayout.deck(width: 1014, searchHidden: true).columns == 3)
-        // Beside the search: two columns, no picture.
-        let beside = DeckLayout.deck(width: 530, searchHidden: false)
-        #expect(beside.columns == 2 && !beside.showsPicture)
-        // The 900 pt window with the search hidden: the picture and one column.
-        let narrow = DeckLayout.deck(width: 634, searchHidden: true)
-        #expect(narrow.columns == 1 && narrow.showsPicture)
-        // And with the panel: no room for the picture.
-        let least = DeckLayout.deck(width: 346, searchHidden: true)
-        #expect(least.columns == 1 && !least.showsPicture)
-        #expect(DeckLayout.deck(width: 5000, searchHidden: false).columns == 3)
-        #expect(DeckLayout.deck(width: 0, searchHidden: true).columns == 1)
-        for width in stride(from: CGFloat(264), through: 2400, by: 5) {
-            for hidden in [true, false] {
-                let deck = DeckLayout.deck(width: width, searchHidden: hidden)
-                let used = deck.columnWidth * CGFloat(deck.columns) + DeckLayout.columnGap * CGFloat(deck.columns - 1)
-                    + (deck.showsPicture ? DeckLayout.pictureWidth + DeckLayout.columnGap : 0)
-                #expect(used <= width + 0.01, "\(width)")
-                #expect(deck.columnWidth >= DeckLayout.columnMinWidth - 0.01, "\(width)")
-            }
+    @Test func theColumnsFitTheirWidth() {
+        // A 1,440 pt window beside the sidebar and the card panel.
+        #expect(DeckLayout.deck(width: 874) == DeckLayout.Deck(columns: 3, columnWidth: (874 - 48) / 3))
+        #expect(DeckLayout.deck(width: 600).columns == 2)
+        #expect(DeckLayout.deck(width: 530).columns == 1)
+        #expect(DeckLayout.deck(width: 5000).columns == 3)
+        // Narrower than a column wants to be: still one, no wider than the page.
+        #expect(DeckLayout.deck(width: 252) == DeckLayout.Deck(columns: 1, columnWidth: 252))
+        #expect(DeckLayout.deck(width: 0).columns == 1)
+        for width in stride(from: DeckLayout.columnMinWidth, through: 2400, by: 5) {
+            let deck = DeckLayout.deck(width: width)
+            #expect(deck.columnWidth * CGFloat(deck.columns) + DeckLayout.columnGap * CGFloat(deck.columns - 1) <= width + 0.01, "\(width)")
+            #expect(deck.columnWidth >= DeckLayout.columnMinWidth - 0.01, "\(width)")
         }
-    }
-
-    @Test func theBlocksKeepTheirOrderAndTheTallestColumnIsShort() {
-        #expect(DeckLayout.split([], columns: 3).isEmpty)
-        #expect(DeckLayout.split([5], columns: 3) == [0..<1])
-        #expect(DeckLayout.split([1, 9, 5, 3, 7, 3], columns: 1) == [0..<6])
-        // 1 + 9 | 5 + 3 | 7 + 3
-        #expect(DeckLayout.split([1, 9, 5, 3, 7, 3], columns: 3) == [0..<2, 2..<4, 4..<6])
-        // One long group is never cut.
-        #expect(DeckLayout.split([40, 1, 1, 1], columns: 2) == [0..<1, 1..<4])
-        #expect(DeckLayout.split([2, 2], columns: 3) == [0..<1, 1..<2])
-    }
-
-    @Test func theSplitIsTheBestOne() {
-        var random = SystemRandomNumberGenerator()
-        for _ in 0..<200 {
-            let heights = (0..<Int.random(in: 1...8, using: &random)).map { _ in CGFloat(Int.random(in: 1...20, using: &random)) }
-            for columns in 1...3 {
-                let runs = DeckLayout.split(heights, columns: columns)
-                #expect(runs.count <= columns)
-                #expect(Array(runs.joined()) == Array(heights.indices), "\(heights)")
-                func best(_ from: Int, _ left: Int) -> CGFloat {
-                    if left == 1 { return heights[from...].reduce(0, +) }
-                    return (from...heights.count).map { max(heights[from..<$0].reduce(0, +), best($0, left - 1)) }.min()!
-                }
-                #expect(runs.map { heights[$0].reduce(0, +) }.max() == best(0, columns), "\(heights) in \(columns)")
-            }
-        }
-    }
-
-    @Test func thePictureFollowsThePointerThenTheSelection() {
-        let lines = ["a", "b", "c"]
-        #expect(DeckLayout.pictured(hovered: "b", selected: "c", last: "a", in: lines) == "b")
-        #expect(DeckLayout.pictured(hovered: nil, selected: "c", last: "b", in: lines) == "c")
-        #expect(DeckLayout.pictured(hovered: nil, selected: nil, last: "b", in: lines) == "b")
-        // A result of the search is selected, or the card has left the deck.
-        #expect(DeckLayout.pictured(hovered: "gone", selected: "x", last: nil, in: lines) == "a")
-        #expect(DeckLayout.pictured(hovered: nil, selected: nil, last: nil, in: []) == nil)
     }
 
     // MARK: The headings in columns
@@ -114,8 +64,14 @@ struct DeckLayoutTests {
 
     private func headings(_ counts: [Int]) -> [DeckHeading] { counts.enumerated().map { heading("h\($0.offset)", $0.element) } }
 
-    /// The heading's own row, or that of "…, continued", and one per line.
-    private func rows(_ column: [DeckRun]) -> Int { column.reduce(0) { $0 + 1 + $1.lines.count } }
+    private static let row = Int(Theme.deckRowHeight), title = Int(Theme.deckHeadingHeight), gap = Int(Theme.deckHeadingGap)
+
+    /// A column's height in points: a heading (or "…, continued") per run, a gap above all but the first, and its rows.
+    private func height(_ column: [DeckRun]) -> Int {
+        column.reduce(0) { $0 + Self.title + $1.lines.count * Self.row } + (column.count - 1) * Self.gap
+    }
+
+    private func lines(_ columns: [[DeckRun]]) -> [[Range<Int>]] { columns.map { $0.map(\.lines) } }
 
     @Test func aLongHeadingGoesOnInTheNextColumn() {
         let creatures = heading("Creatures", 28)
@@ -128,24 +84,31 @@ struct DeckLayoutTests {
         #expect(DeckLayout.runs(three, folded: [], columns: 0).count == 1)
     }
 
-    @Test func aFoldedHeadingIsOneRow() {
+    @Test func aFoldedHeadingHasNoRows() {
         let all = headings([1, 28, 9])
-        let columns = DeckLayout.runs(all, folded: ["h1"], columns: 2)
-        #expect(columns.map { $0.map(\.heading.id) } == [["h0", "h1", "h2"], ["h2"]])
-        #expect(columns.map { $0.map(\.lines) } == [[0..<1, 0..<0, 0..<3], [3..<9]])
-        #expect(DeckLayout.runs(all, folded: ["h0", "h1", "h2"], columns: 3).map(rows) == [1, 1, 1])
+        #expect(lines(DeckLayout.runs(all, folded: ["h1"], columns: 1)) == [[0..<1, 0..<0, 0..<9]])
+        #expect(DeckLayout.runs(all, folded: ["h0", "h1", "h2"], columns: 3).map(height) == [Self.title, Self.title, Self.title])
+    }
+
+    @Test func aShortHeadingIsNotCutWhenThatCostsLittle() {
+        // The shortest columns would be 6 + 2 | 4 + 4.
+        #expect(lines(DeckLayout.runs(headings([6, 6, 4]), folded: [], columns: 2)) == [[0..<6], [0..<6, 0..<4]])
+        // Seven rows are not short.
+        #expect(DeckLayout.runs(headings([6, 7, 4]), folded: [], columns: 2)[1][0].isContinued)
+        // Whole, it would make the tallest column four rows taller.
+        #expect(lines(DeckLayout.runs(headings([6]), folded: [], columns: 3)) == [[0..<2], [2..<4], [4..<6]])
     }
 
     @Test func aHundredCardsFillThreeColumnsEvenly() {
         for counts in [[1, 28, 10, 8, 9, 7, 2, 35], [100], [1, 99], [50, 1, 49]] {
-            let columns = DeckLayout.runs(headings(counts), folded: [], columns: 3).map(rows)
+            let columns = DeckLayout.runs(headings(counts), folded: [], columns: 3).map(height)
             #expect(columns.count == 3)
-            #expect(Double(columns.max()!) <= Double(columns.reduce(0, +)) / 3 + 2, "\(counts): \(columns)")
+            #expect(columns.max()! <= columns.reduce(0, +) / 3 + 5 * Self.row, "\(counts): \(columns)")
         }
     }
 
     /// Against every other way to cut: each line once and in order, no heading alone at a column's foot, the tallest column
-    /// as short as it can be.
+    /// as short as it can be with the short headings that are whole; one that is cut would have cost more than three rows.
     @Test func theColumnsAreTheBestOnes() {
         var random = SystemRandomNumberGenerator()
         for _ in 0..<300 {
@@ -164,23 +127,36 @@ struct DeckLayoutTests {
                         #expect(run.lines.isEmpty == folded.contains(run.heading.id), "\(about)")
                     }
                 }
-                #expect(columns.map(rows).max() == best(all, folded: folded, columns: count), "\(about)")
+                let cut = Set(columns.joined().filter(\.isContinued).map(\.heading.id))
+                let whole = Set(all.filter { $0.lines.count <= 6 && !cut.contains($0.id) }.map(\.id))
+                let least = best(all, folded: folded, whole: [], columns: count), tallest = columns.map(height).max() ?? 0
+                #expect(tallest <= best(all, folded: folded, whole: whole, columns: count), "\(about)")
+                #expect(tallest <= least + 3 * Self.row, "\(about)")
+                for short in all where short.lines.count <= 6 && cut.contains(short.id) {
+                    #expect(best(all, folded: folded, whole: whole.union([short.id]), columns: count) > least + 3 * Self.row, "\(about)")
+                }
             }
         }
     }
 
-    /// The shortest tallest column, by trying every cut between two rows but the one under a heading.
-    private func best(_ all: [DeckHeading], folded: Set<String>, columns: Int) -> Int {
-        // One entry per row: may a column start here, and what a column that starts here has above it ("…, continued").
-        let units: [(canStart: Bool, extra: Int)] = all.flatMap { heading in
-            [(true, 0)] + (folded.contains(heading.id) ? [] : heading.lines.indices.map { ($0 > 0, 1) })
+    /// The shortest tallest column, by trying every cut between two rows but the one under a heading and those in `whole`.
+    private func best(_ all: [DeckHeading], folded: Set<String>, whole: Set<String>, columns: Int) -> Int {
+        // One entry per heading and line: its height, what it adds above itself inside a column and at a column's top, and
+        // whether a column may start there.
+        let units: [(height: Int, inside: Int, top: Int, canStart: Bool)] = all.flatMap { heading in
+            [(Self.title, Self.gap, 0, true)] + (folded.contains(heading.id) ? [] : heading.lines.indices.map {
+                (Self.row, 0, Self.title, $0 > 0 && !whole.contains(heading.id))
+            })
+        }
+        func tall(_ range: Range<Int>) -> Int {
+            units[range].reduce(units[range.lowerBound].top - units[range.lowerBound].inside) { $0 + $1.height + $1.inside }
         }
         func least(_ from: Int, _ left: Int) -> Int {
-            let whole = units[from].extra + units.count - from
-            guard left > 1 else { return whole }
+            let rest = tall(from..<units.count)
+            guard left > 1 else { return rest }
             return (from + 1..<max(units.count, from + 1)).filter { units[$0].canStart }.map {
-                max(units[from].extra + $0 - from, least($0, left - 1))
-            }.reduce(whole, min)
+                max(tall(from..<$0), least($0, left - 1))
+            }.reduce(rest, min)
         }
         return least(0, columns)
     }

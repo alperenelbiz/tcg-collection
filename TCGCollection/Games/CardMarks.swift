@@ -52,6 +52,38 @@ nonisolated enum CardMarks {
         }
     }
 
+    /// The marks in words, for a row's label: "5 might", "energy 6", "2 order".
+    static func spoken(_ marks: [CardMark], game: String) -> [String] {
+        var said: [String] = [], note: String?, domains: [Domain] = []
+        for mark in marks {
+            switch mark {
+            case .note(let text):
+                note = text
+            case .number(let text, let tint):
+                said.append(game == "riftbound" ? "energy \(text)" : [costColours[tint], "cost \(text)"].compactMap { $0 }.joined(separator: " "))
+            case .domain(let domain):
+                domains.append(domain)
+            case .frame(let tint):
+                let frame: String? = switch tint {
+                case .teal: "spell"
+                case .pink: "trap"
+                case .orange: "effect monster"
+                case .paleYellow: "normal monster"
+                default: note == nil ? nil : "monster"
+                }
+                said.append([note, frame].compactMap { $0 }.joined(separator: " "))
+                note = nil
+            }
+        }
+        for domain in Domain.allCases {
+            let count = domains.count { $0 == domain }
+            if count > 0 { said.append(count == 1 ? domain.rawValue : "\(count) \(domain.rawValue)") }
+        }
+        return ([note].compactMap { $0 } + said).filter { !$0.isEmpty }
+    }
+
+    private static let costColours: [MarkTint: String] = [.red: "red", .yellow: "yellow", .green: "green", .cyan: "blue"]
+
     static func hasCosts(game: String) -> Bool { game == "riftbound" || game == "cyberpunk" }
 
     /// The cost a card is played for; nil where the catalog's `0` only stands for "none".
