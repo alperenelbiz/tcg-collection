@@ -175,24 +175,28 @@ private struct PhoneDeckFacts: View {
 
     private func missing(_ spoken: String) -> some View {
         let isOn = summary.valid(focus) == .missing
-        return Button { focus = isOn ? nil : .missing } label: {
-            Text("\(Text("\(summary.missing) missing").fontWeight(.semibold))\(summary.missingCost.map { " \($0)" } ?? "")")
-                .foregroundStyle(Theme.riskText)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 3)
-                .background(isOn ? Theme.raised : .clear, in: RoundedRectangle(cornerRadius: Theme.pictureRadius))
-                .frame(minHeight: Theme.toolHeight)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .fixedSize()
-        // The target reaches past the text, which stands where the other facts do.
-        .padding(.horizontal, -6)
-        .padding(.vertical, -12)
-        .accessibilityLabel(spoken)
-        .accessibilityHint(isOn ? "Shows all cards alike" : "Fades the other cards")
-        .accessibilityAddTraits(isOn ? .isSelected : [])
-        .accessibilityIdentifier("deck-header-missing")
+        let text = Text("\(Text("\(summary.missing) missing").fontWeight(.semibold))\(summary.missingCost.map { " \($0)" } ?? "")")
+        // The text alone has a place in the line; the touch target reaches past it.
+        return text.hidden()
+            .fixedSize()
+            .accessibilityHidden(true)
+            .overlay {
+                Button { focus = isOn ? nil : .missing } label: {
+                    text
+                        .foregroundStyle(Theme.riskText)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(isOn ? Theme.raised : .clear, in: RoundedRectangle(cornerRadius: Theme.pictureRadius))
+                        .frame(minHeight: Theme.toolHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
+                .accessibilityLabel(spoken)
+                .accessibilityHint(isOn ? "Shows all cards alike" : "Fades the other cards")
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+                .accessibilityIdentifier("deck-header-missing")
+            }
     }
 }
 #endif

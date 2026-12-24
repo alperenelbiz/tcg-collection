@@ -668,7 +668,7 @@ struct DeckView: View {
                         PhoneDeckList(state: state, headings: headings, showsWorth: listed.note != CollectionList.catalogDownloading,
                                       game: game, summary: summary)
                             // Larger, not three rows would show under the header.
-                            .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+                            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                     } else {
                         content(phase, deck: deck, listed: listed, summary: summary, game: game)
                     }

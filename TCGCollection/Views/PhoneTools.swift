@@ -73,8 +73,8 @@ struct PhoneDeckTools: View {
                     .accessibilityIdentifier("deck-summary-warning")
             }
         }
-        // As the header above it: the cards need the room.
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        // Larger, the tools take a second line, and the cards need the room.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .padding(.horizontal, Theme.margin)
     }
 }
