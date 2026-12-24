@@ -638,6 +638,8 @@ final class UserLibrary {
         return histories[game]?.steps(since: mark) ?? (0, forgottenThrough <= mark)
     }
 
+    func redoIsNewer(game: String, than mark: Int) -> Bool { histories[game]?.redoIsNewer(than: mark) ?? false }
+
     /// The message of several cards added since `mark`, for when they were added out of its sight. Its "Undo" takes all of
     /// the steps back at once; "Undo last" one, when a step is gone.
     func sayAdded(cards: Int, game: String, since mark: Int) {

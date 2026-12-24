@@ -83,15 +83,17 @@ final class ListsPhoneTests: PhoneUITestCase {
         more.tap()
     }
 
-    /// A50: the Collection tab's switch shows For Sale with its one cell and the Collection with two. Each root has its
-    /// title, the game menu, the "…" menu and the gear.
+    /// A50: the Collection tab's switch shows For Sale with its one cell and the Collection with two. Each root has
+    /// the game menu, the "…" menu and the gear.
     func testCollectionAndForSaleShareOneTab() throws {
         let app = launch(prepare: { root in try self.writeUserFile(Self.saleFile, game: "riftbound", root: root) })
         let switcher = element(app, "collection-switch")
         XCTAssertTrue(switcher.waitForExistence(timeout: 20), "no Collection / For Sale switch")
         XCTAssertTrue(waitUntil(timeout: 30) { self.collectionCells(app).count == 2 }, "\(collectionCells(app))")
         XCTAssertEqual(Set(collectionCells(app)), ["collection-cell-721334-Normal", "collection-cell-722282-Normal"])
-        XCTAssertTrue(app.navigationBars.staticTexts["Collection"].firstMatch.waitForExistence(timeout: 10), "no title Collection")
+        // The switch says the screen; a title beside the bar's buttons was cut.
+        XCTAssertTrue(switcher.buttons["Collection"].isSelected, "the switch does not say Collection")
+        XCTAssertFalse(app.navigationBars.staticTexts["Collection"].firstMatch.exists, "a title that would be cut")
         XCTAssertTrue(element(app, "game-menu").exists, "no game menu")
         XCTAssertTrue(element(app, "collection-more").exists, "no … menu")
         XCTAssertTrue(element(app, "settings-button").exists, "no gear")
@@ -107,7 +109,7 @@ final class ListsPhoneTests: PhoneUITestCase {
         XCTAssertGreaterThanOrEqual(soldButton.frame.width, 50, "Sold is squeezed: \(soldButton.frame)")
         let saleCell = element(app, "for-sale-cell-721334-Normal").frame
         XCTAssertLessThanOrEqual(soldButton.frame.maxX, saleCell.maxX + 1, "Sold \(soldButton.frame) leaves its cell \(saleCell)")
-        XCTAssertTrue(app.navigationBars.staticTexts["For Sale"].firstMatch.waitForExistence(timeout: 10), "no title For Sale")
+        XCTAssertTrue(element(app, "collection-switch").buttons["For Sale"].isSelected, "the switch does not say For Sale")
         XCTAssertTrue(element(app, "for-sale-more").exists, "no … menu")
         assertTotals(app, "for-sale-totals", "1 copy · 1 printing · $5.12")
         XCTAssertTrue(app.tabBars.buttons["Collection"].firstMatch.isSelected, "For Sale is not in the Collection tab")

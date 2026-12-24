@@ -516,6 +516,8 @@ final class AppModel {
     var inspectorTab = InspectorTab.card
     /// Goes up when Quick Add is opened, also when it was open: its field then takes the keys.
     var quickAddAsked = 0
+    /// The last `quickAddAsked` that a field answered: a panel that only came with another list takes no keys.
+    @ObservationIgnored var quickAddServed = 0
     /// The lists with an inspector, one id each: none on the Sets list. A list under a card's page is still one, so the
     /// pages over them have their own ids (macOS 27: a list does not disappear when a page is pushed).
     @ObservationIgnored var inspectorsShown: Set<UUID> = []

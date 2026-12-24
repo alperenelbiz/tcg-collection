@@ -148,15 +148,45 @@ struct QuickAddFinishPicker: View {
         if finishes.count > 1 {
             // As segments where their names fit, else a menu.
             ViewThatFits(in: .horizontal) {
+                #if os(iOS)
+                segments(finishes)
+                #else
                 picker(finishes).pickerStyle(.segmented)
+                #endif
                 picker(finishes).pickerStyle(.menu)
+                    .frame(maxWidth: .infinity, minHeight: CountControl.height)
             }
             .labelsHidden()
             .buttonSizing(.flexible)
             .tint(Theme.faint)
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("quick-add-finish")
         }
     }
+
+    #if os(iOS)
+    /// The system's segments are 32 pt tall, whatever room they get.
+    private func segments(_ finishes: [String]) -> some View {
+        HStack(spacing: 0) {
+            ForEach(finishes, id: \.self) { finish in
+                let isChosen = finish == quickAdd.finish
+                Button { quickAdd.chosenFinish = finish } label: {
+                    Text(finish)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, Theme.lineGap * 2)
+                        .frame(maxWidth: .infinity, minHeight: CountControl.height)
+                        .background(isChosen ? Theme.faint.opacity(0.45) : .clear, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isChosen ? .isSelected : [])
+                .accessibilityIdentifier("quick-add-finish-\(finish)")
+            }
+        }
+        .background(Theme.raised, in: Capsule())
+    }
+    #endif
 
     private func picker(_ finishes: [String]) -> some View {
         Picker("Finish", selection: Binding(get: { quickAdd.finish }, set: { quickAdd.chosenFinish = $0 })) {
@@ -171,13 +201,18 @@ struct QuickAddMatches: View {
 
     var body: some View {
         let answer = quickAdd.answer
-        VStack(alignment: .leading, spacing: Theme.lineGap) {
+        LazyVStack(alignment: .leading, spacing: Theme.lineGap) {
             if let message = quickAdd.off ?? message(answer) {
                 Text(message)
                     .font(Theme.panelLineFont)
                     .foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier(quickAdd.off == nil ? "quick-add-message" : "quick-add-off")
+            }
+            if quickAdd.canRetry {
+                Button("Try again") { Task { await quickAdd.retry() } }
+                    .buttonStyle(FieldButtonStyle(font: Theme.panelFont))
+                    .accessibilityIdentifier("quick-add-retry")
             }
             if quickAdd.off == nil, let answer {
                 let marked = quickAdd.marked

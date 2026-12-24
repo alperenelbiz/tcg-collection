@@ -211,10 +211,8 @@ private struct UndoGestureKeeper: View {
     /// No name under a sheet or a dialog: the gesture must not change what lies under it, and an action the manager
     /// runs for nothing would be used up.
     private var key: Key {
-        let library = model.library, game = model.gameID, covered = model.coversUndo
-        return Key(manager: manager.map(ObjectIdentifier.init), game: game, changes: library.changesSaid,
-                   undoName: covered ? nil : library.undoName(game: game),
-                   redoName: covered ? nil : library.redoName(game: game))
+        Key(manager: manager.map(ObjectIdentifier.init), game: model.gameID, changes: model.library.changesSaid,
+            undoName: model.gestureUndoName, redoName: model.gestureRedoName)
     }
 
     var body: some View {
@@ -260,6 +258,8 @@ extension View {
     /// A50: the Collection tab's one control row, the switch "Collection / For Sale", above the screen's content.
     func collectionSwitch() -> some View {
         safeAreaInset(edge: .top, spacing: 0) { CollectionSwitch() }
+            // The switch and the tab say it already, and beside the game menu and three buttons the title was cut.
+            .toolbar { ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) } }
     }
 }
 

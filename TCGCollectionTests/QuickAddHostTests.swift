@@ -174,7 +174,7 @@ import Testing
         defer { host.window.close() }
         model.openQuickAdd()
         #expect(await soon { host.isTyping })
-        await host.type("dockside")
+        await host.type("dockside lock-up")
         #expect(await soon { owned(model) == [721334: 1] })
     }
 
@@ -198,6 +198,13 @@ import Testing
         try await Task.sleep(for: .milliseconds(700))
         model.openQuickAdd()
         #expect(model.screen == .forSale)
+        // Another list's panel takes no keys that nobody asked for.
+        #expect(await soon { host.isTyping })
+        host.window.makeFirstResponder(nil)
+        model.screen = .wanted
+        try await Task.sleep(for: .seconds(1))
+        #expect(!model.inspectorsShown.isEmpty)
+        #expect(!host.isTyping, "the new list's panel took the keys")
         model.screen = .sets
         try await Task.sleep(for: .milliseconds(700))
         model.openQuickAdd()

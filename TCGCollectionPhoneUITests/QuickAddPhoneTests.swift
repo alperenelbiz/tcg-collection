@@ -62,6 +62,10 @@ final class QuickAddPhoneTests: PhoneUITestCase {
         XCTAssertTrue(waitUntil(timeout: 10) { self.stored("riftbound") == [721334: 1, 721337: 3] }, "\(stored("riftbound"))")
         app.buttons["added-plus-721334-Normal"].firstMatch.tap()
         waitForText(app, "quick-add-count", "5 cards added")
+        let foil = app.buttons["quick-add-finish-Foil"].firstMatch
+        XCTAssertGreaterThanOrEqual(foil.frame.height, 44, "a small target: \(foil.frame)")
+        foil.tap()
+        XCTAssertTrue(waitUntil(timeout: 5) { foil.isSelected }, "Foil is not chosen")
         type(app, "999")
         waitForText(app, "quick-add-message", "No card 999 in this set.")
         shot("quick-add-phone-02-nothing")
@@ -106,9 +110,9 @@ final class QuickAddPhoneTests: PhoneUITestCase {
         key(app, "abc").tap()
         let field = app.textFields["quick-add-field"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "no field")
-        field.typeText("dockside\n")
+        field.typeText("dockside lock-up\n")
         waitForText(app, "quick-add-count", "1 card added")
-        app.typeText("kai\n")
+        app.typeText("kai'sa, rebel\n")
         waitForText(app, "quick-add-count", "2 cards added")
         shot("quick-add-phone-05-keyboard")
         XCTAssertEqual(stored("riftbound"), [721334: 1, 721337: 1])

@@ -222,4 +222,17 @@ import Testing
         model.textWasTyped()
         #expect(model.redoTarget == .text && model.redoTitle == "Redo")
     }
+
+    /// The iPhone's undo gesture under Quick Add leaves alone what was changed before it was opened.
+    @Test func theGestureStopsAtQuickAdd() async {
+        let model = await model()
+        addAnger(model)
+        #expect(model.gestureUndoName?.menu == "Add Anger")
+        model.showsQuickAdd = true
+        #expect(model.gestureUndoName == nil)
+        model.undo()
+        #expect(model.gestureRedoName == nil)
+        model.showsQuickAdd = false
+        #expect(model.gestureRedoName?.menu == "Add Anger")
+    }
 }

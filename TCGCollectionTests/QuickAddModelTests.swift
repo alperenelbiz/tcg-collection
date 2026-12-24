@@ -329,6 +329,147 @@ import Testing
         #expect(next.place(of: product(groupID: 1, number: "030/167")) == "RAD 030/167")
     }
 
+    // MARK: The review's findings
+
+    /// The catalog's version goes up for every game: the match the person is on stays marked, also a printing picked.
+    @Test func aNewerCatalogKeepsTheMarkedMatch() async throws {
+        let f = try await Fixture()
+        await f.open()
+        f.quickAdd.text = "58"
+        #expect(f.quickAdd.move(by: 1))
+        #expect(f.quickAdd.chosen == 13)
+        f.version = 1
+        await f.quickAdd.read(game: Self.game)
+        #expect(f.quickAdd.answer?.matches.map(\.id) == [12, 13], "the cards went while the new ones were read")
+        #expect(f.quickAdd.chosen == 13)
+        await f.quickAdd.waitForAnswer()
+        #expect(f.quickAdd.chosen == 13)
+        f.quickAdd.enter()
+        #expect(f.owned(13) == 1)
+        #expect(f.owned(12) == 0)
+        f.quickAdd.text = "ang"
+        await f.quickAdd.waitForAnswer()
+        f.quickAdd.pick(try #require(f.quickAdd.answer?.matches[1].printings.last), for: 11)
+        f.version = 2
+        await f.quickAdd.read(game: Self.game)
+        await f.quickAdd.waitForAnswer()
+        await f.quickAdd.waitForAnswer()
+        #expect(f.quickAdd.chosen == 11)
+        f.quickAdd.enter()
+        #expect(f.owned(21) == 1)
+    }
+
+    /// The marked card left the catalog: Enter does not add its neighbour.
+    @Test func aMarkedMatchThatIsGoneAddsNothing() async throws {
+        let f = try await Fixture()
+        await f.open()
+        f.quickAdd.text = "58"
+        _ = f.quickAdd.move(by: 1)
+        try await f.store.replaceProducts(of: 1, with: [product(id: 12, groupID: 1, name: "Angel of Mercy", number: "058/167")], at: .now)
+        f.version = 1
+        await f.open()
+        #expect(f.quickAdd.answer?.matches.map(\.id) == [12])
+        #expect(f.quickAdd.marked == nil)
+        f.quickAdd.enter()
+        #expect(f.library.rows(game: Self.game).isEmpty)
+    }
+
+    @Test func aCardWithManyPrintingsHasOneRow() {
+        let many = (1...11).map { product(id: $0, groupID: $0, name: "Island") }
+        let one = QuickAddModel.answer("island", cards: [many], set: nil, none: "")
+        #expect(one.matches.map(\.printings.count) == [11])
+        #expect(one.needsChoice)
+        let inSet = QuickAddModel.answer("island", cards: [many], set: 4, none: "")
+        #expect(inSet.matches.map(\.product.productID) == [4])
+        #expect(!inSet.needsChoice)
+        #expect(QuickAddModel.answer("island", cards: [Array(many.prefix(10))], set: nil, none: "").matches.count == 10)
+    }
+
+    @Test func anotherSetForgetsTheEnter() async throws {
+        let f = try await Fixture()
+        await f.open()
+        f.quickAdd.choose(set: 2)
+        f.add("30")
+        f.quickAdd.choose(set: 1)
+        await f.quickAdd.waitForAnswer()
+        #expect(f.library.rows(game: Self.game).isEmpty)
+        #expect(f.quickAdd.marked == 11)
+    }
+
+    /// An Enter pressed before the answer was seen: a part of a name only marks the card.
+    @Test func anEnterThatWaitedMarksAPartOfAName() async throws {
+        let f = try await Fixture()
+        await f.open()
+        f.add("zeal")
+        await f.quickAdd.waitForAnswer()
+        #expect(f.library.rows(game: Self.game).isEmpty)
+        #expect(f.quickAdd.chosen == 22)
+        f.quickAdd.enter()
+        #expect(f.owned(22) == 1)
+    }
+
+    @Test func aCardLoweredElsewhereAndAddedAgainShows() async throws {
+        let f = try await Fixture()
+        f.library.setCount(4, game: Self.game, key: PrintingKey(productID: 11, finish: "Normal"), name: "Anger")
+        await f.open()
+        f.add("30")
+        f.library.setCount(1, game: Self.game, key: PrintingKey(productID: 11, finish: "Normal"), name: "Anger")
+        f.add("2x30")
+        #expect(f.quickAdd.added.map(\.copies) == [2])
+    }
+
+    @Test func aFailedReadCanBeTriedAgain() async throws {
+        let f = try await Fixture()
+        f.quickAdd.beforeCatalogRead = { throw CocoaError(.fileReadUnknown) }
+        await f.quickAdd.read(game: Self.game)
+        #expect(f.quickAdd.off == "The catalog could not be read.")
+        #expect(f.quickAdd.canRetry)
+        f.quickAdd.beforeCatalogRead = nil
+        await f.quickAdd.retry()
+        #expect(f.quickAdd.off == nil)
+        #expect(!f.quickAdd.canRetry)
+        // The set's cards: the same set chosen again reads again.
+        f.quickAdd.beforeCatalogRead = { throw CocoaError(.fileReadUnknown) }
+        await f.open()
+        f.quickAdd.text = "30"
+        #expect(f.quickAdd.answer?.message == "The catalog could not be read.")
+        #expect(f.quickAdd.canRetry)
+        f.quickAdd.beforeCatalogRead = nil
+        f.quickAdd.choose(set: 1)
+        await f.quickAdd.waitForAnswer()
+        #expect(f.quickAdd.marked == 11)
+    }
+
+    /// Fast typing cancels searches, not the one read of the names.
+    @Test func theNamesAreReadOnce() async throws {
+        let f = try await Fixture()
+        let search = QuickAddSearch(reader: f.store)
+        search.warm(game: Self.game, version: 0)
+        for text in ["a", "an", "ang"] {
+            let task = Task { try await search.cards(text, game: Self.game, version: 0) }
+            task.cancel()
+            await #expect(throws: CancellationError.self) { try await task.value }
+        }
+        #expect(try await search.cards("ang", game: Self.game, version: 0).count == 3)
+        #expect(await search.reads == 1)
+    }
+
+    /// The gesture's redo in Quick Add makes only this session's steps again.
+    @Test func undoAndRedoStopAtTheSession() async throws {
+        let f = try await Fixture()
+        f.library.setCount(1, game: Self.game, key: PrintingKey(productID: 12, finish: "Normal"), name: "Angel of Mercy")
+        await f.open()
+        #expect(!f.quickAdd.canUndo)
+        f.add("30")
+        #expect(f.quickAdd.canUndo)
+        #expect(!f.quickAdd.canRedo)
+        f.library.undo(game: Self.game)
+        #expect(!f.quickAdd.canUndo)
+        #expect(f.quickAdd.canRedo)
+        f.library.undo(game: Self.game)
+        #expect(!f.quickAdd.canRedo, "a step from before")
+    }
+
     // MARK: Large catalogs
 
     /// As many cards and names as Magic has. The bounds are wide: the times are printed.

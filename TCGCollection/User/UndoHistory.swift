@@ -30,6 +30,9 @@ nonisolated struct UndoHistory: Sendable {
         (undoSteps.count { $0.serial > mark }, lostThrough <= mark)
     }
 
+    /// The step a redo makes again was made after `mark`.
+    func redoIsNewer(than mark: Int) -> Bool { redoSteps.last.map { $0.serial > mark } ?? false }
+
     /// The next change is a step of its own.
     mutating func endJoin() { canJoin = false }
 
