@@ -435,7 +435,9 @@ extension CatalogJoin where Read == DeckRead {
 final class DeckScreenState {
     let gameID: String
     let deckID: String
+    #if os(iOS)
     var text = ""
+    #endif
     var path = NavigationPath()
     var selected: CardSelection?
     let join = DeckJoin()
@@ -443,6 +445,8 @@ final class DeckScreenState {
     var focus: DeckFocus?
     /// The headings folded on the deck page (`DeckHeading.id`).
     var folded: Set<String> = []
+    /// Where the cards stood when the page last looked (`DeckArrange.opened`).
+    @ObservationIgnored var places: [String: DeckPlace]?
     /// The iPhone's deck panel in "Add cards" shows the whole deck.
     var panelOpen = false
     /// The iPhone: the deck page's own search has the keyboard.
@@ -511,6 +515,13 @@ final class DeckMemory {
     }
 }
 
+/// Reads the selection for `DeckView`, whose body lists the whole deck: a press or an arrow key must not run it.
+private struct DeckInspector: ViewModifier {
+    @Bindable var state: DeckScreenState
+
+    func body(content: Content) -> some View { content.cardInspector($state.selected) }
+}
+
 /// One deck of the selected game (D8): the Mac's header and tools or the iPhone's summary; then per
 /// section its title, count and warning, and per group a small heading and `CardCell`s, each with a `CountControl` under
 /// it. A press on a cell's picture or name selects its card on the cell's shown printing (A18): the card panel shows its
@@ -536,16 +547,32 @@ struct DeckView: View {
         // Cards of the deck this build cannot read (kept in the file): one muted line under the totals (final fix B8).
         let unreadable = phase == .list || phase == .empty
             ? DeckPage.unreadableCardsText(library.unreadableCards(game: gameID, deck: state.deckID)) : nil
-        page(phase, deck: deck, listed: listed, game: game)
+        let summary = deck.flatMap { deck in
+            phase == .list || phase == .empty ? listed.map { DeckPage.summary($0, deck: deck, game: game) } : nil
+        }
+        #if os(macOS)
+        let headings = headings(phase == .list ? listed : nil, deck: deck, game: game)
+        #else
+        let headings: [DeckHeading] = []
+        #endif
+        page(phase, deck: deck, listed: listed, headings: headings, summary: summary, game: game)
             .safeAreaInset(edge: .top, spacing: 0) { CatalogNote(text: unreadable, identifier: "deck-unreadable-cards") }
             .listScreen("deck", note: phase == .list ? listed?.note : nil)
             #if os(macOS)
-            .deckHeader(header(phase, deck: deck, listed: listed, game: game))
+            .deckHeader(header(phase, deck: deck, listed: listed, summary: summary, game: game))
+            .onChange(of: DeckArrange.places(headings), initial: true) { _, places in
+                guard phase == .list || phase == .empty else { return }
+                state.folded.subtract(DeckArrange.opened(from: state.places, to: places))
+                state.places = places
+            }
+            .onChange(of: state.focus) { _, focus in
+                if focus == .missing { state.folded.subtract(DeckArrange.missing(headings)) }
+            }
             #endif
             .navigationTitle(deck?.name ?? "Deck")
             #if os(iOS)
             // R3: no subtitle on the iPhone: the summary is above the sections (`pinnedDeckSummary`).
-            .pinnedDeckSummary(summary(phase, deck: deck, listed: listed, game: game), state: state, addCards: addCards(phase))
+            .pinnedDeckSummary(summary, state: state, addCards: addCards(phase))
             #endif
             #if os(macOS)
             // Not under a card's page.
@@ -574,7 +601,7 @@ struct DeckView: View {
                 }
             }
             #endif
-            .cardInspector($state.selected)
+            .modifier(DeckInspector(state: state))
             #if os(iOS)
             // Outside the inspector: see `cardDestinations`.
             .navigationDestination(for: DeckSearch.self) { _ in
@@ -643,67 +670,43 @@ struct DeckView: View {
 
     /// The Mac: the card search beside the deck, while there is a deck to add to.
     @ViewBuilder
-    private func page(_ phase: DeckPhase, deck: Deck?, listed: DeckContent?, game: GameDefinition) -> some View {
+    private func page(_ phase: DeckPhase, deck: Deck?, listed: DeckContent?, headings: [DeckHeading], summary: DeckSummary?,
+                      game: GameDefinition) -> some View {
         #if os(macOS)
         switch phase {
         case .empty, .list:
-            let summary = deck.flatMap { deck in listed.map { DeckPage.summary($0, deck: deck, game: game) } }
             DeckWorkspace(state: state, warnings: summary?.warnings ?? []) { layout in
                 if phase == .list, model.deckViewMode == .list, let deck, let listed {
-                    rows(listed, format: game.format(deck.format), game: game, layout: layout, summary: summary)
+                    DeckList(state: state, headings: headings, layout: layout, showsWorth: listed.note != CollectionList.catalogDownloading,
+                             format: game.format(deck.format), game: game, summary: summary)
                 } else {
-                    content(phase, deck: deck, listed: listed, game: game)
+                    content(phase, deck: deck, listed: listed, summary: summary, game: game)
                 }
             }
         default:
-            content(phase, deck: deck, listed: listed, game: game)
+            content(phase, deck: deck, listed: listed, summary: summary, game: game)
         }
         #else
-        content(phase, deck: deck, listed: listed, game: game)
+        content(phase, deck: deck, listed: listed, summary: summary, game: game)
         #endif
     }
 
     #if os(macOS)
     /// Nil where the page has no deck to show.
-    private func header(_ phase: DeckPhase, deck: Deck?, listed: DeckContent?, game: GameDefinition) -> DeckHeader? {
+    private func header(_ phase: DeckPhase, deck: Deck?, listed: DeckContent?, summary: DeckSummary?, game: GameDefinition) -> DeckHeader? {
         guard let deck, phase == .loading || phase == .empty || phase == .list else { return nil }
-        let summary = listed.map { DeckPage.summary($0, deck: deck, game: game) }
         return DeckHeader(name: deck.name, format: game.format(deck.format).name, summary: summary,
                           cover: listed.flatMap { DeckCover.product($0.sections) }, focus: $state.focus)
     }
 
-    /// The list of rows under headings that fold.
-    private func rows(_ listed: DeckContent, format: DeckFormat, game: GameDefinition, layout: DeckLayout.Deck,
-                      summary: DeckSummary?) -> some View {
-        let canChange = model.library.canChange(game: state.gameID)
-        let headings = DeckArrange.headings(listed.sections, game: game, format: format, grouping: model.deckGrouping,
-                                            sort: model.deckSort)
-        // The worth waits for the catalog, as the header's does.
-        return DeckRows(headings: headings, columns: layout.columns, showsWorth: listed.note != CollectionList.catalogDownloading,
-                        folded: $state.folded) { line in
-            DeckRow(line: line, marks: marks(line, game: game), sectionName: format.section(line.card.section)?.name ?? line.card.section,
-                    canChange: canChange, isFaded: summary?.fades(line, focus: state.focus) ?? false,
-                    selected: $state.selected) { step(by: $0, card: line.card) }
-                .contextMenu { DeckMoveItems(model: model, state: state, card: line.card) }
-        }
-        // `+` and `-` are the deck's here (`DeckWorkspace`).
-        .followsSelection(DeckArrange.shown(headings, folded: state.folded, selected: state.selected?.id), columns: 1,
-                          selected: $state.selected, changesOwned: false) { $0.selection }
-    }
-
-    private func marks(_ line: DeckLine, game: GameDefinition) -> [CardMark] {
-        line.shown.map {
-            CardMarks.marks($0, game: game, ygoType: game.pictures == .ygoprodeck ? model.ygoType(cardName: $0.cardName) : nil)
-        } ?? []
+    private func headings(_ listed: DeckContent?, deck: Deck?, game: GameDefinition) -> [DeckHeading] {
+        guard let listed, let deck else { return [] }
+        return DeckArrange.headings(listed.sections, game: game, format: game.format(deck.format), grouping: model.deckGrouping,
+                                    sort: model.deckSort)
     }
     #endif
 
     #if os(iOS)
-    private func summary(_ phase: DeckPhase, deck: Deck?, listed: DeckContent?, game: GameDefinition) -> DeckSummary? {
-        guard phase == .list || phase == .empty, let deck, let listed else { return nil }
-        return DeckPage.summary(listed, deck: deck, game: game)
-    }
-
     /// An empty deck has its "Add cards" under its sentence.
     private func addCards(_ phase: DeckPhase) -> (() -> Void)? {
         phase == .list ? { openSearch() } : nil
@@ -726,8 +729,6 @@ struct DeckView: View {
     private func underSummary(_ summary: DeckSummary?, _ phase: DeckPhase, @ViewBuilder _ message: () -> some View) -> some View {
         message()
     }
-
-    private func summary(_ phase: DeckPhase, deck: Deck?, listed: DeckContent?, game: GameDefinition) -> DeckSummary? { nil }
     #endif
 
     /// The pressed button while it is on the page: its row makes room for the card sheet and the keyboard, and no card stays
@@ -741,7 +742,7 @@ struct DeckView: View {
     }
 
     @ViewBuilder
-    private func content(_ phase: DeckPhase, deck: Deck?, listed: DeckContent?, game: GameDefinition) -> some View {
+    private func content(_ phase: DeckPhase, deck: Deck?, listed: DeckContent?, summary: DeckSummary?, game: GameDefinition) -> some View {
         switch phase {
         case .loading:
             LoadingGallery()
@@ -753,7 +754,7 @@ struct DeckView: View {
                     .accessibilityIdentifier("deck-open-collection")
             }
         case .empty:
-            underSummary(summary(phase, deck: deck, listed: listed, game: game), phase) {
+            underSummary(summary, phase) {
                 EmptyMessage(sentence: "This deck has no cards yet.") {
                     Button("Add cards") { openSearch() }
                         .accessibilityIdentifier("deck-empty-add-cards")
@@ -762,15 +763,19 @@ struct DeckView: View {
                 }
             }
         case .list:
-            if let deck, let listed {
+            if let deck, let listed, let summary {
+                #if os(iOS)
                 let shown = DeckPage.filtered(listed.sections, text: state.text)
                 if shown.isEmpty {
-                    underSummary(summary(phase, deck: deck, listed: listed, game: game), phase) {
+                    underSummary(summary, phase) {
                         EmptyMessage(sentence: "No card matches \"\(state.text)\".")
                     }
                 } else {
-                    sections(shown, deck: deck, format: game.format(deck.format), summary: DeckPage.summary(listed, deck: deck, game: game))
+                    sections(shown, deck: deck, format: game.format(deck.format), summary: summary)
                 }
+                #else
+                sections(listed.sections, deck: deck, format: game.format(deck.format), summary: summary)
+                #endif
             }
         }
     }

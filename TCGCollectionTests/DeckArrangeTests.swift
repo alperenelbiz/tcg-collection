@@ -137,6 +137,51 @@ struct DeckArrangeTests {
         #expect(DeckArrange.shown(all, folded: ["deck|Lands"], selected: "bear|deck").map(\.name) == ["Atraxa", "Bear", "Shock"])
     }
 
+    // MARK: What opens a folded heading
+
+    @Test func theMissingCardsHeadingsAreOpened() {
+        // Nothing is owned; the lands' price does not matter.
+        let all = headings(commander, "magic-the-gathering", "commander")
+        #expect(DeckArrange.missing(all) == Set(all.map(\.id)))
+        #expect(DeckArrange.missing(headings([Entry(name: "Gone", section: "deck", isKnown: false)], "magic-the-gathering", "commander")).isEmpty)
+    }
+
+    @Test func anAddedCardOpensItsHeading() {
+        func places(_ entries: [Entry]) -> [String: DeckPlace] { DeckArrange.places(headings(entries, "magic-the-gathering", "commander")) }
+        let old = places(commander)
+        func opened(_ entries: [Entry]) -> Set<String> { DeckArrange.opened(from: old, to: places(entries)) }
+        #expect(opened(commander).isEmpty)
+        #expect(opened(commander + [Entry(name: "Ox", section: "deck", type: "Creature — Ox")]) == ["deck|Creatures"])
+        // One copy more of a card that is there.
+        var more = commander
+        more[1].count = 31
+        #expect(opened(more) == ["deck|Lands"])
+        // One less, one gone: nothing to show.
+        more[1].count = 3
+        #expect(opened(more).isEmpty)
+        #expect(opened(Array(commander.dropFirst())).isEmpty)
+        // Back in the deck by an Undo, before the catalog was asked for it again; then it goes from Other to its type.
+        var unread = commander
+        unread[0].isKnown = false
+        #expect(DeckArrange.opened(from: places(Array(commander.dropFirst())), to: places(unread)) == ["deck|Other"])
+        #expect(DeckArrange.opened(from: places(unread), to: old) == ["deck|Instants"])
+        // The deck as it is first read.
+        #expect(DeckArrange.opened(from: nil, to: old).isEmpty)
+    }
+
+    @Test func anotherGroupingOpensNothing() {
+        let old = DeckArrange.places(headings(commander, "magic-the-gathering", "commander"))
+        let new = DeckArrange.places(headings(commander, "magic-the-gathering", "commander", grouping: DeckGrouping.none))
+        #expect(DeckArrange.opened(from: old, to: new).isEmpty)
+    }
+
+    @Test func theWidestPrice() {
+        let entries = [Entry(name: "A", section: "deck", type: "Instant", price: 0.5), Entry(name: "B", section: "deck", type: "Instant", price: 1250),
+                       Entry(name: "C", section: "deck", type: "Instant")]
+        #expect(DeckArrange.widestPrice(headings(entries, "magic-the-gathering", "commander")) == "1,250.00")
+        #expect(DeckArrange.widestPrice([]) == "")
+    }
+
     @Test func anUnknownStoredChoiceIsTypeAndName() {
         #expect(DeckGrouping(stored: nil) == .type && DeckGrouping(stored: "color") == .type && DeckGrouping(stored: "none") == .some(.none))
         #expect(DeckSort(stored: nil) == .name && DeckSort(stored: "rarity") == .name && DeckSort(stored: "cost") == .cost)

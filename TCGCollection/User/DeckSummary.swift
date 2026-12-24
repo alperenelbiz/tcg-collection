@@ -62,8 +62,6 @@ nonisolated struct DeckSummary: Equatable, Sendable {
     let buttons: [FocusButton]
     /// The rule warnings of the sections, each with its section's name. The deck page has them beside its section titles.
     let warnings: [String]
-    /// Those of too many copies: the sizes are the counts' ("of 40 · 2 too many").
-    let copyWarnings: [String]
     /// All of it as one sentence, for VoiceOver.
     let sentence: String
     private let mainSection: String
@@ -111,10 +109,6 @@ nonisolated struct DeckSummary: Equatable, Sendable {
             section.warning.map { text in
                 format.totals.contains { text.hasPrefix("\($0.name): ") } ? text : "\(section.section.name): \(text)"
             }
-        }
-        // The last part of a section's warning (`DeckMaths.warnings`).
-        copyWarnings = sections.compactMap { section in
-            section.warning.flatMap { text in text.range(of: "more than ").map { String(text[$0.lowerBound...]) } }
         }
         let spokenParts = parts.map { "\($0.name) \($0.count) \($0.text)" }
         let said = ["\(count) \(text)"] + spokenParts + [price.map { "\($0) total" }, priceNote.map { String($0.dropFirst(2)) },

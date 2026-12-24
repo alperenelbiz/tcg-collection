@@ -185,13 +185,6 @@ struct DeckSummaryTests {
                 == ["Commander deck: needs 100 cards"])
     }
 
-    @Test func theCopyWarningsAreWithoutTheSizes() {
-        let deck = summary([Entry(key: "a", section: "main", count: 4), Entry(key: "b", section: "extra", count: 1)], yugioh)
-        #expect(deck.warnings == ["Main Deck: needs 40–60 cards · more than 3 copies: a"])
-        #expect(deck.copyWarnings == ["more than 3 copies: a"])
-        #expect(summary([Entry(key: "a", section: "main", count: 1)], yugioh).copyWarnings.isEmpty)
-    }
-
     // MARK: The buttons
 
     @Test func everyCardIsInOneButton() {

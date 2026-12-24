@@ -342,6 +342,65 @@ extension SelectionHostTests {
         }
     }
 
+    /// A folded heading does not hide what was asked for.
+    @Test func missingAndAnAddedCardOpenTheirHeadings() async throws {
+        let page = try await list()
+        defer { page.host.window.close() }
+        let all: Set = ["main|Units", "main|Gear", "runes"], state = page.state, library = page.model.library
+        state.folded = all
+        #expect(page.host.pressAccessible("deck-header-missing"))
+        // The runes are missing none: a basic card.
+        #expect(await soon { state.folded == ["runes"] })
+        state.folded = all
+        library.changeDeck(game: "riftbound", id: "d") { DeckRules.addingOne($0, cardKey: "calm rune", name: "Calm Rune", section: "runes") }
+        #expect(await soon { state.folded == ["main|Units", "main|Gear"] })
+        library.changeDeck(game: "riftbound", id: "d") { DeckRules.setting($0, count: 0, cardKey: Self.dockside, name: "", section: "main") }
+        try await Task.sleep(for: .milliseconds(500))
+        state.folded = all
+        page.model.undo()
+        #expect(await soon { state.folded == ["main|Units", "runes"] }, "\(state.folded)")
+    }
+
+    /// The milliseconds an arrow key takes in the real Magic deck of 100 cards. With TCG_DECK_ROOT=<a copy of a `-store` root
+    /// with a deck "d1">.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["TCG_DECK_ROOT"] != nil)) func theArrowsInARealDeck() async throws {
+        let root = try #require(ProcessInfo.processInfo.environment["TCG_DECK_ROOT"])
+        let model = AppModel(options: LaunchOptions(arguments: ["app", "-store", root, "-offline", "YES", "-game", "magic-the-gathering",
+                                                                "-screen", "deck:d1", "-inspector", "NO"]),
+                             catalogClient: FakeCatalog(groups: Data(), products: Data(), category: 1),
+                             archiveClient: FakeArchive(files: [:]), fetcher: FakeFetcher(body: Data()))
+        await model.start()
+        model.deckSearch.hide()
+        let state = DeckScreenState(gameID: "magic-the-gathering", deckID: "d1")
+        let host = Host(stack(Bindable(state).path, on: .deck("d1")) { DeckView(state: state) }, model: model, height: 900)
+        defer { host.window.close() }
+        host.window.setFrame(CGRect(x: -3000, y: -3000, width: 1440, height: 900), display: true)
+        #expect(await soon { state.join.read != nil })
+        try await Task.sleep(for: .seconds(2))
+        await host.click(100, 230)
+        try #require(state.selected != nil, "the click hit no row")
+        await host.down()
+        var times: [Double] = []
+        for _ in 0..<30 {
+            let before = state.selected?.id
+            let down = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.numericPad, .function],
+                                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: host.window.windowNumber, context: nil,
+                                        characters: String(UnicodeScalar(NSDownArrowFunctionKey)!),
+                                        charactersIgnoringModifiers: String(UnicodeScalar(NSDownArrowFunctionKey)!), isARepeat: false, keyCode: 125)!
+            let time = ContinuousClock().measure {
+                host.window.sendEvent(down)
+                host.window.layoutIfNeeded()
+                host.window.displayIfNeeded()
+                CATransaction.flush()
+            }
+            #expect(state.selected?.id != before)
+            times.append(Double(time.components.attoseconds) / 1e15 + Double(time.components.seconds) * 1000)
+            try await Task.sleep(for: .milliseconds(60))
+        }
+        times.sort()
+        print("DECK ARROWS ms: median \(times[15]) least \(times[0]) most \(times[29])")
+    }
+
     @Test func plusOnASelectedRowAddsACopy() async throws {
         let page = try await list()
         defer { page.host.window.close() }
@@ -355,11 +414,11 @@ extension SelectionHostTests {
     @Test func theCountControlAnswersWithoutThePointer() async throws {
         let page = try await list()
         defer { page.host.window.close() }
-        await page.host.click(100, Self.rowY(0))
-        try #require(page.state.selected?.id == "\(Self.kaisa)|main")
-        // Between the marks and the price.
-        let gap = CGRect(x: 474, y: Self.rowY(0) - 9, width: 26, height: 18)
-        #expect(page.host.ink(gap, NSColor(Theme.raised), within: 0.03) == nil, "the control is seen")
+        await page.host.click(100, Self.rowY(2))
+        try #require(page.state.selected?.id == "calm rune|runes")
+        // Left of the rune's mark, where the control's "−" would be.
+        let place = CGRect(x: 442, y: Self.rowY(2) - 9, width: 34, height: 18)
+        #expect(page.host.ink(place, NSColor(Theme.raised), within: 0.03) == nil, "the control is seen")
         #expect(page.host.pressAccessible("deck-cell-plus-\(Self.kaisa)-main"), "VoiceOver finds no +")
         #expect(await soon { cards(page.model).first == "\(Self.kaisa)|main|3" })
         #expect(page.host.pressAccessible("deck-cell-minus-\(Self.kaisa)-main"))

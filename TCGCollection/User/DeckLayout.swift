@@ -17,9 +17,9 @@ nonisolated enum DeckLayout {
     static let columnMinWidth: CGFloat = 270
     static let columnGap: CGFloat = 24
     static let maxColumns = 3
-    /// A heading of this many cards is short: it is not cut where that costs few rows (`runs`).
+    /// A heading of this many rows is never cut, and at least so many rows of a longer one stand on each side of a cut.
     static let shortHeading = 6
-    static let rowsForAWholeHeading = 3
+    static let leastRows = 3
 
     enum Panes: Equatable, Sendable {
         case both(searchWidth: CGFloat)
@@ -55,65 +55,51 @@ nonisolated enum DeckLayout {
     }
 
     /// The headings with their rows in at most `columns` columns, in their order, the tallest column as short as it can be;
-    /// the first columns are filled first. A heading stays with its first line; one that goes on in the next column has its
-    /// name there too ("…, continued"). A short heading is cut only where the tallest column would else be more than
-    /// `rowsForAWholeHeading` rows taller than it has to be.
+    /// the first columns are filled first. One that goes on in the next column has its name there too ("…, continued"); where
+    /// it may be cut: `shortHeading`, `leastRows`.
     static func runs(_ headings: [DeckHeading], folded: Set<String>, columns: Int) -> [[DeckRun]] {
         guard !headings.isEmpty else { return [] }
-        let count = { (heading: DeckHeading) in folded.contains(heading.id) ? 0 : heading.lines.count }
-        var whole: Set<String> = [], refused: Set<String> = []
-        var best = shortest(headings, count: count, whole: whole, columns: columns)
-        let limit = best.height + rowsForAWholeHeading * row
-        while let cut = best.runs.joined().first(where: {
-            $0.isContinued && count($0.heading) <= shortHeading && !refused.contains($0.heading.id)
-        })?.heading.id {
-            let next = shortest(headings, count: count, whole: whole.union([cut]), columns: columns)
-            if next.height <= limit {
-                whole.insert(cut)
-                best = next
-            } else {
-                refused.insert(cut)
-            }
-        }
-        return best.runs
-    }
-
-    private static let row = Int(Theme.deckRowHeight), title = Int(Theme.deckHeadingHeight), gap = Int(Theme.deckHeadingGap)
-
-    /// The shortest limit (in points) that needs no more than `columns` columns, and the runs under it. No heading in
-    /// `whole` is cut.
-    private static func shortest(_ headings: [DeckHeading], count: (DeckHeading) -> Int, whole: Set<String>,
-                                 columns: Int) -> (height: Int, runs: [[DeckRun]]) {
-        // `least`: the lines that stay with their heading.
-        let items = headings.map { heading in
-            let lines = count(heading)
-            return (heading: heading, lines: lines, least: whole.contains(heading.id) ? lines : min(lines, 1))
-        }
+        let row = Int(Theme.deckRowHeight), title = Int(Theme.deckHeadingHeight), gap = Int(Theme.deckHeadingGap)
+        let items = headings.map { (heading: $0, lines: folded.contains($0.id) ? 0 : $0.lines.count) }
+        /// In points.
         func fill(_ limit: Int) -> [[DeckRun]] {
             var result: [[DeckRun]] = [[]], height = 0
             for item in items {
                 var drawn = 0
                 repeat {
+                    let left = item.lines - drawn
                     var top = height == 0 ? 0 : height + gap
-                    if height > 0, top + title + item.least * row > limit {
+                    var next = rows(left, of: item.lines, room: (limit - top - title) / row, fits: top + title <= limit)
+                    if next == nil {
                         result.append([])
                         top = 0
+                        next = rows(left, of: item.lines, room: (limit - title) / row, fits: true)
                     }
-                    let next = min(item.lines, drawn + (limit - top - title) / row)
-                    result[result.count - 1].append(DeckRun(heading: item.heading, lines: drawn..<next, isContinued: drawn > 0))
-                    height = top + title + (next - drawn) * row
-                    drawn = next
+                    let end = drawn + (next ?? left)
+                    result[result.count - 1].append(DeckRun(heading: item.heading, lines: drawn..<end, isContinued: drawn > 0))
+                    height = top + title + (end - drawn) * row
+                    drawn = end
                 } while drawn < item.lines
             }
             return result
         }
-        var low = items.map { title + $0.least * row }.max() ?? 0
+        // What is left of a cut heading and cannot be cut again must fit in a column: then the furthest cut is the best one.
+        let leftover = 2 * leastRows - 1
+        var low = items.map { title + ($0.lines > shortHeading ? leftover : $0.lines) * row }.max() ?? 0
         var high = items.reduce(-gap) { $0 + gap + title + $1.lines * row }
         while low < high {
             let middle = (low + high) / 2
             if fill(middle).count <= max(columns, 1) { high = middle } else { low = middle + 1 }
         }
-        return (low, fill(low))
+        return fill(low)
+    }
+
+    /// How many of the `left` rows of a heading of `lines` go into a column with room for `room`; nil: none may.
+    private static func rows(_ left: Int, of lines: Int, room: Int, fits: Bool) -> Int? {
+        guard fits else { return nil }
+        if left <= room { return left }
+        let cut = min(room, left - leastRows)
+        return lines > shortHeading && cut >= leastRows ? cut : nil
     }
 }
 
@@ -123,5 +109,6 @@ nonisolated struct DeckRun: Identifiable, Equatable, Sendable {
     let lines: Range<Int>
     let isContinued: Bool
 
-    var id: String { "\(heading.id)|\(lines.lowerBound)" }
+    /// Its own in a column, wherever the heading is cut.
+    var id: String { isContinued ? "\(heading.id)|continued" : heading.id }
 }

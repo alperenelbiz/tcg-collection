@@ -47,6 +47,14 @@ nonisolated struct DeckHeading: Identifiable, Equatable, Sendable {
     let lines: [DeckLine]
 }
 
+/// Where a line of the deck stands.
+nonisolated struct DeckPlace: Equatable, Sendable {
+    let heading: String
+    let count: Int
+    /// The catalog has said what it is; else it waits under "Other".
+    let isKnown: Bool
+}
+
 /// What the deck page lists, and in which order. Pure.
 nonisolated enum DeckArrange {
     /// Only headings with cards, in the order of `sections` (the format's, then those it lacks).
@@ -69,6 +77,33 @@ nonisolated enum DeckArrange {
         headings.flatMap { heading in
             folded.contains(heading.id) ? heading.lines.filter { $0.id == selected } : heading.lines
         }
+    }
+
+    /// The headings with a missing card.
+    static func missing(_ headings: [DeckHeading]) -> Set<String> {
+        Set(headings.filter { $0.lines.contains { $0.missing > 0 } }.map(\.id))
+    }
+
+    static func places(_ headings: [DeckHeading]) -> [String: DeckPlace] {
+        Dictionary(headings.flatMap { heading in
+            heading.lines.map { ($0.id, DeckPlace(heading: heading.id, count: $0.card.count, isKnown: $0.shown != nil)) }
+        }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The headings to open after a change of the deck: those of a new card, of one with more copies, and of one the catalog
+    /// has just put in its group. None for a deck read for the first time (`old` nil).
+    static func opened(from old: [String: DeckPlace]?, to new: [String: DeckPlace]) -> Set<String> {
+        guard let old else { return [] }
+        return Set(new.compactMap { id, place in
+            guard let before = old[id] else { return place.heading }
+            let isPlaced = !before.isKnown && place.isKnown && before.heading != place.heading
+            return place.count > before.count || isPlaced ? place.heading : nil
+        })
+    }
+
+    /// The longest text of the price column: its width is the column's.
+    static func widestPrice(_ headings: [DeckHeading]) -> String {
+        headings.lazy.flatMap(\.lines).map(DeckPage.columnPrice).max { $0.count < $1.count } ?? ""
     }
 
     private static func heading(_ id: String, _ name: String, _ lines: [DeckLine], game: GameDefinition, sort: DeckSort) -> DeckHeading? {

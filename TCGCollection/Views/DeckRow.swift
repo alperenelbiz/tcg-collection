@@ -5,23 +5,33 @@ import SwiftUI
 /// without a printing (pending, or not in the catalog) cannot be selected, but its count control works. The control is
 /// always at the row's end for VoiceOver, and is seen, over the marks and the price, with the pointer on the row or with the
 /// keyboard focus in it.
-struct DeckRow: View {
+struct DeckRow: View, Equatable {
     let line: DeckLine
     let marks: [CardMark]
+    /// The longest price of the list, so that the marks of all rows stand in one column.
+    let widestPrice: String
     let sectionName: String
     let canChange: Bool
     /// The summary looks at other cards.
     let isFaded: Bool
-    @Binding var selected: CardSelection?
+    /// The page's selection while it is this row's, else nil.
+    let selected: CardSelection?
+    let select: (CardSelection?) -> Void
     /// One step of the control, +1 or −1: the caller puts it onto the deck's current count.
     let step: (Int) -> Void
 
     @State private var hovering = false
     @FocusState private var focused: Bool
 
+    /// Without the two closures, which do the same for the same line: an arrow key draws two rows, not a hundred.
+    static func == (a: DeckRow, b: DeckRow) -> Bool {
+        a.line == b.line && a.selected == b.selected && a.isFaded == b.isFaded && a.canChange == b.canChange && a.marks == b.marks
+            && a.widestPrice == b.widestPrice && a.sectionName == b.sectionName
+    }
+
     private var suffix: String { "\(line.card.cardKey)-\(line.card.section)" }
-    private var isSelected: Bool { line.selection != nil && line.selection?.id == selected?.id }
-    private var showsControl: Bool { hovering || focused }
+    private var isSelected: Bool { selected != nil }
+    private var showsControl: Bool { canChange && (hovering || focused) }
 
     var body: some View {
         cell
@@ -49,7 +59,7 @@ struct DeckRow: View {
 
     @ViewBuilder private var cell: some View {
         if let selection = line.selection {
-            SelectableCell(selection: selection, selected: $selected) { texts }
+            SelectableCell(selection: selection, selected: Binding(get: { selected }, set: select)) { texts }
                 .accessibilityLabel(DeckPage.accessibilityText(line, marks: marks))
                 .accessibilityIdentifier("deck-cell-\(suffix)")
         } else {
@@ -84,6 +94,8 @@ struct DeckRow: View {
                 .fixedSize()
                 .frame(minWidth: Theme.deckRowCountWidth, alignment: .leading)
             NameWidth {
+                // Selected or not, a row keeps its marks.
+                Text(line.name).fontWeight(.semibold).lineLimit(1).hidden()
                 Text(line.name)
                     .fontWeight(isSelected ? .semibold : nil)
                     .foregroundStyle(risk ?? (isSelected ? Theme.text : Theme.body))
@@ -99,20 +111,28 @@ struct DeckRow: View {
             }
             HStack(spacing: Theme.deckRowSpacing) {
                 if !marks.isEmpty { CardMarksView(marks: marks) }
-                Text(DeckPage.columnPrice(line))
-                    .fontWeight(price == nil ? nil : .semibold)
-                    .foregroundStyle(price ?? Theme.faint)
+                Text(widestPrice)
+                    .fontWeight(.semibold)
+                    .hidden()
+                    .overlay(alignment: .trailing) {
+                        Text(DeckPage.columnPrice(line))
+                            .fontWeight(price == nil ? nil : .semibold)
+                            .foregroundStyle(price ?? Theme.faint)
+                            .fixedSize()
+                    }
                     .monospacedDigit()
                     .fixedSize()
-                    .frame(minWidth: Theme.deckRowPriceWidth, alignment: .trailing)
             }
             .opacity(showsControl ? 0 : 1)
-            .frame(minWidth: showsControl ? CountControl.width : nil, alignment: .trailing)
+            // "missing" stands where it stands under the pointer.
+            .frame(minWidth: showsControl || missing != nil ? CountControl.width : nil, alignment: .trailing)
+            .fixedSize()
         }
     }
 }
 
-/// The name's least width: all of a short one, `deckRowNameWidth` of a long one. It takes what it is given.
+/// The name's least width: all of a short one, `deckRowNameWidth` of a long one. It takes what it is given. The first
+/// subview is the one measured.
 private struct NameWidth: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let name = subviews.first else { return .zero }
@@ -121,7 +141,7 @@ private struct NameWidth: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+        for name in subviews { name.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size)) }
     }
 }
 
@@ -137,19 +157,57 @@ extension DeckPage {
     }
 }
 
-/// The deck's headings with their rows in up to three columns.
+/// The deck page's list: rows under headings that fold.
+struct DeckList: View {
+    @Bindable var state: DeckScreenState
+    let headings: [DeckHeading]
+    let layout: DeckLayout.Deck
+    /// The worth waits for the catalog, as the header's does.
+    let showsWorth: Bool
+    let format: DeckFormat
+    let game: GameDefinition
+    let summary: DeckSummary?
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let canChange = model.library.canChange(game: state.gameID), widestPrice = DeckArrange.widestPrice(headings)
+        let selected = state.selected
+        DeckRows(headings: headings, layout: layout, showsWorth: showsWorth, folded: $state.folded) { line in
+            DeckRow(line: line, marks: marks(line), widestPrice: widestPrice,
+                    sectionName: format.section(line.card.section)?.name ?? line.card.section, canChange: canChange,
+                    isFaded: summary?.fades(line, focus: state.focus) ?? false,
+                    selected: line.shown != nil && selected?.id == line.id ? selected : nil, select: { state.selected = $0 }) { delta in
+                model.stepDeckCard(line.card, by: delta, game: state.gameID, deck: state.deckID)
+            }
+            .equatable()
+            .contextMenu { DeckMoveItems(model: model, state: state, card: line.card) }
+        }
+        // `+` and `-` are the deck's here (`DeckWorkspace`).
+        .followsSelection(DeckArrange.shown(headings, folded: state.folded, selected: selected?.id), columns: 1,
+                          selected: $state.selected, changesOwned: false) { $0.selection }
+    }
+
+    private func marks(_ line: DeckLine) -> [CardMark] {
+        line.shown.map {
+            CardMarks.marks($0, game: game, ygoType: game.pictures == .ygoprodeck ? model.ygoType(cardName: $0.cardName) : nil)
+        } ?? []
+    }
+}
+
+/// The deck's headings with their rows in up to three columns. Columns and rows have fixed widths: else a change of one row
+/// measures all of them again.
 struct DeckRows<Row: View>: View {
     let headings: [DeckHeading]
-    let columns: Int
+    let layout: DeckLayout.Deck
     let showsWorth: Bool
     @Binding var folded: Set<String>
     @ViewBuilder let row: (DeckLine) -> Row
 
     var body: some View {
-        let runs = DeckLayout.runs(headings, folded: folded, columns: columns)
+        let runs = DeckLayout.runs(headings, folded: folded, columns: layout.columns)
         ScrollView {
             HStack(alignment: .top, spacing: DeckLayout.columnGap) {
-                ForEach(0..<columns, id: \.self) { column in
+                ForEach(0..<layout.columns, id: \.self) { column in
                     VStack(alignment: .leading, spacing: 0) {
                         if column < runs.count {
                             ForEach(runs[column]) { run in
@@ -162,15 +220,19 @@ struct DeckRows<Row: View>: View {
                                     }
                                 }
                                 .padding(.top, run.id == runs[column].first?.id ? 0 : Theme.deckHeadingGap)
-                                ForEach(run.heading.lines[run.lines]) { row($0) }
+                                ForEach(run.heading.lines[run.lines]) { line in
+                                    row(line).frame(width: layout.columnWidth, height: Theme.deckRowHeight)
+                                }
                             }
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .frame(width: layout.columnWidth, alignment: .topLeading)
                 }
             }
-            .padding(.horizontal, Theme.deckMargin)
-            .padding(.top, 10)
+            // A scroll bar that is always there takes its room from the margin.
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, Theme.deckMargin)
+            .padding(.top, Theme.deckListTop)
             .padding(.bottom, Theme.deckMargin)
         }
         .accessibilityIdentifier("deck-gallery")

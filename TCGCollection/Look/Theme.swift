@@ -156,18 +156,18 @@ nonisolated enum Theme {
     static let deckRowHeight: CGFloat = 26
     static let deckHeadingHeight: CGFloat = 30
     static let deckHeadingGap: CGFloat = 16
-    /// The deck page's list. The Mac: the columns of the count (a heading's arrow is as wide) and of the price, the space
-    /// between two parts of a row, how far a selected row's fill goes past its texts, and the least of a name a row's marks
+    /// The deck page's list. The Mac: the column of the count (a heading's arrow is as wide), the space between two parts of a row, how far a selected row's fill goes past its texts, and the least of a name a row's marks
     /// leave it. The iPhone (phase 6A feedback 1, A57): the picture's height in a row (card proportion 63 : 88; it spans the
     /// row's two lines). Then the picture's corner radius, and the gap between two parts of a row.
     #if os(iOS)
     static let deckRowPictureHeight: CGFloat = 40
     #else
     static let deckRowCountWidth: CGFloat = 16
-    static let deckRowPriceWidth: CGFloat = 40
     static let deckRowSpacing: CGFloat = 6
     static let deckRowInset: CGFloat = 7
     static let deckRowNameWidth: CGFloat = 110
+    /// Between the tools and the list.
+    static let deckListTop: CGFloat = 10
     /// The deck page's header, and the side margin of its texts and of the tools.
     static let deckHeaderHeight: CGFloat = 92
     static let deckMargin: CGFloat = 24
