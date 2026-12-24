@@ -70,6 +70,7 @@ extension AppModel {
         let time = messageTime()
         Task { [weak self] in
             try? await Task.sleep(for: time)
+            while self?.menuIsOpen == true { try? await Task.sleep(for: .milliseconds(200)) }
             guard let self, self.library.lastChange?.id == id else { return }
             self.dismissChangeMessage()
         }

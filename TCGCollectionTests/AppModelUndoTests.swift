@@ -32,6 +32,17 @@ import Testing
 
     // MARK: The message
 
+    /// An open context menu lost its submenu when the message left under it (DecksFlowTests, 2026-12-24).
+    @Test func theMessageWaitsForAnOpenMenu() async throws {
+        let model = await model(message: .milliseconds(100))
+        model.menuIsOpen = true
+        addAnger(model)
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(model.changeMessage != nil)
+        model.menuIsOpen = false
+        try await waitUntilGone(model)
+    }
+
     @Test func theMessageShowsAChangeAndLeaves() async throws {
         let model = await model(message: .milliseconds(200))
         #expect(model.changeMessage == nil)

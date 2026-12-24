@@ -90,6 +90,8 @@ final class TextUndoWatcher {
                                                object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(menuWillShow),
                                                name: NSMenu.didBeginTrackingNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(menuDidClose),
+                                               name: NSMenu.didEndTrackingNotification, object: nil)
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
             return Self.handle(event, model: self.model, keyWindow: NSApp.keyWindow) ? nil : event
@@ -109,7 +111,11 @@ final class TextUndoWatcher {
     }
 
     @objc private func textDidChange() { model.textWasTyped() }
-    @objc private func menuWillShow() { Self.read(model, keyWindow: NSApp.keyWindow) }
+    @objc private func menuWillShow() {
+        model.menuIsOpen = true
+        Self.read(model, keyWindow: NSApp.keyWindow)
+    }
+    @objc private func menuDidClose() { model.menuIsOpen = false }
 
     static func state(keyWindow: NSWindow?, dialogOpen: Bool) -> TextUndo {
         // Only a text that can be typed in: a selectable text may share the window's undo manager.
