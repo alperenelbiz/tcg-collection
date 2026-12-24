@@ -91,8 +91,8 @@ struct DeckSummaryTests {
         // 10 of the Main Deck and 3 Battlefields; the 13th rune fills nothing.
         #expect(headline(part) == "44 cards · 13 to go · 1 too many")
         #expect(abs(part.progress - 43.0 / 56) < 0.0001)
-        #expect(parts(part) == ["Legend 1 of 1", "Champion 0 of 1 · 1 to go", "Main Deck with its Champion 30 of 40 · 10 to go",
-                                "Runes 13 of 12 · 1 too many", "Battlefields 0 of 3 · 3 to go"])
+        #expect(parts(part) == ["Legend 1 of 1", "Champion 0 of 1", "Main Deck with its Champion 30 of 40",
+                                "Runes 13 of 12 · 1 too many", "Battlefields 0 of 3"])
         let full = summary([Entry(key: "l", section: "legend", count: 1), Entry(key: "c", section: "champion", count: 1),
                             Entry(key: "u", section: "main", count: 39), Entry(key: "r", section: "runes", count: 12),
                             Entry(key: "b", section: "battlefields", count: 3)], riftbound)
@@ -114,9 +114,9 @@ struct DeckSummaryTests {
         let part = summary([Entry(key: "l", section: "legends", count: 2), Entry(key: "u", section: "main", count: 40),
                             Entry(key: "s", section: "side", count: 3)], cyberpunk)
         #expect(headline(part) == "45 cards · 1 to go")
-        #expect(parts(part) == ["Legends 2 of 3 · 1 to go", "Main Deck 40 of 40–50", "Side Deck 3 of 7 · 4 to go"])
+        #expect(parts(part) == ["Legends 2 of 3", "Main Deck 40 of 40–50", "Side Deck 3 of 7"])
         #expect(parts(summary([Entry(key: "u", section: "main", count: 1)], cyberpunk))
-                == ["Legends 0 of 3 · 3 to go", "Main Deck 1 of 40–50 · 39 to go"])
+                == ["Legends 0 of 3", "Main Deck 1 of 40–50"])
         #expect(headline(summary([Entry(key: "u", section: "main", count: 1)], cyberpunk)) == "1 card · 42 to go")
         #expect(parts(summary([Entry(key: "s", section: "side", count: 8)], cyberpunk)).last == "Side Deck 8 of 7 · 1 too many")
     }
@@ -167,6 +167,8 @@ struct DeckSummaryTests {
     @Test func theWarningsKeepTheirWords() {
         let over = summary([Entry(key: "a", section: "main", count: 40)], yugioh)
         #expect(over.warnings == ["Main Deck: more than 3 copies: a"])
+        #expect(summary([Entry(key: "a", section: "commander", count: 1), Entry(key: "b", section: "deck", count: 1)], "commander", magic).warnings
+                == ["Commander deck: needs 100 cards"])
     }
 
     // MARK: The buttons
