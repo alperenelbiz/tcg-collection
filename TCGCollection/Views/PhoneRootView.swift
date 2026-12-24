@@ -55,14 +55,16 @@ struct PhoneRootView: View {
             // The system draws it as the separate search button.
             Tab(value: PhoneTab.search, role: .search) {
                 tabContent(.search)
+                    // The system draws the field in the tab bar's place. It is All cards' text. In the tab, not on the tab
+                    // view: there every page without a field of its own (a deck's, the deck list) got it. While the search is
+                    // presented the bar keeps the game menu, the "…" menu and the gear (`avoidHidingContent`), so the filters
+                    // stay at hand over the results.
+                    .searchable(text: Binding(get: { catalog.state(game: model.gameID, search: model.options.search).text },
+                                              set: { catalog.state(game: model.gameID, search: model.options.search).text = $0 }))
+                    .searchPresentationToolbarBehavior(.avoidHidingContent)
             }
         }
-        // The search tab's field (`Tab(role: .search)`): on the tab view, so the system draws it in the tab bar's place
-        // while the search tab shows. It is All cards' text. While the search is presented the bar keeps the game menu, the
-        // "…" menu and the gear (`avoidHidingContent`), so the filters stay at hand over the results.
-        .searchable(text: Binding(get: { catalog.state(game: model.gameID, search: model.options.search).text },
-                                  set: { catalog.state(game: model.gameID, search: model.options.search).text = $0 }))
-        .searchPresentationToolbarBehavior(.avoidHidingContent)
+        .frame(width: model.options.launchPhoneWidth(isDebugBuild: AppModel.isDebugBuild))
         .onChange(of: model.screen, initial: true) { _, screen in
             last[PhoneTabs.tab(of: screen)] = screen
             model.markDeckScreen()

@@ -1,30 +1,6 @@
 import SwiftUI
 
-/// The deck summary (`DeckSummary`), for the iPhone's deck page and deck panel (the Mac has `DeckHeader`): the header, then the
-/// buttons that look at a part of the deck. The caller gives it its width and margins, and fades the cards
-/// (`DeckSummary.fades`).
-struct DeckSummaryView: View {
-    let summary: DeckSummary
-    @Binding var focus: DeckFocus?
-    /// Under the header, one line each. Off where the section titles stand beside their warnings.
-    var showsWarnings = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: DeckSummaryHeader.gap) {
-            DeckSummaryHeader(summary: summary)
-            if showsWarnings {
-                ForEach(summary.warnings, id: \.self) { warning in
-                    Text(warning)
-                        .font(Theme.panelLineFont)
-                        .foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("deck-summary-warning")
-                }
-            }
-            DeckFocusButtons(summary: summary, focus: $focus)
-        }
-    }
-}
+// The deck's summary in the iPhone's deck panel. The deck pages have `DeckHeader` (Mac) and `PhoneDeckPage`.
 
 /// "49 of 100 · 51 to go", the price, the progress bar, and the sections of a format that counts them one by one.
 /// VoiceOver reads it as one sentence.

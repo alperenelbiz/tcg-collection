@@ -275,9 +275,9 @@ final class CardSheetPhoneTests: PhoneUITestCase {
         element(app, "sidebar-deck-rb1").tap()
         select(app, "deck-cell-kai sa rebel-main", title: "Kai'Sa, Rebel")
         shot("card-sheet-07-deck")
-        let row = app.buttons["deck-cell-kai sa rebel-main"].firstMatch
-        XCTAssertTrue(waitUntil(timeout: 10) { row.frame.maxY <= app.staticTexts["card-panel-title"].firstMatch.frame.minY },
-                      "the row lies under the sheet: \(row.frame)")
+        let cell = app.buttons["deck-cell-kai sa rebel-main"].firstMatch
+        XCTAssertTrue(waitUntil(timeout: 10) { cell.frame.maxY <= app.staticTexts["card-panel-title"].firstMatch.frame.minY },
+                      "the row lies under the sheet: \(cell.frame)")
         close(app)
         let add = app.buttons["deck-add-cards"].firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 5))

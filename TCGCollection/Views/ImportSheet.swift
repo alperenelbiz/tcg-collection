@@ -196,12 +196,14 @@ struct ImportSheet: View {
             Toggle("Remove", isOn: Binding(
                 get: { importModel.remove.contains(key) },
                 set: { on in if on { importModel.remove.insert(key) } else { importModel.remove.remove(key) } }))
-            #if os(macOS)
-                .toggleStyle(.checkbox)
-            #endif
                 // Not the accent and not red (the count is the row's
                 // one red mark): the check itself says "Remove".
+            #if os(macOS)
+                .toggleStyle(.checkbox)
                 .tint(Theme.raised)
+            #else
+                .tint(Theme.switchOn)
+            #endif
                 .font(Theme.bodyFont)
                 .disabled(locked)
                 .accessibilityIdentifier("import-remove-\(key.productID)-\(key.finish)")
