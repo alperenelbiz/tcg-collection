@@ -33,9 +33,7 @@ nonisolated enum Theme {
     static let faint = Color(hex: "#98989B")
     /// The keyboard focus only (also the `AccentColor` asset).
     static let accent = Color(hex: "#8FB8FF")
-    /// Only on a fact at risk (a row the import would remove). Never on a normal row.
-    static let risk = Color(hex: "#E5484D")
-    /// "Missing", and `risk` as small text on a `raised` or `surface` field, where `risk` itself reads at under 4.5:1.
+    /// Only on a fact at risk: "missing", a row the import would remove, "Remove from collection". Never on a normal row.
     static let riskText = Color(hex: "#FF7D6E")
     /// The 1 pt outline of the message after a change: it may lie over a control of the same `raised` surface.
     static let messageOutline = faint.opacity(0.35)

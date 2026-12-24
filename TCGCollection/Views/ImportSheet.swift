@@ -259,7 +259,7 @@ struct ImportSheet: View {
                         .frame(width: Theme.tableFinishWidth, alignment: .leading)
                     Text(cell.text)
                         .monospacedDigit()
-                        .foregroundStyle(cell.risk ? Theme.risk : Theme.text)
+                        .foregroundStyle(cell.risk ? Theme.riskText : Theme.text)
                         .frame(width: Theme.tableNumberWidth, alignment: .trailing)
                         .accessibilityIdentifier("import-count-\(id)")
                     if choiceColumn {
@@ -303,7 +303,7 @@ struct ImportSheet: View {
                 Spacer(minLength: 0)
                 Text(cell.text)
                     .monospacedDigit()
-                    .foregroundStyle(cell.risk ? Theme.risk : Theme.text)
+                    .foregroundStyle(cell.risk ? Theme.riskText : Theme.text)
                     .accessibilityIdentifier("import-count-\(id)")
             }
         }
