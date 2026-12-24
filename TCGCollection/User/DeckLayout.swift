@@ -13,7 +13,8 @@ nonisolated enum DeckLayout {
     static let dividerWidth: CGFloat = 1
     /// The search's part of a page whose divider was never moved.
     static let searchPart: CGFloat = 0.46
-    static let columnMinWidth: CGFloat = 240
+    /// So that a 1,280 pt window with the sidebar has three beside the picture.
+    static let columnMinWidth: CGFloat = 232
     static let columnGap: CGFloat = 24
     static let maxColumns = 3
     static let pictureWidth: CGFloat = 230

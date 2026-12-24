@@ -41,6 +41,8 @@ struct DeckLayoutTests {
         // The mock: 1,034 pt inside the margins, the picture and three columns.
         let wide = DeckLayout.deck(width: 1034, searchHidden: true)
         #expect(wide.columns == 3 && wide.showsPicture)
+        // A 1,280 pt window beside a 230 pt sidebar.
+        #expect(DeckLayout.deck(width: 1014, searchHidden: true).columns == 3)
         // Beside the search: two columns, no picture.
         let beside = DeckLayout.deck(width: 530, searchHidden: false)
         #expect(beside.columns == 2 && !beside.showsPicture)
