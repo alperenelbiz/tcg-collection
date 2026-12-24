@@ -78,7 +78,7 @@ import Testing
     @Test func newDeck() async throws {
         let model = try await model("magic-the-gathering", category: 1, screen: "collection", user: Self.empty)
         let host = try await present("new-deck", model) { NewDeckSheet(gameID: "magic-the-gathering", deckNames: []) }
-        defer { host.window.close() }
+        defer { host.closeSheet() }
         try check(host, buttons: ["new-deck-cancel", "new-deck-create", "new-deck-paste"])
         try checkField("new-deck-name", host)
     }
@@ -86,7 +86,7 @@ import Testing
     @Test func rename() async throws {
         let model = try await riftboundModel()
         let host = try await present("rename", model) { RenameDeckSheet(gameID: "riftbound", deckID: "a", name: "Wind") }
-        defer { host.window.close() }
+        defer { host.closeSheet() }
         try check(host, buttons: ["deck-rename-cancel", "deck-rename-save"])
         try checkField("deck-rename-field", host)
     }
@@ -96,7 +96,7 @@ import Testing
         let deck = try #require(model.library.deck(game: "riftbound", id: "a"))
         let text = DeckExport.text(deck, format: try #require(Games.game("riftbound")?.formats.first))
         let host = try await present("export", model) { DeckExportSheet(deckName: "Wind", text: text) }
-        defer { host.window.close() }
+        defer { host.closeSheet() }
         try check(host, buttons: ["deck-export-copy", "deck-export-done"])
     }
 
@@ -106,7 +106,7 @@ import Testing
                         text: "Main Deck:\n3 Dockside Lock-Up\n2 Kai'Sa, Rebl\n1 Calm Rune\n0 Calm Rune\nnot a card line\n")
         let paste = try #require(model.pasting)
         let host = try await present("paste-text", model) { PasteDeckSheet(paste: paste) }
-        defer { host.window.close() }
+        defer { host.closeSheet() }
         try check(host, buttons: ["paste-cancel", "paste-read"])
         try checkField("paste-name", host)
         paste.startRead()
@@ -124,7 +124,7 @@ import Testing
         await model.importCSV(from: file)
         let importing = try #require(model.importing)
         let host = try await present("import", model) { ImportSheet(importModel: importing) }
-        defer { host.window.close() }
+        defer { host.closeSheet() }
         try check(host, buttons: ["import-cancel", "import-apply"])
     }
 
@@ -133,21 +133,21 @@ import Testing
         let decks = model.library.decks(game: "riftbound")
         let needs = DeckNeeds.needs(decks: decks, sharing: [:], owned: { _ in 2 }, isBasic: { _ in false })
         let host = try await present("sharing", model) { SharingSheet(gameID: "riftbound", needs: Array(needs.values)) }
-        defer { host.window.close() }
+        defer { host.closeSheet() }
         try check(host, buttons: ["sharing-cancel", "sharing-done", "sharing-share-all", "sharing-buy-all"])
     }
 
     @Test func folder() async throws {
         let model = try await riftboundModel()
         let host = try await present("folder", model) { UserFolderSheet() }
-        defer { host.window.close() }
+        defer { host.closeSheet() }
         try check(host, buttons: ["user-folder-choose"])
     }
 
     @Test func firstRun() async throws {
         let model = try await riftboundModel()
         let host = try await present("first-run", model) { OnboardingSheet() }
-        defer { host.window.close() }
+        defer { host.closeSheet() }
         try check(host, buttons: ["onboarding-continue"])
     }
 
@@ -175,6 +175,12 @@ import Testing
 }
 
 extension Host {
+    /// A window closed under its sheet keeps it: every later test would find a dialog open (`AppModel.dialogIsOpen`).
+    func closeSheet() {
+        if let sheet = window.attachedSheet { window.endSheet(sheet); sheet.orderOut(nil) }
+        window.close()
+    }
+
     func sheetPicture() -> NSBitmapImageRep? {
         guard let view = window.attachedSheet?.contentView?.superview, let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds)
         else { return nil }

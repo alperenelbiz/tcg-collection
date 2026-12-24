@@ -65,10 +65,14 @@ struct UserFolderSheet: View {
                         .keyboardShortcut(.cancelAction)
                 }
                 Spacer()
-                Button("Choose a folder…") { choosing = true }
+                let choose = Button("Choose a folder…") { choosing = true }
                     .disabled(!setup.canChoose || working)
                     .accessibilityIdentifier("user-folder-choose")
-                if setup.showsICloudButton {
+                // The default button where it is the only choice.
+                if !setup.showsICloudButton {
+                    choose.sheetDefaultButton()
+                } else {
+                    choose
                     Button("Use iCloud Drive") { run { try await model.useICloudDrive() } }
                         .sheetDefaultButton()
                         .disabled(working)
