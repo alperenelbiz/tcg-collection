@@ -62,7 +62,8 @@ struct SeveralCardsPanel: View {
             }
             .font(Theme.panelFont)
             .foregroundStyle(Theme.text)
-            .padding(Theme.margin)
+            .padding([.horizontal, .bottom], Theme.panelMargin)
+            .padding(.top, Theme.lineGap)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("several-panel")

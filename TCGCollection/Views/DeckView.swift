@@ -602,6 +602,9 @@ struct DeckView: View {
             }
             #endif
             .modifier(DeckInspector(state: state))
+            #if os(macOS)
+            .environment(\.deckOnShow, state)
+            #endif
             #if os(iOS)
             // Outside the inspector: see `cardDestinations`.
             .navigationDestination(for: DeckSearch.self) { _ in

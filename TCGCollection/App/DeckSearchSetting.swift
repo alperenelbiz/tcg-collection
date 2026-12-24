@@ -43,8 +43,8 @@ final class DeckSearchSetting {
     }
 
     func hide() {
-        // Closed over the deck, it still belongs beside it where there is room.
-        if hasRoom { setOpen(false) }
+        // Also over the deck: with room again it does not come back by itself.
+        setOpen(false)
         closeOver()
     }
 
@@ -63,7 +63,9 @@ final class DeckSearchSetting {
     }
 
     /// The page has measured its width. With room again, a search that lay over the deck stands beside it, and stays wanted.
-    func measured(hasRoom: Bool) {
+    /// `keepsSearch`: with less room the search goes over the deck, not away.
+    func measured(hasRoom: Bool, keepsSearch: Bool = false) {
+        if !hasRoom, keepsSearch, isShown { isOver = true }
         if hasRoom, isOver {
             isOver = false
             setOpen(true)

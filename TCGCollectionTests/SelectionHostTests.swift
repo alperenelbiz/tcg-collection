@@ -45,7 +45,8 @@ import Testing
             app.postEvent(event, atStart: false)
             guard !app.isRunning else { return }
             while let next = app.nextEvent(matching: .any, until: .distantPast, inMode: .default, dequeue: true) {
-                if let window = next.window { window.sendEvent(next) } else { app.sendEvent(next) }
+                // Not to its window: the app gives it to the local monitors first (`CardPanelEvents`).
+                app.sendEvent(next)
             }
         }
 
@@ -96,7 +97,7 @@ import Testing
     }
 
     /// The model on the fixtures of one game, synced; `user` is its game file.
-    func model(_ game: String, category: Int, screen: String, user: String) async throws -> AppModel {
+    func model(_ game: String, category: Int, screen: String, user: String, products: Data? = nil) async throws -> AppModel {
         let root = tempRoot()
         let folder = AppPaths.userTestRoot(root)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -104,7 +105,7 @@ import Testing
         let model = AppModel(options: LaunchOptions(arguments: ["app", "-store", root.path, "-game", game, "-screen", screen,
                                                                 "-inspector", "NO"]),
                              catalogClient: FakeCatalog(groups: try fixture("groups-\(category).json"),
-                                                        products: try fixture("products-\(category).json"), category: category),
+                                                        products: try products ?? fixture("products-\(category).json"), category: category),
                              archiveClient: FakeArchive(files: [:]), fetcher: FakeFetcher(body: try fixture("cardinfo-sample.json")))
         await model.start()
         return model

@@ -139,13 +139,8 @@ private struct DeckSearchField: View {
                         // Return ends a field's editing.
                         typing.wrappedValue = true
                     }
-                    .onExitCommand {
-                        if !state.text.isEmpty {
-                            state.text = ""
-                        } else if setting.isOver {
-                            setting.hide()
-                        }
-                    }
+                    // Without a text it is the workspace's (`closesOnEscape`).
+                    .onExitCommand { state.text = "" }
                     .accessibilityIdentifier("deck-search-field")
                 if !state.text.isEmpty {
                     Button("Clear the text", systemImage: "xmark.circle.fill") {

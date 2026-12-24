@@ -146,7 +146,7 @@ extension SelectionHostTests {
         #expect(await soon { cards(model).last == "calm rune|runes|1" }, "\(cards(model))")
         await host.tap("\u{1B}", code: 53)
         #expect(await soon { !model.deckSearch.isShown }, "Escape did not close it")
-        #expect(model.deckSearch.isOpen, "closed over the deck, it is not wanted beside it any more")
+        #expect(!model.deckSearch.isOpen, "closed over the deck, it would come back beside it")
         try await Task.sleep(for: .milliseconds(500))
         host.look("deck-alone")
     }
@@ -654,7 +654,7 @@ extension SelectionHostTests.Host {
         return true
     }
 
-    private func picture() -> NSBitmapImageRep? {
+    func picture() -> NSBitmapImageRep? {
         guard let view = window.contentView?.superview, let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
         view.cacheDisplay(in: view.bounds, to: picture)
         return picture

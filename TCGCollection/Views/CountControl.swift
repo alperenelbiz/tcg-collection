@@ -17,6 +17,8 @@ struct CountControl: View {
     /// What VoiceOver reads for `−` and `+`; nil: "Remove one <label>", "Add one <label>".
     let spoken: (remove: String, add: String)?
     let font: Font
+    /// The card panel on the Mac: `−` and `+` apart, each on its own field, the number between them on the ground.
+    let isApart: Bool
     let set: (Int) -> Void
 
     /// The field's height; a text button beside it (`FieldButtonStyle`) has the same. The iPhone: 44 pt, a touch target
@@ -38,7 +40,7 @@ struct CountControl: View {
     static let width = stepWidth * 2 + numberWidth
 
     init(count: Int?, label: String, maximum: Int? = nil, prefix: String = "count", key: String? = nil,
-         spoken: (remove: String, add: String)? = nil, font: Font = Theme.bodyFont, set: @escaping (Int) -> Void) {
+         spoken: (remove: String, add: String)? = nil, font: Font = Theme.bodyFont, isApart: Bool = false, set: @escaping (Int) -> Void) {
         self.count = count
         self.label = label
         self.maximum = maximum
@@ -46,6 +48,7 @@ struct CountControl: View {
         self.key = key ?? label
         self.spoken = spoken
         self.font = font
+        self.isApart = isApart
         self.set = set
     }
 
@@ -56,6 +59,7 @@ struct CountControl: View {
                 .disabled((count ?? 0) == 0)
             Text(count.map(String.init) ?? "—")
                 .foregroundStyle(Theme.text)
+                .fontWeight(isApart ? .semibold : nil)
                 .frame(minWidth: Self.numberWidth)
                 .accessibilityIdentifier("\(prefix)-value\(suffix)")
             step("+", name: spoken?.add ?? "Add one \(label)", identifier: "\(prefix)-plus\(suffix)", to: (count ?? 0) + 1)
@@ -63,15 +67,30 @@ struct CountControl: View {
         }
         .font(font)
         .monospacedDigit()
-        .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.pictureRadius))
+        .background(isApart ? .clear : Theme.raised, in: RoundedRectangle(cornerRadius: Theme.pictureRadius))
         .fixedSize()
     }
 
     private func step(_ symbol: String, name: String, identifier: String, to value: Int) -> some View {
+        Group {
+            #if os(macOS)
+            if isApart {
+                Button { set(value) } label: { Text(symbol).frame(width: Theme.quickAddStepWidth) }
+                    .buttonStyle(FieldButtonStyle.quickAdd(padding: 0, height: Theme.quickAddStepHeight))
+            } else {
+                joined(symbol, to: value)
+            }
+            #else
+            joined(symbol, to: value)
+            #endif
+        }
+        .accessibilityLabel(name)
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func joined(_ symbol: String, to value: Int) -> some View {
         Button { set(value) } label: { Text(symbol) }
             .buttonStyle(StepStyle())
-            .accessibilityLabel(name)
-            .accessibilityIdentifier(identifier)
     }
 }
 
