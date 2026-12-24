@@ -75,6 +75,8 @@ extension KeyPress {
 extension EnvironmentValues {
     /// Of the gallery around this view; nil outside one.
     @Entry var galleryKeys: GalleryKeys?
+    /// A text field of the page beside the gallery has the keys (`isSearching` knows only the toolbar's).
+    @Entry var typesBesideGallery = false
 }
 #endif
 
@@ -164,6 +166,7 @@ private struct ListKeys<Cell: Identifiable>: ViewModifier {
     /// The search field is in use. Then only a click on a card moves the focus here: a click on a cell's `+` must not take
     /// it from the text being typed, and a view that can have the focus takes it at any click.
     @Environment(\.isSearching) private var searching
+    @Environment(\.typesBesideGallery) private var typing
     @State private var asked = false
     @State private var keys = GalleryKeys()
     /// Where the selected cell stands, or stood last: a card counted down to 0 leaves the list, and the next arrow goes on
@@ -176,7 +179,7 @@ private struct ListKeys<Cell: Identifiable>: ViewModifier {
                 .environment(\.galleryKeys, keys)
                 // Not without a selected card: at launch the system then gave the keys to the search field, which took the
                 // toolbar's room at 900 pt. With one, the keys come back with Back from a card's page.
-                .focusable(asked || (selected != nil && !searching))
+                .focusable(asked || (selected != nil && !searching && !typing))
                 .focusEffectDisabled()
                 .focused($focused)
                 .onKeyPress(phases: [.down, .repeat]) { press in handle(press, reader: reader) }

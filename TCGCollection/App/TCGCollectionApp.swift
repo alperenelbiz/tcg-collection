@@ -111,6 +111,7 @@ struct TCGCollectionApp: App {
             CommandGroup(before: .sidebar) {
                 InspectorCommand(model: model)
                 CollectionViewCommand(model: model)
+                DeckSearchCommand(model: model)
             }
             CommandMenu("Cards") { CardsCommands(model: model) }
             #endif

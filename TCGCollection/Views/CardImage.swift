@@ -5,7 +5,7 @@ import SwiftUI
 /// side, so a cell's memory does not grow with the source.
 nonisolated enum PictureSize: Sendable {
     case cell, page
-    /// A list row's small picture (the deck page's list, A57): 32 pt tall on the Mac, 40 pt on the iPhone.
+    /// A list row's small picture (the iPhone's deck list, A57): 40 pt tall.
     case row
 
     /// The long side of the decoded picture. A cell: 960 px, enough for the widest gallery cell (316 pt, a picture 461 pt

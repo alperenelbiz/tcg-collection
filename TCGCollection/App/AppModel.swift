@@ -532,6 +532,9 @@ final class AppModel {
     /// From the sheet's appearance until it has gone, as `cardSheetOnScreen`.
     @ObservationIgnored var quickAddOnScreen = false
 
+    /// The Mac's card search beside a deck: a preference of this device.
+    let deckSearch: DeckSearchSetting
+
     // MARK: The 90-day download (phase 5B task 5; `AppModel+Backfill.swift`)
 
     /// The preference that says the user said yes to the 90-day download (A32, A48): set only by `startBackfill()` (the
@@ -662,6 +665,7 @@ final class AppModel {
         let saved = defaults.string(forKey: Self.gameKey)
         knownFollowed = defaults.stringArray(forKey: Self.followedGamesKey)
         backfillOptedIn = defaults.bool(forKey: Self.priceDaysDownloadKey)
+        deckSearch = DeckSearchSetting(defaults)
         deckViewMode = DeckViewMode(stored: defaults.string(forKey: DeckViewMode.key))
         collectionViewMode = CollectionViewMode(stored: defaults.string(forKey: CollectionViewMode.key))
         inspectorOpen = options.launchInspector(isDebugBuild: Self.isDebugBuild)

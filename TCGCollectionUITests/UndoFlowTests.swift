@@ -110,28 +110,25 @@ final class UndoFlowTests: UITestCase {
                       "the typed text went with the card")
 
         element(app, "sidebar-deck-rb1").click()
-        let add = element(app, "deck-add-cards")
-        XCTAssertTrue(add.waitForExistence(timeout: 10))
-        XCTAssertTrue(waitUntil { add.isEnabled })
-        add.click()
         XCTAssertTrue(element(app, "deck-add-screen").waitForExistence(timeout: 10))
-        searchField(app).click()
-        searchField(app).typeText("dockside")
+        let field = deckSearchField(app)
+        field.click()
+        field.typeText("dockside")
         let plus = element(app, "deck-add-plus-\(Self.dockside)")
         XCTAssertTrue(plus.waitForExistence(timeout: 10))
         XCTAssertTrue(waitUntil { plus.isEnabled })
         plus.click()
-        waitForText(app, "deck-add-value-\(Self.dockside)", "1")
+        XCTAssertTrue(waitUntil { self.deckCopies(app, Self.dockside) == "1" })
         shot("undo-04-deck-search")
         undo(app)
-        waitForText(app, "deck-add-value-\(Self.dockside)", "0")
-        XCTAssertEqual(text(searchField(app)), "dockside", "the typed text went with the card")
+        XCTAssertTrue(waitUntil { self.deckCopies(app, Self.dockside) == "0" })
+        XCTAssertEqual(text(field), "dockside", "the typed text went with the card")
         undo(app)                                                // no change is left: the typing goes now
-        XCTAssertTrue(waitUntil { self.text(self.searchField(app)) != "dockside" }, "typed text is not undone")
-        XCTAssertEqual(text(element(app, "deck-add-value-\(Self.dockside)")), "0")
+        XCTAssertTrue(waitUntil { self.text(field) != "dockside" }, "typed text is not undone")
+        XCTAssertEqual(deckCopies(app, Self.dockside), "0")
         redo(app)                                                // the text was changed last
-        XCTAssertTrue(waitUntil { self.text(self.searchField(app)) == "dockside" }, text(searchField(app)))
-        XCTAssertEqual(text(element(app, "deck-add-value-\(Self.dockside)")), "0")
+        XCTAssertTrue(waitUntil { self.text(field) == "dockside" }, text(field))
+        XCTAssertEqual(deckCopies(app, Self.dockside), "0")
     }
 
     /// Also: in the Rename sheet Cmd-Z takes back the typing alone.
@@ -185,8 +182,8 @@ final class UndoFlowTests: UITestCase {
         }, "\(String(describing: try? storedUserFile(game: "riftbound")))")
     }
 
-    /// Review Focus 5: the message stands in the sidebar, beside everything a click can change: `+`, then `−` on the same
-    /// control while the message shows.
+    /// Review Focus 5: the message stands in the sidebar, beside everything a click can change: `+` on a result, then `−` on
+    /// the deck's row while the message shows.
     func testTheMessageCoversNoControl() throws {
         let app = try launch(game: "riftbound", extra: ["-screen", "deck:rb1"]) { _ in
             try self.writeUserFile(game: "riftbound", json: Self.emptyDeck)
@@ -199,8 +196,8 @@ final class UndoFlowTests: UITestCase {
         XCTAssertLessThanOrEqual(message.frame.maxX, element(app, "deck-add-screen").frame.minX + 1, "it lies over the content")
         XCTAssertLessThanOrEqual(message.frame.maxY, element(app, "status-line").frame.minY + 1, "it lies over the status line")
         shot("undo-05-in-the-sidebar")
-        element(app, "deck-add-minus-\(Self.dockside)").click()
-        waitForText(app, "deck-add-value-\(Self.dockside)", "0")
+        element(app, "deck-cell-minus-\(Self.dockside)-main").click()
+        XCTAssertTrue(waitUntil { self.deckCopies(app, Self.dockside) == "0" })
     }
 
     /// With the sidebar hidden the message comes over the content, here over the middle card's count control. A second fast
@@ -227,7 +224,7 @@ final class UndoFlowTests: UITestCase {
         XCTAssertTrue(element(app, "change-message").exists, "no message without the sidebar")
         shot("undo-06-over-the-content")
         clickMessageUndo(app)
-        XCTAssertTrue(waitUntil { self.text(self.element(app, "deck-add-value-\(Self.dockside)")) != "2" }, "Undo did nothing")
+        XCTAssertTrue(waitUntil { self.deckCopies(app, Self.dockside) != "2" }, "Undo did nothing")
         showSidebar(app, true)
     }
 

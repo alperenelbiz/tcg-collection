@@ -38,11 +38,14 @@ import Testing
             window.makeKey()
         }
 
-        private func post(_ event: NSEvent) {
-            NSApp.postEvent(event, atStart: false)
-            guard !NSApp.isRunning else { return }
-            while let next = NSApp.nextEvent(matching: .any, until: nil, inMode: .default, dequeue: true) {
-                if next.windowNumber == window.windowNumber { window.sendEvent(next) } else { NSApp.sendEvent(next) }
+        /// Through the app's own queue. Without a running app (the test bundle run by `xctest` itself) nobody takes the events
+        /// out of it but this.
+        static func post(_ event: NSEvent) {
+            let app = NSApplication.shared
+            app.postEvent(event, atStart: false)
+            guard !app.isRunning else { return }
+            while let next = app.nextEvent(matching: .any, until: .distantPast, inMode: .default, dequeue: true) {
+                if let window = next.window { window.sendEvent(next) } else { app.sendEvent(next) }
             }
         }
 
@@ -53,7 +56,7 @@ import Testing
                     let event = NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: window.frame.height - y), modifierFlags: modifiers,
                                                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                                    context: nil, eventNumber: 0, clickCount: count, pressure: 1)!
-                    post(event)
+                    Self.post(event)
                     try? await Task.sleep(for: .milliseconds(30))
                 }
             }
@@ -68,7 +71,7 @@ import Testing
                                              timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                              context: nil, characters: characters, charactersIgnoringModifiers: characters,
                                              isARepeat: false, keyCode: code)!
-                post(event)
+                Self.post(event)
                 try? await Task.sleep(for: .milliseconds(30))
             }
             pump()
@@ -303,21 +306,20 @@ import Testing
         let state = DeckScreenState(gameID: "riftbound", deckID: "d")
         let host = Host(stack(Bindable(state).path, on: .deck("d")) { DeckView(state: state) }, model: model)
         defer { host.window.close() }
-        try await Task.sleep(for: .milliseconds(500))
-        state.path.append(DeckSearch(deckID: "d"))
         #expect(await soon { state.search.cards?.isEmpty == false })
         try await Task.sleep(for: .milliseconds(700))
-        await host.click(100, 200, times: 2)
-        #expect(state.search.selected != nil, "the click hit no card")
-        #expect(await soon { state.path.count == 2 }, "a double-click in Add cards opened nothing")
+        // The search pane's first picture.
+        await host.click(80, 200, times: 2)
+        #expect(state.selected?.offersPrintings == true, "the click hit no card")
+        #expect(await soon { state.path.count == 1 }, "a double-click in the card search opened nothing")
     }
 
     // MARK: The whole window: the focus and the toolbar
 
-    private func window(_ model: AppModel) -> Host { Host(RootView(), model: model, height: 450) }
+    func window(_ model: AppModel) -> Host { Host(RootView(), model: model, height: 450) }
 
     /// The sidebar's list, a table for AppKit.
-    private func sidebar(_ host: Host) -> NSTableView? {
+    func sidebar(_ host: Host) -> NSTableView? {
         func table(in view: NSView) -> NSTableView? {
             (view as? NSTableView) ?? view.subviews.lazy.compactMap { table(in: $0) }.first
         }

@@ -205,6 +205,15 @@ class UITestCase: XCTestCase {
         app.searchFields.firstMatch
     }
 
+    /// The field of the card search beside a deck: a field of the page, not the toolbar's.
+    func deckSearchField(_ app: XCUIApplication) -> XCUIElement { app.textFields["deck-search-field"] }
+
+    /// The copies a result's badge says the deck has; "0" without a badge.
+    func deckCopies(_ app: XCUIApplication, _ cardKey: String) -> String {
+        let badge = element(app, "deck-add-value-\(cardKey)")
+        return badge.exists ? text(badge) : "0"
+    }
+
     /// The whole fixture sync has ended (every game, prices, the Yu-Gi-Oh! index).
     func waitUntilSynced(_ app: XCUIApplication) -> Bool {
         let status = app.staticTexts["status-line"]

@@ -1379,9 +1379,7 @@ final class RealCollectionTests: UITestCase {
                           "the file does not hold \(searched.count) cards: \(self.storedDecks())")
         }
         shot("real-deck-1-search")
-        app.toolbars.buttons["Back"].firstMatch.click()
-        XCTAssertTrue(element(app, "deck-screen").waitForExistence(timeout: 10), "Back did not show the deck")
-        XCTAssertTrue(waitUntil { app.windows.firstMatch.title.contains(" 5 cards") }, app.windows.firstMatch.title)
+        XCTAssertTrue(waitUntil { self.element(app, "deck-summary").label.hasPrefix("5 cards, ") }, element(app, "deck-summary").label)
         quit(app)
         XCTAssertEqual(Set(cards(of: storedDecks()).map(\.key)), Set(searched))
 
@@ -1432,9 +1430,9 @@ final class RealCollectionTests: UITestCase {
         let stored = cards(of: storedDecks())
         let target = try XCTUnwrap(stored.first)
         let sectionTitle = element(app, "deck-section-\(target.section)")
-        XCTAssertTrue(waitUntil(timeout: 60) { sectionTitle.exists && app.windows.firstMatch.title.contains(" 60 cards") },
-                      app.windows.firstMatch.title)
-        times.append("launch -> the deck page's section title and subtitle (60 cards, \(stored.count) lines): \(seconds(launched))")
+        XCTAssertTrue(waitUntil(timeout: 60) { sectionTitle.exists && self.element(app, "deck-summary").label.hasPrefix("60 cards, ") },
+                      element(app, "deck-summary").label)
+        times.append("launch -> the deck page's section title and summary (60 cards, \(stored.count) lines): \(seconds(launched))")
         let suffix = "\(target.key)-\(target.section)"
         // A group's cells are in a lazy grid: the cell exists once it is scrolled near the window.
         let cell = reveal(app, "deck-cell-\(suffix)")
@@ -1447,7 +1445,7 @@ final class RealCollectionTests: UITestCase {
         plus.click()
         XCTAssertTrue(waitUntil { self.text(value) == "\(target.count + 1)" }, text(value))
         times.append("+ click -> the new count on a 60-card deck: \(seconds(clicked))")
-        XCTAssertTrue(waitUntil { app.windows.firstMatch.title.contains(" 61 cards") }, app.windows.firstMatch.title)
+        XCTAssertTrue(waitUntil { self.element(app, "deck-summary").label.hasPrefix("61 cards, ") }, element(app, "deck-summary").label)
         element(app, "deck-cell-minus-\(suffix)").click()
         XCTAssertTrue(waitUntil { self.text(value) == "\(target.count)" }, text(value))
         XCTAssertTrue(waitUntil { self.deckCount(self.storedDecks()) == 60 }, "\(storedDecks())")
@@ -1636,7 +1634,7 @@ final class RealCollectionTests: UITestCase {
                 continue
             }
             element(app, "sidebar-deck-\(id)").click()
-            XCTAssertTrue(waitUntil { app.windows.firstMatch.title.hasPrefix(name + " – ") && self.element(app, "deck-screen").exists },
+            XCTAssertTrue(waitUntil { app.windows.firstMatch.title == name && self.element(app, "deck-screen").exists },
                           "the deck page of \(id) did not open: \(app.windows.firstMatch.title)")
             XCTAssertTrue(chooseActive(app), "no Active item")
             XCTAssertTrue(waitUntil { self.storedDecks().first { $0["id"] as? String == id }?["active"] as? Bool == false },
@@ -1773,7 +1771,7 @@ final class RealCollectionTests: UITestCase {
     /// Searches `name` in the deck's search (the field emptied first), clicks `+` once under the cell whose label starts
     /// with the name, waits for its count 1, and returns the card key (from the cell's identifier).
     private func addFromSearch(_ app: XCUIApplication, name: String) throws -> String {
-        let field = searchField(app)
+        let field = deckSearchField(app)
         XCTAssertTrue(field.waitForExistence(timeout: 5), "no search field")
         field.click()
         field.typeKey("a", modifierFlags: .command)
@@ -1790,13 +1788,13 @@ final class RealCollectionTests: UITestCase {
         return key
     }
 
-    /// The deck page's subtitle and section titles against the file: `<n> cards` and `<Section> · <n>` per section the
+    /// The deck page's summary and section titles against the file: `<n> cards` and `<Section> · <n>` per section the
     /// deck uses.
     private func assertDeckPage(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) throws {
         let stored = cards(of: storedDecks())
         let total = stored.reduce(0) { $0 + $1.count }
-        let window = app.windows.firstMatch
-        XCTAssertTrue(waitUntil(timeout: 30) { window.title.contains(" – \(total) cards") }, "\(window.title), not \(total) cards",
+        let summary = element(app, "deck-summary")
+        XCTAssertTrue(waitUntil(timeout: 30) { summary.label.hasPrefix("\(total) cards, ") }, "\(summary.label), not \(total) cards",
                       file: file, line: line)
         var bySection: [String: Int] = [:]
         for card in stored { bySection[card.section, default: 0] += card.count }

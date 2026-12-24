@@ -416,8 +416,17 @@ final class DeckScreenState {
     var path = NavigationPath()
     var selected: CardSelection?
     let join = DeckJoin()
+    /// The button of the summary that is pressed in; the other cards are faded.
+    var focus: DeckFocus?
+    /// The iPhone's deck panel in "Add cards" shows the whole deck.
+    var panelOpen = false
     /// "Add cards": the catalog search pushed on this deck's stack (search text, filters, results), kept with the deck.
     let search: CatalogScreenState
+    /// Enter in the Mac's search beside the deck.
+    let entry = DeckSearchEntry()
+    #if os(macOS)
+    let pointer = DeckPointer()
+    #endif
     /// "Rename…" is open.
     var renaming = false
     /// "Delete Deck…" asks.
@@ -462,7 +471,7 @@ final class DeckMemory {
     }
 }
 
-/// One deck of the selected game (D8): the totals as the window's subtitle, the "Deck" menu and one search field; then per
+/// One deck of the selected game (D8): the summary above the cards (the iPhone: the totals line), the "Deck" menu; then per
 /// section its title, count and warning, and per group a small heading and `CardCell`s, each with a `CountControl` under
 /// it. A press on a cell's picture or name selects its card on the cell's shown printing (A18): the card panel shows its
 /// counts. A cell's context menu moves the card to another section of the format (D9). Warnings never block a
@@ -490,17 +499,26 @@ struct DeckView: View {
         // Cards of the deck this build cannot read (kept in the file): one muted line under the totals (final fix B8).
         let unreadable = phase == .list || phase == .empty
             ? DeckPage.unreadableCardsText(library.unreadableCards(game: gameID, deck: state.deckID)) : nil
-        content(phase, deck: deck, listed: listed, game: game)
+        page(phase, deck: deck, listed: listed, game: game)
             .safeAreaInset(edge: .top, spacing: 0) { CatalogNote(text: unreadable, identifier: "deck-unreadable-cards") }
             .listScreen("deck", note: phase == .list ? listed?.note : nil)
             .navigationTitle(deck?.name ?? "Deck")
             #if os(macOS)
-            .navigationSubtitle(subtitle(phase, listed: listed))
+            // The numbers are the summary's, above the cards.
+            .navigationSubtitle(game.formats.count > 1 ? deck.map { game.format($0.format).name } ?? "" : "")
             #else
             // R3: no subtitle on the iPhone; the totals are a line above the sections.
             .listTotals(subtitle(phase, listed: listed), identifier: "deck-totals")
             #endif
+            #if os(macOS)
+            // The deck's own filter: only without the card search, which has a field of its own.
+            .background {
+                if !model.deckSearch.isShown { Color.clear.searchable(text: $state.text, prompt: "Find in deck") }
+            }
+            .onChange(of: model.deckSearch.isShown, initial: true) { _, shown in if shown { state.text = "" } }
+            #else
             .searchable(text: $state.text)
+            #endif
             #if os(iOS)
             // A54: a pushed page's actions in one "…" menu: Add cards, Paste…, then the Mac's "Deck" menu.
             .toolbar {
@@ -525,20 +543,18 @@ struct DeckView: View {
             .toolbar {
                 ToolbarItemGroup {
                     viewPicker
-                    Button("Add cards") { openSearch() }
-                        .help("Add cards")
-                        .disabled(deck == nil || !library.canChange(game: gameID))
-                        .accessibilityIdentifier("deck-add-cards")
-                    Button("Paste…") { model.pasteDeck(into: state.deckID) }
+                    Button("Paste…", systemImage: "doc.on.clipboard") { model.pasteDeck(into: state.deckID) }
                         .help("Paste a deck as text")
                         .disabled(deck == nil || !library.canChange(game: gameID))
                         .accessibilityIdentifier("deck-paste")
                     deckMenu(deck, game: game, kinds: state.join.read?.kinds ?? [:])
+                    DeckSearchToggle()
                     InspectorToggle()
                 }
             }
             #endif
             .cardInspector($state.selected)
+            #if os(iOS)
             // Outside the inspector: see `cardDestinations`.
             .navigationDestination(for: DeckSearch.self) { _ in
                 CatalogSearchView(state: state.search, deckID: state.deckID)
@@ -546,6 +562,7 @@ struct DeckView: View {
                     .cardInspector(Bindable(state.search).selected)
                     .environment(\.openCardPage, openCardPage)
             }
+            #endif
             .task(id: join) {
                 if deck != nil { await state.join.run(join, cardKeys: keys, model: model) }
             }
@@ -588,13 +605,18 @@ struct DeckView: View {
             }
     }
 
-    /// "Add cards": the deck's search, pushed through the stack's kept path (`kept(on:in:)`), so it also works while the
-    /// deck shows its root after a switch made by code (New Deck's Create).
+    /// "Add cards". The Mac: the search beside the deck. The iPhone: the deck's search, pushed through the stack's kept path
+    /// (`kept(on:in:)`), so it also works while the deck shows its root after a switch made by code (New Deck's Create).
     private func openSearch() {
+        #if os(macOS)
+        model.deckSearch.show()
+        #else
         let path = $state.path.kept(on: .deck(state.deckID), in: model)
         path.wrappedValue.append(DeckSearch(deckID: state.deckID))
+        #endif
     }
 
+    #if os(iOS)
     private func subtitle(_ phase: DeckPhase, listed: DeckContent?) -> String {
         switch phase {
         case .list: listed.map(DeckPage.totals) ?? ""
@@ -602,6 +624,54 @@ struct DeckView: View {
         default: ""
         }
     }
+    #endif
+
+    /// The Mac: the card search beside the deck, while there is a deck to add to.
+    @ViewBuilder
+    private func page(_ phase: DeckPhase, deck: Deck?, listed: DeckContent?, game: GameDefinition) -> some View {
+        #if os(macOS)
+        switch phase {
+        case .empty, .list:
+            let summary = deck.flatMap { deck in listed.map { DeckPage.summary($0, deck: deck, game: game) } }
+            DeckWorkspace(state: state, summary: summary) { layout in
+                if phase == .list, model.deckViewMode == .list, let deck, let listed {
+                    rows(DeckPage.filtered(listed.sections, text: state.text), deck: deck, format: game.format(deck.format), layout: layout, summary: summary)
+                } else {
+                    content(phase, deck: deck, listed: listed, game: game)
+                }
+            }
+        default:
+            content(phase, deck: deck, listed: listed, game: game)
+        }
+        #else
+        content(phase, deck: deck, listed: listed, game: game)
+        #endif
+    }
+
+    #if os(macOS)
+    /// The compact rows.
+    @ViewBuilder
+    private func rows(_ sections: [DeckSectionView], deck: Deck, format: DeckFormat, layout: DeckLayout.Deck,
+                      summary: DeckSummary?) -> some View {
+        if sections.isEmpty {
+            EmptyMessage(sentence: "No card matches \"\(state.text)\".")
+        } else {
+            let canChange = model.library.canChange(game: state.gameID), read = state.join.read
+            let groups = sections.flatMap(\.groups)
+            DeckRows(sections: sections, layout: layout, pointer: state.pointer, selected: state.selected,
+                     owned: { line in line.shown == nil ? nil : read?.ownedByCard[line.card.cardKey] ?? 0 },
+                     warning: { DeckPage.warning($0, deckHasCards: !deck.cards.isEmpty) }) { line in
+                DeckRow(line: line, sectionName: format.section(line.card.section)?.name ?? line.card.section, canChange: canChange,
+                        isFaded: summary?.fades(line, focus: state.focus) ?? false, pointer: state.pointer,
+                        selected: $state.selected) { step(by: $0, card: line.card) }
+                    .contextMenu { moveMenu(line.card, format: format, canChange: canChange) }
+            }
+            // `+` and `-` are the deck's here (`DeckWorkspace`).
+            .followsSelection(groups.flatMap(\.lines), groups: groups.map(\.lines.count), columns: 1, selected: $state.selected,
+                              changesOwned: false) { $0.selection }
+        }
+    }
+    #endif
 
     @ViewBuilder
     private func content(_ phase: DeckPhase, deck: Deck?, listed: DeckContent?, game: GameDefinition) -> some View {
@@ -628,13 +698,13 @@ struct DeckView: View {
                 if shown.isEmpty {
                     EmptyMessage(sentence: "No card matches \"\(state.text)\".")
                 } else {
-                    sections(shown, deck: deck, format: game.format(deck.format))
+                    sections(shown, deck: deck, format: game.format(deck.format), summary: DeckPage.summary(listed, deck: deck, game: game))
                 }
             }
         }
     }
 
-    private func sections(_ sections: [DeckSectionView], deck: Deck, format: DeckFormat) -> some View {
+    private func sections(_ sections: [DeckSectionView], deck: Deck, format: DeckFormat, summary: DeckSummary) -> some View {
         let canChange = model.library.canChange(game: state.gameID), mode = model.deckViewMode
         let groups = sections.flatMap(\.groups)
         return ScrollView {
@@ -643,12 +713,15 @@ struct DeckView: View {
                     if index > 0 { RuleLine() }
                     DeckSectionBlock(section: section, warning: DeckPage.warning(section, deckHasCards: !deck.cards.isEmpty),
                                      mode: mode) { line in
-                        cell(line, format: format, canChange: canChange)
+                        cell(line, format: format, canChange: canChange, isFaded: summary.fades(line, focus: state.focus))
                     } row: { line in
-                        DeckListRow(line: line, format: format, canChange: canChange, selected: $state.selected) {
+                        #if os(iOS)
+                        DeckListRow(line: line, format: format, canChange: canChange,
+                                    isFaded: summary.fades(line, focus: state.focus), selected: $state.selected) {
                             step(by: $0, card: line.card)
                         }
                         .contextMenu { moveMenu(line.card, format: format, canChange: canChange) }
+                        #endif
                     }
                 }
             }
@@ -668,7 +741,7 @@ struct DeckView: View {
     }
 
     #if os(macOS)
-    /// The Mac: a segmented control left of "Add cards", two symbols, tinted `faint` (not the accent).
+    /// The Mac: a segmented control, two symbols, tinted `faint` (not the accent).
     private var viewPicker: some View {
         Picker("View", selection: viewMode) {
             Label("Gallery", systemImage: "square.grid.2x2")
@@ -710,10 +783,11 @@ struct DeckView: View {
 
     /// D8: the cell, 8 pt, then one line with the card's count in its section (`−` at 1 takes the card out of the
     /// section). The control is off while the game cannot change. The context menu moves the card (D9).
-    private func cell(_ line: DeckLine, format: DeckFormat, canChange: Bool) -> some View {
+    private func cell(_ line: DeckLine, format: DeckFormat, canChange: Bool, isFaded: Bool) -> some View {
         let card = line.card, suffix = "\(card.cardKey)-\(card.section)"
         return VStack(alignment: .leading, spacing: 8) {
             DeckCell(line: line, selected: $state.selected)
+                .opacity(isFaded ? Theme.fadedOpacity : 1)
                 .accessibilityIdentifier("deck-cell-\(suffix)")
             HStack(spacing: 8) {
                 // `+` is off at 999 or more (the clamp never lowers a count; `−` always works).
@@ -766,13 +840,8 @@ struct DeckView: View {
         .disabled(!canChange)
     }
 
-    /// As on Wanted: the step goes onto the deck's current count of the card in that section, so two clicks before the
-    /// next render both count; 0 takes the card out of the section.
     private func step(by delta: Int, card: DeckCard) {
-        model.library.changeDeck(game: state.gameID, id: state.deckID) { deck in
-            let now = deck.cards.first { $0.id == card.id }?.count ?? 0
-            return DeckRules.setting(deck, count: now + delta, cardKey: card.cardKey, name: card.name, section: card.section)
-        }
+        model.stepDeckCard(card, by: delta, game: state.gameID, deck: state.deckID)
     }
 
     /// Moves the deck one step along the deck order, from the order at the click (not at the render).
@@ -788,6 +857,16 @@ struct DeckView: View {
         let library = model.library, gameID = state.gameID
         return Menu {
             deckMenuItems(deck, game: game, kinds: kinds)
+            Divider()
+            // The context menu's items, for the selected row. Off without one, so that they can be found.
+            if let deck, let card = deck.cards.first(where: { $0.id == state.selected?.id }) {
+                Section(card.name) { moveMenu(card, format: game.format(deck.format), canChange: library.canChange(game: gameID)) }
+            } else {
+                Section("Select a card of the deck") {
+                    Menu("Move to") {}.disabled(true)
+                    Menu("Add one to") {}.disabled(true)
+                }
+            }
         } label: {
             Text("Deck")
         }
@@ -850,7 +929,7 @@ struct DeckView: View {
 /// One section of the deck page: its name (15 pt semibold) and `· <count>` in `muted`, its warning right of it in `muted`
 /// (a warning is not a risk), then per group a 12 pt `muted` heading and the group's cells or rows (A58); "No cards" for an
 /// empty one.
-private struct DeckSectionBlock<Cell: View, Row: View>: View {
+struct DeckSectionBlock<Cell: View, Row: View>: View {
     let section: DeckSectionView
     let warning: String?
     /// A58: a group's cards as gallery cells (`cell`) or as list rows (`row`, A57).
@@ -933,71 +1012,30 @@ private struct DeckCell: View {
     }
 }
 
-/// A57: one card of the deck page's list. The Mac: one line, 44 pt tall: the shown printing's small picture (A18's rule, as
-/// the cell), 12 pt, the card's name (one line, cut at the end, the free width), `×n` in `muted` with ` · k missing` in
-/// `risk` (never for a basic card), the price right-aligned in a fixed column ("No price" when none), then the count
-/// control. A press on the picture, name, count or price selects the card, `deck-cell-<cardKey>-<section>` with the gallery
-/// cell's label; a card without a printing (pending, or not in the catalog, D13) has a flat block, its saved name, no price
-/// and no "missing", cannot be selected, takes no hover, and its control works. Hover puts `surface` behind the row, the
-/// selection an accent tint. The caller gives the context menu. `step` gets one step of the control (+1 or −1), which the caller puts onto the deck's current
-/// count (so two fast clicks both count).
+#if os(iOS)
+/// A57: one card of the iPhone's deck list: the shown printing's small picture (A18's rule, as the cell), the card's name (one
+/// line, cut at the end), `×n` in `muted` with ` · k missing` in `risk` (never for a basic card), the price ("No price" when
+/// none) and the count control. A press selects the card, `deck-cell-<cardKey>-<section>` with the gallery cell's label; a card
+/// without a printing (pending, or not in the catalog, D13) has a flat block, its saved name, no price and no "missing", cannot
+/// be selected, and its control works. The caller gives the context menu. `step` gets one step of the control (+1 or −1), which
+/// the caller puts onto the deck's current count (so two fast clicks both count). The Mac's row: `DeckRow`.
 struct DeckListRow: View {
     let line: DeckLine
     let format: DeckFormat
     let canChange: Bool
+    /// The summary's pressed button looks at other cards; the count control stays as it is.
+    var isFaded = false
     @Binding var selected: CardSelection?
     let step: (Int) -> Void
 
-    @State private var hovering = false
-
-    /// The hover background reaches this far past the row's ends.
+    /// The selection's fill reaches this far past the row's ends.
     private static let hoverPadding: CGFloat = 6
 
     private var suffix: String { "\(line.card.cardKey)-\(line.card.section)" }
     private var isSelected: Bool { line.shown != nil && line.selection?.id == selected?.id }
 
-    var body: some View {
-        #if os(iOS)
-        phoneRow
-        #else
-        macRow
-        #endif
-    }
+    var body: some View { phoneRow }
 
-    #if os(macOS)
-    /// The Mac: one line, 44 pt: the part that selects (picture, name, count, price), then the control; hover puts `surface` behind it.
-    private var macRow: some View {
-        HStack(spacing: Theme.deckRowGap) {
-            cell(macTexts)
-            control
-        }
-        .frame(height: Theme.deckRowHeight)
-        .padding(.horizontal, Self.hoverPadding)
-        .background {
-            if isSelected {
-                RoundedRectangle(cornerRadius: Theme.pictureRadius).fill(Theme.selectedRow)
-            } else if hovering, line.shown != nil {
-                RoundedRectangle(cornerRadius: Theme.pictureRadius).fill(Theme.surface)
-            }
-        }
-        .onHover { hovering = $0 }
-        .padding(.horizontal, -Self.hoverPadding)
-    }
-
-    private var macTexts: some View {
-        HStack(spacing: Theme.deckRowGap) {
-            picture
-            name
-            count
-            (price ?? Text(""))
-                .lineLimit(1)
-                .frame(width: Theme.tableNumberWidth, alignment: .trailing)
-        }
-        // The whole row's height: the click area and its accessibility frame are the row's, not the picture's.
-        .frame(maxHeight: .infinity)
-        .contentShape([.interaction, .accessibility], Rectangle())
-    }
-    #else
     /// The iPhone (402 pt): two lines. The picture (40 pt tall) spans both; line 1 the name (one line, cut at the end) and
     /// the price at the right; line 2 the count at the left and the control (44 pt) at the right. The part that
     /// selects covers the row; the control lies on top of it, so a tap on `−` or `+` never selects.
@@ -1030,7 +1068,6 @@ struct DeckListRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape([.interaction, .accessibility], Rectangle())
     }
-    #endif
 
     /// `+` is off at 999 or more (the clamp never lowers a count; `−` always works).
     private var control: some View {
@@ -1044,6 +1081,7 @@ struct DeckListRow: View {
     /// those (no hit testing).
     @ViewBuilder
     private func cell(_ texts: some View) -> some View {
+        let texts = texts.opacity(isFaded ? Theme.fadedOpacity : 1)
         if let selection = line.selection {
             SelectableCell(selection: selection, selected: $selected) { texts }
             .accessibilityLabel(DeckPage.accessibilityText(line))
@@ -1094,6 +1132,7 @@ struct DeckListRow: View {
         }
     }
 }
+#endif
 
 extension DeckLine {
     /// The card as a deck page selects it: on its shown printing; nil without one.
@@ -1105,6 +1144,15 @@ extension DeckLine {
 }
 
 extension AppModel {
+    /// One step of a deck line's count. As on Wanted, it goes onto the deck's current count of the card in that section, so
+    /// two clicks before the next render both count; 0 takes the card out of the section.
+    func stepDeckCard(_ card: DeckCard, by delta: Int, game: String, deck: String) {
+        library.changeDeck(game: game, id: deck) { deck in
+            let now = deck.cards.first { $0.id == card.id }?.count ?? 0
+            return DeckRules.setting(deck, count: now + delta, cardKey: card.cardKey, name: card.name, section: card.section)
+        }
+    }
+
     /// A card's kind for decks (`CardKinds.deckKind`: its first printing with a card type; for Yu-Gi-Oh! the YGOPRODeck
     /// type of this model's index first).
     func deckKind(game: GameDefinition, printings: [ProductRecord]) -> CardKind? {
