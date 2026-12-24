@@ -24,8 +24,9 @@ struct DeckWorkspace<DeckPane: View>: View {
             let deckWidth = isOver ? width : panes == .deck ? width : width - search - DeckLayout.dividerWidth
             HStack(spacing: 0) {
                 if panes != .deck {
-                    DeckSearchPane(deckID: state.deckID, state: state.search, entry: state.entry, selected: $state.selected)
-                    .frame(width: search)
+                    DeckSearchPane(deckID: state.deckID, state: state.search, entry: state.entry, warnings: isOver ? warnings : [],
+                                   selected: $state.selected)
+                        .frame(width: search)
                 }
                 if !isOver, panes != .deck {
                     divider(at: search, in: width)
@@ -33,7 +34,8 @@ struct DeckWorkspace<DeckPane: View>: View {
                 // Under the search it keeps its place, out of sight and reach.
                 VStack(spacing: 0) {
                     DeckTools(state: state, showsField: panes == .deck)
-                    DeckWarnings(warnings: warnings)
+                    // Over a covered deck they stand in the search.
+                    if !isOver { DeckWarnings(warnings: warnings) }
                     deck(DeckLayout.deck(width: deckWidth - 2 * Theme.deckMargin))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -53,7 +55,10 @@ struct DeckWorkspace<DeckPane: View>: View {
                         .frame(width: place.width, height: place.height)
                         .offset(x: place.minX, y: place.minY)
                 }
+                // It stands first in both places; drawn over the page, VoiceOver would read it last.
+                .accessibilitySortPriority(1)
             }
+            .accessibilityElement(children: .contain)
             .coordinateSpace(.named(Self.space))
             .environment(\.typesBesideGallery, typing)
             // Under a card's page there is no card panel, and more room than there will be.

@@ -1,8 +1,9 @@
 #if os(macOS)
 import SwiftUI
 
-/// The line of tools above the deck's cards: the place of "Add a card" while the card search is hidden, how the cards are shown, and "…"
-/// with what a deck's toolbar had. In a narrow page the grey words go first, then Group and Sort move into "…".
+/// The line of tools above the deck's cards: the place of "Add a card" while the card search is hidden, how the cards are
+/// shown, and "…" with what a deck's toolbar had. In a narrow page the grey words go first, then Group and Sort move into
+/// "…".
 struct DeckTools: View {
     let state: DeckScreenState
     /// Else the field stands in the open card search.
@@ -94,6 +95,7 @@ struct DeckTools: View {
 /// "Main Deck: needs 40–60 cards", under the tools: two lines at most, the whole text as its tooltip.
 struct DeckWarnings: View {
     let warnings: [String]
+    var margin = Theme.deckMargin
 
     var body: some View {
         if !warnings.isEmpty {
@@ -104,7 +106,7 @@ struct DeckWarnings: View {
                 .lineLimit(2)
                 .help(text)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Theme.deckMargin)
+                .padding(.horizontal, margin)
                 .padding(.top, 8)
                 .accessibilityIdentifier("deck-summary-warning")
         }

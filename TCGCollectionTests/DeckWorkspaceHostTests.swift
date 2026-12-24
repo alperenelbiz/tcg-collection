@@ -543,6 +543,55 @@ import Testing
         #expect(page.state.focus == .missing)
     }
 
+    /// The deck of one kind of card is too small: said over the deck and in the search that covers it, once.
+    @Test func theRuleWarningsStayInSightOverACoveredDeck() async throws {
+        let page = try await opened(panel: true)
+        defer { page.host.window.close() }
+        let host = page.host, warning = "deck-summary-warning"
+        host.window.setFrame(CGRect(x: -3000, y: -3000, width: 860, height: 450), display: true)
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(host.identifiers().filter { $0 == warning }.count == 1)
+        page.model.deckSearch.show()
+        try await Task.sleep(for: .milliseconds(700))
+        try #require(page.model.deckSearch.isOver)
+        host.look("covered-warning")
+        let shown = host.identifiers()
+        #expect(shown.filter { $0 == warning }.count == 1, "\(shown)")
+        let place = try #require(shown.firstIndex(of: warning)), filter = try #require(shown.firstIndex(of: "filter-set"))
+        #expect(place > filter, "\(shown)")
+        page.model.deckSearch.hide()
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(host.identifiers().filter { $0 == warning }.count == 1)
+    }
+
+    /// Held down, Escape clears the text and stops there: the field keeps the keys.
+    @Test func aHeldEscapeOnlyClearsTheText() async throws {
+        let page = try await page()
+        defer { page.host.window.close() }
+        await type("dock", page.host)
+        await page.host.tap("\u{1B}", code: 53)
+        for _ in 0..<3 { await page.host.tap("\u{1B}", code: 53, repeats: true) }
+        #expect(page.state.search.text.isEmpty && page.model.deckSearch.isShown)
+        await type("c", page.host)
+        #expect(page.state.search.text == "c", "the field lost the keys")
+    }
+
+    /// VoiceOver meets the field where it stands: before the tools, and at the head of the open search.
+    @Test func theFieldComesFirstForVoiceOver() async throws {
+        let page = try await opened()
+        defer { page.host.window.close() }
+        func order(_ field: String, _ after: [String]) {
+            let shown = page.host.identifiers()
+            let places = ([field] + after).map { shown.firstIndex(of: $0) }
+            #expect(!places.contains(nil) && places.compactMap { $0 } == places.compactMap { $0 }.sorted(), "\(shown)")
+        }
+        order("deck-add-field", ["deck-tools-view", "deck-heading-main|Units"])
+        page.model.deckSearch.show()
+        #expect(await soon { page.state.search.cards?.isEmpty == false })
+        try await Task.sleep(for: .milliseconds(500))
+        order("deck-search-field", ["deck-search-close", "filter-set", "gallery", "deck-tools-view"])
+    }
+
     /// Every deck opens without the search and with an empty field, also the one whose search was left open.
     @Test func aDeckOpensWithoutTheSearch() async throws {
         let model = try await model("riftbound", category: 89, screen: "deck:d", user: Self.deck.replacingOccurrences(of: "]}]}", with: """
@@ -613,14 +662,15 @@ import Testing
         #expect(await soon { entry.ready == nil })
     }
 
-    /// An Enter whose card is not found after the search was closed: named at its next opening, and it opens nothing.
+    /// An Enter whose card is not found after the search was closed: the status line says it, and it opens nothing.
     @Test func anEnterThatFindsNothingDoesNotOpenAClosedSearch() async throws {
         let page = try await page()
         defer { page.host.window.close() }
         page.state.search.text = "zzz"
         page.state.entry.enter(page.state.search, deck: "d", model: page.model) { _ in }
         page.model.deckSearch.hide()
-        #expect(await soon { page.state.entry.missed == ["zzz"] })
+        #expect(await soon { page.model.statusNotice == "Not added: \"zzz\"." })
+        #expect(page.state.entry.missed.isEmpty)
         try await Task.sleep(for: .milliseconds(300))
         #expect(page.state.search.text.isEmpty && !page.model.deckSearch.isShown)
     }
@@ -757,15 +807,14 @@ import Testing
             profile.player = false
             model.library.setProfile(profile, game: "riftbound")
         }
-        #expect(await soon { state.entry.missed == ["dock"] })
+        #expect(await soon { model.statusNotice == "Not added: \"dock\"." })
         try await Task.sleep(for: .milliseconds(300))
-        #expect(state.entry.missed == ["dock"])
+        #expect(model.statusNotice == "Not added: \"dock\".")
         #expect(!cards(model).contains { $0.hasPrefix(Self.dockside) })
         // Now an Enter does nothing, and the text stays in the field.
         state.search.text = "dock"
         state.entry.enter(state.search, deck: "d", model: model) { _ in }
         #expect(state.search.text == "dock")
-        #expect(state.entry.note == "Not added: \"dock\".")
     }
 
     /// The menu bar's Deck menu is off under a sheet or a dialog.
@@ -839,6 +888,22 @@ extension Host {
             return (value("accessibilityChildren", of: element) as? [NSObject] ?? []).lazy.compactMap(find).first
         }
         return find(window)
+    }
+
+    /// Every identifier, in VoiceOver's order.
+    func identifiers() -> [String] {
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+        func value(_ name: String, of element: NSObject) -> Any? {
+            element.responds(to: Selector(name)) ? element.value(forKey: name) : nil
+        }
+        func all(_ element: NSObject) -> [String] {
+            let children = value("accessibilityChildren", of: element) as? [NSObject] ?? []
+            // `accessibilitySortPriority` orders these alone.
+            let ordered = value("accessibilityChildrenInNavigationOrder", of: element) as? [NSObject] ?? []
+            return [value("accessibilityIdentifier", of: element) as? String].compactMap { $0 }.filter { !$0.isEmpty }
+                + (ordered.count == children.count ? ordered : children).flatMap(all)
+        }
+        return all(window)
     }
 
     func pressAccessible(_ identifier: String) -> Bool {

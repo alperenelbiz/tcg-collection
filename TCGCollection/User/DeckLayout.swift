@@ -31,7 +31,7 @@ nonisolated enum DeckLayout {
 
     static func hasRoomForBoth(_ width: CGFloat) -> Bool { width >= searchMinWidth + dividerWidth + deckMinWidth }
 
-    /// `open`: the search is wanted beside the deck (a preference). `over`: it was opened where there was no room for that.
+    /// `open`: the search is wanted beside the deck. `over`: it was opened where there was no room for that.
     /// `searchWidth`: where the divider was left; nil when it was never moved.
     static func panes(width: CGFloat, open: Bool, over: Bool, searchWidth: CGFloat?) -> Panes {
         guard hasRoomForBoth(width) else { return over ? .search : .deck }
