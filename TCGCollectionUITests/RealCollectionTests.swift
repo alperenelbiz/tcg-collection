@@ -1236,14 +1236,15 @@ final class RealCollectionTests: UITestCase {
         return found
     }
 
-    /// A set cell's control, scrolled whole into the window and at rest.
+    /// A set cell's control, scrolled whole into the window, at rest and with the pointer on it, which shows it.
     private func revealSetControl(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
         let target = element(app, identifier), page = element(app, "set-screen"), window = app.windows.firstMatch
         XCTAssertTrue(target.waitForExistence(timeout: 10), "no \(identifier)")
         for _ in 0..<15 where !window.frame.insetBy(dx: 0, dy: 8).contains(target.frame) {
             page.scroll(byDeltaX: 0, deltaY: -60)
         }
-        return settled(target)
+        settled(target).hover()
+        return target
     }
 
     /// On a set's page: Owned, `name` in the search field, `−` on the cell `suffix` until the file has no row of it.

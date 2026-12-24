@@ -70,7 +70,7 @@ struct SaleListCell: View {
     }
 }
 
-/// F8: a target of a set's page (faded while missing), 8 pt, then its owned count control, which is never faded.
+/// F8: a target of a set's page (faded while missing), with its owned count control under the pointer, which is never faded.
 struct SetTargetCell: View {
     let cell: SetCell
     let count: Int
@@ -85,14 +85,14 @@ struct SetTargetCell: View {
         let content = CellContent(product: product, name: product.name,
                                   left: SetMaths.leftText(count: count, finish: cell.finish), price: price, isCount: count > 0)
         let selection = cell.selection, isSelected = selection.id == selected?.id
-        VStack(alignment: .leading, spacing: 8) {
+        PointerControl(canChange: canChange) {
             SelectableCell(selection: selection, selected: $selected) {
                 CardCell(content: content, faded: SetPage.isFaded(count: count), selected: isSelected)
             }
             .accessibilityLabel(SetPage.label(name: product.name, count: count, finish: cell.finish, price: price))
             .accessibilityIdentifier("set-cell-\(suffix)")
+        } control: {
             CountControl(count: count, label: "\(product.name), \(cell.finish)", prefix: "set-cell", key: suffix) { step($0 - count) }
-                .disabled(!canChange)
         }
     }
 }

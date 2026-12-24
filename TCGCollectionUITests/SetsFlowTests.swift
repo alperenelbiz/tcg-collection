@@ -81,7 +81,7 @@ final class SetsFlowTests: UITestCase {
         return app.windows.firstMatch.frame.contains(missing.frame) && missing.frame.width > 0
     }
 
-    /// A set cell's control, scrolled whole into the 450 pt window and at rest, so a click lands on it.
+    /// A set cell's control, scrolled whole into the 450 pt window at rest and with the pointer on it, which shows it.
     private func revealControl(_ app: XCUIApplication, _ identifier: String, file: StaticString = #filePath,
                                line: UInt = #line) -> XCUIElement {
         // The page's container: XCUITest does not find the scroll view itself.
@@ -95,6 +95,7 @@ final class SetsFlowTests: UITestCase {
             defer { last = target.frame }
             return target.frame == last
         }, "\(identifier) keeps moving", file: file, line: line)
+        target.hover()
         XCTAssertTrue(window.frame.contains(target.frame) && target.isHittable, "\(identifier) is not in the window",
                       file: file, line: line)
         return target

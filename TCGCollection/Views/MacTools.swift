@@ -160,21 +160,24 @@ private struct ListTools<Menus: View, More: View>: ViewModifier {
                 .accessibilityHidden(true)
             Spacer(minLength: 0)
             menus(room)
-            HStack(spacing: 6) {
-                if hasMore || room == .least {
-                    Menu { more(room) } label: { ToolSymbol(name: "ellipsis") }
-                        .toolMenu()
-                        .help("More")
-                        .accessibilityLabel("More")
-                        .accessibilityIdentifier(moreID)
-                }
-                // The open panel has its own X.
-                if hasPanel, !model.inspectorOpen {
-                    Button { model.inspectorOpen = true } label: { ToolSymbol(name: "sidebar.trailing") }
-                        .buttonStyle(.plain)
-                        .help("Show the Card Panel")
-                        .accessibilityLabel("Card Panel")
-                        .accessibilityIdentifier("inspector-toggle")
+            // Without a button the last menu stands at the page's margin.
+            if hasMore || room == .least || (hasPanel && !model.inspectorOpen) {
+                HStack(spacing: 6) {
+                    if hasMore || room == .least {
+                        Menu { more(room) } label: { ToolSymbol(name: "ellipsis") }
+                            .toolMenu()
+                            .help("More")
+                            .accessibilityLabel("More")
+                            .accessibilityIdentifier(moreID)
+                    }
+                    // The open panel has its own X.
+                    if hasPanel, !model.inspectorOpen {
+                        Button { model.inspectorOpen = true } label: { ToolSymbol(name: "sidebar.trailing") }
+                            .buttonStyle(.plain)
+                            .help("Show the Card Panel")
+                            .accessibilityLabel("Card Panel")
+                            .accessibilityIdentifier("inspector-toggle")
+                    }
                 }
             }
         }

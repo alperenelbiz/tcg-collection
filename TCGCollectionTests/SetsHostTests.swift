@@ -72,6 +72,7 @@ import Testing
         // The list has no card panel, and nothing for "…" while its menus fit.
         #expect(page.host.accessible("inspector-toggle") == nil)
         #expect(page.host.accessible("sets-more") == nil)
+        #expect(abs(try #require(page.host.frame("sets-sort")).maxX - (size.width - Theme.deckMargin)) < 2, "not at the margin")
         try expectWhole(["sets-date-\(Self.radiance)", "sets-missing-\(Self.radiance)"], in: page, size)
         if size.width > 500 {
             try expectWhole(["sets-date-\(Self.radiance)", "sets-count-\(Self.radiance)", "sets-missing-\(Self.radiance)"], in: page, size)
@@ -85,9 +86,10 @@ import Testing
         page.state.sort = .cost
         try await Task.sleep(for: .milliseconds(400))
         page.host.look("sets-366-cost")
-        #expect(try #require(page.host.frame("sets-field")).width >= 100)
+        // The text's room in the frame of 110 pt and more; "Find a set" takes 60.
+        #expect(try #require(page.host.frame("sets-field")).width >= 80)
         #expect(page.host.window.frame.size == size)
-        #expect(page.host.accessible("sets-more") != nil || page.host.accessible("sets-sort") != nil)
+        try expectWhole(["sets-field", "sets-scope", page.host.accessible("sets-sort") == nil ? "sets-more" : "sets-sort"], in: page, size)
     }
 
     @Test func aRowSaysOwnedAndMissing() async throws {
@@ -183,6 +185,26 @@ import Testing
         page.host.look("set-missing")
         await page.host.click(missing.midX, missing.midY)
         #expect(page.set.filter == .all)
+    }
+
+    /// The stepper of a cell stands over its count and price: a press on it is neither a selection nor half a double-click.
+    @Test func thePlusUnderThePointerOnlyCounts() async throws {
+        let page = try await page(set: true)
+        defer { page.host.window.close() }
+        await page.host.wake()
+        let cell = try #require(page.host.frame("set-cell-721337-Normal"))
+        let plus = try #require(page.host.frame("set-cell-plus-721337-Normal"), "not there for VoiceOver")
+        #expect(plus.maxY <= cell.maxY + Theme.pointerControlReach + 1, "under the cell: \(plus) \(cell)")
+        let foot = CGRect(x: cell.minX + 50, y: cell.maxY - 13, width: 24, height: 12), raised = NSColor(Theme.raised)
+        #expect(page.host.ink(foot, raised, within: 0.03) == nil, "seen without the pointer")
+        await page.host.point(cell.midX, cell.midY)
+        page.host.look("set-pointer")
+        #expect(page.host.ink(foot, raised, within: 0.03) != nil, "not seen under the pointer")
+        await page.host.point(plus.midX, plus.midY)
+        await page.host.click(plus.midX, plus.midY, times: 2)
+        #expect(page.model.library.count(game: "riftbound", key: Self.kaisa) == 2)
+        #expect(page.set.selected == nil && page.state.path.count == 1)
+        #expect(await soon { page.host.text("list-header-facts") == "3 owned" })
     }
 
     @Test func afterTheLastMissingCardThePageSaysSo() async throws {
