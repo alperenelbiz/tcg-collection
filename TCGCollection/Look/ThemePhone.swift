@@ -37,5 +37,15 @@ extension Theme {
     static let deckLabelPadding = EdgeInsets(top: 1.5, leading: 5, bottom: 1.5, trailing: 5)
     static let deckLabelInset: CGFloat = 5
     static let deckLabelFont = Font.caption.weight(.semibold)
+
+    /// A list's header: the two words of the Collection tab, the space between its facts, and between tools that are tight.
+    static let listTitleFont = Font.title2.bold()
+    static let listTitleGap: CGFloat = 18
+    static let factGap: CGFloat = 14
+    static let toolGapNarrow: CGFloat = 12
+    /// The round `+` on a picture as it is drawn (it takes touches as far as `toolHeight`), and the badge with the count.
+    static let pictureAddSize: CGFloat = 30
+    static let pictureBadgeSize: CGFloat = 24
+    static let pictureBadgeRadius: CGFloat = 6
 }
 #endif

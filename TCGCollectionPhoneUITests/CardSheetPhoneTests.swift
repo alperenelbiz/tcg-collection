@@ -180,7 +180,7 @@ final class CardSheetPhoneTests: PhoneUITestCase {
         cancel.tap()
         XCTAssertTrue(waitUntil(timeout: 10) { !cancel.exists })
 
-        app.segmentedControls.firstMatch.buttons["For Sale"].tap()
+        element(app, "collection-switch").buttons["For sale"].tap()
         select(app, "for-sale-cell-721334-Foil", title: "Dockside Lock-Up")
         let sold = app.buttons["for-sale-sold-721334-Foil"].firstMatch
         XCTAssertTrue(waitUntil(timeout: 10) { sold.isHittable }, "Sold lies under the sheet: \(sold.frame)")
@@ -195,9 +195,8 @@ final class CardSheetPhoneTests: PhoneUITestCase {
     func testTheOpenSheetFollowsItsCell() {
         let app = launch(game: "yu-gi-oh", extra: ["-screen", "all-cards"])
         func choose(_ rarity: String) {
-            app.buttons["catalog-more"].firstMatch.tap()
             let menu = app.buttons["filter-rarity"].firstMatch
-            XCTAssertTrue(menu.waitForExistence(timeout: 5), "no Rarity in the menu")
+            XCTAssertTrue(menu.waitForExistence(timeout: 5), "no Rarity in the page")
             menu.tap()
             let choice = app.buttons[rarity].firstMatch
             XCTAssertTrue(choice.waitForExistence(timeout: 5), "no \(rarity)")

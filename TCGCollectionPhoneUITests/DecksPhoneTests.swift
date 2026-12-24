@@ -130,7 +130,7 @@ final class DecksPhoneTests: PhoneUITestCase {
         XCTAssertFalse(app.buttons["deck-cell-plus-\(key)-runes"].exists, "steppers under the cards")
     }
 
-    /// The deck list: the active deck missing 2 copies says `2`; the long name truncates inside the screen; the unreadable
+    /// The deck list: the active deck missing 2 copies says so; the long name truncates inside the screen; the unreadable
     /// line; a row's tap opens its page.
     func testADeckListShowsMissing() throws {
         let app = launch(extra: ["-screen", "decks"],
@@ -138,8 +138,9 @@ final class DecksPhoneTests: PhoneUITestCase {
         XCTAssertTrue(element(app, "decks-screen").waitForExistence(timeout: 20), "no deck list")
         let missing = element(app, "sidebar-deck-missing-rb1")
         XCTAssertTrue(missing.waitForExistence(timeout: 30), "no missing count on Wind")
-        XCTAssertEqual(text(missing), "2")
+        XCTAssertEqual(text(missing), "2 missing")
         XCTAssertFalse(element(app, "sidebar-deck-missing-rb2").exists, "a deck that is not active shows a count")
+        XCTAssertEqual(text(element(app, "sidebar-deck-inactive-rb2")), "not active")
         let long = element(app, "sidebar-deck-rb2")
         XCTAssertTrue(long.exists, "no long deck row")
         assertOnScreen(long)
