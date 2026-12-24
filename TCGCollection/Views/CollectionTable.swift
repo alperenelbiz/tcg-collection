@@ -75,6 +75,7 @@ struct CollectionTable: View {
                   let index = GridMove.index(fromLost: place, count: rows.count, press.key == .downArrow ? .down : .up),
                   let found = listed.selection(of: rows[index], game: state.gameID) else { return .ignored }
             state.selected = found
+            model.inspectorTab = .card
             reader.scrollTo(rows[index].id)
             return .handled
         default:
@@ -98,9 +99,15 @@ struct CollectionTable: View {
             state.picks.isEmpty ? Set([state.selectedKey].compactMap { $0 }) : state.picks.ids
         } set: { new in
             let event = NSApp.currentEvent, modifiers = event?.modifierFlags ?? []
-            // A click gives the table the keys, as it does in the gallery. The table did not always take them itself.
-            if let event, [.leftMouseDown, .leftMouseDragged, .leftMouseUp].contains(event.type) { Task { keys.take() } }
+            // The table also writes here when a row comes or goes (an undo from another view). A click in the table gives it
+            // the keys, as it does in the gallery: it did not always take them itself.
+            let isClick = keys.isClicked(event)
+            if isClick { Task { keys.take() } }
+            let before = (state.selectedKey, state.picks.ids)
             state.tableSelected(new, rows: rows, listed: listed, keepsHidden: modifiers.contains(.command))
+            if isClick || event?.type == .keyDown && keys.hasKeys, before != (state.selectedKey, state.picks.ids) {
+                model.inspectorTab = .card
+            }
         }
     }
 
@@ -141,6 +148,15 @@ struct ColumnOrder: SortComparator {
 /// always: after Back from a card's page it still said true while the window had the keys, and setting it did nothing.
 private final class TableKeys {
     weak var table: NSTableView?
+
+    var hasKeys: Bool { table.map { $0.window?.firstResponder === $0 } ?? false }
+
+    /// The event is a click on the table, not one somewhere else that made it change.
+    func isClicked(_ event: NSEvent?) -> Bool {
+        guard let event, [.leftMouseDown, .leftMouseDragged, .leftMouseUp].contains(event.type),
+              let table, let window = table.window, event.window === window else { return false }
+        return table.visibleRect.contains(table.convert(event.locationInWindow, from: nil))
+    }
 
     func take() {
         guard let table, let window = table.window, window.firstResponder !== table else { return }

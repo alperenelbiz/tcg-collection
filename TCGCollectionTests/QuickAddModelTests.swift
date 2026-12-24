@@ -470,6 +470,36 @@ import Testing
         #expect(!f.quickAdd.canRedo, "a step from before")
     }
 
+    /// A newer catalog's read does not end the older one that another search still waits for.
+    @Test func twoCatalogVersionsAtOnce() async throws {
+        let f = try await Fixture()
+        let search = QuickAddSearch(reader: f.store)
+        try await withThrowingTaskGroup(of: Int.self) { group in
+            for version in 0..<6 { group.addTask { try await search.cards("ang", game: Self.game, version: version).count } }
+            for try await count in group { #expect(count == 3) }
+        }
+        // Quick Add's own waiting Enter.
+        await f.open()
+        f.add("zealot")
+        f.quickAdd.names.warm(game: Self.game, version: 9)
+        _ = try await f.quickAdd.names.cards("ang", game: Self.game, version: 9)
+        await f.quickAdd.waitForAnswer()
+        #expect(f.owned(22) == 1)
+    }
+
+    /// The step of a deck between two adds is named beside "cards added".
+    @Test func anUndoOfSomethingElseIsNamed() async throws {
+        let f = try await Fixture()
+        await f.open()
+        #expect(f.quickAdd.undoTitle == "Undo")
+        f.add("30")
+        #expect(f.quickAdd.undoTitle == "Undo")
+        f.library.setWanted(1, game: Self.game, cardKey: "calm", name: "Calm")
+        #expect(f.quickAdd.undoTitle == "Undo Add Calm to Wanted")
+        f.library.undo(game: Self.game)
+        #expect(f.quickAdd.undoTitle == "Undo")
+    }
+
     // MARK: Large catalogs
 
     /// As many cards and names as Magic has. The bounds are wide: the times are printed.

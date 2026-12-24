@@ -231,6 +231,7 @@ private struct ListKeys<Cell: Identifiable>: ViewModifier {
         guard let index = next, let found = selection(cells[index]) else { return .handled }
         if index != from {
             if extends, let extend { extend(cells[index]) } else { selected = found }
+            model.inspectorTab = .card
         }
         reader.scrollTo(cells[index].id)
         return .handled

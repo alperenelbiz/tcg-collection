@@ -41,7 +41,8 @@ actor QuickAddSearch {
     }
 
     private let reader: CatalogStore
-    /// In a task of its own: a newer text cancels a search, not the read of the names it waits for.
+    /// In a task of its own: a newer text cancels a search, not the read of the names it waits for. Nor does a newer catalog:
+    /// Quick Add and a deck's search share this, and the other one may still wait for the older read.
     private var names: (key: Key, keys: Task<[String], any Error>)?
 
     init(reader: CatalogStore) { self.reader = reader }
@@ -71,7 +72,6 @@ actor QuickAddSearch {
 
     @discardableResult private func read(_ key: Key) -> Task<[String], any Error> {
         if let names, names.key == key { return names.keys }
-        names?.keys.cancel()
         let container = reader.modelContainer
         let task = Task { try await CatalogStore.cardNames(game: key.game, container: container).map(\.cardKey) }
         names = (key, task)
