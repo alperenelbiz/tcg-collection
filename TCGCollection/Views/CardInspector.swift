@@ -13,6 +13,20 @@ extension View {
         modifier(CardSheetLink(selected: selected))
         #endif
     }
+
+    /// A page without an inspector over a list that has one (`AppModel.pagesShown`).
+    func coversInspector() -> some View { modifier(CoversInspector()) }
+}
+
+private struct CoversInspector: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { model.pagesShown.insert(id) }
+            .onDisappear { model.pagesShown.remove(id) }
+    }
 }
 
 #if os(macOS)
@@ -30,6 +44,7 @@ private struct CardInspector: ViewModifier {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+                .buttonSizing(.flexible)
                 .tint(Theme.faint)
                 .padding(.horizontal, Theme.margin)
                 .padding(.vertical, Theme.lineGap * 2)

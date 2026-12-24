@@ -513,8 +513,10 @@ final class AppModel {
     var inspectorTab = InspectorTab.card
     /// Goes up when Quick Add is opened, also when it was open: its field then takes the keys.
     var quickAddAsked = 0
-    /// The inspectors on show, one id each: none on a card's page and on the Sets list.
+    /// The lists with an inspector, one id each: none on the Sets list. A list under a card's page is still one, so the
+    /// pages over them have their own ids (macOS 27: a list does not disappear when a page is pushed).
     @ObservationIgnored var inspectorsShown: Set<UUID> = []
+    @ObservationIgnored var pagesShown: Set<UUID> = []
     /// The iPhone's Quick Add sheet. As the card sheet no part of `showsSheet`: undo works in it.
     var showsQuickAdd = false
     /// From the sheet's appearance until it has gone, as `cardSheetOnScreen`.

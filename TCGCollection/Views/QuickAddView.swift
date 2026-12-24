@@ -5,12 +5,18 @@ import SwiftUI
 /// The Collection's main button.
 struct QuickAddButton: View {
     @Environment(AppModel.self) private var model
+    #if os(macOS)
+    /// In a window without the focus the system takes the accent away: a dark symbol could not be seen.
+    @Environment(\.appearsActive) private var isActive
+    #else
+    private let isActive = true
+    #endif
 
     var body: some View {
         Button { model.openQuickAdd() } label: {
             Label("Quick Add", systemImage: "plus")
                 .fontWeight(.semibold)
-                .foregroundStyle(Theme.ground)
+                .foregroundStyle(isActive ? Theme.ground : Theme.text)
         }
         .buttonStyle(.glassProminent)
         .tint(Theme.accent)
@@ -146,6 +152,7 @@ struct QuickAddFinishPicker: View {
                 picker(finishes).pickerStyle(.menu)
             }
             .labelsHidden()
+            .buttonSizing(.flexible)
             .tint(Theme.faint)
             .accessibilityIdentifier("quick-add-finish")
         }

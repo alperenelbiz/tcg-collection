@@ -23,7 +23,7 @@ extension AppModel {
         #if os(macOS)
         inspectorTab = .quickAdd
         inspectorOpen = true
-        if inspectorsShown.isEmpty { showRoot(of: .collection) }
+        if inspectorsShown.isEmpty || !pagesShown.isEmpty { showRoot(of: .collection) }
         quickAddAsked += 1
         #else
         afterCardSheet { self.showsQuickAdd = true }

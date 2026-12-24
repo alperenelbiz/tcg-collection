@@ -13,6 +13,7 @@ import Testing
 
         init(_ model: AppModel, width: CGFloat = 900, height: CGFloat = 600) {
             self.model = model
+            _ = NSApplication.shared
             let hosting = NSHostingController(rootView: RootView().environment(model).preferredColorScheme(.dark))
             hosting.sceneBridgingOptions = .all
             window = NSWindow(contentViewController: hosting)
@@ -22,13 +23,22 @@ import Testing
             window.makeKey()
         }
 
+        /// Without a running app (`xctest` alone) nobody takes the events from the queue: then this does.
+        private func post(_ event: NSEvent) {
+            NSApp.postEvent(event, atStart: false)
+            guard !NSApp.isRunning else { return }
+            while let next = NSApp.nextEvent(matching: .any, until: nil, inMode: .default, dequeue: true) {
+                if next.windowNumber == window.windowNumber { window.sendEvent(next) } else { NSApp.sendEvent(next) }
+            }
+        }
+
         func key(_ characters: String, code: UInt16, repeats: Bool = false) async {
             for type in [NSEvent.EventType.keyDown, .keyUp] {
                 let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: code >= 123 ? [.numericPad, .function] : [],
                                              timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                              context: nil, characters: characters, charactersIgnoringModifiers: characters,
                                              isARepeat: repeats && type == .keyDown, keyCode: code)!
-                NSApp.postEvent(event, atStart: false)
+                post(event)
                 try? await Task.sleep(for: .milliseconds(20))
             }
         }
@@ -54,7 +64,7 @@ import Testing
                 let event = NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: window.frame.height - y), modifierFlags: [],
                                                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                                context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
-                NSApp.postEvent(event, atStart: false)
+                post(event)
                 try? await Task.sleep(for: .milliseconds(30))
             }
             try? await Task.sleep(for: .milliseconds(400))
@@ -209,10 +219,15 @@ import Testing
         model.screen = .allCards
         try await Task.sleep(for: .milliseconds(700))
         model.pendingCard = CardTarget(gameID: "riftbound", cardKey: "kai sa rebel", startProductID: 721337)
-        #expect(await soon { model.inspectorsShown.isEmpty }, "a page counts as a list")
+        #expect(await soon { !model.pagesShown.isEmpty }, "no page")
         model.openQuickAdd()
         #expect(model.screen == .collection)
         #expect(await soon { host.isTyping })
+        #expect(await soon { model.pagesShown.isEmpty }, "the page is still counted")
+        model.screen = .wanted
+        try await Task.sleep(for: .milliseconds(700))
+        model.openQuickAdd()
+        #expect(model.screen == .wanted)
     }
 }
 #endif
