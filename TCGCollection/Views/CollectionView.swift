@@ -156,8 +156,10 @@ struct CollectionView: View {
                 Button("Quick Add") { model.openQuickAdd() }
                     .accessibilityIdentifier("collection-empty-quick-add")
                 Button("Import CSV…") { model.chooseCSVFile() }
+                    .buttonStyle(.sheet)
                     .accessibilityIdentifier("collection-empty-import")
                 Button("Search a card") { model.showRoot(of: .allCards) }
+                    .buttonStyle(.messageLink)
                     .accessibilityIdentifier("collection-search-catalog")
             }
         case .list:
