@@ -59,7 +59,7 @@ struct UserFolderSheet: View {
                     .foregroundStyle(Theme.text)
                     .accessibilityIdentifier("user-folder-failure")
             }
-            HStack {
+            HStack(spacing: Theme.controlGap) {
                 if !firstRun {
                     Button("Cancel") { model.showsFolderSheet = false }
                         .keyboardShortcut(.cancelAction)
@@ -75,17 +75,18 @@ struct UserFolderSheet: View {
                         .accessibilityIdentifier("user-folder-icloud")
                 }
             }
+            .buttonStyle(.sheet)
             .padding(.top, 20)
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding(24)
+        .padding(Theme.sheetPadding)
         #if os(macOS)
-        .frame(width: 460)
+        .frame(width: Theme.settingsWidth)
         #else
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .presentationDetents([.large])
         #endif
-        .presentationBackground(Theme.ground)
+        .presentationBackground(Theme.surface)
         .interactiveDismissDisabled(firstRun)
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { result in
             switch result {
