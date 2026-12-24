@@ -15,7 +15,7 @@ final class CatalogScreenState {
     /// The card at the top of the gallery.
     var scrolledTo: String?
     var selected: CardSelection?
-    /// A deck's search only: every printing of each card in `cards`, in the catalog's order (newest set first), read in
+    /// A deck's search only: every printing of each card in `cards`, in the catalog's order, read in
     /// one batched call per search; a cell's kind comes from them (`CardKinds.deckKind`), not from its cover alone, which
     /// a filter chose. A card without an entry has no kind yet: its count control is off.
     var deckPrintings: [String: [ProductRecord]] = [:]
@@ -250,10 +250,10 @@ struct CatalogSearchView: View {
         CardSelection(id: card.id, product: card.cover, cardKey: card.id, name: card.name, finish: nil, offersPrintings: true)
     }
 
-    /// A catalog cell: the card's cover printing, how many printings passed the filter, and the cheapest of their prices.
+    /// A catalog cell: the card's cover printing with its price, and how many printings passed the filter.
     private func cellContent(_ card: CardSummary) -> CellContent {
         CellContent(product: card.cover, name: card.name, left: card.printings > 1 ? "\(card.printings) printings" : "",
-                    price: model.prices.cheapest(game: card.cover.gameID, productIDs: card.productIDs))
+                    price: card.price(model.prices))
     }
 
     private var subtitle: String {
@@ -326,7 +326,7 @@ private struct DeckAddCell<Cell: View>: View {
     let gameID: String
     let deckID: String
     let card: CardSummary
-    /// Every printing of the card, newest set first; nil until the search has read them.
+    /// Every printing of the card; nil until the search has read them.
     let printings: [ProductRecord]?
     @ViewBuilder let cell: Cell
     @Environment(AppModel.self) private var model
@@ -388,6 +388,11 @@ private struct DeckSearchField: ViewModifier {
     }
 }
 #endif
+
+extension CardSummary {
+    /// The price beside the card's picture: the cheapest finish of the printing in it, never another printing's.
+    func price(_ prices: PriceTable) -> ShownPrice? { prices.cheapest(game: cover.gameID, productIDs: [cover.productID]) }
+}
 
 /// What a search is run again for.
 nonisolated struct SearchKey: Equatable {

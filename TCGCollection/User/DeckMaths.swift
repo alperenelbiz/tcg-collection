@@ -177,7 +177,7 @@ nonisolated enum DeckMaths {
                         missing: missing, price: price(printings), shownPrice: shown.flatMap { price([$0]) })
     }
 
-    /// A18: the printing a deck cell shows, of the card's `printings` (the catalog's order, newest set first):
+    /// A18: the printing a deck cell shows, of the card's `printings` (the catalog's order, `PlainPrinting`):
     /// 1. the card's stored printing (`DeckCard.productID`), when it is one of them (one that left the catalog falls
     ///    through, and stays in the file);
     /// 2. else the printing owned most (`ownedByPrinting`: copies over its finishes); on a tie the cheaper

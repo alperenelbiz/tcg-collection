@@ -68,6 +68,8 @@ nonisolated struct GameDefinition: Sendable, Identifiable, Hashable {
     var titleStrip: Double?
     /// Deck formats, groups, default sections and card kinds (phase 3A); `DeckFormat.swift`.
     var deck: DeckDefinition = .none
+    /// What tells a special printing of this game from a normal one (`PlainPrinting`).
+    var marks = PrintingMarks()
 
     static func == (a: GameDefinition, b: GameDefinition) -> Bool { a.id == b.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
@@ -131,7 +133,7 @@ nonisolated enum Games {
                            .flatMap { [$0, "Snow-Covered \($0)"] }.map(CardName.searchKey)),
                        basicTypeWords: ["Basic"], altArtBasicsAreNormal: false,
                        typeSuffixes: [], excludedSetPrefixes: ["Art Series:"], playset: 4,
-                       productLines: ["Magic", "Magic: The Gathering"], titleStrip: 0.115, deck: GameDecks.magic),
+                       productLines: ["Magic", "Magic: The Gathering"], titleStrip: 0.115, deck: GameDecks.magic, marks: .magic),
         GameDefinition(id: "yu-gi-oh", name: "Yu-Gi-Oh!", categoryID: 2,
                        typeField: "Card Type", textField: "Description", pictures: .ygoprodeck,
                        keptBrackets: ["Skill Card"], wholeNames: [],
@@ -140,7 +142,7 @@ nonisolated enum Games {
                                StatField("ATK", "Attack"), StatField("DEF", "Defense"), StatField("Link", "LinkRating")],
                        basicNames: [], basicTypeWords: [], altArtBasicsAreNormal: false,
                        typeSuffixes: [TypeSuffix(typeWord: "Skill", bracket: "Skill Card")],
-                       excludedSetPrefixes: [], playset: 3, productLines: ["YuGiOh"], deck: GameDecks.yugioh),
+                       excludedSetPrefixes: [], playset: 3, productLines: ["YuGiOh"], deck: GameDecks.yugioh, marks: .yugioh),
         GameDefinition(id: "riftbound", name: "Riftbound", categoryID: 89,
                        typeField: "Card Type", textField: "Description", pictures: .tcgplayer,
                        keptBrackets: [], wholeNames: [],
@@ -153,7 +155,7 @@ nonisolated enum Games {
                        typeSuffixes: [], excludedSetPrefixes: [], playset: 3,
                        productLines: ["Riftbound: League of Legends Trading Card Game",
                                       "Riftbound League of Legends Trading Card Game"],
-                       deck: GameDecks.riftbound),
+                       deck: GameDecks.riftbound, marks: .riftbound),
         GameDefinition(id: "cyberpunk", name: "Cyberpunk TCG", categoryID: 92,
                        typeField: "CardType", textField: "Description", pictures: .tcgplayer,
                        keptBrackets: [], wholeNames: [],
@@ -162,7 +164,7 @@ nonisolated enum Games {
                                StatField("RAM", "RAM"), StatField("Eddies", "Eddies", format: .yesNo)],
                        basicNames: [], basicTypeWords: [], altArtBasicsAreNormal: false,
                        typeSuffixes: [], excludedSetPrefixes: [], playset: 3, productLines: ["Cyberpunk TCG"],
-                       deck: GameDecks.cyberpunk),
+                       deck: GameDecks.cyberpunk, marks: .cyberpunk),
     ]
 
     static func game(_ id: String) -> GameDefinition? { all.first { $0.id == id } }

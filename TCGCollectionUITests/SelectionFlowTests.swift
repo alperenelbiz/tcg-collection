@@ -352,23 +352,22 @@ final class SelectionFlowTests: UITestCase {
                        "VoiceOver reads the menu more than once")
         XCTAssertEqual(menu.label.isEmpty ? menu.title : menu.label, "Printings")
         let facts = element(app, "card-panel-facts")
-        let starlightFirst = text(facts).contains("Starlight")
-        let other = starlightFirst ? "Super Rare" : "Starlight Rare"
-        XCTAssertEqual(ownedCopies(app), starlightFirst ? "3" : "0")
+        XCTAssertTrue(text(facts).contains("Super Rare"), text(facts))
+        XCTAssertEqual(ownedCopies(app), "0")
         reveal(app, "card-panel-printing")
         menu.click()
-        let item = app.menuItems["Beyond the Brave · BETB-EN001 · \(other)"].firstMatch
-        XCTAssertTrue(item.waitForExistence(timeout: 5), "no \(other) in the menu")
+        let item = app.menuItems["Beyond the Brave · BETB-EN001 · Starlight Rare · $3.10"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "no Starlight Rare in the menu")
         item.click()
-        XCTAssertTrue(waitUntil { self.text(facts).contains(other) }, text(facts))
-        XCTAssertTrue(waitUntil { self.ownedCopies(app) == (starlightFirst ? "0" : "3") }, ownedCopies(app))
+        XCTAssertTrue(waitUntil { self.text(facts).contains("Starlight Rare") }, text(facts))
+        XCTAssertTrue(waitUntil { self.ownedCopies(app) == "3" }, ownedCopies(app))
         XCTAssertTrue(cell.isSelected)
         shot("select-14-another-printing")
         reveal(app, "card-panel-page")
         element(app, "card-panel-page").click()
         let line = app.staticTexts["card-facts-line"]
         XCTAssertTrue(line.waitForExistence(timeout: 5))
-        XCTAssertTrue(waitUntil { self.text(line).contains(other) }, text(line))
+        XCTAssertTrue(waitUntil { self.text(line).contains("Starlight Rare") }, text(line))
     }
 
     /// All cards: a filter that shows another printing in the selected cell. The ring, the panel and Return mean that one.

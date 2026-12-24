@@ -7,7 +7,7 @@ import Foundation
 /// - `forDecks`: the copies the active decks miss (`CardNeed.fromDecks`); `total` = `entry.count + forDecks` (A17).
 /// - `pending`: the card's sharing question has no answer (E3); `users`: the active decks that use it (`CardNeed.users`).
 /// - `shown` (A23): the pinned printing when it is in the catalog; else the printing the decks that miss the card chose
-///   (`DeckNeeds.chosenPrinting`), when it is in the catalog; else the card's cheapest printing (the newest one when none
+///   (`DeckNeeds.chosenPrinting`), when it is in the catalog; else the card's cheapest printing (the first one when none
 ///   has a price); else nil (Review Focus 4: the card is not in the catalog, or not yet).
 /// - `price`: the pinned printing's price for the pinned finish, else (that finish has no price) the pinned printing's
 ///   cheapest finish; the decks' printing: its own cheapest finish; else the cheapest over the card's printings
@@ -43,7 +43,7 @@ nonisolated struct WantedCard: Sendable, Identifiable, Equatable {
 
 /// What a join of the Wanted list with the catalog read (`WantedJoin`).
 nonisolated struct WantedRead: Sendable, Equatable {
-    /// Each card key's printings, newest set first; a key the catalog has no product of the game for is not in it.
+    /// Each card key's printings, in the catalog's order; a key the catalog has no product of the game for is not in it.
     var printings: [String: [ProductRecord]]
     /// The card keys the join looked up: the hand-added ones and every card key of the active decks
     /// (`WantedList.joinKeys`).
