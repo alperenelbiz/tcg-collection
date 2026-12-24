@@ -139,8 +139,10 @@ import Testing
         model.textUndo.mainWindowIsKey = true
         model.textUndo.canUndo = true
         #expect(model.undoTarget == .library)
+        #expect(!QuickAddPanel.saysReturnAdds(model.quickAdd), "nothing is typed")
         await host.type("63", enter: false)
         try await Task.sleep(for: .milliseconds(500))
+        #expect(QuickAddPanel.saysReturnAdds(model.quickAdd))
         host.picture("mac-2-added")
         #expect(host.window.frame.width == 900, "the window grew")
     }
@@ -153,7 +155,11 @@ import Testing
         #expect(await soon { host.isTyping })
         model.quickAdd.choose(set: 24815)
         await model.quickAdd.waitForAnswer()
-        await host.type("1")
+        await host.type("1", enter: false)
+        await model.quickAdd.waitForAnswer()
+        #expect(!QuickAddPanel.saysReturnAdds(model.quickAdd), "Enter would only go into the matches")
+        await host.enter()
+        #expect(QuickAddPanel.saysReturnAdds(model.quickAdd))
         #expect(owned(model).isEmpty)
         #expect(model.quickAdd.chosen == 719834 || model.quickAdd.chosen == 719835)
         let first = model.quickAdd.chosen
