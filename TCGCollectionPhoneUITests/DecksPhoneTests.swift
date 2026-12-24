@@ -121,15 +121,9 @@ final class DecksPhoneTests: PhoneUITestCase {
         app.navigationBars.buttons["Deck"].firstMatch.tap()
         XCTAssertTrue(element(app, "deck-cell-\(key)-runes").waitForExistence(timeout: 10), "no cell after back")
         assertSummary(app, "1 card, 55 to go", containing: "Runes 1 of 12")
+        XCTAssertTrue(element(app, "deck-heading-runes").firstMatch.exists, "a deck opens as a list")
+        XCTAssertTrue(text(element(app, "deck-summary-warning").firstMatch).contains("Legend: "))
         shot("decks-01-page")
-        // Phase 6A task 6 (the carried concern): at the end of the page the last cell's control is above the tab bar.
-        let plus = app.buttons["deck-cell-plus-\(key)-runes"].firstMatch
-        XCTAssertTrue(plus.waitForExistence(timeout: 10), "no cell control")
-        for _ in 0..<4 { element(app, "deck-screen").swipeUp(); RunLoop.current.run(until: Date().addingTimeInterval(0.5)) }
-        XCTAssertTrue(waitUntil(timeout: 5) { plus.isHittable }, "the cell's control is not on screen")
-        XCTAssertLessThanOrEqual(plus.frame.maxY, app.tabBars.firstMatch.frame.minY + 0.5,
-                                 "the last cell's control \(plus.frame) is under the tab bar")
-        shot("decks-01b-page-end")
     }
 
     /// The deck list: the active deck missing 2 copies says `2`; the long name truncates inside the screen; the unreadable
@@ -174,7 +168,7 @@ final class DecksPhoneTests: PhoneUITestCase {
         XCTAssertTrue(waitUntil(timeout: 10) { !sheet.exists }, "the paste sheet stayed")
         XCTAssertTrue(element(app, "deck-screen").waitForExistence(timeout: 10), "no deck page")
         XCTAssertTrue(waitUntil(timeout: 10) { self.tab(app, "Decks").isSelected }, "the new deck is not in the Decks tab")
-        XCTAssertTrue(waitUntil(timeout: 20) { self.text(self.element(app, "deck-section-main")) == "Main Deck · 3" })
+        XCTAssertTrue(waitUntil(timeout: 20) { app.buttons["deck-heading-main|Monsters"].firstMatch.exists }, "no heading")
         assertSummary(app, "3 of 40–60, 37 to go", containing: "6 missing")
         XCTAssertTrue(waitUntil(timeout: 10) { self.storedDeckCards(game: "yu-gi-oh").count == 3 },
                       "\(storedDeckCards(game: "yu-gi-oh"))")
@@ -226,15 +220,13 @@ final class DecksPhoneTests: PhoneUITestCase {
         XCTAssertTrue(element(app, firstCell).waitForExistence(timeout: 30), "no \(firstCell)")
     }
 
-    /// The "…" menu's "View" picker → List. Asserts that `deck-view-list` is found inside `deck-more`.
-    private func chooseList(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
-        tapWhenReady(app, "deck-more", file: file, line: line)
-        let list = app.buttons["deck-view-list"].firstMatch
-        XCTAssertTrue(list.waitForExistence(timeout: 5), "no deck-view-list in the … menu", file: file, line: line)
-        XCTAssertTrue(app.buttons["deck-view-gallery"].firstMatch.exists, "no deck-view-gallery in the … menu",
-                      file: file, line: line)
-        list.tap()
-        XCTAssertTrue(waitUntil(timeout: 5) { !list.exists }, "the … menu stayed open", file: file, line: line)
+    /// A press on a tool of the deck page, then on one of its items.
+    private func choose(_ app: XCUIApplication, _ item: String, in tool: String, file: StaticString = #filePath, line: UInt = #line) {
+        tapWhenReady(app, tool, file: file, line: line)
+        let button = app.buttons[item].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "no \(item) in \(tool)", file: file, line: line)
+        button.tap()
+        XCTAssertTrue(waitUntil(timeout: 5) { !button.exists }, "the menu stayed open", file: file, line: line)
     }
 
     /// A80 on the iPhone: "…" → Export…: the deck as text, Copy and Done; Done closes it. Copy is not tapped.
@@ -277,61 +269,131 @@ final class DecksPhoneTests: PhoneUITestCase {
         }, "\(storedDeckCards(game: "riftbound"))")
     }
 
-    /// A57, A58 on the iPhone: "…" → View → List: each card one two-line row with the gallery's label; the row's `+` is a
-    /// 44 pt touch target inside the screen; `+` → the file's count + 1.
-    func testTheDeckListOnTheIPhone() throws {
-        let app = launch(extra: ["-screen", "decks"],
-                         prepare: { root in try self.writeUserFile(Self.listDeck, game: "riftbound", root: root) })
-        let kaisaID = "deck-cell-kai sa rebel-main", docksideID = "deck-cell-dockside lock up-main"
-        openListDeck(app, firstCell: kaisaID)
-        let kaisa = element(app, kaisaID), dockside = element(app, docksideID)
-        // Under the summary and two empty sections the second group is below the screen's edge.
-        element(app, "deck-screen").swipeUp(velocity: .slow)
-        XCTAssertTrue(waitUntil(timeout: 30) { kaisa.label.hasPrefix("Kai'Sa, Rebel, ×2 · 2 missing, ") }, kaisa.label)
-        XCTAssertTrue(waitUntil(timeout: 30) { dockside.label.hasPrefix("Dockside Lock-Up, ×1 · 1 missing, $") }, dockside.label)
-        let kaisaLabel = kaisa.label, docksideLabel = dockside.label
-        let galleryHeight = kaisa.frame.height
-        XCTAssertGreaterThan(galleryHeight, 150, "the first time is not the gallery: \(kaisa.frame)")
+    private static let threeCards = """
+        {"version": 1, "collection": [],
+         "decks": [{"id": "rb1", "name": "Wind", "format": "standard", "active": true,
+                    "cards": [{"cardKey": "kai sa rebel", "name": "Kai'Sa, Rebel", "section": "main", "count": 2},
+                              {"cardKey": "dockside lock up", "name": "Dockside Lock-Up", "section": "main", "count": 1},
+                              {"cardKey": "calm rune", "name": "Calm Rune", "section": "runes", "count": 1}]}]}
+        """
+    private static let kaisa = "deck-cell-kai sa rebel-main", dockside = "deck-cell-dockside lock up-main"
 
-        chooseList(app)
-        XCTAssertTrue(waitUntil(timeout: 10) { kaisa.frame.height < 100 && kaisa.frame.height > 0 },
-                      "Kai'Sa is no list row: \(kaisa.frame)")
-        XCTAssertEqual(kaisa.label, kaisaLabel)
-        XCTAssertEqual(dockside.label, docksideLabel)
-        assertOnScreen(kaisa)
-        assertOnScreen(dockside)
-        let plus = app.buttons["deck-cell-plus-kai sa rebel-main"].firstMatch
-        XCTAssertTrue(plus.exists, "no row control")
-        assertOnScreen(plus)
-        assertOnScreen(app.buttons["deck-cell-minus-kai sa rebel-main"].firstMatch)
-        // Half a point of room: a frame can read 43.99999999999994.
-        XCTAssertGreaterThanOrEqual(plus.frame.height, 43.5, "the row's + is no touch target: \(plus.frame)")
-        // The control is on the row's second line, right of the count; the row's first line is above it.
-        XCTAssertLessThan(kaisa.frame.minY, plus.frame.minY, "the control is not on the second line")
-        shot("decks-list-phone-01")
-
-        plus.tap()
-        XCTAssertTrue(waitUntil(timeout: 10) { self.text(self.element(app, "deck-cell-value-kai sa rebel-main")) == "3" })
-        XCTAssertTrue(waitUntil(timeout: 10) {
-            self.storedDeckCards(game: "riftbound") == ["rb1|kai sa rebel|main|3", "rb1|dockside lock up|main|1"]
-        }, "\(storedDeckCards(game: "riftbound"))")
-        XCTAssertTrue(waitUntil(timeout: 10) { kaisa.label.hasPrefix("Kai'Sa, Rebel, ×3 · 3 missing, ") }, kaisa.label)
-
-        // A row's tap opens the card's sheet, and that the card page.
-        openPage(kaisa)
-        XCTAssertTrue(element(app, "card-page").waitForExistence(timeout: 10), "a list row opens no card page")
+    private func launchThreeCards(extra: [String] = []) -> XCUIApplication {
+        let app = launch(extra: ["-screen", "deck:rb1"] + extra,
+                         prepare: { root in try self.writeUserFile(Self.threeCards, game: "riftbound", root: root) })
+        XCTAssertTrue(app.buttons[Self.kaisa].firstMatch.waitForExistence(timeout: 30), "no rows")
+        return app
     }
 
-    /// Review Focus 3 on the iPhone: a 60-character card name (a card the catalog does not have: its saved name) truncates
-    /// in its row; the rows, the priced row's price and every control stay inside the 402 pt screen, and the long row is
-    /// no wider than the priced one.
+    /// The header's facts; a tap on "3 missing" fades the other cards, a second one ends that, and so does the last missing copy.
+    func testTheHeaderFadesTheCardsThatAreThere() throws {
+        let app = launchThreeCards()
+        XCTAssertEqual(text(app.staticTexts["deck-header-name"].firstMatch), "Wind")
+        assertSummary(app, "4 cards, ", containing: "3 missing")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'deck-focus-'")).count, 0, "buttons per type")
+        XCTAssertFalse(app.searchFields.firstMatch.exists, "Find in deck")
+        let missing = app.buttons["deck-header-missing"].firstMatch
+        XCTAssertTrue(waitUntil(timeout: 20) { missing.exists && missing.label.hasPrefix("3 missing") })
+        XCTAssertGreaterThanOrEqual(missing.frame.height, 43.5, "no touch target: \(missing.frame)")
+        assertOnScreen(missing)
+        shot("deck-page-01")
+        missing.tap()
+        XCTAssertTrue(waitUntil(timeout: 5) { missing.isSelected })
+        shot("deck-page-02-missing")
+        missing.tap()
+        XCTAssertTrue(waitUntil(timeout: 5) { !missing.isSelected })
+        missing.tap()
+        for (row, copies) in [(Self.kaisa, 2), (Self.dockside, 1)] {
+            for _ in 0..<copies { chooseInMenu(app, of: row, "Remove one copy") }
+        }
+        XCTAssertTrue(waitUntil(timeout: 10) { !missing.exists }, "nothing is missing any more")
+        tapWhenReady(app, "deck-undo")
+        XCTAssertTrue(waitUntil(timeout: 10) { missing.exists && !missing.isSelected }, "the page stayed faded")
+    }
+
+    private func chooseInMenu(_ app: XCUIApplication, of row: String, _ title: String, file: StaticString = #filePath, line: UInt = #line) {
+        let cell = app.buttons[row].firstMatch
+        XCTAssertTrue(waitUntil(timeout: 10) { cell.isHittable }, "\(row) is out of reach", file: file, line: line)
+        cell.press(forDuration: 1.2)
+        let item = app.buttons[title].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "no \(title) in the menu", file: file, line: line)
+        item.tap()
+        XCTAssertTrue(waitUntil(timeout: 5) { !item.exists }, "the menu stayed", file: file, line: line)
+    }
+
+    /// Headings fold and open; a card added under a folded one opens it. Group None lists the sections, Sort Price the dearest
+    /// first; both hold after a relaunch.
+    func testHeadingsFoldAndTheToolsArrangeTheCards() throws {
+        let app = launchThreeCards()
+        let units = app.buttons["deck-heading-main|Units"].firstMatch, row = app.buttons[Self.kaisa].firstMatch
+        XCTAssertTrue(units.label.hasPrefix("Units, 2 cards"), units.label)
+        XCTAssertGreaterThanOrEqual(units.frame.height, 43.5, "no touch target")
+        XCTAssertGreaterThanOrEqual(row.frame.height, 43.5, "no touch target")
+        units.tap()
+        XCTAssertTrue(waitUntil(timeout: 5) { !row.exists }, "the heading did not fold")
+        XCTAssertEqual(units.value as? String, "folded")
+        units.tap()
+        XCTAssertTrue(waitUntil(timeout: 5) { row.exists }, "the heading did not open")
+        chooseInMenu(app, of: Self.kaisa, "Add one copy")
+        XCTAssertTrue(waitUntil(timeout: 10) { row.label.hasPrefix("Kai'Sa, Rebel, ×3 · 3 missing") }, row.label)
+        units.tap()
+        XCTAssertTrue(waitUntil(timeout: 5) { !row.exists })
+        app.buttons["deck-undo"].firstMatch.tap()
+        XCTAssertFalse(row.waitForExistence(timeout: 1), "a copy less opened the heading")
+
+        choose(app, "deck-group-none", in: "deck-tools-group")
+        let main = app.buttons["deck-heading-main"].firstMatch
+        XCTAssertTrue(waitUntil(timeout: 5) { main.exists && !units.exists }, "Group None lists no sections")
+        let dockside = app.buttons[Self.dockside].firstMatch
+        choose(app, "deck-sort-price", in: "deck-tools-sort")
+        XCTAssertEqual(app.buttons["deck-tools-sort"].firstMatch.value as? String, "Price")
+        let price = { (label: String) in Double(label.split(separator: "$").dropFirst().first?.prefix { $0.isNumber || $0 == "." } ?? "") ?? -1 }
+        XCTAssertTrue(waitUntil(timeout: 5) {
+            (price(row.label) >= price(dockside.label)) == (row.frame.minY < dockside.frame.minY)
+        }, "\(row.label) \(dockside.label)")
+        shot("deck-page-03-sections-by-price")
+
+        // The same root again.
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(main.waitForExistence(timeout: 30), "Group was forgotten")
+        XCTAssertEqual(app.buttons["deck-tools-group"].firstMatch.value as? String, "None")
+        XCTAssertEqual(app.buttons["deck-tools-sort"].firstMatch.value as? String, "Price")
+        XCTAssertEqual(app.buttons["deck-tools-view"].firstMatch.value as? String, "List")
+    }
+
+    /// The header scrolls away and the bar takes the deck's name; the gallery is one tool away.
+    func testTheBarTakesTheNameAndTheGalleryIsATool() throws {
+        let app = launchThreeCards(extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        let bar = app.staticTexts["deck-bar-name"].firstMatch
+        XCTAssertFalse(bar.exists, "the name stands twice")
+        shot("deck-page-04-largest")
+        for control in ["deck-add-cards", "deck-tools-view", "deck-tools-group", "deck-tools-sort"] {
+            assertOnScreen(app.buttons[control].firstMatch)
+        }
+        let row = app.buttons[Self.kaisa].firstMatch
+        XCTAssertLessThanOrEqual(row.frame.maxX, screen.maxX, "\(row.frame)")
+        element(app, "deck-screen").swipeUp()
+        XCTAssertTrue(waitUntil(timeout: 5) { bar.exists }, "no name in the bar")
+        XCTAssertEqual(text(bar), "Wind")
+        shot("deck-page-05-largest-scrolled")
+        element(app, "deck-screen").swipeDown()
+        element(app, "deck-screen").swipeDown()
+        XCTAssertTrue(waitUntil(timeout: 5) { !bar.exists }, "the name stayed in the bar")
+        choose(app, "deck-view-gallery", in: "deck-tools-view")
+        XCTAssertTrue(element(app, "deck-section-main").firstMatch.waitForExistence(timeout: 5), "no gallery")
+        shot("deck-page-06-gallery")
+    }
+
+    /// Review Focus 3 on the iPhone: a 60-character card name (a card the catalog does not have) is cut in a row as high as the
+    /// others. A long name of a card with a price keeps "missing" and the price.
     func testALongNameInThePhoneDeckList() throws {
         let long = "Vanished Cards of the Extraordinarily Long Riftbound Archive"
         XCTAssertEqual(long.count, 60)
         let app = launch(extra: ["-screen", "decks"], prepare: { root in
             try self.writeUserFile("""
                 {"version": 1, "collection": [],
-                 "decks": [{"id": "rb1", "name": "Long", "format": "standard", "active": false,
+                 "decks": [{"id": "rb1", "name": "\(long)", "format": "standard", "active": false,
                             "cards": [{"cardKey": "dockside lock up", "name": "Dockside Lock-Up", "section": "main", "count": 1},
                                       {"cardKey": "vanished long", "name": "\(long)", "section": "main", "count": 1}]}]}
                 """, game: "riftbound", root: root)
@@ -339,16 +401,12 @@ final class DecksPhoneTests: PhoneUITestCase {
         let priced = element(app, "deck-cell-dockside lock up-main"), row = element(app, "deck-cell-vanished long-main")
         openListDeck(app, firstCell: "deck-cell-dockside lock up-main")
         XCTAssertTrue(waitUntil(timeout: 30) { priced.label.hasPrefix("Dockside Lock-Up, ×1 · 1 missing, $") }, priced.label)
-        chooseList(app)
-        XCTAssertTrue(waitUntil(timeout: 10) { row.frame.height < 100 && row.frame.height > 0 }, "no list row: \(row.frame)")
         XCTAssertTrue(waitUntil(timeout: 10) { row.label == "\(long), ×1, no price" }, row.label)
         for element in [priced, row] { assertOnScreen(element) }
-        for key in ["dockside lock up-main", "vanished long-main"] {
-            assertOnScreen(app.buttons["deck-cell-plus-\(key)"].firstMatch)
-            assertOnScreen(app.buttons["deck-cell-minus-\(key)"].firstMatch)
-        }
         XCTAssertEqual(row.frame.maxX, priced.frame.maxX, accuracy: 1, "the long name widens its row")
         XCTAssertEqual(row.frame.height, priced.frame.height, accuracy: 1, "the long name wraps")
+        XCTAssertLessThan(element(app, "deck-header-name").firstMatch.frame.height, 80, "more than two lines")
+        assertOnScreen(app.buttons["deck-header-missing"].firstMatch)
         shot("decks-list-phone-02-long-name")
     }
 }

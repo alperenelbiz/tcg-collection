@@ -33,10 +33,8 @@ final class DeckPanelPhoneTests: PhoneUITestCase {
     private func openSearch(_ app: XCUIApplication) {
         let add = app.buttons["deck-add-cards"].firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 30), "no Add cards")
-        XCTAssertEqual(add.label, "Add cards")
-        XCTAssertGreaterThanOrEqual(add.frame.height, 43.5, "Add cards is no touch target")
-        // At the largest text it is under the summary, behind the tab bar.
-        for _ in 0..<3 where add.frame.maxY > app.tabBars.firstMatch.frame.minY { element(app, "deck-screen").swipeUp(velocity: .slow) }
+        XCTAssertEqual(add.label, "Add a card")
+        XCTAssertGreaterThanOrEqual(add.frame.height, 43.5, "Add a card is no touch target")
         tapWhenReady(app, "deck-add-cards")
         XCTAssertTrue(element(app, "deck-add-screen").waitForExistence(timeout: 10), "no deck search")
         XCTAssertTrue(app.buttons["card-cell-calm rune"].firstMatch.waitForExistence(timeout: 30), "no cells")
@@ -160,39 +158,25 @@ final class DeckPanelPhoneTests: PhoneUITestCase {
         assertPanel(app, "4 cards, 52 to go")
     }
 
-    /// The deck page: a button of the summary is pressed in and out; "Missing" goes with the last missing copy.
-    func testTheSummaryLooksAtAPartOfTheDeck() {
+    /// A type looked at in the open panel fades nothing on the deck's page, which has no button to end it.
+    func testAPartLookedAtInThePanelStaysThere() {
         let app = launchDeck()
-        let units = app.buttons["deck-focus-type-Units"].firstMatch, missing = app.buttons["deck-focus-missing"].firstMatch
-        XCTAssertTrue(units.waitForExistence(timeout: 30), "no type button")
-        XCTAssertTrue(waitUntil(timeout: 20) { missing.exists && missing.label.hasPrefix("2 missing") })
-        let summary = element(app, "deck-summary").firstMatch
-        XCTAssertTrue(summary.label.hasPrefix("3 cards, 53 to go, Legend 0 of 1"), summary.label)
-        XCTAssertGreaterThanOrEqual(units.frame.height, 43.5, "no touch target")
-        shot("deck-summary-01")
+        openSearch(app)
+        top(app).tap()
+        let units = app.buttons["deck-focus-type-Units"].firstMatch
+        XCTAssertTrue(units.waitForExistence(timeout: 10), "no type button")
+        XCTAssertTrue(waitUntil(timeout: 5) { units.isHittable })
         units.tap()
         XCTAssertTrue(waitUntil(timeout: 5) { units.isSelected })
         shot("deck-summary-02-units")
-        missing.tap()
-        XCTAssertTrue(waitUntil(timeout: 5) { missing.isSelected && !units.isSelected })
-        missing.tap()
-        XCTAssertTrue(waitUntil(timeout: 5) { !missing.isSelected })
-        missing.tap()
-        let minus = app.buttons["deck-cell-minus-kai sa rebel-main"].firstMatch
-        // 70 pt over the tab bar: from a second after the first tap the message there takes the second one.
-        for _ in 0..<4 where !minus.isHittable || minus.frame.maxY > app.tabBars.firstMatch.frame.minY - 70 {
-            element(app, "deck-screen").swipeUp(velocity: .slow)
-        }
-        for _ in 0..<2 { tapWhenReady(app, "deck-cell-minus-kai sa rebel-main") }
-        XCTAssertTrue(waitUntil(timeout: 10) { !missing.exists }, "nothing is missing any more")
-        shot("deck-summary-03-focus-ended")
-        tapWhenReady(app, "deck-undo")
-        XCTAssertTrue(units.waitForExistence(timeout: 10), "Undo on the deck page")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["deck-header-missing"].firstMatch.waitForExistence(timeout: 10), "no deck page")
+        shot("deck-summary-03-page")
     }
 
     func testTheLargestText() {
         let app = launchDeck(extra: Self.largest)
-        XCTAssertTrue(app.buttons["deck-focus-type-Units"].firstMatch.waitForExistence(timeout: 30))
+        XCTAssertTrue(app.buttons["deck-header-missing"].firstMatch.waitForExistence(timeout: 30))
         shot("deck-largest-01-page")
         openSearch(app)
         shot("deck-largest-02-search")
@@ -212,7 +196,7 @@ final class DeckPanelPhoneTests: PhoneUITestCase {
 
     func testTheSmallestText() {
         let app = launchDeck(extra: Self.smallest)
-        XCTAssertTrue(app.buttons["deck-focus-type-Units"].firstMatch.waitForExistence(timeout: 30))
+        XCTAssertTrue(app.buttons["deck-header-missing"].firstMatch.waitForExistence(timeout: 30))
         shot("deck-smallest-01-page")
         openSearch(app)
         shot("deck-smallest-02-search")
