@@ -424,7 +424,8 @@ final class CardSheetPhoneTests: PhoneUITestCase {
 
     func testTheSheetAtTheLargestTextSize() {
         let app = launchLists(extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
-        select(app, Self.foil, title: "Dockside Lock-Up")
+        // The first cell: the others are under the edge at this size.
+        select(app, "collection-cell-722282-Foil", title: "Calm Rune (R02a)")
         shot("card-sheet-08-largest-text")
         for control in ["card-panel-close", "count-plus-Normal", "count-plus-Foil", "sale-plus-Normal", "sale-plus-Foil", "wanted-plus",
                         "card-add-to-deck", "card-panel-page"] {
