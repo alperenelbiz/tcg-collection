@@ -110,6 +110,7 @@ private struct DeckNameSheet<Extra: View>: View {
     let cancelled: () -> Void
     /// The sheet confirmed once (final fix A2): a double click on the default button, or Return and a click, confirms once.
     @State private var done = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// `confirmed`, at most once per sheet.
     private func confirmOnce() {
@@ -120,16 +121,36 @@ private struct DeckNameSheet<Extra: View>: View {
 
     var body: some View {
         let isNew = identifier == "new-deck"
+        #if os(iOS)
+        // A small sheet, its content from the top; large text needs the whole screen, and scrolls.
+        ScrollView { content(isNew: isNew) }
+            .scrollBounceBehavior(.basedOnSize)
+            .presentationDetents([typeSize.isAccessibilitySize ? .large : .medium])
+            // Not the accent: Cancel and "Paste a deck…" in `text`.
+            .tint(Theme.text)
+            .presentationBackground(Theme.surface)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier(isNew ? "new-deck-sheet" : "deck-rename-sheet")
+        #else
+        content(isNew: isNew)
+            .frame(width: 380)
+            .presentationBackground(Theme.surface)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier(isNew ? "new-deck-sheet" : "deck-rename-sheet")
+        #endif
+    }
+
+    private func content(isNew: Bool) -> some View {
         VStack(alignment: .leading, spacing: Theme.sheetSpacing) {
             Text(title)
-                .font(Theme.sheetTitleFont)
+                .font(Theme.panelTitleFont)
                 .foregroundStyle(Theme.text)
             TextField("Name", text: $name)
                 .plainField()
                 .accessibilityIdentifier(isNew ? "new-deck-name" : "deck-rename-field")
             extra
-            HStack(spacing: Theme.controlGap) {
-                Spacer()
+            SheetButtons {
+                SheetSpacer()
                 Button("Cancel", action: cancelled)
                     .keyboardShortcut(.cancelAction)
                     .buttonStyle(.sheet)
@@ -144,18 +165,6 @@ private struct DeckNameSheet<Extra: View>: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(Theme.sheetPadding)
-        #if os(macOS)
-        .frame(width: 380)
-        #else
-        // A small sheet on the iPhone, its content from the top.
-        .frame(maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.medium])
-        // Not the accent: Cancel and "Paste a deck…" in `text`.
-        .tint(Theme.text)
-        #endif
-        .presentationBackground(Theme.surface)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(isNew ? "new-deck-sheet" : "deck-rename-sheet")
     }
 }
 

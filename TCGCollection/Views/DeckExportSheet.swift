@@ -24,12 +24,12 @@ struct DeckExportSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.sheetSpacing) {
             Text("Export \(deckName)")
-                .font(Theme.sheetTitleFont)
+                .font(Theme.panelTitleFont)
                 .foregroundStyle(Theme.text)
                 .accessibilityIdentifier("deck-export-title")
             ScrollView {
                 Text(text.isEmpty ? "This deck has no cards." : text)
-                    .font(Theme.bodyFont)
+                    .font(Theme.panelFont)
                     .foregroundStyle(text.isEmpty ? Theme.muted : Theme.text)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -40,12 +40,12 @@ struct DeckExportSheet: View {
             #if os(macOS)
             .frame(minHeight: 240, maxHeight: 420)
             #endif
-            HStack {
+            SheetButtons {
                 Button(copy.copied ? "Copied" : "Copy") { copy.copy(text) }
                     .buttonStyle(.sheet)
                     .disabled(text.isEmpty)
                     .accessibilityIdentifier("deck-export-copy")
-                Spacer()
+                SheetSpacer()
                 Button("Done") { dismiss() }
                     .sheetDefaultButton()
                     .accessibilityIdentifier("deck-export-done")

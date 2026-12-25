@@ -44,6 +44,7 @@ struct RootSheets: ViewModifier {
                                     set: { if !$0 { model.showsFolderSheet = false } }),
                onDismiss: { model.folderSheetClosed() }) {
             UserFolderSheet()
+                .launchPhoneWidth(model)
                 .environment(model)
                 .preferredColorScheme(.dark)
                 .onAppear { model.folderSheetOnScreen = true }
@@ -53,6 +54,7 @@ struct RootSheets: ViewModifier {
         .sheet(isPresented: Binding(get: { model.showsOnboarding }, set: { _ in }),
                onDismiss: { model.onboardingSheetClosed() }) {
             OnboardingSheet()
+                .launchPhoneWidth(model)
                 .environment(model)
                 .preferredColorScheme(.dark)
         }
@@ -71,17 +73,20 @@ struct RootSheets: ViewModifier {
         }) {
             // A5: the sheet's game is the one it was opened for, captured by the host when it opens.
             NewDeckSheetHost(game: model.newDeckGame, card: model.newDeckCard)
+                .launchPhoneWidth(model)
                 .environment(model)
                 .preferredColorScheme(.dark)
         }
         .sheet(item: $model.importing) { importModel in
             ImportSheet(importModel: importModel)
+                .launchPhoneWidth(model)
                 .environment(model)
                 .preferredColorScheme(.dark)
         }
         // "Paste…" of a deck page, and "Paste a deck…" of the New Deck sheet.
         .sheet(item: $model.pasting) { paste in
             PasteDeckSheet(paste: paste)
+                .launchPhoneWidth(model)
                 .environment(model)
                 .preferredColorScheme(.dark)
         }

@@ -199,6 +199,11 @@ struct QuickAddFinishPicker: View {
 struct QuickAddMatches: View {
     let quickAdd: QuickAddModel
 
+    /// Nothing to show: the list under it needs no room above.
+    var isEmpty: Bool {
+        quickAdd.off == nil && !quickAdd.canRetry && message(quickAdd.answer) == nil && quickAdd.answer?.matches.isEmpty != false
+    }
+
     var body: some View {
         let answer = quickAdd.answer
         LazyVStack(alignment: .leading, spacing: Theme.lineGap) {

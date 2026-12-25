@@ -64,7 +64,7 @@ struct PhoneRootView: View {
                     .searchPresentationToolbarBehavior(.avoidHidingContent)
             }
         }
-        .frame(width: model.options.launchPhoneWidth(isDebugBuild: AppModel.isDebugBuild))
+        .launchPhoneWidth(model)
         .onChange(of: model.screen, initial: true) { _, screen in
             last[PhoneTabs.tab(of: screen)] = screen
             model.markDeckScreen()
@@ -97,6 +97,7 @@ struct PhoneRootView: View {
         // (`settingsClosed`).
         .sheet(isPresented: $model.showsSettings, onDismiss: { model.settingsClosed() }) {
             SettingsSheet()
+                .launchPhoneWidth(model)
                 .environment(model)
                 .preferredColorScheme(.dark)
                 .onAppear { model.settingsOnScreen = true }
@@ -305,6 +306,7 @@ struct GameMenu: View {
 /// The status line above the tab bar: one line, only while there is something to say (`PhoneStatus.shows`). Its full
 /// text is always in Settings.
 private struct PhoneStatusLine: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -315,7 +317,7 @@ private struct PhoneStatusLine: View {
                     ProgressView().controlSize(.small)
                 }
                 Text(model.statusLineText)
-                    .lineLimit(1)
+                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                     .truncationMode(.tail)
                     .accessibilityIdentifier("status-inset")
             }

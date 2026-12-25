@@ -110,12 +110,11 @@ struct GameProfilesView: View {
     private func row(_ row: ProfileRow) -> some View {
         VStack(alignment: .leading, spacing: Self.lineGap) {
             #if os(iOS)
-            // Phase 6A: the iPhone's row is two rows of switches: the game; then "Player" and "Collector" side by side.
+            // The game; then "Player" and "Collector", side by side where they fit.
             checkbox(row.name, isOn: row.profile.followed, enabled: row.canFollow, member: .followed, game: row.gameID)
-            HStack(spacing: Theme.columnGap) {
-                checkbox("Player", isOn: row.profile.player, enabled: row.canChooseRoles, member: .player, game: row.gameID)
-                checkbox("Collector", isOn: row.profile.collector, enabled: row.canChooseRoles, member: .collector,
-                         game: row.gameID)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.columnGap) { roles(row) }
+                VStack(spacing: 0) { roles(row) }
             }
             .padding(.leading, Theme.margin)
             #else
@@ -131,13 +130,20 @@ struct GameProfilesView: View {
             #endif
             if let problem = row.problem {
                 Text(problem)
-                    .font(Theme.lineFont)
+                    .font(Theme.panelLineFont)
                     .foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("profile-problem-\(row.gameID)")
             }
         }
     }
+
+    #if os(iOS)
+    @ViewBuilder private func roles(_ row: ProfileRow) -> some View {
+        checkbox("Player", isOn: row.profile.player, enabled: row.canChooseRoles, member: .player, game: row.gameID)
+        checkbox("Collector", isOn: row.profile.collector, enabled: row.canChooseRoles, member: .collector, game: row.gameID)
+    }
+    #endif
 
     private func checkbox(_ title: String, isOn: Bool, enabled: Bool, member: ProfileRows.Member,
                           game: String) -> some View {
@@ -159,9 +165,11 @@ struct GameProfilesView: View {
             // Not the accent: as the import sheet's "Remove".
             .tint(Theme.raised)
             #endif
-            .font(Theme.bodyFont)
+            .font(Theme.panelFont)
             .foregroundStyle(member == .followed ? Theme.text : Theme.body)
+            #if os(macOS)
             .lineLimit(1)
+            #endif
             .disabled(!enabled)
             .accessibilityIdentifier("profile-\(Self.identifier(member))-\(game)")
     }
@@ -188,7 +196,7 @@ struct GamesSettingsPane: View {
         VStack(alignment: .leading, spacing: Theme.ruleSpacing) {
             GameProfilesView(profiles: Self.binding(model: model, rendered: profiles), rows: Self.rows(model))
             Text(ProfileRows.settingsNote(onboarding: onboarding))
-                .font(Theme.lineFont)
+                .font(Theme.panelLineFont)
                 .foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("settings-note")

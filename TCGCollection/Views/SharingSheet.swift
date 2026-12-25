@@ -58,6 +58,7 @@ struct SharingSheet: View {
     @Environment(AppModel.self) private var model
     let gameID: String
     @State private var choices: SharingChoices
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(gameID: String, needs: [CardNeed]) {
         self.gameID = gameID
@@ -66,25 +67,28 @@ struct SharingSheet: View {
 
     var body: some View {
         let canChange = model.library.canChange(game: gameID)
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: Theme.lineGap) {
-                Text("Sharing decisions")
-                    .font(Theme.sheetTitleFont)
-                    .foregroundStyle(Theme.text)
-                    .accessibilityIdentifier("sharing-title")
-                HStack(spacing: Theme.controlGap) {
-                    Button("Share all") { choices.chooseAll(true) }
-                        .accessibilityIdentifier("sharing-share-all")
-                    Button("Buy all") { choices.chooseAll(false) }
-                        .accessibilityIdentifier("sharing-buy-all")
-                }
-                .buttonStyle(.sheet)
-                .padding(.top, Theme.controlGap)
-                .disabled(!canChange || choices.rows.isEmpty)
+        let title = VStack(alignment: .leading, spacing: Theme.lineGap) {
+            Text("Sharing decisions")
+                .font(Theme.panelTitleFont)
+                .foregroundStyle(Theme.text)
+                .accessibilityIdentifier("sharing-title")
+            SheetButtons {
+                Button("Share all") { choices.chooseAll(true) }
+                    .accessibilityIdentifier("sharing-share-all")
+                Button("Buy all") { choices.chooseAll(false) }
+                    .accessibilityIdentifier("sharing-buy-all")
             }
-            .padding([.horizontal, .top], Theme.sheetPadding)
+            .buttonStyle(.sheet)
+            .padding(.top, Theme.controlGap)
+            .disabled(!canChange || choices.rows.isEmpty)
+        }
+        .padding(.top, Theme.sheetPadding)
+        VStack(alignment: .leading, spacing: 0) {
+            // Large text needs the room: the title scrolls with the rows.
+            if !typeSize.isAccessibilitySize { title.padding(.horizontal, Theme.sheetPadding) }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
+                    if typeSize.isAccessibilitySize { title }
                     Theme.ruleStrong
                         .frame(height: 1)
                         .padding(.top, Theme.sheetSpacing)
@@ -94,11 +98,11 @@ struct SharingSheet: View {
                 .padding(.horizontal, Theme.sheetPadding)
                 .padding(.bottom, Theme.ruleSpacing)
             }
-            HStack {
+            SheetButtons {
                 Button("Cancel") { model.showsSharing = false }
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("sharing-cancel")
-                Spacer()
+                SheetSpacer()
                 Button("Done") {
                     // B2: nothing while the game is not followed or its player role is off.
                     if model.decksWritable(game: gameID) { model.library.setShared(choices.answers, game: gameID) }
@@ -123,33 +127,68 @@ struct SharingSheet: View {
         .accessibilityIdentifier("sharing-sheet")
     }
 
+    @ViewBuilder private func choice(_ row: SharingChoices.Row, isStacked: Bool) -> some View {
+        #if os(iOS)
+        // The system's segments keep their small text whatever the text size is.
+        if isStacked {
+            SheetButtons {
+                choiceButton("Share", row, shared: true)
+                    .accessibilityIdentifier("sharing-share-\(row.id)")
+                choiceButton("Buy more", row, shared: false)
+                    .accessibilityIdentifier("sharing-buy-\(row.id)")
+            }
+            .accessibilityElement(children: .contain)
+        } else {
+            picker(row)
+        }
+        #else
+        picker(row)
+        #endif
+    }
+
+    #if os(iOS)
+    private func choiceButton(_ title: String, _ row: SharingChoices.Row, shared: Bool) -> some View {
+        let isChosen = row.choice == shared
+        return Button(title) { choices.choose(cardKey: row.id, shared: shared) }
+            .buttonStyle(FieldButtonStyle.quickAdd(fill: isChosen ? Theme.faint.opacity(0.45) : Theme.raised))
+            .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+    #endif
+
+    private func picker(_ row: SharingChoices.Row) -> some View {
+        Picker("Sharing of \(row.need.name)", selection: Binding(
+            get: { row.choice },
+            set: { if let shared = $0 { choices.choose(cardKey: row.id, shared: shared) } })) {
+            Text("Share").tag(Bool?.some(true))
+            Text("Buy more").tag(Bool?.some(false))
+        }
+        .pickerStyle(.segmented)
+        // Not the accent: the chosen segment is a grey fill, `faint`
+        // (white on it reads at 3:1; on `muted` at 2:1).
+        .tint(Theme.faint)
+        .labelsHidden()
+        .fixedSize()
+    }
+
     /// The card's name and under it its users and owned count; the picker right, keeping its width.
     private func row(_ row: SharingChoices.Row, canChange: Bool) -> some View {
-        HStack(spacing: Theme.columnGap) {
+        let isStacked = typeSize.stacksColumns
+        let layout = isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.controlGap))
+            : AnyLayout(HStackLayout(spacing: Theme.columnGap))
+        return layout {
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.need.name)
-                    .font(Theme.bodyFont)
+                    .font(Theme.panelFont)
                     .foregroundStyle(Theme.text)
-                    .lineLimit(2)
+                    .lineLimit(isStacked ? nil : 2)
                 Text(SharingChoices.rowText(row.need))
-                    .font(Theme.lineFont)
+                    .font(Theme.panelLineFont)
                     .foregroundStyle(Theme.muted)
                     .monospacedDigit()
-                    .lineLimit(2)
+                    .lineLimit(isStacked ? nil : 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Picker("Sharing of \(row.need.name)", selection: Binding(
-                get: { row.choice },
-                set: { if let shared = $0 { choices.choose(cardKey: row.id, shared: shared) } })) {
-                Text("Share").tag(Bool?.some(true))
-                Text("Buy more").tag(Bool?.some(false))
-            }
-            .pickerStyle(.segmented)
-            // Not the accent: the chosen segment is a grey fill, `faint`
-            // (white on it reads at 3:1; on `muted` at 2:1).
-            .tint(Theme.faint)
-            .labelsHidden()
-            .fixedSize()
+            choice(row, isStacked: isStacked)
             .disabled(!canChange)
             .accessibilityIdentifier("sharing-choice-\(row.id)")
         }

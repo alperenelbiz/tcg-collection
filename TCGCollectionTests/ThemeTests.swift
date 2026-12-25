@@ -89,8 +89,8 @@ struct ThemeTests {
     @MainActor @Test func thePhoneSizes() {
         #expect(Theme.margin == 16); #expect(Theme.columnGap == 12); #expect(CountControl.height == 44)
         #expect(Theme.chartHeight == 180); #expect(Theme.controlHeight == 44)
-        #expect(Theme.bodyFont == .system(size: 15)); #expect(Theme.lineFont == .system(size: 13))
-        #expect(Theme.labelFont == .system(size: 12)); #expect(Theme.sectionFont == .system(size: 15, weight: .semibold))
+        #expect(Theme.bodyFont == .subheadline); #expect(Theme.lineFont == .footnote)
+        #expect(Theme.labelFont == .caption); #expect(Theme.sectionFont == .subheadline.weight(.semibold))
     }
     #endif
 

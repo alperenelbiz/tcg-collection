@@ -307,11 +307,11 @@ nonisolated enum Theme {
     // MARK: Type (the system face only; the window title is the system's)
     // The iPhone (phase 6A, "The look on the iPhone") reads at arm's length: `sectionFont`, `bodyFont`, `lineFont` and
     // `labelFont` are larger there (`sectionFont` and `bodyFont` 2 pt, `lineFont` and `labelFont` 1 pt); nothing is under
-    // 12 pt. The other fonts are the same.
+    // 12 pt. There they are text styles, which follow Dynamic Type. The other fonts are the same.
 
     /// A card's name on its page.
     #if os(iOS)
-    static let pageNameFont = pageTitleFont
+    static let pageNameFont = Font.title2.weight(.semibold)
     #else
     static let pageNameFont = deckTitleFont
     #endif
@@ -322,14 +322,14 @@ nonisolated enum Theme {
     static let deckSectionFont = Font.system(size: 15, weight: .semibold)
     #if os(iOS)
     /// A heading over a table's rows; a sheet's button.
-    static let sectionFont = Font.system(size: 15, weight: .semibold)
+    static let sectionFont = Font.subheadline.weight(.semibold)
     /// A card name in the gallery, values, sentences.
-    static let bodyFont = Font.system(size: 15)
+    static let bodyFont = Font.subheadline
     /// The line under a card name; a screen's totals line.
-    static let lineFont = Font.system(size: 13)
+    static let lineFont = Font.footnote
     /// Labels over values, the status line. Nothing is smaller.
-    static let labelFont = Font.system(size: 12)
-    /// The card sheet: the sizes of `sheetTitleFont`, `bodyFont` and `lineFont` as text styles, which follow Dynamic Type.
+    static let labelFont = Font.caption
+    /// The card sheet and the other sheets.
     static let panelTitleFont = Font.headline
     static let panelFont = Font.subheadline
     static let panelLineFont = Font.footnote
@@ -424,7 +424,7 @@ private struct DefaultButton: View {
 
     var body: some View {
         label
-            .font(Theme.sectionFont)
+            .font(Theme.sheetHeadingFont)
             .foregroundStyle(!isEnabled ? Theme.faint : windowIsActive ? Theme.ground : Theme.text)
             .padding(.horizontal, Theme.controlPadding)
             .frame(minHeight: Theme.controlHeight)
@@ -459,7 +459,7 @@ struct EmptyMessage<Actions: View>: View {
     var body: some View {
         VStack(spacing: 12) {
             Text(sentence)
-                .font(Theme.bodyFont)
+                .font(Theme.panelFont)
                 .foregroundStyle(Theme.muted)
                 .accessibilityIdentifier(identifier ?? "", isEnabled: identifier != nil)
             // The style stands around the buttons: one put on a subview does not reach the button in it.

@@ -17,6 +17,7 @@ struct PriceHistoryView: View {
     /// The copies owned of this product per finish.
     let owned: [String: Int]
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AppModel.self) private var model
     /// The finish the user picked; nil until a click (then the first choice of A38 applies).
     @State private var picked: String?
@@ -146,7 +147,8 @@ struct PriceHistoryView: View {
             .font(Theme.bodyFont)
             .foregroundStyle(Theme.text)
             .monospacedDigit()
-            .lineLimit(1)
+            .lineLimit(typeSize.stacksColumns ? nil : 1)
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("price-history-summary")
             // The plot's top label reaches above it.
             .padding(.bottom, Theme.lineGap)
@@ -163,7 +165,7 @@ struct PriceHistoryView: View {
         if button {
             let download = Button(MissingDays.buttonTitle) { model.askBackfill() }
                 .buttonStyle(FieldButtonStyle.cardPage)
-                .fixedSize()
+                .wholeLabel(typeSize)
                 .accessibilityIdentifier("price-history-download")
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
@@ -193,7 +195,8 @@ struct PriceHistoryView: View {
                         .font(Theme.lineFont)
                         .foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.center)
-                        .padding(.horizontal, 16)
+                        .minimumScaleFactor(0.5)
+                        .padding(16)
                 }
             }
             .accessibilityElement(children: .ignore)
@@ -303,6 +306,8 @@ struct PriceHistoryView: View {
     private func axisText(_ label: String) -> some View {
         Text(label)
             .font(Theme.labelFont)
+            // Four dates stand under the plot: larger ones would lie over each other.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .foregroundStyle(Theme.faint)
             .monospacedDigit()
     }

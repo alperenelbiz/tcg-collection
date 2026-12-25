@@ -6,7 +6,14 @@ extension Theme {
     /// A sheet's button and text field: their height, corners and sides.
     #if os(iOS)
     static let controlHeight: CGFloat = 44
+    /// Headings and buttons, a game's name in the import, labels: text styles, as `panelFont`.
+    static let sheetHeadingFont = Font.subheadline.weight(.semibold)
+    static let sheetGroupFont = Font.subheadline.weight(.semibold)
+    static let sheetLabelFont = Font.caption
     #else
+    static let sheetHeadingFont = sectionFont
+    static let sheetGroupFont = deckSectionFont
+    static let sheetLabelFont = labelFont
     static let controlHeight: CGFloat = 28
     #endif
     static let controlRadius: CGFloat = 8
@@ -22,7 +29,7 @@ extension Theme {
 extension ButtonStyle where Self == FieldButtonStyle {
     /// A sheet's button beside its default one.
     static var sheet: FieldButtonStyle {
-        FieldButtonStyle(font: Theme.sectionFont, radius: Theme.controlRadius, padding: Theme.controlPadding, height: Theme.controlHeight)
+        FieldButtonStyle(font: Theme.sheetHeadingFont, radius: Theme.controlRadius, padding: Theme.controlPadding, height: Theme.controlHeight)
     }
 }
 
@@ -46,11 +53,15 @@ private struct PlainField: ViewModifier {
     func body(content: Content) -> some View {
         content
             .textFieldStyle(.plain)
-            .font(Theme.bodyFont)
+            .font(Theme.panelFont)
             .foregroundStyle(Theme.text)
             .focused($focused)
             .padding(.horizontal, Theme.controlPadding)
+            #if os(iOS)
+            .frame(minHeight: Theme.controlHeight)
+            #else
             .frame(height: Theme.controlHeight)
+            #endif
             .modifier(FieldBox(focused: focused) { focused = true })
     }
 }
@@ -66,7 +77,47 @@ private struct EditorBox: ViewModifier {
     }
 }
 
+/// Buttons on a line; on the iPhone, where the text is too large for that, under each other. `SheetSpacer` between them.
+struct SheetButtons<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        #if os(iOS)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Theme.controlGap) { content }
+            VStack(alignment: .leading, spacing: Theme.controlGap) { content }
+        }
+        #else
+        HStack(spacing: Theme.controlGap) { content }
+        #endif
+    }
+}
+
+/// Room between buttons on a line, none between buttons under each other.
+struct SheetSpacer: View {
+    var body: some View { Spacer(minLength: 0).frame(height: 0).layoutPriority(-1) }
+}
+
+extension DynamicTypeSize {
+    /// Text too large for a table's columns on the iPhone: each row's parts stand under each other. The Mac has one size.
+    var stacksColumns: Bool { self > .xLarge }
+}
+
 extension View {
+    /// A button that keeps its label on one line; where the text is too large for that, the label wraps.
+    func wholeLabel(_ typeSize: DynamicTypeSize) -> some View {
+        fixedSize(horizontal: !typeSize.stacksColumns, vertical: true)
+    }
+
+    /// DEBUG, iPhone: a sheet's content as narrow as `-phoneWidth` makes the screens under it.
+    func launchPhoneWidth(_ model: AppModel) -> some View {
+        #if os(iOS)
+        frame(width: model.options.launchPhoneWidth(isDebugBuild: AppModel.isDebugBuild))
+        #else
+        self
+        #endif
+    }
+
     /// A one-line text field of a sheet.
     func plainField() -> some View { modifier(PlainField()) }
 
@@ -89,7 +140,7 @@ extension View {
     /// `isButton`: a press on it does something, so on the iPhone it is a touch target.
     func sheetHeading(isHeader: Bool = true, isButton: Bool = false) -> some View {
         accessibilityAddTraits(isHeader ? .isHeader : [])
-            .font(Theme.sectionFont)
+            .font(Theme.sheetHeadingFont)
             .foregroundStyle(Theme.text)
             .padding(.vertical, Theme.sheetRowPadding)
             .frame(maxWidth: .infinity, minHeight: isButton ? Theme.controlHeight : nil, alignment: .leading)
@@ -109,6 +160,7 @@ extension View {
     /// The buttons under a sheet that scrolls, on a line over its whole width.
     func sheetFooter() -> some View {
         buttonStyle(.sheet)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Theme.sheetPadding)
             .padding(.vertical, Theme.sheetSpacing)
             .background(alignment: .top) { Theme.ruleStrong.frame(height: 1).accessibilityHidden(true) }
