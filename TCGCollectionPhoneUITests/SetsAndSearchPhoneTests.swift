@@ -63,8 +63,8 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
     }
 
     /// Launches Riftbound on the copied fixtures with `rows`.
-    private func launchSets(owning rows: [[String: Any]], originsName: String? = nil) -> XCUIApplication {
-        launch(game: "riftbound", fixtures: { $0.appending(path: "fixtures") }) { root in
+    private func launchSets(owning rows: [[String: Any]], originsName: String? = nil, extra: [String] = []) -> XCUIApplication {
+        launch(game: "riftbound", extra: extra, fixtures: { $0.appending(path: "fixtures") }) { root in
             try self.prepareSets(in: root, originsName: originsName)
             if !rows.isEmpty { try self.writeCollection(rows, game: "riftbound") }
         }
@@ -244,5 +244,21 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
         XCTAssertTrue(screen.contains(count.frame), "the count leaves the screen: \(count.frame)")
         XCTAssertTrue(cost.exists && screen.contains(cost.frame), "the cost leaves the screen: \(cost.frame)")
         shot("sets-04-long-name")
+    }
+
+    /// At the largest text size nothing of a row leaves the screen.
+    func testTheSetsAtTheLargestTextSize() {
+        let app = launchSets(owning: [Self.calmRuneRow],
+                             extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        tab(app, "Sets").tap()
+        XCTAssertTrue(app.buttons["sets-row-\(Self.radiance)"].firstMatch.waitForExistence(timeout: 30), "no Radiance row")
+        let screen = app.windows.firstMatch.frame
+        let count = element(app, "sets-count-\(Self.radiance)"), missing = element(app, "sets-missing-\(Self.radiance)")
+        XCTAssertTrue(waitUntil(timeout: 20) { count.exists && self.text(count) == "1 owned" && missing.exists }, text(count))
+        for part in [count, missing] {
+            XCTAssertTrue(part.frame.minX >= screen.minX + 15 && part.frame.maxX <= screen.maxX - 15, "\(part.frame)")
+        }
+        XCTAssertGreaterThanOrEqual(missing.frame.minY, count.frame.maxY - 1, "owned and missing share a line")
+        shot("sets-06-largest-text")
     }
 }

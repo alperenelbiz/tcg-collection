@@ -353,7 +353,7 @@ struct DeckListView: View {
                 Text(text)
                     .font(Theme.panelLineFont)
                     .foregroundStyle(Theme.muted)
-                    .frame(minHeight: Theme.phoneRowHeight)
+                    .frame(maxWidth: .infinity, minHeight: Theme.phoneRowHeight, alignment: .leading)
                     .accessibilityIdentifier("sidebar-decks-unreadable")
                     .phoneListRow()
             }

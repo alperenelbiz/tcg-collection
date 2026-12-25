@@ -4,7 +4,7 @@ import SwiftUI
 // A list's cells with their controls, on the iPhone. `MacListCells.swift` has the same names and parameters.
 
 /// A wanted card. Its count changes in the card's sheet or by a long press (`−` at 1 takes the hand entry and its pin off the
-/// list; a card the decks miss stays with their part). A pending card (E3, E7) has its two answers under it (`PendingRow`).
+/// list; a card the decks miss stays with their part). A pending card (E3, E7) has its two answers under it (`PendingAnswers`).
 /// The changes are off while the game cannot change.
 struct WantedListCell: View {
     let card: WantedCard
@@ -26,13 +26,46 @@ struct WantedListCell: View {
                         .disabled(!canChange || card.entry.count == 0)
                 }
             if card.pending {
-                PendingRow(gameID: game, cardKey: card.id)
+                PendingAnswers(gameID: game, cardKey: card.id)
                     .disabled(!canChange)
             }
         }
     }
 
     private func step(_ delta: Int) { WantedView.step(by: delta, card: card, game: game, library: model.library) }
+}
+
+/// "Decision pending" and its two answers (E7), one under the other where a third of the screen is too narrow for both.
+private struct PendingAnswers: View {
+    let gameID: String
+    let cardKey: String
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Decision pending")
+                .font(Theme.panelLineFont)
+                .foregroundStyle(Theme.muted)
+                .accessibilityIdentifier("wanted-pending-\(cardKey)")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { answers }
+                VStack(spacing: 6) { answers }
+            }
+        }
+        .lineLimit(1)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    @ViewBuilder private var answers: some View {
+        answer("Share", shared: true, identifier: "wanted-share-\(cardKey)")
+        answer("Buy more", shared: false, identifier: "wanted-buy-\(cardKey)")
+    }
+
+    private func answer(_ title: String, shared: Bool, identifier: String) -> some View {
+        Button(title) { model.library.setShared([cardKey: shared], game: gameID) }
+            .buttonStyle(FieldButtonStyle(font: Theme.panelFont, fills: true))
+            .accessibilityIdentifier(identifier)
+    }
 }
 
 /// A printing for sale, and "Sold" under it. The for-sale count changes in the card's sheet or by a long press (never over the
@@ -67,6 +100,7 @@ struct SaleListCell: View {
             Button("Sold") { model.afterCardSheet { sold() } }
                 .buttonStyle(FieldButtonStyle(font: Theme.panelFont, fills: true))
                 .lineLimit(1)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .disabled(isAsking || !canChange)
                 .accessibilityLabel("Sold \(entry.name), \(entry.row.finish)")
                 .accessibilityIdentifier("for-sale-sold-\(suffix)")
@@ -175,7 +209,7 @@ struct SetListRow: View {
                         .accessibilityIdentifier("sets-date-\(row.id)")
                 }
                 if !isLarge { Spacer(minLength: 0) }
-                counts(facts)
+                counts(facts, isLarge: isLarge)
             }
             .font(Theme.panelLineFont)
             .lineLimit(1)
@@ -183,11 +217,12 @@ struct SetListRow: View {
         .monospacedDigit()
     }
 
-    /// "187 owned · 225 missing", "412 owned · Complete".
-    private func counts(_ facts: [ListFact]) -> some View {
-        HStack(spacing: 0) {
+    /// "187 owned · 225 missing", "412 owned · Complete"; one under the other at the accessibility text sizes.
+    private func counts(_ facts: [ListFact], isLarge: Bool) -> some View {
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 0))
+        return layout {
             ForEach(Array(facts.enumerated()), id: \.offset) { index, fact in
-                if index > 0 { Text(" · ").accessibilityHidden(true) }
+                if index > 0, !isLarge { Text(" · ").accessibilityHidden(true) }
                 Text([fact.number, fact.word].filter { !$0.isEmpty }.joined(separator: " "))
                     .foregroundStyle(row.numbers.isComplete ? Theme.text : Theme.muted)
                     .accessibilityIdentifier("sets-\(index == 0 ? "count" : "missing")-\(row.id)")
