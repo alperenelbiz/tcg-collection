@@ -200,11 +200,11 @@ struct CatalogSearchView: View {
     /// A deck's search: how many are owned in the place of the printings.
     private func deckCell(_ card: CardSummary, deckID: String) -> some View {
         let library = model.library, game = state.gameID
-        let owned = owned.copies(state.deckPrintings, library: library, game: game)[card.id] ?? 0
+        let owned = library.canChange(game: game) ? owned.copies(state.deckPrintings, library: library, game: game)[card.id] ?? 0 : nil
         let copies = library.deck(game: game, id: deckID)?.cards.filter { $0.cardKey == card.id }.reduce(0) { $0 + $1.count } ?? 0
         let price = card.price(model.prices)
         return SelectableCell(selection: selection(of: card), selected: $state.selected) {
-            CardCell(content: CellContent(product: card.cover, name: card.name, left: library.canChange(game: game) ? "own \(owned)" : "",
+            CardCell(content: CellContent(product: card.cover, name: card.name, left: owned.map { "own \($0)" } ?? "",
                                           price: price), selected: card.id == state.selected?.id)
         }
         .accessibilityLabel(DeckPage.searchText(name: card.name, copies: copies, owned: owned, price: price))
@@ -334,9 +334,9 @@ final class OwnedOfResults {
 }
 
 extension DeckPage {
-    /// What VoiceOver reads for a result: "Anger, 1 in the deck, own 2, $0.41".
-    nonisolated static func searchText(name: String, copies: Int, owned: Int, price: ShownPrice?) -> String {
-        [name, copies > 0 ? "\(copies) in the deck" : nil, "own \(owned)", price.map { CardFacts.priceText($0) } ?? "no price"]
+    /// What VoiceOver reads for a result: "Anger, 1 in the deck, own 2, $0.41". `owned` is nil while the counts are not known.
+    nonisolated static func searchText(name: String, copies: Int, owned: Int?, price: ShownPrice?) -> String {
+        [name, copies > 0 ? "\(copies) in the deck" : nil, owned.map { "own \($0)" }, price.map { CardFacts.priceText($0) } ?? "no price"]
             .compactMap { $0 }.joined(separator: ", ")
     }
 }

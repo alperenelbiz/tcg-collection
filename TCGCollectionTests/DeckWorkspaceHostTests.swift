@@ -189,10 +189,10 @@ import Testing
         #expect(await soon { cards(page.model).count == 2 })
         page.state.focus = .missing
         try await Task.sleep(for: .milliseconds(600))
-        page.host.look("focus-units")
+        page.host.look("focus-missing")
         page.model.deckViewMode = .gallery
         try await Task.sleep(for: .milliseconds(600))
-        page.host.look("focus-units-gallery")
+        page.host.look("focus-missing-gallery")
         await type("calm\r", page.host)
         #expect(await soon { cards(page.model).count == 3 })
         #expect(page.state.focus == .missing)

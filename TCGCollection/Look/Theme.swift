@@ -163,11 +163,8 @@ nonisolated enum Theme {
     static let deckTileGap: CGFloat = 10
     static let deckTileHeadingGap: CGFloat = 22
     /// The deck page's list. The Mac: the column of the count (a heading's arrow is as wide), the space between two parts of a row, how far a selected row's fill goes past its texts, and the least of a name a row's marks
-    /// leave it. The iPhone (phase 6A feedback 1, A57): the picture's height in a row (card proportion 63 : 88; it spans the
-    /// row's two lines). Then the picture's corner radius, and the gap between two parts of a row.
-    #if os(iOS)
-    static let deckRowPictureHeight: CGFloat = 40
-    #else
+    /// leave it. Then, on both, a row's picture's corner radius and the gap between two parts of a row.
+    #if os(macOS)
     static let deckRowCountWidth: CGFloat = 16
     static let deckRowSpacing: CGFloat = 6
     static let deckRowInset: CGFloat = 7
@@ -196,7 +193,6 @@ nonisolated enum Theme {
     static let deckToolSpacing: CGFloat = 22
     static let deckToolNarrowSpacing: CGFloat = 14
     static let deckSymbolSpacing: CGFloat = 6
-    static let deckSymbolSize: CGFloat = 26
     static let deckWarningsTop: CGFloat = 8
     /// In the card search beside a deck: between the field and its X, around the filters, under the warnings.
     static let deckSearchPadding: CGFloat = 10
@@ -320,8 +316,6 @@ nonisolated enum Theme {
     static let panelTitleFont = Font.headline
     static let panelFont = Font.subheadline
     static let panelLineFont = Font.footnote
-    /// The deck summary's count of cards.
-    static let summaryCountFont = Font.title2.weight(.semibold)
     #else
     /// "×3" and "missing" on a card of the deck's gallery.
     static let deckLabelFont = Font.system(size: 12, weight: .semibold)
@@ -340,8 +334,6 @@ nonisolated enum Theme {
     static let panelTitleFont = sheetTitleFont
     static let panelFont = bodyFont
     static let panelLineFont = lineFont
-    /// The deck summary's count of cards.
-    static let summaryCountFont = pageTitleFont
     #endif
 
     // MARK: Colour arithmetic

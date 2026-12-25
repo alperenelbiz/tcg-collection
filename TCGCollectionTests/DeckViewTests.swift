@@ -54,6 +54,12 @@ struct DeckViewTests {
         #expect(totals(CollectionList.catalogDownloading) == "2 cards")
     }
 
+    /// A result's label; nothing about the owned copies while they are not known.
+    @Test func aResultsLabel() {
+        #expect(DeckPage.searchText(name: "Anger", copies: 1, owned: 2, price: nil) == "Anger, 1 in the deck, own 2, no price")
+        #expect(DeckPage.searchText(name: "Anger", copies: 0, owned: nil, price: nil) == "Anger, no price")
+    }
+
     /// A card without a printing: its label still says "no price" (D13).
     @Test func aCardWithoutAPrintingSaysNoPrice() {
         let gone = DeckLine(card: card("vanished", "main", 1, name: "Vanished"), shown: nil, kind: nil, isBasic: false,

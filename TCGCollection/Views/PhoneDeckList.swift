@@ -16,7 +16,7 @@ struct PhoneDeckList: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let widestPrice = DeckArrange.widestPrice(headings)
+        let widestPrice = DeckArrange.widestPrice(headings, width: PhoneDeckRow.priceWidth)
         ForEach(headings) { heading in
             PhoneDeckHeading(heading: heading, showsWorth: showsWorth, folded: $state.folded)
                 .padding(.top, heading.id == headings.first?.id ? 0 : Theme.phoneHeadingGap)
@@ -94,7 +94,7 @@ private struct PhoneDeckHeading: View {
 struct PhoneDeckRow: View {
     let line: DeckLine
     let marks: [CardMark]
-    /// The longest price of the list, so that the marks of all rows stand in one column.
+    /// The widest price of the list, so that the marks of all rows stand in one column.
     let widestPrice: String
     /// The header looks at other cards.
     let isFaded: Bool
@@ -104,6 +104,11 @@ struct PhoneDeckRow: View {
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .subheadline) private var countWidth = Theme.deckRowCountWidth
+
+    /// Only compared with others, so at one size whatever the text's is.
+    static func priceWidth(_ text: String) -> Double {
+        (text as NSString).size(withAttributes: [.font: UIFont.monospacedDigitSystemFont(ofSize: UIFont.labelFontSize, weight: .semibold)]).width
+    }
 
     private var isSelected: Bool { line.shown != nil && line.id == selected?.id }
     private var missing: String? { DeckPage.missingText(line) }

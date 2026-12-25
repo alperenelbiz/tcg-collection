@@ -333,9 +333,10 @@ private struct DeckSearchCell: View {
         let count = deck.flatMap { deck in adding.map { DeckPage.searchCount(deck, $0, game: game) } }
         let copies = deck.map { DeckRules.copies($0, cardKey: card.id) } ?? 0
         let canChange = library.canChange(game: game.id) && count != nil
+        let owned = library.canChange(game: game.id) ? owned : nil
         let price = card.price(model.prices)
         SelectableCell(selection: card.selection, selected: $selected) {
-            CardCell(content: CellContent(product: card.cover, name: card.name, left: library.canChange(game: game.id) ? "own \(owned)" : "",
+            CardCell(content: CellContent(product: card.cover, name: card.name, left: owned.map { "own \($0)" } ?? "",
                                           price: price),
                      selected: selected?.id == card.id, hoverFill: Theme.selectedRow)
         }
