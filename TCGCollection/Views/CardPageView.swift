@@ -169,18 +169,21 @@ private struct CardPageHeader: View {
     let price: ShownPrice?
 
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.pageIsWide) private var isWide
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.lineGap) {
             CardPageTitle(name: product.cardName)
-            HStack(alignment: .firstTextBaseline, spacing: Theme.deckRowGap) {
+            let layout = typeSize.stacksColumns ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.lineGap))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.deckRowGap))
+            layout {
                 Text(CardFacts.line(setName: setName, product: product))
                     .foregroundStyle(Theme.muted)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("card-facts-line")
-                if !isWide { Spacer(minLength: 0) }
+                if !isWide, !typeSize.stacksColumns { Spacer(minLength: 0) }
                 if let price {
                     Text(CardFacts.priceText(price))
                         .fontWeight(.semibold)
@@ -211,7 +214,7 @@ private struct CardPageHeader: View {
         return Button("Open on TCGplayer") { if let url { openURL(url) } }
             .buttonStyle(QuietButtonStyle())
             .disabled(url == nil)
-            .fixedSize()
+            .wholeLabel(typeSize)
             .accessibilityIdentifier("open-tcgplayer")
     }
 }
@@ -246,6 +249,7 @@ private struct PrintingRow: View {
     let isShown: Bool
 
     @Environment(\.pageIsWide) private var isWide
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var hovering = false
 
     var body: some View {
@@ -258,6 +262,17 @@ private struct PrintingRow: View {
                     count
                     amount
                 }
+            } else if typeSize.stacksColumns {
+                VStack(alignment: .leading, spacing: 2) {
+                    set
+                    place
+                    HStack(spacing: Theme.deckRowGap) {
+                        count
+                        amount
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, Theme.tableRowSpacing)
             } else {
                 VStack(spacing: 2) {
                     HStack(spacing: Theme.deckRowGap) {
@@ -276,7 +291,7 @@ private struct PrintingRow: View {
         }
         .font(Theme.bodyFont)
         .monospacedDigit()
-        .lineLimit(1)
+        .lineLimit(typeSize.stacksColumns ? nil : 1)
         .frame(minHeight: Theme.pagePrintingHeight)
         .overlay(alignment: .bottom) { Theme.rule.frame(height: 1).accessibilityHidden(true) }
         .padding(.horizontal, Theme.pageRowInset)
@@ -359,6 +374,7 @@ struct OwnedFinishes: View {
     /// The card of the page, for its "Decks" block (`DeckLines`). Nil: no block (a printing that left the catalog).
     var deckCard: DeckCardToAdd? = nil
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AppModel.self) private var model
     @Environment(\.pageIsWide) private var isWide
 
@@ -421,10 +437,17 @@ struct OwnedFinishes: View {
             } else {
                 VStack(spacing: Theme.lineGap) {
                     title(finish)
-                    HStack(spacing: 0) {
-                        own
-                        Spacer(minLength: Theme.lineGap)
-                        sell
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 0) {
+                            own
+                            Spacer(minLength: Theme.lineGap)
+                            sell
+                        }
+                        VStack(alignment: .leading, spacing: Theme.lineGap) {
+                            own
+                            sell
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 .padding(.vertical, Theme.pageHeadingGap)
@@ -435,12 +458,14 @@ struct OwnedFinishes: View {
     }
 
     private func title(_ finish: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Theme.deckRowGap) {
+        let layout = typeSize.stacksColumns ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.lineGap))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.deckRowGap))
+        return layout {
             Text(finish)
                 .foregroundStyle(Theme.body)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("card-finish-\(finish)")
-            Spacer(minLength: 0)
+            if !typeSize.stacksColumns { Spacer(minLength: 0) }
             if let prices {
                 let price = prices.first { $0.finish == finish }?.price.shown
                 Text(price.map { CardFacts.priceText($0) } ?? "No price")
@@ -449,6 +474,7 @@ struct OwnedFinishes: View {
                     .fixedSize()
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func control(_ title: String, @ViewBuilder _ control: () -> CountControl) -> some View {
@@ -499,6 +525,7 @@ struct WantedLine: View {
     /// False on the page of a card without a printing (`UnknownCardPage`): no decks' part there (final fix A3).
     var hasPrinting: Bool = true
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -530,6 +557,11 @@ struct WantedLine: View {
                     }
                     if let pinChoice { pinButton(pinChoice.title, to: pinChoice.key, identifier: "wanted-pin") }
                 }
+                VStack(alignment: .leading, spacing: Theme.pageHeadingGap) {
+                    title(forDecks: forDecks)
+                    control(count: count, locked: locked)
+                    if let pinChoice { pinButton(pinChoice.title, to: pinChoice.key, identifier: "wanted-pin") }
+                }
             }
             if let pinned, pinned != pin {
                 // It names set, number and rarity: it wraps rather than cut.
@@ -538,7 +570,9 @@ struct WantedLine: View {
                     .foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("wanted-pinned")
-                HStack(spacing: Theme.pageHeadingGap) {
+                let layout = typeSize.stacksColumns ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.pageHeadingGap))
+                    : AnyLayout(HStackLayout(spacing: Theme.pageHeadingGap))
+                layout {
                     if let pin { pinButton("Want this printing", to: pin, identifier: "wanted-pin") }
                     pinButton("Any printing", to: nil, identifier: "wanted-unpin")
                 }
@@ -604,7 +638,7 @@ struct WantedLine: View {
     private func pinButton(_ title: String, to key: PrintingKey?, identifier: String) -> some View {
         Button(title) { model.library.setPin(key, game: gameID, cardKey: cardKey) }
             .buttonStyle(FieldButtonStyle.cardPage)
-            .fixedSize()
+            .wholeLabel(typeSize)
             .accessibilityIdentifier(identifier)
     }
 }
@@ -630,6 +664,7 @@ struct DeckLines: View {
     var owned: Int = 0
     var isBasic: Bool = false
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AppModel.self) private var model
     @Environment(\.pageIsWide) private var isWide
 
@@ -655,7 +690,7 @@ struct DeckLines: View {
                 .menuStyle(.button)
                 .menuIndicator(.hidden)
                 .buttonStyle(FieldButtonStyle.cardPage)
-                .fixedSize()
+                .wholeLabel(typeSize)
                 .padding(.top, Theme.deckRowGap)
         }
         .font(Theme.bodyFont)
@@ -665,10 +700,13 @@ struct DeckLines: View {
     /// The deck's name and the section's, the printing button, the control; in a narrow page the names stand alone on the
     /// first line, so that a long one has the column.
     @ViewBuilder private func row(_ line: DeckCardLine, locked: Bool) -> some View {
-        let names = HStack(alignment: .firstTextBaseline, spacing: Theme.pageHeadingGap) {
+        let isStacked = typeSize.stacksColumns
+        let layout = isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.pageHeadingGap))
+        let names = layout {
             Text(line.deckName)
                 .foregroundStyle(Theme.body)
-                .lineLimit(1)
+                .lineLimit(isStacked ? nil : 1)
                 .truncationMode(.tail)
                 .help(line.deckName)
                 .accessibilityIdentifier("deck-line-name-\(line.id)")
@@ -692,10 +730,15 @@ struct DeckLines: View {
             } else {
                 VStack(alignment: .leading, spacing: Theme.lineGap) {
                     names
-                    HStack(spacing: Theme.deckRowGap) {
+                    if isStacked {
                         if let page = card.productID { printingButton(line, page: page) }
-                        Spacer(minLength: 0)
                         control
+                    } else {
+                        HStack(spacing: Theme.deckRowGap) {
+                            if let page = card.productID { printingButton(line, page: page) }
+                            Spacer(minLength: 0)
+                            control
+                        }
                     }
                 }
                 .padding(.vertical, Theme.pageHeadingGap)
@@ -724,8 +767,8 @@ struct DeckLines: View {
     private func sharingText(_ line: SharingLine) -> some View {
         Text(line.text)
             .foregroundStyle(Theme.muted)
-            .lineLimit(1)
-            .fixedSize()
+            .lineLimit(typeSize.stacksColumns ? nil : 1)
+            .wholeLabel(typeSize)
             .accessibilityIdentifier("card-sharing")
     }
 
@@ -743,7 +786,7 @@ struct DeckLines: View {
     private func sharingButton(_ title: String, shared: Bool, identifier: String) -> some View {
         Button(title) { model.library.setShared([card.cardKey: shared], game: gameID) }
             .buttonStyle(FieldButtonStyle.cardPage)
-            .fixedSize()
+            .wholeLabel(typeSize)
             .accessibilityIdentifier(identifier)
     }
 
@@ -760,7 +803,7 @@ struct DeckLines: View {
             library.setDeckPrinting(target, game: gameID, deck: line.deckID, key: key)
         }
         .buttonStyle(FieldButtonStyle.cardPage)
-        .fixedSize()
+        .wholeLabel(typeSize)
         .accessibilityIdentifier("deck-line-printing-\(line.id)")
     }
 

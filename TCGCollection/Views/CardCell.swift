@@ -32,6 +32,7 @@ struct CardCell: View {
 
     @Environment(\.hidesCellLine) private var hidesLine
     @State private var hovering = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// The hover background reaches this far past the cell; with the 16 pt column gap two of them never touch.
     private static let hoverPadding: CGFloat = 6
@@ -54,7 +55,7 @@ struct CardCell: View {
             Text(content.name)
                 .font(Theme.bodyFont.weight(.semibold))
                 .foregroundStyle(Theme.body)
-                .lineLimit(1)
+                .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                 .truncationMode(.tail)
                 .opacity(opacity)
                 .padding(.top, 7)
@@ -83,6 +84,12 @@ struct CardCell: View {
         ViewThatFits(in: .horizontal) {
             oneLine(content.left)
             oneLine(Self.short(content.left))
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 0) {
+                    if !content.left.isEmpty { Text(content.left).foregroundStyle(content.isCount ? Theme.text : Theme.muted) }
+                    Text(CardFacts.priceText(content.price))
+                }
+            }
         }
         #else
         oneLine(content.left)

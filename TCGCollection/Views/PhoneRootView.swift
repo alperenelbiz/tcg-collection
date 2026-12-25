@@ -306,6 +306,7 @@ struct GameMenu: View {
 /// The status line above the tab bar: one line, only while there is something to say (`PhoneStatus.shows`). Its full
 /// text is always in Settings.
 private struct PhoneStatusLine: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -316,7 +317,7 @@ private struct PhoneStatusLine: View {
                     ProgressView().controlSize(.small)
                 }
                 Text(model.statusLineText)
-                    .lineLimit(1)
+                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                     .truncationMode(.tail)
                     .accessibilityIdentifier("status-inset")
             }

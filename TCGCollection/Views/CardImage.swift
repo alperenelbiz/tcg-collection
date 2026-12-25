@@ -77,7 +77,7 @@ struct CardImage: View {
                     Image(decorative: picture, scale: 1).resizable().scaledToFill()
                 } else if missing, size != .row, let product {
                     Text(product.cardName)
-                        .font(size == .cell ? Theme.lineFont : .system(size: 15))
+                        .font(size == .cell ? Theme.lineFont : Theme.bodyFont)
                         .foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.center)
                         .padding(8)

@@ -104,6 +104,11 @@ extension DynamicTypeSize {
 }
 
 extension View {
+    /// A button that keeps its label on one line; where the text is too large for that, the label wraps.
+    func wholeLabel(_ typeSize: DynamicTypeSize) -> some View {
+        fixedSize(horizontal: !typeSize.stacksColumns, vertical: true)
+    }
+
     /// DEBUG, iPhone: a sheet's content as narrow as `-phoneWidth` makes the screens under it.
     func launchPhoneWidth(_ model: AppModel) -> some View {
         #if os(iOS)
