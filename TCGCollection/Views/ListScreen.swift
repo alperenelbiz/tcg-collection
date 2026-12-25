@@ -275,11 +275,10 @@ extension CollectionContent {
     }
 }
 
-/// "Make PDF…" in a list's toolbar, left of Sort (`doc.richtext`; the name is its label and help text): makes the PDF of
-/// the screen's whole list (`job`), then the system's save panel opens (`pdfSaving`); when no PDF could be drawn the
-/// status line says "The PDF could not be made.". While the export runs, its label is the progress ("Making PDF… 12 /
-/// 40") and a click cancels it; a second export cannot start meanwhile. Off until the screen has read its list
-/// (`enabled`).
+#if os(iOS)
+/// "Make PDF…" in "…": makes the PDF of the screen's whole list (`job`), then the share sheet opens (`pdfSaving`). While the
+/// export runs, its label is the progress ("Making PDF… 12 / 40") and a press cancels it. Off until the screen has read its
+/// list (`enabled`). The Mac's: `PDFMenuItem`, `PDFProgressButton`.
 struct PDFButton: View {
     let export: PDFExport
     let identifier: String
@@ -306,6 +305,7 @@ struct PDFButton: View {
         }
     }
 }
+#endif
 
 extension View {
     /// `-exportPDF`, on a list screen's root: once `ready` (`PDFExport.launchReady`: the list is read by a join on a settled

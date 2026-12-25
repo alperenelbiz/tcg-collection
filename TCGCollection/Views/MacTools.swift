@@ -52,6 +52,8 @@ enum ToolText {
 struct ToolButton: View {
     let title: String
     let help: String
+    /// What VoiceOver reads, where the title is shorter than it.
+    var spoken: String?
     let id: String
     let action: () -> Void
     @State private var hovering = false
@@ -68,6 +70,7 @@ struct ToolButton: View {
         .fixedSize()
         .onHover { hovering = $0 }
         .help(help)
+        .accessibilityLabel(spoken ?? title)
         .accessibilityIdentifier(id)
     }
 }

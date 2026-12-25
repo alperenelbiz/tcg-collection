@@ -42,9 +42,9 @@ nonisolated enum ListFacts {
                                 note: without(numbers.missingUnpriced))]
     }
 
-    static func catalog(_ count: Int, hasMore: Bool) -> [ListFact] {
+    static func catalog(_ count: Int, hasMore: Bool, found: Bool) -> [ListFact] {
         guard count > 0 else { return [] }
-        return hasMore ? [ListFact(number: grouped(count) + "+", word: "cards")] : [fact(count, "card", "cards")]
+        return [hasMore ? ListFact(number: grouped(count) + "+", word: "cards") : fact(count, "card", "cards")] + foundFact(found)
     }
 
     /// The facts in one line, without the notes: "187 owned · 225 missing $1,240.50".

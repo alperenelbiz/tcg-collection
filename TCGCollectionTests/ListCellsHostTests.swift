@@ -14,6 +14,14 @@ import Testing
          "forSale":[{"productID":722282,"finish":"Normal","count":1,"name":"Calm Rune (R02a)"},
          {"productID":721334,"finish":"Normal","count":1,"name":"Dockside Lock-Up"}]}
         """
+    /// Both decks want the one copy owned: the card waits for an answer.
+    private static let pending = """
+        {"version":1,"collection":[{"productID":721337,"finish":"Normal","count":1,"condition":"","name":"Kai'Sa, Rebel"}],
+         "decks":[{"id":"a","name":"Wind","format":"standard","active":true,
+                   "cards":[{"cardKey":"kai sa rebel","name":"Kai'Sa, Rebel","section":"main","count":1}]},
+                  {"id":"b","name":"Cheap","format":"standard","active":true,
+                   "cards":[{"cardKey":"kai sa rebel","name":"Kai'Sa, Rebel","section":"main","count":1}]}]}
+        """
     private static let rune = PrintingKey(productID: 722282, finish: "Normal")
     private nonisolated static let sizes = [CGSize(width: 366, height: 450), CGSize(width: 600, height: 450), CGSize(width: 1180, height: 900)]
 
@@ -22,8 +30,9 @@ import Testing
         try await Task.sleep(for: .milliseconds(900))
     }
 
-    private func wanted(_ size: CGSize = CGSize(width: 900, height: 600)) async throws -> (AppModel, WantedScreenState, Host) {
-        let model = try await model("riftbound", category: 89, screen: "wanted", user: Self.user)
+    private func wanted(_ size: CGSize = CGSize(width: 900, height: 600), user: String = Self.user) async throws
+        -> (AppModel, WantedScreenState, Host) {
+        let model = try await model("riftbound", category: 89, screen: "wanted", user: user)
         let state = WantedScreenState(gameID: "riftbound")
         let host = Host(stack(Bindable(state).path, on: .wanted) { WantedView(state: state) }, model: model)
         try #require(await soon { state.join.read != nil })
@@ -100,6 +109,60 @@ import Testing
         if let sheet = host.window.attachedSheet { host.window.endSheet(sheet) }
     }
 
+    @Test func theControlStandsInPlaceOfTheCountAndThePrice() async throws {
+        let (_, _, host) = try await wanted()
+        defer { host.window.close() }
+        await host.wake()
+        let cell = try #require(host.frame("wanted-cell-calm rune"))
+        func line() -> CGRect? { host.ink(CGRect(x: cell.maxX - 40, y: cell.maxY - 16, width: 40, height: 16), NSColor(Theme.muted), within: 0.2) }
+        #expect(line() != nil, "no price")
+        await host.point(cell.midX, cell.midY)
+        host.look("wanted-pointer-line")
+        #expect(line() == nil, "the price is still there")
+    }
+
+    /// The folder went away: the cards stay, nothing can be changed.
+    @Test func aLockedListKeepsItsCountsUnderThePointer() async throws {
+        let (model, _, host) = try await wanted()
+        defer { host.window.close() }
+        await host.wake()
+        let folder = try #require(model.library.folder)
+        try FileManager.default.removeItem(at: folder)
+        await model.library.fileChanged(folder.appending(path: "riftbound.json"))?.value
+        #expect(await soon { !model.library.canChange(game: "riftbound") })
+        try await Task.sleep(for: .milliseconds(500))
+        let cell = try #require(host.frame("wanted-cell-calm rune"), "the card is gone")
+        let plus = try #require(host.frame("wanted-cell-plus-calm rune"))
+        await host.point(cell.midX, cell.midY)
+        host.look("wanted-locked")
+        #expect(!hasStepper(host, cell))
+        await host.click(plus.midX, plus.midY)
+        #expect(model.library.wantedCount(game: "riftbound", cardKey: "calm rune") == 2)
+        // SwiftUI opens none when every item is off.
+        #expect(try host.menu(cell.midX, cell.midY)?.items.contains { $0.isEnabled } != true)
+    }
+
+    // MARK: A pending card
+
+    @Test(arguments: sizes) func aPendingCardAsksUnderItsCell(_ size: CGSize) async throws {
+        let (model, state, host) = try await wanted(size, user: Self.pending)
+        defer { host.window.close() }
+        await host.wake()
+        host.look("wanted-pending-\(Int(size.width))")
+        #expect(host.window.frame.size == size)
+        let cell = try #require(host.frame("wanted-cell-kai sa rebel"))
+        let row = try ["pending", "share", "buy"].map { try #require(host.frame("wanted-\($0)-kai sa rebel"), "no \($0)") }
+        for part in row { #expect(part.minY >= cell.maxY - 1 && part.minX >= cell.minX - 1 && part.maxX <= cell.maxX + 1, "\(part) under \(cell)") }
+        // The stepper reaches under its cell, not over the question.
+        await host.point(cell.midX, cell.midY)
+        host.look("wanted-pending-pointer-\(Int(size.width))")
+        let minus = try #require(host.frame("wanted-cell-minus-kai sa rebel"))
+        #expect(row.allSatisfy { !$0.intersects(minus.insetBy(dx: 0, dy: 1)) }, "\(minus) lies on \(row)")
+        #expect(host.pressAccessible("wanted-share-kai sa rebel"))
+        #expect(await soon { model.library.sharing(game: "riftbound")["kai sa rebel"] == true })
+        #expect(state.selected == nil)
+    }
+
     // MARK: The context menus
 
     @Test func theWantedMenu() async throws {
@@ -165,6 +228,19 @@ import Testing
         try expectFits(host, size, ["for-sale-field", "for-sale-more", "inspector-toggle"] + (size.width > 500 ? ["for-sale-sort"] : []))
     }
 
+    @Test func allCardsSaysFound() async throws {
+        let (_, state, host) = try await catalog()
+        defer { host.window.close() }
+        func says() -> Bool { host.text("list-header-facts")?.hasSuffix("found") == true }
+        #expect(!says())
+        state.filter.rarity = try #require(state.cards?.first?.cover.rarity)
+        #expect(await soon(says))
+        state.clearFilters()
+        #expect(await soon { !says() })
+        state.text = "calm"
+        #expect(await soon(says))
+    }
+
     @Test(arguments: sizes, [false, true]) func allCardsFits(_ size: CGSize, filter: Bool) async throws {
         let (_, state, host) = try await catalog(size)
         defer { host.window.close() }
@@ -211,18 +287,41 @@ import Testing
         #expect(state.export.made == nil)
         await fetcher.open()
     }
+
+    /// Three digits on both sides, beside the sidebar and the panel.
+    @Test(arguments: [false, true]) func aLongPDFFitsTheNarrowestTools(sale isSale: Bool) async throws {
+        let size = Self.sizes[0], name = isSale ? "for-sale" : "wanted"
+        let host: Host, export: PDFExport
+        if isSale { let made = try await sale(size); (host, export) = (made.2, made.1.export) }
+        else { let made = try await wanted(size); (host, export) = (made.2, made.1.export) }
+        defer { host.window.close() }
+        let fetcher = PictureFetcher(body: try fixture("picture.jpg"), gated: true)
+        let picture = try #require(URL(string: "https://tcgplayer-cdn.tcgplayer.com/product/1_in_1000x1000.jpg"))
+        let items = (0..<888).map { PDFSource(name: "Card \($0)", count: 1, price: nil, picture: $0 < 444 ? nil : picture) }
+        _ = export.start(PDFJob(title: "Wanted", fileName: "wanted.pdf", items: items),
+                         pictures: PictureStore(directory: tempDir(), fetcher: fetcher))
+        #expect(await soon { host.text("\(name)-pdf")?.contains("444 / 888") == true }, "\(host.text("\(name)-pdf") ?? "none")")
+        try await Task.sleep(for: .milliseconds(300))
+        host.look("\(name)-pdf-366")
+        try expectFits(host, size, ["\(name)-field", "\(name)-pdf", "\(name)-more", "inspector-toggle"])
+        #expect(host.pressAccessible("\(name)-pdf"))
+        #expect(await soon { export.progress == nil })
+        await fetcher.open()
+    }
 }
 
 extension Host {
     /// The menu a right click at `x`, `y` opens, brought up to date.
-    func contextMenu(_ x: CGFloat, _ y: CGFloat) throws -> NSMenu {
+    func contextMenu(_ x: CGFloat, _ y: CGFloat) throws -> NSMenu { try #require(try menu(x, y), "no menu") }
+
+    func menu(_ x: CGFloat, _ y: CGFloat) throws -> NSMenu? {
         let event = try #require(NSEvent.mouseEvent(with: .rightMouseDown, location: CGPoint(x: x, y: window.frame.height - y),
                                                     modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                                     windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
         let frame = try #require(window.contentView?.superview)
         let view = try #require(frame.hitTest(frame.convert(event.locationInWindow, from: nil)))
-        let menu = try #require(sequence(first: view, next: \.superview).lazy.compactMap { $0.menu(for: event) }.first, "no menu")
-        menu.delegate?.menuNeedsUpdate?(menu)
+        let menu = sequence(first: view, next: \.superview).lazy.compactMap { $0.menu(for: event) }.first
+        if let menu { menu.delegate?.menuNeedsUpdate?(menu) }
         return menu
     }
 }

@@ -95,9 +95,9 @@ nonisolated struct UnknownCard: Hashable, Sendable {
     let name: String
 }
 
-/// The cards the user wants in the selected game (C2, C5: added by hand only): the totals as the window's subtitle, one
-/// search field and the Sort menu, and a gallery of `CardCell`s, each with its wanted count under it (C6). A cell shows
-/// the card's cheapest printing and price, or the pinned printing with its set and price (C12). A press on a cell's
+/// The cards the user wants in the selected game and those the active decks miss, as `CardCell`s with their wanted count
+/// (C6): under the pointer on the Mac (`WantedListCell`). What stands around the gallery is `wantedChrome`'s. A cell shows the
+/// card's cheapest printing and price, or the pinned printing with its set and price (C12). A press on a cell's
 /// picture or name selects the card on that printing: the card panel shows its counts. The cells follow the catalog as the
 /// Collection's do: a card without a printing is pending while the game's catalog downloads (it cannot be selected; its
 /// control still works), and is a card that left the catalog once the catalog is settled.

@@ -127,7 +127,7 @@ private struct WantedChrome: ViewModifier {
         content
             .listTools(ListField(text: $state.text, prompt: "Find in Wanted", identifier: "wanted-field"),
                        isOnShow: model.showsRoot(.wanted) || state.path.isEmpty, moreID: "wanted-more") { room in
-                PDFProgressButton(export: state.export, identifier: "wanted-pdf")
+                PDFProgressButton(export: state.export, room: room, identifier: "wanted-pdf")
                 SortTool(sort: $state.sort, room: room, identifier: "wanted-sort")
             } more: { room in
                 // E7: only while a card is pending; the sheet's rows are the pending cards of this moment.
@@ -157,7 +157,7 @@ private struct ForSaleChrome: ViewModifier {
         content
             .listTools(ListField(text: $state.text, prompt: "Find in For Sale", identifier: "for-sale-field"),
                        isOnShow: model.showsRoot(.forSale) || state.path.isEmpty, moreID: "for-sale-more") { room in
-                PDFProgressButton(export: state.export, identifier: "for-sale-pdf")
+                PDFProgressButton(export: state.export, room: room, identifier: "for-sale-pdf")
                 SortTool(sort: $state.sort, room: room, identifier: "for-sale-sort")
             } more: { room in
                 PDFMenuItem(export: state.export, identifier: "for-sale-pdf", enabled: pdfReady, job: pdf)
@@ -218,11 +218,13 @@ private struct PDFMenuItem: View {
 /// "Making PDF… 12 / 40": a press cancels it.
 private struct PDFProgressButton: View {
     let export: PDFExport
+    let room: ListToolsRoom
     let identifier: String
 
     var body: some View {
         if let progress = export.progress {
-            ToolButton(title: progress.label, help: "Cancel the PDF", id: identifier) { export.cancel() }
+            ToolButton(title: room == .least ? "PDF \(progress.done) / \(progress.total)" : progress.label, help: "Cancel the PDF",
+                       spoken: progress.label, id: identifier) { export.cancel() }
                 .monospacedDigit()
         }
     }
@@ -338,7 +340,7 @@ private struct CatalogChrome: ViewModifier {
                     .disabled(!model.canAskBackfill)
                     .accessibilityIdentifier("catalog-download-history")
             }
-            .listPage(ListHeader(name: "All cards", facts: ListFacts.catalog(state.cards?.count ?? 0, hasMore: state.hasMore)))
+            .listPage(ListHeader(name: "All cards", facts: ListFacts.catalog(state.cards?.count ?? 0, hasMore: state.hasMore, found: state.isSearching)))
             // The window's title has the game: with the sidebar hidden nothing else says it.
             .navigationTitle(model.game.name)
             .navigationSubtitle(state.subtitle)
@@ -367,16 +369,6 @@ private struct CatalogChrome: ViewModifier {
     private func submenu<Value: Hashable>(_ title: String, _ selection: Binding<Value?>, _ choices: [(value: Value, name: String)]) -> some View {
         Menu(title) { FilterPicker(title: title, none: "Any", selection: selection, choices: choices) }
             .accessibilityIdentifier("filter-\(title.lowercased())")
-    }
-}
-
-/// The label of a menu that stands in the toolbar as a symbol.
-private struct ToolbarMenuLabel: View {
-    let title: String
-    let symbol: String
-
-    var body: some View {
-        Label(title, systemImage: symbol)
     }
 }
 #endif
