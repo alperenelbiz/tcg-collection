@@ -96,9 +96,9 @@ nonisolated struct WantedContent: Equatable {
     }
 
     /// The cell's count line: `<total>[ · <n> for decks][ · <set>]`: `2`, `3 · 2 for decks`, `1 · <set>` for a card
-    /// pinned to a printing of that set.
+    /// pinned to a printing of that set; `3 for decks` alone when all are for decks.
     func countText(for card: WantedCard) -> String {
-        (["\(card.total)", Self.decksText(card) ?? ""] + [pinnedSet(of: card) ?? ""]).filter { !$0.isEmpty }
+        ([card.forDecks == card.total ? "" : "\(card.total)", Self.decksText(card) ?? ""] + [pinnedSet(of: card) ?? ""]).filter { !$0.isEmpty }
             .joined(separator: " · ")
     }
 

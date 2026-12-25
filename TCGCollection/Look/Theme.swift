@@ -185,7 +185,6 @@ nonisolated enum Theme {
     static let deckHeaderTop: CGFloat = 16
     static let deckHeaderArtPart: CGFloat = 0.6
     static let deckHeaderTextPart: CGFloat = 0.56
-    static let windowButtonsWidth: CGFloat = 150
     static let deckFactsHeight: CGFloat = 44
     static let deckFactSpacing: CGFloat = 22
     static let deckFactNarrowSpacing: CGFloat = 10

@@ -275,7 +275,7 @@ struct WantedListTests {
         let listed = WantedList.content(wanted, decks: decks, sharing: [:], read: read(["twin": twin, "other card": other], keys: keys),
                                         joinFailed: false, catalogHasProducts: true, catalogSettled: true,
                                         price: WantedList.price(try table(), game: "riftbound"))
-        #expect(listed.cards.map { listed.countText(for: $0) } == ["3 · 2 for decks", "1", "3 · 3 for decks"])
+        #expect(listed.cards.map { listed.countText(for: $0) } == ["3 · 2 for decks", "1", "3 for decks"])
         #expect(listed.cards.map { listed.accessibilityText(for: $0) }
                 == ["Twin, ×3, 2 for decks, $1.50", "Third, ×1, no price", "Other Card, ×3, 3 for decks, $10.20"])
         let pinned = WantedList.content([entry(count: 1, pin: PrintingKey(productID: 1, finish: "Normal"))], decks: decks,
@@ -488,7 +488,7 @@ struct WantedListTests {
         #expect(after.cards.map(\.id) == ["other card", "twin"] && after.cards.map(\.entry.count) == [0, 0])
         let twinAfter = try #require(after.cards.last)
         #expect(twinAfter.forDecks == 2 && twinAfter.shown?.productID == 3 && !twinAfter.showsPin)
-        #expect(after.countText(for: twinAfter) == "2 · 2 for decks")
+        #expect(after.countText(for: twinAfter) == "2 for decks")
 
         WantedView.step(by: 1, card: after.cards[0], game: "riftbound", library: library)
         #expect(library.wanted(game: "riftbound").map(\.cardKey) == ["other card"])
