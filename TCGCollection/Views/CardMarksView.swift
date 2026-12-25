@@ -24,7 +24,7 @@ struct CardMarksView: View {
         case .number(let text, let tint):
             circle(tint) { Text(text).font(Theme.markNumberFont) }
         case .domain(let domain):
-            circle(domain.tint) { Image(systemName: domain.symbol).font(Theme.markSymbolFont) }
+            circle(domain.tint) { Color.clear }
         case .frame(let tint):
             RoundedRectangle(cornerRadius: Theme.markFrameRadius)
                 .fill(Theme.mark(tint))

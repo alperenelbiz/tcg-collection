@@ -12,20 +12,10 @@ nonisolated enum CardMark: Hashable, Sendable {
     case frame(MarkTint)
 }
 
-/// A Riftbound domain, as the catalog writes it (lowercased).
+/// A Riftbound domain, as the catalog writes it (lowercased). Its mark is a plain circle of its colour: a drawing that is not
+/// the game's own says nothing (Alperen, 2026-12-25).
 nonisolated enum Domain: String, CaseIterable, Sendable {
     case fury, calm, mind, body, chaos, order
-
-    var symbol: String {
-        switch self {
-        case .fury: "flame.fill"
-        case .calm: "leaf.fill"
-        case .mind: "moon.fill"
-        case .body: "shield.fill"
-        case .chaos: "hurricane"
-        case .order: "sun.max.fill"
-        }
-    }
 
     var tint: MarkTint {
         switch self {
