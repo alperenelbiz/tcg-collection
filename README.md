@@ -33,9 +33,9 @@ The pictures show sample cards and decks.
   sale, wanted, and in the open deck.
 - **Undo.** Every change to a list or a deck can be undone and redone.
 - **Wanted and For Sale.** A wanted list (with an optional pinned printing) and a for-sale list, a "Sold" action that
-  keeps a record, and a PDF of either list.
+  keeps a record, a PDF of either list, and a picture of the cards you pick, with or without prices.
 - **Decks.** Decks with each game's sections and formats (for example Commander, Extra Deck, Side Deck, Champion,
-  Legends), a card search beside the deck, rule warnings, a deck text paste with suggestions for misspelt names, an export of a deck as text to copy and send, and a
+  Legends), a card search beside the deck, rule warnings, a deck text paste with suggestions for misspelt names, an export of a deck as text or as a picture, and a
   gallery or list view grouped by type. When two active decks need the same copies, you decide per card whether they share them or you buy more; the missing copies
   go to Wanted.
 - **Sets.** Every set counted as a master set (each printing in each finish), with the cost to complete it.
@@ -128,7 +128,7 @@ card panel, Quick Add, the table, and a new look for every screen on both device
 - **Checked on the real thing.** Every phase ended with the full UI test suite, an install, and a check by the owner
   on his own Mac and iPhone; the iPhone build was run on a real device with a step log read over the cable.
 
-The result: 1,772 unit tests, 167 Mac UI tests and 80 iPhone UI tests, and no third-party dependency.
+The result: 1,789 unit tests, 167 Mac UI tests and 81 iPhone UI tests, and no third-party dependency.
 
 ## License
 
