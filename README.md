@@ -9,26 +9,34 @@ the Mac and the iPhone share it.
 
 ![The Collection on the Mac](docs/screenshots/mac-collection.jpg)
 
-| A card page with its 90-day price history | A Commander deck |
+| A deck as a list | A deck as a gallery |
 | --- | --- |
-| ![A card page](docs/screenshots/mac-card.jpg) | ![A deck page](docs/screenshots/mac-deck.jpg) |
+| ![A deck as a list](docs/screenshots/mac-deck.jpg) | ![A deck as a gallery](docs/screenshots/mac-deck-gallery.jpg) |
 
 <p align="center">
-  <img src="docs/screenshots/iphone-collection.jpg" width="280" alt="The Collection on the iPhone">
-  &nbsp;&nbsp;
-  <img src="docs/screenshots/iphone-deck.jpg" width="280" alt="A deck as a list on the iPhone">
+  <img src="docs/screenshots/iphone-collection.jpg" width="250" alt="The Collection on the iPhone">
+  &nbsp;
+  <img src="docs/screenshots/iphone-deck.jpg" width="250" alt="A deck as a gallery on the iPhone">
+  &nbsp;
+  <img src="docs/screenshots/iphone-card.jpg" width="250" alt="A card's counts over a deck on the iPhone">
 </p>
+
+The pictures show sample cards and decks.
 
 ## What it does
 
-- **Collection.** Add cards by hand on a card page, one count per printing and finish, or import a TCGplayer CSV export.
-  The import shows every new, changed and missing row before it writes anything.
+- **Collection.** One count per printing and finish, as a gallery or (on the Mac) a sortable table. Several cards can be
+  selected and changed at once. A TCGplayer CSV export can be imported; the import shows every new, changed and missing
+  row before it writes anything.
+- **Quick Add.** Choose a set, type a card's number or name, press Return, and go on with the next card.
+- **The card panel.** A click on a card shows its counts beside the list (on the iPhone in a sheet over it): owned, for
+  sale, wanted, and in the open deck.
+- **Undo.** Every change to a list or a deck can be undone and redone.
 - **Wanted and For Sale.** A wanted list (with an optional pinned printing) and a for-sale list, a "Sold" action that
   keeps a record, and a PDF of either list.
 - **Decks.** Decks with each game's sections and formats (for example Commander, Extra Deck, Side Deck, Champion,
-  Legends), rule warnings, a deck text paste with suggestions for misspelt names, an export of a deck as text to copy and send, and a
-  gallery or list view. When two
-  active decks need the same copies, you decide per card whether they share them or you buy more; the missing copies
+  Legends), a card search beside the deck, rule warnings, a deck text paste with suggestions for misspelt names, an export of a deck as text to copy and send, and a
+  gallery or list view grouped by type. When two active decks need the same copies, you decide per card whether they share them or you buy more; the missing copies
   go to Wanted.
 - **Sets.** Every set counted as a master set (each printing in each finish), with the cost to complete it.
 - **Prices and history.** The day's TCGplayer market prices for every printing, and a 90-day price chart per printing
@@ -98,7 +106,7 @@ TCGCollection/              the app: App, Catalog, Prices, Pictures, User (the f
 TCGCollectionTests/         unit tests and fixtures
 TCGCollectionUITests/       Mac UI tests
 TCGCollectionPhoneUITests/  iPhone UI tests
-scripts/                    install, UI test and console scripts
+scripts/                    install, test and console scripts
 docs/deck-rules-sources.md  the official source of every deck rule number the app checks
 docs/screenshots/           the pictures in this README
 ```
@@ -107,7 +115,8 @@ docs/screenshots/           the pictures in this README
 
 The app was built in 8 days (November 11–18, 2026) by one developer directing [Claude Code](https://claude.com/claude-code)
 agents, in seven phases: the catalog, the collection and its lists, decks, sets and roles, price history, the iPhone,
-and the retirement of an earlier version.
+and the retirement of an earlier version. Version 2.0.0 (December 23–25, 2026) followed after a month of use: undo, the
+card panel, Quick Add, the table, and a new look for every screen on both devices.
 
 - **Design first.** A written design came before any code. Every open product question went back to the owner as an
   explicit decision, recorded with its reason.
@@ -119,7 +128,7 @@ and the retirement of an earlier version.
 - **Checked on the real thing.** Every phase ended with the full UI test suite, an install, and a check by the owner
   on his own Mac and iPhone; the iPhone build was run on a real device with a step log read over the cable.
 
-The result: 1,236 unit tests, 124 Mac UI tests and 30 iPhone UI tests, and no third-party dependency.
+The result: 1,768 unit tests, 167 Mac UI tests and 79 iPhone UI tests, and no third-party dependency.
 
 ## License
 
