@@ -41,6 +41,9 @@ final class DeckPanelPhoneTests: PhoneUITestCase {
         XCTAssertTrue(top(app).waitForExistence(timeout: 10), "no deck panel")
     }
 
+    /// What VoiceOver says of a result's `+`.
+    private func inDeck(_ app: XCUIApplication, _ key: String) -> String? { app.buttons["deck-add-plus-\(key)"].firstMatch.value as? String }
+
     private func top(_ app: XCUIApplication) -> XCUIElement { element(app, "deck-panel-top").firstMatch }
 
     private func assertPanel(_ app: XCUIApplication, _ prefix: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -158,6 +161,26 @@ final class DeckPanelPhoneTests: PhoneUITestCase {
         assertPanel(app, "4 cards, 52 to go")
     }
 
+    /// While the keyboard is up the tools give way, but a filter that is on can still be taken off.
+    func testClearStaysWhileTyping() {
+        let app = launchDeck()
+        openSearch(app)
+        tapWhenReady(app, "filter-rarity")
+        let epic = app.buttons["Epic"].firstMatch
+        XCTAssertTrue(epic.waitForExistence(timeout: 5), "no Epic")
+        epic.tap()
+        let calm = app.buttons["card-cell-calm rune"].firstMatch, clear = app.buttons["catalog-clear-filters"].firstMatch
+        XCTAssertTrue(waitUntil(timeout: 10) { !calm.exists }, "Epic did not filter")
+        app.searchFields.firstMatch.tap()
+        XCTAssertTrue(waitUntil(timeout: 5) { !app.buttons["filter-rarity"].exists }, "the tools stay over the keyboard")
+        XCTAssertTrue(clear.exists && clear.isHittable, "no Clear while typing")
+        XCTAssertGreaterThanOrEqual(clear.frame.height, 43.5)
+        shot("deck-panel-07-clear")
+        clear.tap()
+        XCTAssertTrue(calm.waitForExistence(timeout: 10), "Clear did not clear")
+        XCTAssertFalse(clear.exists, "Clear stays")
+    }
+
     /// The search: three columns, "own n", a `+` on each picture and the deck's copies as its badge, the filters in the page. An
     /// add moves nothing; a long press takes a copy off.
     func testThePicturesOfTheSearch() {
@@ -170,13 +193,13 @@ final class DeckPanelPhoneTests: PhoneUITestCase {
         for name in ["set", "type", "rarity"] { XCTAssertTrue(element(app, "filter-\(name)").firstMatch.isHittable, "no \(name)") }
         XCTAssertTrue(waitUntil(timeout: 10) { cells[1].label.hasPrefix("Dockside Lock-Up, own 1, ") }, cells[1].label)
         XCTAssertTrue(cells[2].label.hasPrefix("Kai'Sa, Rebel, 2 in the deck, own 0"), cells[2].label)
-        XCTAssertEqual(text(element(app, "deck-add-value-kai sa rebel")), "2")
-        XCTAssertFalse(element(app, "deck-add-value-dockside lock up").exists, "a badge without a copy")
+        XCTAssertEqual(inDeck(app, "kai sa rebel"), "2 in the deck")
+        XCTAssertEqual(inDeck(app, "dockside lock up"), "0 in the deck")
         XCTAssertFalse(app.buttons["deck-add-minus-kai sa rebel"].exists)
 
         let before = cells.map(\.frame)
         tapWhenReady(app, "deck-add-plus-dockside lock up")
-        XCTAssertTrue(waitUntil(timeout: 10) { self.text(self.element(app, "deck-add-value-dockside lock up")) == "1" })
+        XCTAssertTrue(waitUntil(timeout: 10) { self.inDeck(app, "dockside lock up") == "1 in the deck" })
         XCTAssertEqual(cells.map(\.frame), before, "an add moves the list")
         shot("deck-add-01-badges")
         XCTAssertTrue(waitUntil(timeout: 12) { !self.element(app, "change-message").exists })
@@ -185,7 +208,7 @@ final class DeckPanelPhoneTests: PhoneUITestCase {
         XCTAssertTrue(remove.waitForExistence(timeout: 5), "no menu")
         remove.tap()
         XCTAssertTrue(waitUntil(timeout: 10) { self.storedCounts()["kai sa rebel|main"] == 1 }, "\(storedCounts())")
-        XCTAssertTrue(waitUntil(timeout: 5) { self.text(self.element(app, "deck-add-value-kai sa rebel")) == "1" })
+        XCTAssertTrue(waitUntil(timeout: 5) { self.inDeck(app, "kai sa rebel") == "1 in the deck" })
 
         // `−` in the card sheet takes the last one off; the sheet stays, and `+` brings it back.
         cells[2].tap()
@@ -195,7 +218,7 @@ final class DeckPanelPhoneTests: PhoneUITestCase {
         app.buttons["deck-line-count-minus"].firstMatch.tap()
         XCTAssertTrue(waitUntil(timeout: 10) { self.storedCounts()["kai sa rebel|main"] == nil }, "\(storedCounts())")
         XCTAssertEqual(text(count), "0")
-        XCTAssertTrue(waitUntil(timeout: 5) { !self.element(app, "deck-add-value-kai sa rebel").exists }, "a badge without a copy")
+        XCTAssertTrue(waitUntil(timeout: 5) { self.inDeck(app, "kai sa rebel") == "0 in the deck" })
         shot("deck-add-02-sheet")
         app.buttons["deck-line-count-plus"].firstMatch.tap()
         XCTAssertTrue(waitUntil(timeout: 10) { self.storedCounts()["kai sa rebel|main"] == 1 }, "\(storedCounts())")

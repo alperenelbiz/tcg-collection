@@ -233,13 +233,6 @@ struct SetPageView: View {
         let key = SetPageKey.of(game: game, groupID: state.groupID, model: model)
         gallery(phase, shown: shown, content: content, canChange: canChange)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            #if os(iOS)
-            // The set's whole cost, whatever the filter or the search text shows (nothing for a complete set). The Mac's
-            // stands in the header.
-            .safeAreaInset(edge: .top, spacing: 0) {
-                CatalogNote(text: phase == .list ? SetMaths.pageCost(numbers) : nil, identifier: "set-cost")
-            }
-            #endif
             .safeAreaInset(edge: .top, spacing: 0) {
                 CatalogNote(text: phase == .unavailable ? nil : note, identifier: "set-note")
             }
