@@ -119,6 +119,8 @@ private struct ListTools<Menus: View, More: View>: ViewModifier {
     @Environment(AppModel.self) private var model
     @State private var typing = false
     @State private var handle = ListTextField.Handle()
+    /// Escape left the empty field, so many times.
+    @State private var left = 0
 
     func body(content: Content) -> some View {
         VStack(spacing: 0) {
@@ -138,7 +140,7 @@ private struct ListTools<Menus: View, More: View>: ViewModifier {
                 GeometryReader { geometry in
                     let place = anchor.map { geometry[$0] } ?? .zero
                     ListTextField(field: field, handle: handle, typing: $typing, isOnShow: isOnShow,
-                                  isNarrow: place.width < Theme.listPromptMinWidth)
+                                  isNarrow: place.width < Theme.listPromptMinWidth) { left += 1 }
                         .frame(width: place.width, height: place.height)
                         .offset(x: place.minX, y: place.minY)
                 }
@@ -146,6 +148,7 @@ private struct ListTools<Menus: View, More: View>: ViewModifier {
             content
         }
         .environment(\.typesBesideGallery, typing)
+        .environment(\.fieldLeft, left)
         .closesOnEscape {
             guard isOnShow, !field.text.isEmpty, !handle.isTypingElsewhere else { return .passes }
             field.text = ""

@@ -166,17 +166,6 @@ private struct PanelTabStyle: ButtonStyle {
     }
 }
 
-/// The last item of a list's toolbar.
-struct InspectorToggle: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        Button("Card Panel", systemImage: "sidebar.trailing") { model.inspectorOpen.toggle() }
-            .help("Show or Hide the Card Panel")
-            .accessibilityIdentifier("inspector-toggle")
-    }
-}
-
 /// View › Show Card Panel. A view of its own, so a change redraws only this item.
 struct InspectorCommand: View {
     let model: AppModel?

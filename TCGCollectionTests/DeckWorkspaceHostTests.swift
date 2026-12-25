@@ -835,6 +835,26 @@ import Testing
         #expect(await soon { page.model.deckSearch.isOnShow })
     }
 
+    @Test(arguments: [false, true]) func underACardsPageCommandFDoesNothing(searchIsOpen: Bool) async throws {
+        let page = try await page()
+        defer { page.host.window.close() }
+        if !searchIsOpen { page.model.deckSearch.hide() }
+        page.state.path.append(CardTarget(gameID: "riftbound", cardKey: Self.kaisa, startProductID: 721337))
+        #expect(await soon { !page.model.deckSearch.isOnShow })
+        try await Task.sleep(for: .milliseconds(700))
+        let before = cards(page.model)
+        await page.host.wake()
+        await page.host.press("f", code: 3, modifiers: .command)
+        try await Task.sleep(for: .milliseconds(500))
+        await type("dock\r", page.host)
+        try await Task.sleep(for: .seconds(1))
+        #expect(cards(page.model) == before)
+        #expect(page.state.search.text.isEmpty)
+        page.state.path = NavigationPath()
+        #expect(await soon { page.model.deckSearch.isOnShow })
+        #expect(page.model.deckSearch.isShown == searchIsOpen, "Command-F opened the search under the page")
+    }
+
     @Test func theOwnedCopiesAreCountedOncePerSearch() async throws {
         let page = try await page()
         defer { page.host.window.close() }

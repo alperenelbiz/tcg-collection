@@ -16,6 +16,7 @@ struct CollectionTable: View {
     /// from there.
     @State private var place = 0
     @State private var keys = TableKeys()
+    @Environment(\.fieldLeft) private var fieldLeft
 
     var body: some View {
         GeometryReader { geometry in
@@ -98,6 +99,7 @@ struct CollectionTable: View {
                 keys.table?.quieted()
                 keys.fit(columns)
             }
+            .onChange(of: fieldLeft) { if state.selectedKey != nil { Task { keys.take() } } }
             // Back from a card's page: Return and the arrows go on where they were.
             .onChange(of: state.path.isEmpty) { _, isRoot in
                 if isRoot, state.selectedKey != nil { Task { keys.take() } }

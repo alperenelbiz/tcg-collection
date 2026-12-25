@@ -80,6 +80,8 @@ struct DeckWorkspace<DeckPane: View>: View {
             // Command-F: the search, with the keys in its field.
             Button("Find a Card to Add") { setting.show() }
                 .keyboardShortcut("f")
+                // Under a card's page the field would take the typing, and Return would add a card.
+                .disabled(!isOnShow)
                 .opacity(0)
                 .accessibilityHidden(true)
         }

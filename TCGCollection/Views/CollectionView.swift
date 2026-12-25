@@ -90,9 +90,9 @@ nonisolated struct UnknownPrinting: Hashable, Sendable {
     let name: String
 }
 
-/// The printings the user owns in the selected game: the totals as the window's subtitle, one search field, the Filter
-/// menu (set, rarity, price, playset) and the Sort menu, and a gallery of `CardCell`s. A press selects the printing: the
-/// card panel shows its counts. While the catalog has no product of the game, or cannot be read, the
+/// The printings the user owns in the selected game: the header with its facts, the line of tools (`collectionChrome`), and a
+/// gallery of `CardCell`s or, on the Mac, a table (`CollectionTable`). A press selects the printing: the card panel shows
+/// its counts. While the catalog has no product of the game, or cannot be read, the
 /// rows are listed by their saved names with one line that says why, and no cell can be selected; while the game's catalog
 /// is still downloading, a row whose product is not in yet is pending in the same way (`CollectionList.content`).
 struct CollectionView: View {
@@ -233,7 +233,6 @@ extension CollectionScreenState {
         return filtersOn > 0 || searching ? CollectionList.totals(shown, of: all) : CollectionList.totals(all)
     }
 
-    var filterTitle: String { filtersOn == 0 ? "Filter" : "Filter (\(filtersOn))" }
 }
 
 /// What the Collection's one Filter menu holds: the four filters, each a submenu, and "Clear filters".
