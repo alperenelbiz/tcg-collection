@@ -577,11 +577,13 @@ struct DeckView: View {
             }
             .sheet(isPresented: $state.renaming) {
                 RenameDeckSheet(gameID: gameID, deckID: state.deckID, name: deck?.name ?? "")
+                    .launchPhoneWidth(model)
                     .environment(model)
                     .preferredColorScheme(.dark)
             }
             .sheet(item: $state.exporting) { content in
                 DeckExportSheet(deckName: content.deckName, text: content.text)
+                    .launchPhoneWidth(model)
                     .preferredColorScheme(.dark)
             }
             .coversUndo(state.exporting != nil)

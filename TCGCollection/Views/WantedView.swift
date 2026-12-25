@@ -128,6 +128,7 @@ struct WantedView: View {
             .task(id: join) { await state.join.run(join, model: model) }
             .sheet(isPresented: Bindable(model).showsSharing, onDismiss: { state.endSharing(model: model) }) {
                 SharingSheet(gameID: game, needs: state.sharingNeeds)
+                    .launchPhoneWidth(model)
                     .environment(model)
                     .preferredColorScheme(.dark)
             }

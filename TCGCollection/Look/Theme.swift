@@ -429,7 +429,7 @@ private struct DefaultButton: View {
 
     var body: some View {
         label
-            .font(Theme.sectionFont)
+            .font(Theme.sheetHeadingFont)
             .foregroundStyle(!isEnabled ? Theme.faint : windowIsActive ? Theme.ground : Theme.text)
             .padding(.horizontal, Theme.controlPadding)
             .frame(minHeight: Theme.controlHeight)
@@ -464,7 +464,7 @@ struct EmptyMessage<Actions: View>: View {
     var body: some View {
         VStack(spacing: 12) {
             Text(sentence)
-                .font(Theme.bodyFont)
+                .font(Theme.panelFont)
                 .foregroundStyle(Theme.muted)
                 .accessibilityIdentifier(identifier ?? "", isEnabled: identifier != nil)
             // The style stands around the buttons: one put on a subview does not reach the button in it.

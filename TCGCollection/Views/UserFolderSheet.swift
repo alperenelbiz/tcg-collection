@@ -11,12 +11,36 @@ struct UserFolderSheet: View {
     @State private var failure: String?
 
     var body: some View {
+        let firstRun = model.needsUserFolder
+        Group {
+            #if os(iOS)
+            ScrollView { content }
+                .scrollBounceBehavior(.basedOnSize)
+                .presentationDetents([.large])
+            #else
+            content
+                .frame(width: Theme.settingsWidth)
+            #endif
+        }
+        .presentationBackground(Theme.surface)
+        .interactiveDismissDisabled(firstRun)
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { result in
+            switch result {
+            case .success(let folder): run { try await model.useFolder(folder) }
+            case .failure(let error): failure = error.localizedDescription
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("user-folder-sheet")
+    }
+
+    private var content: some View {
         let setup = model.userFolderSetup
         let firstRun = model.needsUserFolder
-        VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Where to keep your collection")
-                    .font(Theme.sheetTitleFont)
+                    .font(Theme.panelTitleFont)
                     .foregroundStyle(Theme.text)
                 sentence("Your collection is a few small files: in iCloud Drive they reach your other devices.")
                 if firstRun, let lost = setup.lost {
@@ -38,10 +62,10 @@ struct UserFolderSheet: View {
                 RuleLine()
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Current folder")
-                        .font(Theme.labelFont)
+                        .font(Theme.sheetLabelFont)
                         .foregroundStyle(Theme.muted)
                     Text(folder.path)
-                        .font(Theme.bodyFont)
+                        .font(Theme.panelFont)
                         .foregroundStyle(Theme.text)
                         .textSelection(.enabled)
                         .accessibilityIdentifier("user-folder-path")
@@ -55,16 +79,16 @@ struct UserFolderSheet: View {
                 RuleLine()
                 // The block that failed says so in one sentence; the buttons below are its actions.
                 Text(failure)
-                    .font(Theme.bodyFont)
+                    .font(Theme.panelFont)
                     .foregroundStyle(Theme.text)
                     .accessibilityIdentifier("user-folder-failure")
             }
-            HStack(spacing: Theme.controlGap) {
+            SheetButtons {
                 if !firstRun {
                     Button("Cancel") { model.showsFolderSheet = false }
                         .keyboardShortcut(.cancelAction)
                 }
-                Spacer()
+                SheetSpacer()
                 let choose = Button("Choose a folder…") { choosing = true }
                     .disabled(!setup.canChoose || working)
                     .accessibilityIdentifier("user-folder-choose")
@@ -84,28 +108,12 @@ struct UserFolderSheet: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(Theme.sheetPadding)
-        #if os(macOS)
-        .frame(width: Theme.settingsWidth)
-        #else
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .presentationDetents([.large])
-        #endif
-        .presentationBackground(Theme.surface)
-        .interactiveDismissDisabled(firstRun)
-        .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { result in
-            switch result {
-            case .success(let folder): run { try await model.useFolder(folder) }
-            case .failure(let error): failure = error.localizedDescription
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("user-folder-sheet")
     }
 
     /// A sentence of the sheet: body size, `muted`.
     private func sentence(_ text: String) -> some View {
         Text(text)
-            .font(Theme.bodyFont)
+            .font(Theme.panelFont)
             .foregroundStyle(Theme.muted)
     }
 

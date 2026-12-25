@@ -62,7 +62,7 @@ struct SettingsSheet: View {
                                                                  rendered: GamesSettingsPane.profiles(model.library)),
                              rows: GamesSettingsPane.rows(model))
             Text(ProfileRows.settingsNote(onboarding: model.onboardingDue))
-                .font(Theme.lineFont)
+                .font(Theme.panelLineFont)
                 .foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, Theme.ruleSpacing)
@@ -79,14 +79,14 @@ struct SettingsSheet: View {
         return VStack(alignment: .leading, spacing: Theme.sheetSpacing) {
             heading("Collection folder")
             Text(library.folder?.path ?? "No collection folder is chosen.")
-                .font(Theme.lineFont)
+                .font(Theme.panelLineFont)
                 .foregroundStyle(Theme.muted)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("settings-folder-path")
             if let problem = library.problem {
                 Text(problem)
-                    .font(Theme.bodyFont)
+                    .font(Theme.panelFont)
                     .foregroundStyle(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("settings-problem")
@@ -103,7 +103,7 @@ struct SettingsSheet: View {
         let catalogOff = model.options.offline || model.status.isSyncing || model.storeFailure != nil
         return VStack(alignment: .leading, spacing: Theme.sheetSpacing) {
             heading("Catalog")
-            HStack(spacing: Theme.controlGap) {
+            SheetButtons {
                 Button("Refresh") { Task { await model.refresh(rebuild: false) } }
                     .accessibilityIdentifier("settings-refresh")
                 Button("Rebuild catalog…") { confirmRebuild = true }
@@ -122,7 +122,7 @@ struct SettingsSheet: View {
         VStack(alignment: .leading, spacing: Theme.sheetSpacing) {
             heading("Status")
             Text(model.statusLineText)
-                .font(Theme.lineFont)
+                .font(Theme.panelLineFont)
                 .foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("status-line")

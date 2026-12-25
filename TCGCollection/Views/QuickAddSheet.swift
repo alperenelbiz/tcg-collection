@@ -12,6 +12,7 @@ private struct QuickAddPresenter: ViewModifier {
     func body(content: Content) -> some View {
         content.sheet(isPresented: Bindable(model).showsQuickAdd, onDismiss: { model.quickAddClosed() }) {
             QuickAddSheet()
+                .launchPhoneWidth(model)
                 .environment(model)
                 .preferredColorScheme(.dark)
                 .presentationDetents([.large])
@@ -45,7 +46,8 @@ private struct QuickAddSheet: View {
                     VStack(alignment: .leading, spacing: Theme.lineGap * 4) {
                         // Beside the pad they would leave the cards no room.
                         if typeSize.isAccessibilitySize { choices.disabled(off) }
-                        QuickAddMatches(quickAdd: quickAdd)
+                        let matches = QuickAddMatches(quickAdd: quickAdd)
+                        if !matches.isEmpty { matches }
                         QuickAddedList(quickAdd: quickAdd)
                     }
                 }
@@ -143,7 +145,7 @@ private struct QuickAddSheet: View {
                     }
                     .accessibilityLabel("Letters")
                     digit(0)
-                    add.gridCellColumns(2)
+                    add().gridCellColumns(2)
                 }
             }
         }
@@ -168,9 +170,10 @@ private struct QuickAddSheet: View {
         .accessibilityLabel("\(count) copies")
     }
 
-    private var add: some View {
+    /// `isKey` false: beside the keyboard's field, as tall as that.
+    private func add(isKey: Bool = true) -> some View {
         Button { model.quickAdd.enter() } label: { Text("Add").fontWeight(.semibold) }
-            .buttonStyle(PadKeyStyle(isMain: true))
+            .buttonStyle(PadKeyStyle(isMain: true, isKey: isKey))
             .accessibilityIdentifier("quick-add-add")
     }
 
@@ -197,7 +200,7 @@ private struct QuickAddSheet: View {
                 .frame(minHeight: CountControl.height)
                 .textBox(focused: focused) { focused = true }
                 .accessibilityIdentifier("quick-add-field")
-            add.frame(width: 84).disabled(off)
+            add(isKey: false).frame(width: 84).disabled(off)
         }
         .onAppear { focused = true }
     }
@@ -205,17 +208,19 @@ private struct QuickAddSheet: View {
 
 private struct PadKeyStyle: ButtonStyle {
     var isMain = false
+    var isKey = true
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: isKey ? Theme.largePictureRadius : Theme.controlRadius)
         configuration.label
             .lineLimit(1)
             .minimumScaleFactor(0.6)
-            .foregroundStyle(isMain ? Theme.ground : Theme.text)
-            .frame(maxWidth: .infinity, minHeight: Theme.quickAddKeyHeight)
-            .background(isMain ? Theme.text : Theme.raised, in: RoundedRectangle(cornerRadius: Theme.largePictureRadius))
-            .opacity(isEnabled ? configuration.isPressed ? 0.6 : 1 : 0.4)
-            .contentShape(RoundedRectangle(cornerRadius: Theme.largePictureRadius))
+            .foregroundStyle(!isEnabled ? Theme.faint : isMain ? Theme.ground : Theme.text)
+            .frame(maxWidth: .infinity, minHeight: isKey ? Theme.quickAddKeyHeight : Theme.controlHeight)
+            .background(isMain && isEnabled ? Theme.text : Theme.raised, in: shape)
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .contentShape(shape)
     }
 }
 #endif

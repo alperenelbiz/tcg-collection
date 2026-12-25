@@ -19,6 +19,7 @@ private struct CardSheetPresenter: ViewModifier {
         content.sheet(isPresented: Binding(get: { model.cardSheet != nil }, set: { if !$0 { model.cardSheet = nil } }),
                       onDismiss: { model.cardSheetClosed() }) {
             CardSheet(deck: deck)
+                .launchPhoneWidth(model)
                 // The sheet goes first: it would lie over the page.
                 .environment(\.openCardPage) { page in model.afterCardSheet(.page) { openPage(page) } }
                 .environment(\.touchTarget, Theme.sheetTouchTarget)

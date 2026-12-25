@@ -69,6 +69,9 @@ final class QuickAddPhoneTests: PhoneUITestCase {
         app.buttons["added-plus-721334-Normal"].firstMatch.tap()
         waitForText(app, "quick-add-count", "5 cards added")
         shot("quick-add-phone-01b-added")
+        // Nothing found, no room for it.
+        let step = app.buttons["added-plus-721334-Normal"].firstMatch.frame, other = app.buttons["added-plus-721337-Normal"].firstMatch.frame
+        XCTAssertLessThan(min(step.minY, other.minY) - set.frame.maxY, 36, "an empty gap over the added cards")
         let foil = app.buttons["quick-add-finish-Foil"].firstMatch
         XCTAssertGreaterThanOrEqual(foil.frame.height, 44, "a small target: \(foil.frame)")
         foil.tap()
@@ -122,6 +125,8 @@ final class QuickAddPhoneTests: PhoneUITestCase {
         app.typeText("kai'sa, rebel\n")
         waitForText(app, "quick-add-count", "2 cards added")
         shot("quick-add-phone-05-keyboard")
+        for part in [key(app, "123"), add(app)] { XCTAssertEqual(part.frame.height, 44, accuracy: 0.6, "\(part)") }
+        XCTAssertEqual(key(app, "123").frame.midY, add(app).frame.midY, accuracy: 0.6)
         XCTAssertEqual(stored("riftbound"), [721334: 1, 721337: 1])
         key(app, "123").tap()
         XCTAssertTrue(key(app, "1").waitForExistence(timeout: 5), "no pad")
@@ -142,6 +147,10 @@ final class QuickAddPhoneTests: PhoneUITestCase {
         XCTAssertTrue(app.buttons["quick-add-done"].waitForExistence(timeout: 10), "no Quick Add after the card's sheet")
         XCTAssertFalse(element(app, "card-panel").exists)
         chooseSet(app, "Radiance")
+        // No room beside the set: the finish stands under it.
+        let set = app.buttons["quick-add-set"].firstMatch, normal = app.buttons["quick-add-finish-Normal"].firstMatch
+        XCTAssertTrue(normal.waitForExistence(timeout: 5), "no finish")
+        XCTAssertGreaterThanOrEqual(normal.frame.minY, set.frame.maxY, "set \(set.frame), finish \(normal.frame)")
         type(app, "63")
         add(app).tap()
         waitForText(app, "quick-add-count", "1 card added")

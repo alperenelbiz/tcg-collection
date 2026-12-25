@@ -64,7 +64,7 @@ struct PhoneRootView: View {
                     .searchPresentationToolbarBehavior(.avoidHidingContent)
             }
         }
-        .frame(width: model.options.launchPhoneWidth(isDebugBuild: AppModel.isDebugBuild))
+        .launchPhoneWidth(model)
         .onChange(of: model.screen, initial: true) { _, screen in
             last[PhoneTabs.tab(of: screen)] = screen
             model.markDeckScreen()
@@ -97,6 +97,7 @@ struct PhoneRootView: View {
         // (`settingsClosed`).
         .sheet(isPresented: $model.showsSettings, onDismiss: { model.settingsClosed() }) {
             SettingsSheet()
+                .launchPhoneWidth(model)
                 .environment(model)
                 .preferredColorScheme(.dark)
                 .onAppear { model.settingsOnScreen = true }
