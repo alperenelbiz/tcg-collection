@@ -128,7 +128,7 @@ card panel, Quick Add, the table, and a new look for every screen on both device
 - **Checked on the real thing.** Every phase ended with the full UI test suite, an install, and a check by the owner
   on his own Mac and iPhone; the iPhone build was run on a real device with a step log read over the cable.
 
-The result: 1,768 unit tests, 167 Mac UI tests and 79 iPhone UI tests, and no third-party dependency.
+The result: 1,772 unit tests, 167 Mac UI tests and 80 iPhone UI tests, and no third-party dependency.
 
 ## License
 
