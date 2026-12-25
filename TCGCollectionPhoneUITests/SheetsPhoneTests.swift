@@ -120,4 +120,40 @@ final class SheetsPhoneTests: PhoneUITestCase {
         XCTAssertTrue(waitUntil(timeout: 5) { share.isSelected && self.element(app, "sharing-done").isEnabled }, "the choice was not taken")
         shot("largest-sharing-chosen")
     }
+
+    /// A gallery and a card's page: nothing leaves the screen, and what has no room beside something stands under it.
+    func testAGalleryAndACardPageAtTheLargestText() throws {
+        let app = launch(game: "yu-gi-oh", extra: ["-screen", "all-cards"] + Self.largestText, prepare: { root in
+            let folder = root.appending(path: "user", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data(#"""
+                {"version": 1, "collection": [{"productID": 719834, "finish": "1st Edition", "count": 2, "condition": "", "name": "Swiftwind Panther Warrior"}],
+                 "wanted": [{"cardKey": "swiftwind panther warrior", "name": "Swiftwind Panther Warrior", "count": 1}],
+                 "decks": [{"id": "a", "name": "Wind", "format": "standard", "active": true, "cards": [
+                     {"cardKey": "swiftwind panther warrior", "name": "Swiftwind Panther Warrior", "section": "main", "count": 1}]}]}
+                """#.utf8).write(to: folder.appending(path: "yu-gi-oh.json"))
+            try self.writePinPrices(in: root)
+        })
+        let cell = app.buttons["card-cell-swiftwind panther warrior"].firstMatch
+        XCTAssertTrue(waitUntil(timeout: 60) { cell.exists && cell.isHittable }, "no cell")
+        shot("largest-gallery")
+        cell.tap()
+        XCTAssertTrue(element(app, "card-panel-page").waitForExistence(timeout: 10), "no card sheet")
+        check(app, ["card-panel-page"])
+        element(app, "card-panel-page").tap()
+        XCTAssertTrue(element(app, "card-page").waitForExistence(timeout: 10), "no card page")
+        XCTAssertTrue(element(app, "count-plus-1st Edition").waitForExistence(timeout: 20), "no finish")
+        check(app, ["card-title", "card-facts-line", "open-tcgplayer"])
+        shot("largest-card-page")
+        check(app, ["card-finish-1st Edition", "count-plus-1st Edition", "sale-plus-1st Edition"])
+        shot("largest-card-page-counts")
+        check(app, ["wanted-plus", "wanted-pin"])
+        shot("largest-card-page-wanted")
+        check(app, ["deck-line-printing-a-main", "deck-line-plus-a-main", "card-add-to-deck"])
+        shot("largest-card-page-decks")
+        app.swipeUp()
+        shot("largest-card-page-history")
+        for _ in 0..<4 { app.swipeUp() }
+        shot("largest-card-page-end")
+    }
 }
