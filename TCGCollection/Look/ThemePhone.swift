@@ -28,5 +28,17 @@ extension Theme {
     static let deckRowSpacing: CGFloat = 8
     /// How far a selected row's fill goes past its texts.
     static let deckRowInset: CGFloat = 8
+
+    /// iOS draws a switch this much wider than its frame, on each side.
+    static let switchOverhang: CGFloat = 2
+
+    /// Quick Add: the typed number's field, the set button beside the finish (with less the finish goes under it), the found
+    /// card's picture and the room around it, and above and below an added card's row.
+    static let quickAddNumberHeight: CGFloat = 52
+    static let quickAddNumberFont = Font.title.weight(.semibold)
+    static let quickAddSetMinWidth: CGFloat = 150
+    static let quickAddFoundWidth: CGFloat = 84
+    static let quickAddCardPadding: CGFloat = 10
+    static let quickAddRowPadding: CGFloat = 5
 }
 #endif

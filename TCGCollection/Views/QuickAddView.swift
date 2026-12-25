@@ -22,11 +22,7 @@ struct QuickAddSetButton: View {
                 #endif
             }
         }
-        #if os(iOS)
-        .buttonStyle(FieldButtonStyle(font: Theme.panelFont, fills: true))
-        #else
         .buttonStyle(FieldButtonStyle.quickAdd(fills: true))
-        #endif
         .accessibilityLabel(quickAdd.set.map { "Set, \($0.name)" } ?? "Choose a set")
         .accessibilityIdentifier("quick-add-set")
     }
@@ -60,7 +56,7 @@ struct QuickAddSetSearch: View {
                     .padding(.horizontal, 10)
                     #if os(iOS)
                     .frame(minHeight: CountControl.height)
-                    .background(Theme.ground, in: RoundedRectangle(cornerRadius: Theme.pictureRadius))
+                    .textBox(focused: focused) { focused = true }
                     #else
                     .frame(minHeight: Theme.quickAddChoiceHeight)
                     .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.quickAddRadius))
@@ -68,11 +64,7 @@ struct QuickAddSetSearch: View {
                     #endif
                     .accessibilityIdentifier("quick-add-set-field")
                 Button("Cancel", action: done)
-                    #if os(iOS)
-                    .buttonStyle(FieldButtonStyle(font: Theme.panelFont))
-                    #else
                     .buttonStyle(FieldButtonStyle.quickAdd())
-                    #endif
                     .accessibilityIdentifier("quick-add-set-cancel")
             }
             ScrollViewReader { reader in
@@ -182,16 +174,18 @@ struct QuickAddFinishPicker: View {
                         .fixedSize()
                         .padding(.horizontal, Theme.lineGap * 2)
                         .frame(maxWidth: .infinity, minHeight: CountControl.height)
-                        .background(isChosen ? Theme.faint.opacity(0.45) : .clear, in: Capsule())
-                        .contentShape(Capsule())
+                        .background(isChosen ? Theme.faint.opacity(0.45) : .clear, in: Self.shape)
+                        .contentShape(Self.shape)
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(isChosen ? .isSelected : [])
                 .accessibilityIdentifier("quick-add-finish-\(finish)")
             }
         }
-        .background(Theme.raised, in: Capsule())
+        .background(Theme.raised, in: Self.shape)
     }
+
+    private static let shape = RoundedRectangle(cornerRadius: Theme.controlRadius)
     #endif
 
     private func picker(_ finishes: [String]) -> some View {
@@ -217,7 +211,7 @@ struct QuickAddMatches: View {
             }
             if quickAdd.canRetry {
                 Button("Try again") { Task { await quickAdd.retry() } }
-                    .buttonStyle(FieldButtonStyle(font: Theme.panelFont))
+                    .buttonStyle(FieldButtonStyle.quickAdd())
                     .accessibilityIdentifier("quick-add-retry")
             }
             if quickAdd.off == nil, let answer {
@@ -262,16 +256,16 @@ struct QuickAddMatchRow: View {
             Button { quickAdd.choose(match.id) } label: {
                 HStack(alignment: .top, spacing: Theme.deckRowGap) {
                     CardImage(product: match.product, size: isLarge ? .cell : .row)
-                        .frame(width: isLarge ? Self.largeWidth : Theme.quickAddPictureWidth)
+                        .frame(width: isLarge ? Theme.quickAddFoundWidth : Theme.quickAddPictureWidth)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(match.product.name)
-                            .font(isLarge ? Self.largeFont : Theme.panelFont.weight(Self.nameWeight))
+                            .font(isLarge ? Self.largeFont : Theme.panelFont.weight(.semibold))
                             .foregroundStyle(Theme.text)
                             .lineLimit(isLarge ? 3 : 2)
                         Group {
                             Text(Self.place(match, quickAdd))
                             if let finish { Text(Self.finish(match, finish, quickAdd)) }
-                            Text("\(ownWord) \(quickAdd.owned(match.product.productID))")
+                            Text("own \(quickAdd.owned(match.product.productID))")
                             if let finish, !match.wantsFoil, finish != quickAdd.finish {
                                 Text("No \(quickAdd.finish): \(finish) is added.")
                                     .foregroundStyle(Theme.text)
@@ -295,27 +289,16 @@ struct QuickAddMatchRow: View {
             .accessibilityIdentifier("quick-add-match-\(match.id)")
             if !match.printings.isEmpty { printings }
         }
-        #if os(iOS)
-        .padding(Theme.lineGap * 2)
-        .background(isMarked ? Theme.selectedRow : .clear, in: RoundedRectangle(cornerRadius: Theme.pictureRadius))
-        #else
         .padding(Theme.quickAddCardPadding)
-        .background(isMarked ? Theme.raised : .clear, in: RoundedRectangle(cornerRadius: Theme.quickAddRadius))
-        #endif
+        .background(isMarked ? Theme.raised : .clear, in: RoundedRectangle(cornerRadius: Theme.controlRadius))
     }
 
     private var isLarge: Bool { isAlone }
 
     #if os(iOS)
-    private static let largeWidth = Theme.panelPictureWidth
     private static let largeFont = Theme.panelTitleFont
-    private static let nameWeight = Font.Weight.regular
-    private var ownWord: String { isLarge ? "You own" : "own" }
     #else
-    private static let largeWidth = Theme.quickAddFoundWidth
     private static let largeFont = Theme.deckSectionFont
-    private static let nameWeight = Font.Weight.semibold
-    private var ownWord: String { "own" }
     #endif
 
     private var printings: some View {
@@ -334,12 +317,8 @@ struct QuickAddMatchRow: View {
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
-        #if os(iOS)
-        .buttonStyle(FieldButtonStyle(font: Theme.panelLineFont))
-        #else
         // On the marked card's `raised` block it needs another fill.
         .buttonStyle(FieldButtonStyle.quickAdd(fill: isMarked ? Theme.surface : Theme.raised))
-        #endif
         .fixedSize()
         .help("Printings")
         .accessibilityLabel("\(match.printings.count) printings of \(match.product.cardName)")
@@ -376,7 +355,7 @@ struct QuickAddedList: View {
 
     #if os(iOS)
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.lineGap * 2) {
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(quickAdd.added) { card in
                 let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.lineGap))
                                                           : AnyLayout(HStackLayout(spacing: Theme.lineGap * 2))
@@ -387,6 +366,8 @@ struct QuickAddedList: View {
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(card.product.name)
+                                .fontWeight(.semibold)
+                                .foregroundStyle(Theme.body)
                                 .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                             Text(quickAdd.place(of: card.product) + (card.id.finish == "Normal" ? "" : " · \(card.id.finish)"))
                                 .font(Theme.panelLineFont)
@@ -396,11 +377,14 @@ struct QuickAddedList: View {
                         Spacer(minLength: 0)
                     }
                     CountControl(count: card.copies, label: "\(card.product.name), \(card.id.finish)", prefix: "added",
-                                 key: "\(card.id.productID)-\(card.id.finish)", font: Theme.panelFont) {
+                                 key: "\(card.id.productID)-\(card.id.finish)", font: Theme.panelFont, isApart: true) {
                         quickAdd.change(card, by: $0 - card.copies)
                     }
                     .disabled(quickAdd.off != nil)
                 }
+                .padding(.vertical, Theme.quickAddRowPadding)
+                Theme.rule.frame(height: 1)
+                    .accessibilityHidden(true)
             }
         }
         .font(Theme.panelFont)
@@ -481,6 +465,14 @@ extension FieldButtonStyle {
                          height: CGFloat = Theme.quickAddChoiceHeight) -> FieldButtonStyle {
         FieldButtonStyle(font: Theme.panelFont, fills: fills, fill: fill, radius: Theme.quickAddRadius, padding: padding,
                          height: height)
+    }
+}
+#else
+extension FieldButtonStyle {
+    /// A sheet's button (`ButtonStyle.sheet`) whose text follows Dynamic Type.
+    static func quickAdd(fills: Bool = false, fill: Color = Theme.raised) -> FieldButtonStyle {
+        FieldButtonStyle(font: Theme.panelFont.weight(.semibold), fills: fills, fill: fill, radius: Theme.controlRadius,
+                         padding: Theme.controlPadding)
     }
 }
 #endif
