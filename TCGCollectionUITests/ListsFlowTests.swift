@@ -782,9 +782,9 @@ final class ListsFlowTests: UITestCase {
     /// C11: an export goes on while a card page is open on the list's stack, and ends in the save panel when the list is on
     /// show again; leaving the screen (the sidebar) cancels one: when the screen is back, there is no panel and the button
     /// is idle.
-    /// `-pictureDelay 6000` keeps each export waiting for its picture (a cell's download of the same picture is joined).
+    /// `-pictureDelay 12000` keeps each export waiting for its picture (a cell's download of the same picture is joined).
     func testAnExportGoesOnUnderACardPageAndStopsOnAnotherScreen() throws {
-        let app = try launch(game: "riftbound", extra: ["-screen", "for-sale", "-pictureDelay", "6000"]) { _ in
+        let app = try launch(game: "riftbound", extra: ["-screen", "for-sale", "-pictureDelay", "12000"]) { _ in
             try self.writeUserFile(game: "riftbound", json: """
             {"version": 1,
              "collection": [{"productID": 721334, "finish": "Normal", "count": 2, "condition": "", "name": "Dockside Lock-Up"}],
@@ -800,7 +800,7 @@ final class ListsFlowTests: UITestCase {
         shot("pdf-04-for-sale-making-pdf")
         openPage(cell)                                             // a card page on For Sale's own stack
         XCTAssertTrue(element(app, "card-page").waitForExistence(timeout: 5))
-        RunLoop.current.run(until: Date().addingTimeInterval(8))   // the export's picture arrives meanwhile
+        RunLoop.current.run(until: Date().addingTimeInterval(13))   // the export's picture arrives meanwhile
         XCTAssertTrue(element(app, "card-page").exists)
         goBack(app)
         // The export went on under the page: its PDF is made, and the save panel opens once the list is on show again
@@ -818,7 +818,7 @@ final class ListsFlowTests: UITestCase {
         XCTAssertTrue(waitUntil(timeout: 3) { wanted.exists && wanted.label.hasPrefix("Making PDF…") }, "no progress in the tools")
         element(app, "sidebar-collection").click()               // Wanted's stack goes away: its export is cancelled
         XCTAssertTrue(element(app, "collection-screen").waitForExistence(timeout: 5))
-        RunLoop.current.run(until: Date().addingTimeInterval(8))   // longer than the picture's delay
+        RunLoop.current.run(until: Date().addingTimeInterval(13))   // longer than the picture's delay
         element(app, "sidebar-wanted").click()
         XCTAssertTrue(element(app, "wanted-sort").waitForExistence(timeout: 5))
         XCTAssertFalse(wanted.exists, "the export goes on")

@@ -377,10 +377,10 @@ final class SetsFlowTests: UITestCase {
         shot("sets-13-complete")
     }
 
-    /// Review Focus 4: five fast `+` on a set cell and Cmd+Q at once (`-writeDelay 1500`): the quit waits for the writes,
+    /// Review Focus 4: five fast `+` on a set cell and Cmd+Q at once (`-writeDelay 2500`): the quit waits for the writes,
     /// and the file has 5. The cell's state follows the count at once.
     func testFastClicksOnASetCellAndAQuitReachTheFile() throws {
-        let app = try launchSets(owning: [Self.dockside], extra: ["-writeDelay", "1500"])
+        let app = try launchSets(owning: [Self.dockside], extra: ["-writeDelay", "2500"])
         openRadiance(app)
         let plus = revealControl(app, "set-cell-plus-\(Self.kaisa)-Normal")
         plus.doubleClick()

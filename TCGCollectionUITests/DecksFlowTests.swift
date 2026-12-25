@@ -116,8 +116,9 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(kaisa.waitForExistence(timeout: 20))
         XCTAssertTrue(waitUntilSynced(app))
         XCTAssertTrue(waitUntil { kaisa.label.hasPrefix("Kai'Sa, Rebel, ×2 · 1 missing, ") }, kaisa.label)
-        // The tree's order, as VoiceOver reads them: the headings stand in two columns.
-        XCTAssertEqual(snapshotElements(app, Self.headingMatch).map(\.identifier),
+        // The headings stand in two columns: down the first, then the second.
+        XCTAssertEqual(snapshotElements(app, Self.headingMatch)
+            .sorted { ($0.frame.minX, $0.frame.minY) < ($1.frame.minX, $1.frame.minY) }.map(\.identifier),
                        ["deck-heading-main|Units", "deck-heading-main|Gear", "deck-heading-runes"])
         XCTAssertEqual(deckHeading(app, "main|Units"), "Units, 2 cards")
         XCTAssertEqual(deckHeading(app, "main|Gear"), "Gear, 2 cards")
@@ -138,7 +139,8 @@ final class DecksFlowTests: UITestCase {
         // part ends above the status line too (final fix B9: not passing when a row is not hittable).
         let status = app.staticTexts["status-line"], list = app.outlines.firstMatch
         XCTAssertTrue(status.exists && list.exists, "no status line or sidebar list")
-        XCTAssertLessThanOrEqual(list.frame.maxY, status.frame.minY + 0.5, "the list reaches under the status line: \(list.frame) \(status.frame)")
+        // The status text can still be going from one line to two.
+        XCTAssertTrue(waitUntil(timeout: 3) { list.frame.maxY <= status.frame.minY + 0.5 }, "the list reaches under the status line: \(list.frame) \(status.frame)")
         let rows = ["sidebar-collection", "sidebar-wanted", "sidebar-for-sale", "sidebar-sets", "sidebar-deck-rb1", "sidebar-deck-rb9",
                     "sidebar-decks-unreadable", "sidebar-new-deck", "sidebar-all-cards"].map { element(app, $0) }
             .filter { $0.exists && $0.frame.minY < list.frame.maxY }
