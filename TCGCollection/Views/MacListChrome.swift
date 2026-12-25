@@ -90,7 +90,7 @@ private struct CollectionChrome: ViewModifier {
     private func filter(_ room: ListToolsRoom) -> some View {
         let on = state.filtersOn
         return ToolMenu(name: "Filter", value: on > 0 ? "\(on)" : room == .words ? "None" : "Filter", showsName: on > 0 || room == .words,
-                        id: "collection-filter") {
+                        spoken: on > 0 ? "\(on)" : "None", id: "collection-filter") {
             CollectionFilterItems(state: state, playset: model.game.playset)
         }
     }

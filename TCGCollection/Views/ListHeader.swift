@@ -12,12 +12,9 @@ struct ListHeader: View {
     /// A press on what is missing. Nil: that fact is a text.
     var onMissing: (() -> Void)?
 
-    /// The window's buttons and the sidebar's stand at the left end while the sidebar is hidden.
-    private static let windowButtonsWidth: CGFloat = 150
-
     var body: some View {
         GeometryReader { geometry in
-            let leading = max(Theme.deckMargin, Self.windowButtonsWidth - geometry.frame(in: .global).minX)
+            let leading = max(Theme.deckMargin, Theme.windowButtonsWidth - geometry.frame(in: .global).minX)
             let room = max(geometry.size.width - leading - Theme.deckMargin, 0)
             VStack(alignment: .leading, spacing: 0) {
                 Text(name)
