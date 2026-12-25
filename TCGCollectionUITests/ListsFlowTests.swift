@@ -744,7 +744,7 @@ final class ListsFlowTests: UITestCase {
         element(app, "sidebar-deck-rb1").click()
         XCTAssertTrue(element(app, "deck-cell-dockside lock up-main").waitForExistence(timeout: 10), "the deck page did not open",
                       file: file, line: line)
-        element(app, "deck-menu").click()
+        element(app, "deck-more").click()
         let active = app.menuItems["Active"].firstMatch
         XCTAssertTrue(active.waitForExistence(timeout: 5), "no Active item", file: file, line: line)
         active.click()
