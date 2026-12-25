@@ -57,7 +57,7 @@ struct CollectionTable: View {
                 guard NSApp.currentEvent?.modifierFlags.isDisjoint(with: [.command, .shift]) != false else { return }
                 if let entry = rows.first(where: { $0.id == key }),
                    let selection = listed.selection(of: entry, game: state.gameID) {
-                    openCardPage(selection.page)
+                    open(selection.page)
                 }
             }
             .onKeyPress(phases: [.down, .repeat]) { press in handle(press, reader: reader) }
@@ -110,8 +110,13 @@ struct CollectionTable: View {
         let page = state.selected?.page
         model.openCard(state.selected) { modifiers in
             // With them the table's own second click changes nothing.
-            if let page, modifiers.isDisjoint(with: [.command, .shift]) { openCardPage(page) }
+            if let page, modifiers.isDisjoint(with: [.command, .shift]) { open(page) }
         }
+    }
+
+    private func open(_ page: CardPage) {
+        CardPanelEvents.takeFurtherClicks()
+        openCardPage(page)
     }
 
     private var selection: Binding<Set<PrintingKey>> {

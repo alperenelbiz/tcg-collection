@@ -1,3 +1,6 @@
+#if os(macOS)
+import AppKit
+#endif
 import Testing
 @testable import TCGCollection2
 
@@ -9,6 +12,7 @@ struct DeckArrangeTests {
         var count = 1
         var type = ""
         var price: Double?
+        var isLow = false
         var fields: [String: String] = [:]
         var isKnown = true
     }
@@ -19,17 +23,17 @@ struct DeckArrangeTests {
         let deck = Deck(id: "d", name: "Deck", format: format.id, active: true, cards: entries.map {
             DeckCard(cardKey: $0.name.lowercased(), name: $0.name, section: $0.section, count: $0.count)
         })
-        var printings: [String: [ProductRecord]] = [:], prices: [Int: Double] = [:], types: [String: String] = [:]
+        var printings: [String: [ProductRecord]] = [:], prices: [Int: ShownPrice] = [:], types: [String: String] = [:]
         for (id, entry) in entries.enumerated() where entry.isKnown && printings[entry.name.lowercased()] == nil {
             let key = entry.name.lowercased()
             printings[key] = [product(id: id, game: gameID, name: entry.name, cardType: entry.type, fields: entry.fields)]
-            prices[id] = entry.price
+            prices[id] = entry.price.map { ShownPrice(amount: $0, isLow: entry.isLow) }
             types[key] = entry.type
         }
         let sections = DeckMaths.sections(deck, format: format, game: game, printings: printings, ownedByCard: [:],
                                           ownedByPrinting: [:], isBasic: { _ in false },
                                           kindOf: { types[$0].map { game.kind(cardType: $0, ygoType: nil) } },
-                                          price: { $0.first.flatMap { prices[$0.productID] }.map { ShownPrice(amount: $0, isLow: false) } })
+                                          price: { $0.first.flatMap { prices[$0.productID] } })
         return DeckArrange.headings(sections, game: game, format: format, grouping: grouping, sort: sort)
     }
 
@@ -175,11 +179,31 @@ struct DeckArrangeTests {
         #expect(DeckArrange.opened(from: old, to: new).isEmpty)
     }
 
+    #if os(macOS)
     @Test func theWidestPrice() {
         let entries = [Entry(name: "A", section: "deck", type: "Instant", price: 0.5), Entry(name: "B", section: "deck", type: "Instant", price: 1250),
                        Entry(name: "C", section: "deck", type: "Instant")]
-        #expect(DeckArrange.widestPrice(headings(entries, "magic-the-gathering", "commander")) == "1,250.00")
-        #expect(DeckArrange.widestPrice([]) == "")
+        #expect(DeckArrange.widestPrice(headings(entries, "magic-the-gathering", "commander"), width: DeckRow.priceWidth) == "0,000.00")
+        #expect(DeckArrange.widestPrice([], width: DeckRow.priceWidth) == "")
+        // As drawn, not by its number of characters.
+        let mixed = [("~", 1250.0), ("", 12_345.5), ("~", 7), ("", 980)].enumerated().map {
+            Entry(name: "\($0.offset)", section: "deck", type: "Instant", price: $0.element.1, isLow: $0.element.0 == "~")
+        }
+        let widest = DeckRow.priceWidth(DeckArrange.widestPrice(headings(mixed, "magic-the-gathering", "commander"), width: DeckRow.priceWidth))
+        #expect(widest == ["~1,250.00", "12,345.50", "~7.00", "980.00"].map(DeckRow.priceWidth).max())
+    }
+    #endif
+
+    /// "Cost" where the catalog has costs; elsewhere that choice, kept from another game, is the order by name.
+    @Test func theOrdersOfAGame() {
+        for game in ["riftbound", "cyberpunk"] {
+            #expect(DeckSort.offered(game: game) == [.name, .price, .cost])
+            #expect(DeckSort.allCases.map { $0.shown(game: game) } == [.name, .price, .cost])
+        }
+        for game in ["magic-the-gathering", "yu-gi-oh"] {
+            #expect(DeckSort.offered(game: game) == [.name, .price])
+            #expect(DeckSort.allCases.map { $0.shown(game: game) } == [.name, .price, .name])
+        }
     }
 
     @Test func anUnknownStoredChoiceIsTypeAndName() {

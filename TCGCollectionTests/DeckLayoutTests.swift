@@ -73,6 +73,31 @@ struct DeckLayoutTests {
 
     private func lines(_ columns: [[DeckRun]]) -> [[Range<Int>]] { columns.map { $0.map(\.lines) } }
 
+    /// h0 with 4 rows and h1 with 2 in the first column, h2 with 7 in the second.
+    @Test func theArrowsGoAcrossTheColumns() {
+        let all = headings([4, 2, 7]), shown = all.flatMap(\.lines), runs = DeckLayout.runs(all, folded: [], columns: 2)
+        #expect(lines(runs) == [[0..<4, 0..<2], [0..<7]])
+        func next(_ index: Int, _ direction: GridMove.Direction, canSelect: (Int) -> Bool = { _ in true }) -> Int {
+            DeckLayout.next(from: index, direction, shown: shown, runs: runs, canSelect: canSelect)
+        }
+        #expect((0...5).map { next($0, .right) } == [6, 7, 8, 9, 12, 12])
+        #expect((6...12).map { next($0, .left) } == [0, 1, 2, 3, 3, 4, 4])
+        #expect(next(0, .left) == 0 && next(6, .right) == 6)
+        // Up and down in the list's order, on into the next column.
+        #expect(next(5, .down) == 6 && next(6, .up) == 5 && next(0, .up) == 0 && next(12, .down) == 12)
+        #expect(next(0, .right) { $0 != 6 } == 7 && next(0, .down) { $0 > 1 } == 2 && next(0, .right) { $0 < 6 } == 0)
+    }
+
+    /// The selected card of a folded heading counts as the heading.
+    @Test func theArrowsFromAFoldedHeading() {
+        let all = headings([4, 2, 7]), folded: Set = ["h1"], runs = DeckLayout.runs(all, folded: folded, columns: 2)
+        let selected = all[1].lines[1].id, shown = DeckArrange.shown(all, folded: folded, selected: selected)
+        #expect(lines(runs) == [[0..<4, 0..<0], [0..<7]])
+        #expect(shown[4].id == selected)
+        #expect(DeckLayout.next(from: 4, .right, shown: shown, runs: runs) == 10)
+        #expect(DeckLayout.next(from: 4, .down, shown: shown, runs: runs) == 5)
+    }
+
     @Test func aLongHeadingGoesOnInTheNextColumn() {
         let creatures = heading("Creatures", 28)
         #expect(DeckLayout.runs([creatures], folded: [], columns: 2) == [

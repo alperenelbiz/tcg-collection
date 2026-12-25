@@ -635,7 +635,11 @@ struct DeckView: View {
         switch phase {
         case .empty, .list:
             DeckWorkspace(state: state, warnings: summary?.warnings ?? []) { layout in
-                if phase == .list, model.deckViewMode == .list, let deck, let listed {
+                if phase == .list, model.deckViewMode == .gallery, let summary {
+                    DeckGallery(headings: headings, game: game, state: state, canChange: model.library.canChange(game: state.gameID)) {
+                        summary.fades($0, focus: state.focus)
+                    }
+                } else if phase == .list, let deck, let listed {
                     DeckList(state: state, headings: headings, layout: layout, showsWorth: listed.note != CollectionList.catalogDownloading,
                              format: game.format(deck.format), game: game, summary: summary)
                 } else {
@@ -723,15 +727,12 @@ struct DeckView: View {
                     .accessibilityIdentifier("deck-empty-paste")
             }
         case .list:
+            // The Mac: `page`.
+            #if os(iOS)
             if let summary {
-                #if os(iOS)
                 DeckGallery(headings: headings, game: game, state: state) { summary.fades($0, focus: state.focus) }
-                #else
-                DeckGallery(headings: headings, game: game, state: state, canChange: model.library.canChange(game: state.gameID)) {
-                    summary.fades($0, focus: state.focus)
-                }
-                #endif
             }
+            #endif
         }
     }
 }

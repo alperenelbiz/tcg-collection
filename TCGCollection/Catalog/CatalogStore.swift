@@ -419,8 +419,8 @@ actor CatalogStore: ModelActor {
         return found.mapValues { plain.order($0) }
     }
 
-    /// The cards of `game` with these exact card keys (a paste's names), by key: the card's name and type from its first
-    /// printing with a card type, else from its first printing (`CardKinds.decidingPrinting`, the printing every deck place takes a kind from).
+    /// The cards of `game` with these exact card keys (a paste's names), by key: the card's name and type from
+    /// `CardKinds.decidingPrinting`, the printing every deck place takes a kind from.
     /// A key the store has no product of the game for is left out. In batches of 500 keys (`printings(game:cardKeys:)`).
     func cards(game: String, keys: [String]) throws -> [String: CatalogCard] {
         try printings(game: game, cardKeys: keys).compactMapValues { printings in

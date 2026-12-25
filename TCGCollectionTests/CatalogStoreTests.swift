@@ -459,8 +459,7 @@ struct CatalogStoreTests {
 
     // MARK: Pasting a deck (phase 3A task 7)
 
-    /// Exact card keys of one game to the card's name and a printing's type (the first printing with a type, newest
-    /// first); keys of another game or of no card are left out; more keys than one batch of 500.
+    /// Exact card keys of one game to the card's name and a printing's type (`CardKinds.decidingPrinting`); keys of another game or of no card are left out; more keys than one batch of 500.
     @Test func cardsByExactKey() async throws {
         let s = try await filledStore()
         let found = try await s.cards(game: "yu-gi-oh", keys: ["stardust dragon", "swiftwind panther warrior", "calm rune", "nothing"])
@@ -471,9 +470,9 @@ struct CatalogStoreTests {
         #expect(Set(many.keys) == ["calm rune", "kai sa rebel"])
         #expect(many["kai sa rebel"] == CatalogCard(cardKey: "kai sa rebel", name: "Kai'Sa, Rebel", cardType: "Champion Unit"))
         #expect(try await s.cards(game: "riftbound", keys: []).isEmpty)
-        // The newest printing has no type: the type of the next one.
-        try await s.replaceProducts(of: 99, with: [product(id: 9002, groupID: 99, name: "Twin"),
-                                                   product(id: 9001, groupID: 99, name: "Twin", cardType: "Unit")], at: .now)
+        // The first printing has no type: the type of the next one.
+        try await s.replaceProducts(of: 99, with: [product(id: 9001, groupID: 99, name: "Twin"),
+                                                   product(id: 9002, groupID: 99, name: "Twin", cardType: "Unit")], at: .now)
         #expect(try await s.cards(game: "riftbound", keys: ["twin"])["twin"]?.cardType == "Unit")
     }
 

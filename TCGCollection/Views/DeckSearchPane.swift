@@ -8,6 +8,8 @@ struct DeckSearchPane: View {
     let deckID: String
     let state: CatalogScreenState
     let entry: DeckSearchEntry
+    /// The deck's, while the search covers it.
+    let warnings: [String]
     /// The deck page's one selected card.
     @Binding var selected: CardSelection?
     @Environment(AppModel.self) private var model
@@ -15,7 +17,7 @@ struct DeckSearchPane: View {
     var body: some View {
         // Nothing here reads the text: a key redraws the field, not up to 300 cells.
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: Theme.deckSearchPadding) {
                 DeckFieldPlace()
                 EscapeButton(help: "Close the Card Search (Esc)", label: "Close the card search") { model.deckSearch.hide() }
                     .accessibilityIdentifier("deck-search-close")
@@ -25,7 +27,11 @@ struct DeckSearchPane: View {
                 .padding(.horizontal, Theme.margin)
             DeckSearchFilters(state: state, entry: entry)
                 .padding(.horizontal, Theme.margin)
-                .padding(.vertical, 10)
+                .padding(.vertical, Theme.deckSearchPadding)
+            if !warnings.isEmpty {
+                DeckWarnings(warnings: warnings, margin: Theme.margin)
+                    .padding(.bottom, Theme.deckSearchPadding)
+            }
             DeckSearchResults(deckID: deckID, state: state, entry: entry, selected: $selected)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -141,6 +147,7 @@ struct DeckSearchField: View {
     @State private var selection: TextSelection?
 
     private static let shape = RoundedRectangle(cornerRadius: Theme.pictureRadius)
+    private static var isHeldKey: Bool { NSApp.currentEvent.map { $0.type == .keyDown && $0.isARepeat } ?? false }
 
     var body: some View {
         let setting = model.deckSearch, focused = typing.wrappedValue
@@ -152,7 +159,7 @@ struct DeckSearchField: View {
             .focused(typing)
             .onSubmit {
                 // Enter held down must not select a card and add it in one press.
-                if NSApp.currentEvent?.type != .keyDown || NSApp.currentEvent?.isARepeat == false {
+                if !Self.isHeldKey {
                     // The text of a search that lost its room: what Return does is seen.
                     if !state.text.isEmpty, !setting.isShown { setting.show() }
                     entry.enter(state, deck: deckID, model: model) { selected = $0 }
@@ -161,7 +168,11 @@ struct DeckSearchField: View {
                 typing.wrappedValue = true
             }
             // Without a text it is the workspace's (`closesOnEscape`), or ends the typing.
-            .onExitCommand { if state.text.isEmpty { typing.wrappedValue = false } else { state.text = "" } }
+            .onExitCommand {
+                // Held down after it cleared the text, Escape would take the keys and leave the search open.
+                guard !Self.isHeldKey else { return }
+                if state.text.isEmpty { typing.wrappedValue = false } else { state.text = "" }
+            }
             .accessibilityIdentifier(setting.isShown ? "deck-search-field" : "deck-add-field")
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

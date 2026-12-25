@@ -104,7 +104,7 @@ import Testing
         #expect(model.library.undoName(game: "riftbound")?.menu == "Remove One Each of 3 Cards")
         try await click(row: 0, host, modifiers: .command)
         #expect(state.picks.ids == [Self.rune, Self.foil, Self.normal, Self.kaisa] || state.picks.ids == [Self.rune, Self.foil, Self.normal])
-        // Half a second after another click on this row, AppKit takes the first of the two for that one's second.
+        // Seen: a double-click about half a second after the Command-click on the same row can open nothing.
         try await Task.sleep(for: .seconds(1))
         try await click(row: 0, host, times: 2)
         #expect(await soon { state.path.count == 1 }, "a double-click opened nothing")
@@ -123,6 +123,20 @@ import Testing
         #expect(state.selectedKey == Self.kaisa, "\(keys)")
         await host.press("\r", code: 36)
         #expect(await soon { state.path.count == 1 }, "Return opened nothing")
+    }
+
+    /// Return with Shift or Command does nothing.
+    @Test(arguments: [NSEvent.ModifierFlags.shift, .command]) func returnWithAModifier(_ modifiers: NSEvent.ModifierFlags) async throws {
+        let (model, state, host) = try await collection(.rows, inspector: true)
+        defer { host.window.close() }
+        try await click(row: 1, host)
+        await host.press("\r", code: 36, modifiers: modifiers)
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(state.path.isEmpty)
+        #expect(state.selectedKey == Self.foil && state.picks.isEmpty)
+        #expect(counts(model) == [3, 1, 2, 1])
+        await host.down()
+        #expect(state.selectedKey == Self.normal, "the table lost the keys")
     }
 
     /// `-` to 0 takes the row away; the card stays selected, `+` brings it back, and the arrows go on from its place.

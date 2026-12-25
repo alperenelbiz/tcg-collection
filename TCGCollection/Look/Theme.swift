@@ -177,7 +177,29 @@ nonisolated enum Theme {
     /// The deck page's header, and the side margin of its texts and of the tools.
     static let deckHeaderHeight: CGFloat = 92
     static let deckMargin: CGFloat = 24
+    static let deckFieldMinWidth: CGFloat = 110
     static let deckFieldMaxWidth: CGFloat = 372
+    /// In the header: above the name; the art's part of the width, and the part the texts have beside it (their end lies on
+    /// the art's faded side); the window's buttons and the sidebar's while the sidebar is hidden; the facts' lines, the space
+    /// between two facts (less when it is narrow), and the fill of the pressed one around its text.
+    static let deckHeaderTop: CGFloat = 16
+    static let deckHeaderArtPart: CGFloat = 0.6
+    static let deckHeaderTextPart: CGFloat = 0.56
+    static let windowButtonsWidth: CGFloat = 150
+    static let deckFactsHeight: CGFloat = 44
+    static let deckFactSpacing: CGFloat = 22
+    static let deckFactNarrowSpacing: CGFloat = 10
+    static let deckFactPadding = EdgeInsets(top: 2, leading: 6, bottom: 2, trailing: 6)
+    /// The line of tools: above it, between two tools (less in a narrow page), between its symbols, and a symbol's square;
+    /// then above the rule warnings.
+    static let deckToolsTop: CGFloat = 10
+    static let deckToolSpacing: CGFloat = 22
+    static let deckToolNarrowSpacing: CGFloat = 14
+    static let deckSymbolSpacing: CGFloat = 6
+    static let deckSymbolSize: CGFloat = 26
+    static let deckWarningsTop: CGFloat = 8
+    /// In the card search beside a deck: between the field and its X, around the filters, under the warnings.
+    static let deckSearchPadding: CGFloat = 10
     /// The corners of a card there, and how far a missing card sinks into the ground.
     static func deckCardRadius(width: CGFloat) -> CGFloat { (width * 0.045).rounded() }
     static let missingShade: Double = 0.45
@@ -253,6 +275,7 @@ nonisolated enum Theme {
     static let quickAddSpacing: CGFloat = 12
     static let quickAddRadius: CGFloat = 8
     static let quickAddChoiceHeight: CGFloat = 32
+    static let quickAddButtonPadding: CGFloat = 12
     /// The set button beside the finish; with less than this left for it, the finish goes under it.
     static let quickAddSetMinWidth: CGFloat = 120
     static let quickAddFieldHeight: CGFloat = 52
@@ -307,7 +330,8 @@ nonisolated enum Theme {
     /// A section of a sheet (a game in the import sheet).
     static let sectionFont = Font.system(size: 13, weight: .semibold)
     /// A card name in the gallery, values, sentences.
-    static let bodyFont = Font.system(size: 13)
+    static let bodyFont = Font.system(size: bodySize)
+    static let bodySize: CGFloat = 13
     /// The line under a card name; a screen's totals line.
     static let lineFont = Font.system(size: 12)
     /// Labels over values, the status line. Nothing is smaller.

@@ -7,7 +7,7 @@ struct PlainPrintingTests {
     private static let day: [String: Double] = [
         "Origins": 0, "Riftbound Organized Play Promotional Cards": 0, "Vendetta": 270, "Radiance": 350, "Riftbound Bundles": 390,
         "Pre-Release Beta": 1, "Welcome to Night City - Beta": 1, "Edgerunner Open Season 1": 0, "Welcome to Night City - Retail": 50,
-        "Set 1 Promos": 50, "Fourth Edition": -9_000, "Double Masters 2022": -1_200, "30th Anniversary Edition": -1_000,
+        "Set 1 Promos": 50, "Set 2": 200, "Fourth Edition": -9_000, "Double Masters 2022": -1_200, "30th Anniversary Edition": -1_000,
         "Commander: FINAL FANTASY": -140, "Promo Pack: Aetherdrift": -260, "Aetherdrift": -260, "Legendary Duelists: Season 3": -1_190,
         "Quarter Century Bonanza": -360, "Generation Force": -5_200, "Starter Deck: Yugi": -8_700,
     ]
@@ -79,14 +79,20 @@ struct PlainPrintingTests {
         ]) == [5, 4, 3, 1, 2])
     }
 
-    @Test func cyberpunkShowsItsFirstReleaseAndNoEventPrinting() throws {
+    @Test func cyberpunkShowsRetailThenBetaThenTheSpecialOnes() throws {
         let name = "Alt Cunningham - Soulkiller Architect"
         #expect(try order("cyberpunk", [
             Row(718555, name, "048", "NR", "Edgerunner Open Season 1"), Row(714317, name + " (ILegend)", "B155", "IL", "Welcome to Night City - Beta"),
             Row(717237, name, "009", "R", "Pre-Release Beta"), Row(715013, name + " (Rare)", "106", "R", "Welcome to Night City - Retail"),
             Row(714268, name + " (Rare)", "B106", "R", "Welcome to Night City - Beta"),
-        ]) == [714268, 715013, 718555, 717237, 714317])
-        // Both pictures are normal: their brackets are the ends of their numbers.
+        ]) == [715013, 714268, 718555, 717237, 714317])
+        // Retail has only the special picture: Beta.
+        #expect(try order("cyberpunk", [Row(729836, name + " (ILegend)", "155", "IL", "Welcome to Night City - Retail"),
+                                        Row(714268, name + " (Rare)", "B106", "R", "Welcome to Night City - Beta")]) == [714268, 729836])
+        // A later set does not win over the first Retail one.
+        #expect(try order("cyberpunk", [Row(3, "Chrome Fang", "010", "C", "Set 2"), Row(1, "Chrome Fang", "B002", "C", "Welcome to Night City - Beta"),
+                                        Row(2, "Chrome Fang", "002", "C", "Welcome to Night City - Retail")]) == [2, 3, 1])
+        // Beta only; both brackets are the ends of their numbers.
         #expect(try order("cyberpunk", [Row(1, "V - Streetkid", "013", "NR", "Edgerunner Open Season 1"),
                                         Row(3, "V - Streetkid (b)", "B005b", "R", "Welcome to Night City - Beta"),
                                         Row(2, "V - Streetkid (a)", "B005a", "R", "Welcome to Night City - Beta")]) == [2, 3, 1])
@@ -101,6 +107,11 @@ struct PlainPrintingTests {
         ]) == [4, 1, 5, 7, 3, 6, 2])
         #expect(try order("magic-the-gathering", [Row(1, "Kolodin, Triumph Caster", "210", "R", "Promo Pack: Aetherdrift"),
                                                   Row(2, "Kolodin, Triumph Caster", "210", "R", "Aetherdrift")]) == [2, 1])
+        // Collector's pieces with a bracket or a rarity of their own, and a sheet of special frames without either.
+        #expect(try order("magic-the-gathering", [Row(1, "Karma (CE)", "", "U", "Collector's Edition"), Row(2, "Karma (IE)", "", "U", "International Edition"),
+                                                  Row(3, "Karma (Borderless)", "9", "U", "Fourth Edition"), Row(4, "Karma", "", "S", "World Championship Decks"),
+                                                  Row(5, "Karma", "5", "U", "Strixhaven: Mystical Archive"), Row(6, "Karma", "", "U", "Fourth Edition")])
+                .prefix(3) == [6, 3, 5])
         // A bracket of the card's own name is no mark.
         let erase = try #require(Games.game("magic-the-gathering"))
         #expect(CardName.printingBrackets("Erase (Not the Urza's Legacy One)", game: erase).isEmpty)
@@ -117,6 +128,8 @@ struct PlainPrintingTests {
         // The name repeats a normal rarity.
         #expect(try order("yu-gi-oh", [Row(1, "Ash (UR)", "RA04-EN018", "Ultra Rare", "Quarter Century Bonanza"), Row(2, "Ash", "GENF-EN018", "Rare", "Generation Force"),
                                        Row(3, "Ash (UTR)", "RA04-EN018", "Ultimate Rare", "Quarter Century Bonanza")]) == [1, 2, 3])
+        // "(C)" is a third picture, not "Common".
+        #expect(try order("yu-gi-oh", [Row(1, "Ash (C)", "YGLD-ENC11", "Common", "Generation Force"), Row(2, "Ash (Gold Secret Rare)", "YGLD-ENC12", "Gold Secret Rare", "Generation Force")]) == [2, 1])
         // The kept bracket of a Skill's name.
         let game = try #require(Games.game("yu-gi-oh"))
         #expect(CardName.printingBrackets("Power Bond (Skill Card) (UR)", game: game) == ["UR"])
@@ -208,14 +221,47 @@ struct ShownPrintingTests {
     }
 }
 
-/// Over a copy of a real store (`TCG_PLAIN_STORE`, its `support` folder is read, `TCG_PLAIN_OUT` is written): each card's
-/// shown printing, the search's times, and that no card's kind or basic state depends on the order.
+/// A card's kind and basic state come from the type most of its printings have, whatever printing it shows.
+struct KindAndOrderTests {
+    private func kind(_ gameID: String, _ rows: [(name: String, rarity: String, type: String)]) throws -> (group: String?, sections: [String?], basic: Bool) {
+        let game = try #require(Games.game(gameID))
+        let printings = PlainPrinting.order(rows.enumerated().map { index, row in
+            product(id: index + 1, game: gameID, groupID: index, name: row.name, rarity: row.rarity, cardType: row.type)
+        }, game: game, published: { Date(timeIntervalSinceReferenceDate: Double($0)) })
+        let kind = CardKinds.deckKind(game: game, printings: printings) { _ in nil }
+        return (kind?.group, game.formats.map { format in kind.flatMap { game.defaultSection(format: format, kind: $0) } },
+                DeckMaths.isBasic(game: game, printings: ["card": printings])("card"))
+    }
+
+    @Test func aSpecialPrintingOfAnotherTypeChangesNothing() throws {
+        let magic = "magic-the-gathering"
+        let rhythm = (name: "Rhythm of the Wild", rarity: "U", type: "Enchantment"), forest = (name: "Forest", rarity: "L", type: "Basic Land — Forest")
+        #expect(try kind(magic, [rhythm, (rhythm.name + " (Borderless)", "M", "Sorcery")]) == kind(magic, [rhythm]))
+        #expect(try kind(magic, [forest, (forest.name + " (Borderless)", "L", "Artifact")]) == kind(magic, [forest]))
+        #expect(try kind(magic, [forest]).basic)
+    }
+
+    /// The newest normal printing, the one the card shows, has the wrong type.
+    @Test func theShownPrintingsOddTypeChangesNothing() throws {
+        let name = "Ignister Prominence, the Blasting Dracoslayer", synchro = "Synchro/Effect Monster"
+        let rows = [(name: name, rarity: "Ultra Rare", type: synchro), (name: name, rarity: "Gold Rare", type: synchro)]
+        #expect(try kind("yu-gi-oh", rows + [(name: name, rarity: "Rare", type: "Effect Monster")]) == kind("yu-gi-oh", rows))
+        #expect(try kind("yu-gi-oh", rows).sections == ["extra"])
+    }
+}
+
+/// Over a copy of a real store (`TCG_PLAIN_STORE`, its `support` folder is read): each card has the deck sections and the
+/// basic state it had when its newest typed printing decided them, but for `corrected`. With `TCG_PLAIN_OUT` also a file of
+/// each card's shown printing, the changed groups and the search's times.
 struct PlainPrintingRealCatalogTests {
     static let root = ProcessInfo.processInfo.environment["TCG_PLAIN_STORE"]
+    /// Their newest printing has a wrong type: "Effect Xyz Monster", "Effect Monster" of a Fusion, "Synchro/Tuner/Effect".
+    static let corrected: Set<String> = ["loptr shadow of the generaider bosses", "dinoster power the mighty dracoslayer",
+                                         "infernoble knight captain roland"]
 
     @Test(.enabled(if: root != nil), .timeLimit(.minutes(10))) func everyCardOfTheCatalog() async throws {
         let store = try CatalogStore(url: AppPaths(root: URL(filePath: Self.root!)).catalogStore)
-        var lines: [String] = []
+        var lines: [String] = [], changed: Set<String> = []
         for game in Games.all {
             for text in ["a", "dragon", "lightning bolt", "the", "forest", ""] {
                 var times: [Duration] = []
@@ -234,14 +280,19 @@ struct PlainPrintingRealCatalogTests {
             let dates = Dictionary(try await store.sets(game: game.id).map { ($0.groupID, $0.publishedOn ?? .distantPast) }) { first, _ in first }
             for (key, new) in printings {
                 let old = new.sorted { (dates[$0.groupID] ?? .distantPast, $0.productID) > (dates[$1.groupID] ?? .distantPast, $1.productID) }
-                let kinds = [old, new].map { CardKinds.deckKind(game: game, printings: $0) { _ in nil } }
+                let deciding = [Array((old.filter { !$0.cardType.isEmpty } + old).prefix(1)), new]
+                let kinds = deciding.map { CardKinds.deckKind(game: game, printings: $0) { _ in nil } }
                 let sections = kinds.map { kind in game.formats.map { game.defaultSection(format: $0, kind: kind!) } }
-                let basics = [old, new].map { DeckMaths.isBasic(game: game, printings: [key: $0])(key) }
+                let basics = deciding.map { DeckMaths.isBasic(game: game, printings: [key: $0])(key) }
+                if sections[0] != sections[1] || basics[0] != basics[1] { changed.insert(key) }
                 if kinds[0]?.group != kinds[1]?.group || sections[0] != sections[1] || basics[0] != basics[1] {
                     lines.append("KIND\t\(game.id)\t\(key)\t\(kinds[0]!.group) \(sections[0]) \(basics[0])\t\(kinds[1]!.group) \(sections[1]) \(basics[1])")
                 }
             }
         }
-        try lines.joined(separator: "\n").write(toFile: ProcessInfo.processInfo.environment["TCG_PLAIN_OUT"]!, atomically: true, encoding: .utf8)
+        #expect(changed == Self.corrected)
+        if let out = ProcessInfo.processInfo.environment["TCG_PLAIN_OUT"] {
+            try lines.joined(separator: "\n").write(toFile: out, atomically: true, encoding: .utf8)
+        }
     }
 }

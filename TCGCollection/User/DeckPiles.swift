@@ -40,24 +40,28 @@ nonisolated enum DeckPiles {
         }
 
         /// The card an arrow key goes to from the card `index`: up and down along the pile, then along the column to the next
-        /// one; left and right to the card at the same height in the column beside it. The same card at an edge.
-        func next(from index: Int, _ direction: GridMove.Direction) -> Int {
+        /// one; left and right to the card at the same height in the column beside it. The same card at an edge. Only to a card
+        /// that `canSelect`: a column without one is passed over.
+        func next(from index: Int, _ direction: GridMove.Direction, canSelect: (Int) -> Bool = { _ in true }) -> Int {
             guard let column = columns.firstIndex(where: { $0.contains { $0.cards.contains(index) } }) else { return index }
             let cards = columns[column].flatMap(\.cards), place = cards.firstIndex(of: index) ?? 0
             switch direction {
-            case .up: return cards[max(place - 1, 0)]
-            case .down: return cards[min(place + 1, cards.count - 1)]
+            case .up: return cards[..<place].last(where: canSelect) ?? index
+            case .down: return cards[(place + 1)...].first(where: canSelect) ?? index
             case .left, .right:
-                let beside = column + (direction == .left ? -1 : 1)
-                guard columns.indices.contains(beside), let pile = columns[column].first(where: { $0.cards.contains(index) }) else { return index }
+                guard let pile = columns[column].first(where: { $0.cards.contains(index) }) else { return index }
                 // Its title: of a whole card too.
                 let height = top(of: index - pile.start, in: pile) + strip / 2
                 func distance(_ other: Int, in pile: Pile) -> CGFloat {
                     let top = top(of: other - pile.start, in: pile), bottom = top + (other == pile.cards.last ? card.height : strip)
                     return max(top - height, height - bottom, 0)
                 }
-                return columns[beside].flatMap { pile in pile.cards.map { (card: $0, distance: distance($0, in: pile)) } }
-                    .min { $0.distance < $1.distance }?.card ?? index
+                let onward = direction == .left ? Array(columns[..<column].reversed()) : Array(columns[(column + 1)...])
+                for piles in onward {
+                    let cards = piles.flatMap { pile in pile.cards.filter(canSelect).map { (card: $0, distance: distance($0, in: pile)) } }
+                    if let nearest = cards.min(by: { $0.distance < $1.distance }) { return nearest.card }
+                }
+                return index
             }
         }
     }
