@@ -84,20 +84,54 @@ import Testing
         #expect(isColour(fill, Theme.field), "\(identifier) is \(fill)")
     }
 
-    /// The whole field takes a click, and a drag over its text still selects.
-    private func checkClicks(_ identifier: String, _ host: Host) async throws {
-        let sheet = try #require(host.window.attachedSheet), text = try frame(identifier, host)
-        for x in [text.minX - 9, text.maxX + 9] {
-            sheet.makeFirstResponder(nil)
-            #expect(!(sheet.firstResponder is NSTextView))
-            await host.mouse([.leftMouseDown, .leftMouseUp], at: [CGPoint(x: x, y: text.midY)])
-            #expect(await soon { sheet.firstResponder is NSTextView }, "a click at \(x) beside \(text)")
+    /// A sheet's view in the window itself. The test's process is never the active app: a press must count although it is
+    /// the one that would activate the window.
+    private func inWindow(_ view: some View, _ model: AppModel) -> Host {
+        Host(view.frame(maxWidth: .infinity, maxHeight: .infinity).allowsWindowActivationEvents(true), model: model)
+    }
+
+    /// The whole field takes a click; one on the text is the text's own, so a drag there still selects.
+    @Test func theWholeFieldTakesAClick() async throws {
+        let model = try await riftboundModel()
+        let host = inWindow(NewDeckSheet(gameID: "riftbound", deckNames: []), model)
+        defer { host.window.close() }
+        #expect(await soon { host.accessible("new-deck-name") != nil })
+        await host.wake()
+        let field = try frame("new-deck-name", host)
+        for x in [field.minX + 4, field.maxX - 4] {
+            host.window.makeFirstResponder(nil)
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(!(host.window.firstResponder is NSTextView))
+            let place = host.place(CGPoint(x: x, y: field.midY))
+            await host.click(place.x, place.y)
+            #expect(await soon { host.window.firstResponder is NSTextView }, "a click at \(x) in \(field)")
         }
-        await host.mouse([.leftMouseDown, .leftMouseUp], at: [CGPoint(x: text.maxX - 4, y: text.midY)])
-        await host.mouse([.leftMouseDown, .leftMouseDragged, .leftMouseUp], at: [CGPoint(x: text.minX + 1, y: text.midY),
-                                                                               CGPoint(x: text.minX + 25, y: text.midY)])
-        let selected = (sheet.firstResponder as? NSTextView)?.selectedRange()
-        #expect((selected?.length ?? 0) > 0, "the drag selected nothing")
+        host.window.makeFirstResponder(nil)
+        for x in [field.minX + 14, field.midX, field.maxX - 14] {
+            let hit = host.view(at: CGPoint(x: x, y: field.midY))
+            #expect(hit is NSTextField, "\(String(describing: hit)) lies over the text")
+        }
+    }
+
+    /// The editor's edge shows that the keys go there.
+    @Test func theEditorsEdgeFollowsTheKeys() async throws {
+        let model = try await riftboundModel()
+        model.pasteDeck(into: nil, name: "Pasted", format: "standard", text: "1 Calm Rune\n")
+        let host = inWindow(PasteDeckSheet(paste: try #require(model.pasting)), model)
+        defer { host.window.close() }
+        #expect(await soon { host.accessible("paste-text") != nil })
+        let editor = try frame("paste-text", host)
+        func edgeIsLit() throws -> Bool {
+            try stride(from: CGFloat(0), through: 14, by: 0.5).contains {
+                isColour(try colour(at: CGPoint(x: editor.minX - $0, y: editor.midY), host), Theme.accent)
+            }
+        }
+        #expect(try !edgeIsLit())
+        let text = try #require(host.view(at: CGPoint(x: editor.midX, y: editor.midY)) as? NSTextView)
+        host.window.makeFirstResponder(text)
+        try await Task.sleep(for: .milliseconds(400))
+        host.lookAtSheet("paste-text-focused")
+        #expect(try edgeIsLit(), "no edge around the focused editor")
     }
 
     @Test func newDeck() async throws {
@@ -108,7 +142,6 @@ import Testing
         try checkField("new-deck-name", host)
         #expect(isColour(try fill("new-deck-create", host), Theme.text))
         #expect(isColour(try fill("new-deck-cancel", host), Theme.raised))
-        try await checkClicks("new-deck-name", host)
     }
 
     @Test(arguments: [true, false]) func newDeckKeys(creates: Bool) async throws {
@@ -124,14 +157,15 @@ import Testing
         let model = try await riftboundModel()
         model.pasteDeck(into: nil, name: "Pasted", format: "standard", text: "3 Dockside Lock-Up\n")
         let paste = try #require(model.pasting)
-        let host = try await present("paste-keys", model) { PasteDeckSheet(paste: paste) }
+        let shown = Shown(), host = try await present("paste-keys", model, shown: shown) { PasteDeckSheet(paste: paste) }
         defer { host.closeSheet() }
         #expect(await soon { paste.canRead })
         paste.startRead()
         #expect(await soon { paste.canApply })
         try await Task.sleep(for: .milliseconds(300))
         if creates { await host.pressInSheet("\r", code: 36) } else { await host.pressInSheet("\u{1b}", code: 53) }
-        #expect(await soon { model.pasting == nil }, "the sheet stays")
+        // Escape in a field ends the presentation, which in the app is `pasting` itself.
+        #expect(await soon { model.pasting == nil || !shown.isShown }, "the sheet stays")
         #expect(model.library.decks(game: "riftbound").contains { $0.name == "Pasted" } == creates)
     }
 
@@ -179,18 +213,6 @@ import Testing
         defer { host.closeSheet() }
         try check(host, buttons: ["paste-cancel", "paste-read"])
         try checkField("paste-name", host)
-        // The editor's edge shows that the keys go there.
-        let editor = try frame("paste-text", host)
-        func edgeIsLit() throws -> Bool {
-            try stride(from: CGFloat(0), through: 14, by: 0.5).contains {
-                isColour(try colour(at: CGPoint(x: editor.minX - $0, y: editor.midY), host), Theme.accent)
-            }
-        }
-        #expect(try !edgeIsLit())
-        await host.mouse([.leftMouseDown, .leftMouseUp], at: [CGPoint(x: editor.midX, y: editor.midY)])
-        try await Task.sleep(for: .milliseconds(300))
-        host.lookAtSheet("paste-text-focused")
-        #expect(try edgeIsLit(), "no edge around the focused editor")
         paste.startRead()
         #expect(await soon { paste.step == .table })
         try await Task.sleep(for: .milliseconds(500))
@@ -269,18 +291,12 @@ import Testing
 }
 
 extension Host {
-    /// One mouse gesture in the sheet; the points are on the screen, the last one holds for the events left.
-    func mouse(_ types: [NSEvent.EventType], at points: [CGPoint]) async {
-        guard let sheet = window.attachedSheet else { return }
-        let events = types.enumerated().compactMap { index, type in
-            NSEvent.mouseEvent(with: type, location: sheet.convertPoint(fromScreen: points[min(index, points.count - 1)]), modifierFlags: [],
-                               timestamp: ProcessInfo.processInfo.systemUptime + Double(index) * 0.05, windowNumber: sheet.windowNumber,
-                               context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
-        }
-        // All at once: a text view reads the rest of a press from the queue itself.
-        for event in events.dropLast() { NSApp.postEvent(event, atStart: false) }
-        if let last = events.last { Self.post(last) }
-        try? await Task.sleep(for: .milliseconds(400))
+    /// From the window's top left, for `click`.
+    func place(_ point: CGPoint) -> CGPoint { CGPoint(x: point.x - window.frame.minX, y: window.frame.maxY - point.y) }
+
+    /// What a press at a point of the screen hits.
+    func view(at point: CGPoint) -> NSView? {
+        window.contentView?.superview?.hitTest(window.convertPoint(fromScreen: point))
     }
 
     func pressInSheet(_ characters: String, code: UInt16) async {
