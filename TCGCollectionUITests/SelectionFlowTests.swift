@@ -308,9 +308,9 @@ final class SelectionFlowTests: UITestCase {
 
         element(app, "sidebar-deck-rb1").click()
         select("deck-cell-kai sa rebel-main", title: "Kai'Sa, Rebel", screen: "deck-screen", picture: "select-11-deck")
-        app.radioButtons["deck-view-gallery"].click()
+        showDeck(as: "Gallery", app)
         assertSelected(app, "deck-cell-kai sa rebel-main")
-        app.radioButtons["deck-view-list"].click()
+        showDeck(as: "List", app)
         assertSelected(app, "deck-cell-kai sa rebel-main")
         shot("select-12-deck-list")
         // The arrow shows that the keys reach the list.
@@ -324,7 +324,7 @@ final class SelectionFlowTests: UITestCase {
         XCTAssertEqual(ownedCopies(app), "0", "+ on a deck page changed the owned copies")
         waitForText(app, "deck-cell-value-kai sa rebel-main", "2")
         // Beside the panel there is no room for both panes: the search lies over the deck.
-        element(app, "deck-search-toggle").click()
+        app.typeKey("f", modifierFlags: .command)
         XCTAssertTrue(element(app, "deck-add-screen").waitForExistence(timeout: 10))
         select("card-cell-dockside lock up", title: "Dockside Lock-Up", screen: "deck-add-screen", picture: "select-13-add-cards")
 
@@ -464,6 +464,7 @@ final class SelectionFlowTests: UITestCase {
         open("deck-cell-kai sa rebel-main", title: "Kai'Sa, Rebel")
         element(app, "sidebar-deck-rb2").click()
         open("deck-cell-dockside lock up-main", title: "Dockside Lock-Up")
+        app.typeKey("f", modifierFlags: .command)
         XCTAssertTrue(element(app, "deck-add-screen").waitForExistence(timeout: 10))
         open("card-cell-calm rune", title: "Calm Rune")
     }

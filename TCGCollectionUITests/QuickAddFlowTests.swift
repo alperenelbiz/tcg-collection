@@ -87,4 +87,23 @@ final class QuickAddFlowTests: UITestCase {
         waitForText(app, "quick-add-count", "1 card added")
         shot("quick-add-03-tabs")
     }
+
+    /// The finish is a menu under the set; after a choice in it the next number goes into the field without a click.
+    func testTheFinishMenuLeavesTheKeysInTheField() throws {
+        let app = try open()
+        app.buttons["quick-add-open"].firstMatch.click()
+        XCTAssertTrue(app.textFields["quick-add-field"].waitForExistence(timeout: 5), "no Quick Add")
+        chooseSet(app, "Radiance")
+        let finish = element(app, "quick-add-finish")
+        XCTAssertTrue(finish.waitForExistence(timeout: 5), "no finish for a set with foils")
+        finish.click()
+        let foil = finish.menuItems["Foil"].firstMatch
+        XCTAssertTrue(foil.waitForExistence(timeout: 5), "no Foil in the menu")
+        foil.click()
+        XCTAssertTrue(waitUntil { finish.label == "Finish, Foil" || finish.title == "Finish, Foil" }, "\(finish.label) \(finish.title)")
+        app.typeText("136\r")
+        waitForText(app, "quick-add-count", "1 card added")
+        XCTAssertTrue(waitUntil { (try? self.stored("riftbound")) == ["721334 Foil": 1] }, "\((try? stored("riftbound")) ?? [:])")
+        shot("quick-add-04-finish")
+    }
 }
