@@ -77,6 +77,27 @@ struct DeckPilesTests {
         #expect(layout.top(of: 2, in: pile) - layout.top(of: 1, in: pile) == layout.strip)
     }
 
+    /// The iPhone: two columns, and of every covered card as much as a finger needs. Its title stays as high as it is.
+    @Test func thePilesOfTheIPhone() {
+        for width in [370, 343] as [CGFloat] {
+            let headings = [heading("Commander", 1), heading("Creatures", 28), heading("Lands", 36)]
+            let layout = DeckPiles.columns(headings, width: width, shape: Self.shape, strip: Self.strip, minStrip: 44)
+            #expect(layout.columns.count == 2)
+            #expect(layout.strip == 44 && layout.title == (layout.card.height * CGFloat(Self.strip)).rounded())
+            let drawn = layout.columns.joined().flatMap { pile in pile.heading.lines[pile.lines].map(\.id) }
+            #expect(drawn.count == 65 && Set(drawn) == Set(headings.flatMap(\.lines).map(\.id)))
+            for column in layout.columns {
+                for pile in column { #expect((1..<max(pile.lines.count, 1)).allSatisfy { layout.top(of: $0, in: pile) - layout.top(of: $0 - 1, in: pile) >= 44 }) }
+                for (above, below) in zip(column, column.dropFirst()) {
+                    #expect(below.top >= layout.top(of: above.lines.count - 1, in: above) + layout.card.height)
+                }
+            }
+        }
+        // Never less than the title.
+        #expect(DeckPiles.columns([heading("a", 2)], width: 2600, shape: Self.shape, strip: 0.5, minStrip: 44).strip > 44)
+        #expect(piles([heading("a", 2)]).strip == piles([heading("a", 2)]).title)
+    }
+
     @Test func theArrowsInThePiles() {
         // a: 0–4 and d: 9 in the left column, b: 5–7 and c: 8 in the right one.
         let layout = piles([heading("a", 5), heading("b", 3), heading("c", 1), heading("d", 1)], width: 300)
@@ -129,6 +150,11 @@ struct DeckPilesTests {
                 #expect(layout.bands.flatMap { $0 }.flatMap(\.rows).flatMap { $0 } == Array(0..<count))
             }
         }
+    }
+
+    @Test func thePicturesOfTheIPhone() {
+        #expect([18, 36, 60].map { grid([heading("Main", $0)], width: 370).rows[0].count } == [3, 4, 5])
+        for count in 1...80 { #expect(grid([heading("Main", count)], width: 343).card.width >= 60) }
     }
 
     /// The approved decks (pictures 6, 8 and 10) in a 1,440 pt window with the panel open.

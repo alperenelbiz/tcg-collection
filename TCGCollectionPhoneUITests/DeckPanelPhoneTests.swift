@@ -12,11 +12,11 @@ final class DeckPanelPhoneTests: PhoneUITestCase {
     private static let largest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
     private static let smallest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXS"]
 
-    private func launchDeck(extra: [String] = []) -> XCUIApplication {
+    private func launchDeck(extra: [String] = [], user content: String = deck) -> XCUIApplication {
         let app = launch(extra: ["-screen", "deck:rb1"] + extra, prepare: { root in
             let user = root.appending(path: "user", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: user, withIntermediateDirectories: true)
-            try Data(Self.deck.utf8).write(to: user.appending(path: "riftbound.json"))
+            try Data(content.utf8).write(to: user.appending(path: "riftbound.json"))
         })
         XCTAssertTrue(element(app, "deck-screen").waitForExistence(timeout: 30), "no deck page")
         return app
@@ -33,10 +33,8 @@ final class DeckPanelPhoneTests: PhoneUITestCase {
     private func openSearch(_ app: XCUIApplication) {
         let add = app.buttons["deck-add-cards"].firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 30), "no Add cards")
-        XCTAssertEqual(add.label, "Add cards")
-        XCTAssertGreaterThanOrEqual(add.frame.height, 43.5, "Add cards is no touch target")
-        // At the largest text it is under the summary, behind the tab bar.
-        for _ in 0..<3 where add.frame.maxY > app.tabBars.firstMatch.frame.minY { element(app, "deck-screen").swipeUp(velocity: .slow) }
+        XCTAssertEqual(add.label, "Add a card")
+        XCTAssertGreaterThanOrEqual(add.frame.height, 43.5, "Add a card is no touch target")
         tapWhenReady(app, "deck-add-cards")
         XCTAssertTrue(element(app, "deck-add-screen").waitForExistence(timeout: 10), "no deck search")
         XCTAssertTrue(app.buttons["card-cell-calm rune"].firstMatch.waitForExistence(timeout: 30), "no cells")
@@ -160,39 +158,88 @@ final class DeckPanelPhoneTests: PhoneUITestCase {
         assertPanel(app, "4 cards, 52 to go")
     }
 
-    /// The deck page: a button of the summary is pressed in and out; "Missing" goes with the last missing copy.
-    func testTheSummaryLooksAtAPartOfTheDeck() {
+    /// The search: three columns, "own n", a `+` on each picture and the deck's copies as its badge, the filters in the page. An
+    /// add moves nothing; a long press takes a copy off.
+    func testThePicturesOfTheSearch() {
+        let app = launchDeck(user: Self.deck.replacingOccurrences(of: #""collection": []"#, with: """
+            "collection": [{"productID": 721334, "finish": "Normal", "count": 1, "name": "Dockside Lock-Up", "condition": "Near Mint"}]
+            """))
+        openSearch(app)
+        let cells = ["calm rune", "dockside lock up", "kai sa rebel"].map { app.buttons["card-cell-\($0)"].firstMatch }
+        XCTAssertEqual(Set(cells.map { Int($0.frame.minY.rounded()) }).count, 1, "not three in a row: \(cells.map(\.frame))")
+        for name in ["set", "type", "rarity"] { XCTAssertTrue(element(app, "filter-\(name)").firstMatch.isHittable, "no \(name)") }
+        XCTAssertTrue(waitUntil(timeout: 10) { cells[1].label.hasPrefix("Dockside Lock-Up, own 1, ") }, cells[1].label)
+        XCTAssertTrue(cells[2].label.hasPrefix("Kai'Sa, Rebel, 2 in the deck, own 0"), cells[2].label)
+        XCTAssertEqual(text(element(app, "deck-add-value-kai sa rebel")), "2")
+        XCTAssertFalse(element(app, "deck-add-value-dockside lock up").exists, "a badge without a copy")
+        XCTAssertFalse(app.buttons["deck-add-minus-kai sa rebel"].exists)
+
+        let before = cells.map(\.frame)
+        tapWhenReady(app, "deck-add-plus-dockside lock up")
+        XCTAssertTrue(waitUntil(timeout: 10) { self.text(self.element(app, "deck-add-value-dockside lock up")) == "1" })
+        XCTAssertEqual(cells.map(\.frame), before, "an add moves the list")
+        shot("deck-add-01-badges")
+        XCTAssertTrue(waitUntil(timeout: 12) { !self.element(app, "change-message").exists })
+        cells[2].press(forDuration: 1.2)
+        let remove = app.buttons["Remove One"].firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 5), "no menu")
+        remove.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedCounts()["kai sa rebel|main"] == 1 }, "\(storedCounts())")
+        XCTAssertTrue(waitUntil(timeout: 5) { self.text(self.element(app, "deck-add-value-kai sa rebel")) == "1" })
+
+        // `−` in the card sheet takes the last one off; the sheet stays, and `+` brings it back.
+        cells[2].tap()
+        let count = app.staticTexts["deck-line-count-value"].firstMatch
+        XCTAssertTrue(count.waitForExistence(timeout: 10), "no copies in this deck in the sheet")
+        XCTAssertEqual(text(count), "1")
+        app.buttons["deck-line-count-minus"].firstMatch.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedCounts()["kai sa rebel|main"] == nil }, "\(storedCounts())")
+        XCTAssertEqual(text(count), "0")
+        XCTAssertTrue(waitUntil(timeout: 5) { !self.element(app, "deck-add-value-kai sa rebel").exists }, "a badge without a copy")
+        shot("deck-add-02-sheet")
+        app.buttons["deck-line-count-plus"].firstMatch.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedCounts()["kai sa rebel|main"] == 1 }, "\(storedCounts())")
+    }
+
+    /// The open panel: what the rules still want, and the deck page's headings, which fold in both together. A copy added under
+    /// a folded heading opens it.
+    func testThePanelHasThePagesHeadings() {
         let app = launchDeck()
-        let units = app.buttons["deck-focus-type-Units"].firstMatch, missing = app.buttons["deck-focus-missing"].firstMatch
-        XCTAssertTrue(units.waitForExistence(timeout: 30), "no type button")
-        XCTAssertTrue(waitUntil(timeout: 20) { missing.exists && missing.label.hasPrefix("2 missing") })
-        let summary = element(app, "deck-summary").firstMatch
-        XCTAssertTrue(summary.label.hasPrefix("3 cards, 53 to go, Legend 0 of 1"), summary.label)
-        XCTAssertGreaterThanOrEqual(units.frame.height, 43.5, "no touch target")
-        shot("deck-summary-01")
-        units.tap()
-        XCTAssertTrue(waitUntil(timeout: 5) { units.isSelected })
-        shot("deck-summary-02-units")
-        missing.tap()
-        XCTAssertTrue(waitUntil(timeout: 5) { missing.isSelected && !units.isSelected })
-        missing.tap()
-        XCTAssertTrue(waitUntil(timeout: 5) { !missing.isSelected })
-        missing.tap()
-        let minus = app.buttons["deck-cell-minus-kai sa rebel-main"].firstMatch
-        // 70 pt over the tab bar: from a second after the first tap the message there takes the second one.
-        for _ in 0..<4 where !minus.isHittable || minus.frame.maxY > app.tabBars.firstMatch.frame.minY - 70 {
-            element(app, "deck-screen").swipeUp(velocity: .slow)
+        openSearch(app)
+        XCTAssertLessThanOrEqual(top(app).frame.height, 60, "the closed panel is more than its line")
+        XCTAssertFalse(element(app, "deck-panel-rules").exists)
+        top(app).tap()
+        let row = app.buttons["deck-cell-kai sa rebel-main"].firstMatch, units = app.buttons["deck-heading-main|Units"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "the open panel has no cards")
+        XCTAssertTrue(units.exists, "no heading of the type")
+        XCTAssertTrue(app.buttons["deck-heading-runes"].firstMatch.exists)
+        XCTAssertTrue(text(element(app, "deck-panel-rules")).contains("needs"), "nothing about the rules")
+        XCTAssertFalse(app.buttons["deck-focus-type-Units"].exists)
+        for name in ["minus", "plus"] {
+            let step = app.buttons["deck-cell-\(name)-kai sa rebel-main"].firstMatch.frame
+            XCTAssertGreaterThanOrEqual(min(step.width, step.height), 43.5, "\(name) is no touch target")
         }
-        for _ in 0..<2 { tapWhenReady(app, "deck-cell-minus-kai sa rebel-main") }
-        XCTAssertTrue(waitUntil(timeout: 10) { !missing.exists }, "nothing is missing any more")
-        shot("deck-summary-03-focus-ended")
-        tapWhenReady(app, "deck-undo")
-        XCTAssertTrue(units.waitForExistence(timeout: 10), "Undo on the deck page")
+        XCTAssertTrue(waitUntil(timeout: 5) { units.isHittable })
+        units.tap()
+        XCTAssertTrue(waitUntil(timeout: 5) { !row.exists }, "the heading does not fold")
+        shot("deck-panel-07-folded")
+        top(app).tap()
+        XCTAssertTrue(waitUntil(timeout: 5) { !units.exists })
+        tapWhenReady(app, "deck-add-plus-kai sa rebel")
+        top(app).tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "a copy added under a folded heading stays hidden")
+        // The page has the same: folded in the panel, folded there.
+        XCTAssertTrue(waitUntil(timeout: 5) { units.isHittable })
+        units.tap()
+        XCTAssertTrue(waitUntil(timeout: 5) { !row.exists })
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["deck-header-missing"].firstMatch.waitForExistence(timeout: 10), "no deck page")
+        XCTAssertTrue(waitUntil(timeout: 5) { units.exists && units.value as? String == "folded" })
     }
 
     func testTheLargestText() {
         let app = launchDeck(extra: Self.largest)
-        XCTAssertTrue(app.buttons["deck-focus-type-Units"].firstMatch.waitForExistence(timeout: 30))
+        XCTAssertTrue(app.buttons["deck-header-missing"].firstMatch.waitForExistence(timeout: 30))
         shot("deck-largest-01-page")
         openSearch(app)
         shot("deck-largest-02-search")
@@ -212,7 +259,7 @@ final class DeckPanelPhoneTests: PhoneUITestCase {
 
     func testTheSmallestText() {
         let app = launchDeck(extra: Self.smallest)
-        XCTAssertTrue(app.buttons["deck-focus-type-Units"].firstMatch.waitForExistence(timeout: 30))
+        XCTAssertTrue(app.buttons["deck-header-missing"].firstMatch.waitForExistence(timeout: 30))
         shot("deck-smallest-01-page")
         openSearch(app)
         shot("deck-smallest-02-search")

@@ -67,7 +67,7 @@ struct ImportSheet: View {
         // Not the accent: the plain buttons in `text`.
         .tint(Theme.text)
         #endif
-        .presentationBackground(Theme.ground)
+        .presentationBackground(Theme.surface)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("import-sheet")
         // Again when `needsPrepare` turns true: a game compared during its download is settled now, or the collection holds
@@ -138,7 +138,7 @@ struct ImportSheet: View {
         let block = importModel.block(game: game)
         VStack(alignment: .leading, spacing: 0) {
             Text(Games.game(game)?.name ?? game)
-                .font(Theme.sectionFont)
+                .font(Theme.deckSectionFont)
                 .foregroundStyle(Theme.text)
                 .padding(.top, Theme.ruleSpacing)
                 .accessibilityIdentifier("import-game-\(game)")
@@ -184,7 +184,7 @@ struct ImportSheet: View {
                 }
             } control: {
                 Button(all ? "Keep all" : "Remove all") { importModel.setAllMissing(remove: !all, game: game) }
-                    .controlSize(.small)
+                    .buttonStyle(.sheet)
                     .disabled(locked)
                     .accessibilityIdentifier("import-missing-all-\(game)")
             }
@@ -196,34 +196,35 @@ struct ImportSheet: View {
             Toggle("Remove", isOn: Binding(
                 get: { importModel.remove.contains(key) },
                 set: { on in if on { importModel.remove.insert(key) } else { importModel.remove.remove(key) } }))
-            #if os(macOS)
-                .toggleStyle(.checkbox)
-            #endif
                 // Not the accent and not red (the count is the row's
                 // one red mark): the check itself says "Remove".
+            #if os(macOS)
+                .toggleStyle(.checkbox)
                 .tint(Theme.raised)
+            #else
+                .tint(Theme.switchOn)
+            #endif
                 .font(Theme.bodyFont)
                 .disabled(locked)
                 .accessibilityIdentifier("import-remove-\(key.productID)-\(key.finish)")
         )
     }
 
-    /// A rule above, the title with its count, an optional control on the right, then the rows.
+    /// The title with its count and an optional control on the right, on a line, then the rows.
     private func group<Rows: View, Control: View>(_ title: String, count: Int, id: String, @ViewBuilder rows: () -> Rows,
                                                   @ViewBuilder control: () -> Control = { EmptyView() }) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            RuleLine()
             HStack(alignment: .center) {
                 Text("\(title) · \(count)")
-                    .font(Theme.labelFont)
                     .monospacedDigit()
-                    .foregroundStyle(Theme.muted)
+                    .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier(id)
                 Spacer()
                 control()
             }
-            .padding(.bottom, Theme.tableRowSpacing)
-            LazyVStack(alignment: .leading, spacing: Theme.tableRowSpacing) { rows() }
+            .sheetHeading(isHeader: false)
+            .padding(.top, Theme.sheetSpacing)
+            LazyVStack(alignment: .leading, spacing: 0) { rows() }
         }
     }
 
@@ -268,6 +269,7 @@ struct ImportSheet: View {
                     }
                 }
                 .font(Theme.bodyFont)
+                .sheetRow()
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("import-row-\(id)")
             }
@@ -308,7 +310,7 @@ struct ImportSheet: View {
             }
         }
         .font(Theme.bodyFont)
-        .padding(.bottom, Theme.lineGap)
+        .sheetRow()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("import-row-\(id)")
     }
@@ -327,7 +329,6 @@ struct ImportSheet: View {
         let lines = importModel.notImported
         if !lines.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                RuleLine()
                 Button { showsSkipped.toggle() } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "chevron.right")
@@ -335,15 +336,15 @@ struct ImportSheet: View {
                         Text("Not imported · \(lines.count)")
                             .monospacedDigit()
                     }
-                    .font(Theme.labelFont)
-                    .foregroundStyle(Theme.muted)
+                    .sheetHeading(isButton: true)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .padding(.top, Theme.sheetSpacing)
                 .accessibilityIdentifier("import-skipped")
                 .accessibilityValue(showsSkipped ? "expanded" : "collapsed")
                 if showsSkipped {
-                    LazyVStack(alignment: .leading, spacing: Theme.tableRowSpacing) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                             if stacked {
                                 // The iPhone: the line number and the name, then the reason under them.
@@ -362,6 +363,7 @@ struct ImportSheet: View {
                                         .foregroundStyle(Theme.muted)
                                 }
                                 .font(Theme.bodyFont)
+                                .sheetRow()
                                 .accessibilityElement(children: .combine)
                                 .accessibilityIdentifier("import-skipped-line-\(line.line)")
                             } else {
@@ -379,12 +381,12 @@ struct ImportSheet: View {
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                 }
                                 .font(Theme.bodyFont)
+                                .sheetRow()
                                 .accessibilityElement(children: .combine)
                                 .accessibilityIdentifier("import-skipped-line-\(line.line)")
                             }
                         }
                     }
-                    .padding(.top, Theme.tableRowSpacing)
                 }
             }
         }
@@ -413,9 +415,9 @@ struct ImportSheet: View {
                 Button("Close") { model.importing = nil }
                     .sheetDefaultButton()
                     .accessibilityIdentifier("import-close")
+                    .onEscape { model.importing = nil }
             }
         }
-        .padding(Theme.sheetPadding)
-        .background(alignment: .top) { Theme.rule.frame(height: 1) }
+        .sheetFooter()
     }
 }

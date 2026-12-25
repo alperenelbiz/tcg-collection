@@ -26,5 +26,10 @@ extension Theme {
     static let backWidth: CGFloat = 32
     /// How far a cell's control reaches under it (`PointerControl`).
     static let pointerControlReach: CGFloat = 5
+    /// The card page's picture, how far it shrinks for the details beside it, and from where a row of theirs is one line.
+    static let pagePictureWidth: CGFloat = 280
+    static let pagePictureMinWidth: CGFloat = 160
+    static let pageDetailsMinWidth: CGFloat = 290
+    static let pageWideWidth: CGFloat = 500
 }
 #endif

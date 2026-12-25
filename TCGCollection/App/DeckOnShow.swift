@@ -15,7 +15,7 @@ extension DeckScreenState {
     }
 
     /// One copy more or less of the selected card in this deck: a row's in its section, a result's as its `+` does. A row
-    /// that is gone (taken off, moved elsewhere) comes back in its section with `+`.
+    /// that is gone (taken off, moved elsewhere) comes back in its section with `+`, with the printing it was given.
     func changeSelected(by delta: Int, model: AppModel) {
         if let selected { change(selected, by: delta, model: model) }
     }
@@ -28,7 +28,8 @@ extension DeckScreenState {
             guard delta > 0 else { return }
             let section = String(selected.id.dropFirst(selected.cardKey.count + 1))
             return library.changeDeck(game: gameID, id: deckID) {
-                DeckRules.addingOne($0, cardKey: selected.cardKey, name: selected.name, section: section)
+                DeckRules.addingOne($0, cardKey: selected.cardKey, name: selected.name, section: section,
+                                    productID: selected.deckPrinting)
             }
         }
         func change(_ printings: [ProductRecord]) {

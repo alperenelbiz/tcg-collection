@@ -298,16 +298,14 @@ import Testing
         defer { host.window.close() }
         // So wide that the "+" comes over the list, not over the panel.
         if panel { host.window.setFrame(CGRect(x: -3000, y: -3000, width: 1200, height: 600), display: true) }
-        if mode == .rows {
-            // Rows down to that "+".
-            for finish in 1...6 {
-                model.library.addCopies(1, game: "riftbound", key: PrintingKey(productID: 721337, finish: "Finish \(finish)"), name: "Kai'Sa, Rebel")
-            }
-            try #require(await soon { state.join.entries?.count == 10 && table(host)?.numberOfRows == 10 })
+        // A row or a picture under that "+".
+        for finish in 1...6 {
+            model.library.addCopies(1, game: "riftbound", key: PrintingKey(productID: 721337, finish: "Finish \(finish)"), name: "Kai'Sa, Rebel")
         }
+        try #require(await soon { state.join.entries?.count == 10 && (mode == .gallery || table(host)?.numberOfRows == 10) })
         state.path = page("kai sa rebel", 721337)
         try await Task.sleep(for: .seconds(1))
-        let plus = try #require(host.frame("sale-plus-Normal"))
+        let plus = try #require(host.frame("count-plus-Normal"))
         state.path = NavigationPath()
         try await Task.sleep(for: .seconds(1))
         await host.click(plus.midX, plus.midY, times: 2)
@@ -624,6 +622,23 @@ import Testing
         // The Collection's selection is no card of this deck.
         state.selected = nil
         #expect(state.copies(model.library) == nil)
+    }
+
+    /// Taken to 0 and brought back, a row has the printing it was given; one that had none is not pinned to what it showed.
+    @Test(arguments: [721334, nil]) func aRowComesBackWithItsPrinting(_ printing: Int?) async throws {
+        let (model, state, host) = try await deck(panel: true)
+        defer { host.window.close() }
+        func line() -> DeckCard? { model.library.deck(game: "riftbound", id: "d")?.cards.first { $0.id == "dockside lock up|main" } }
+        let key = try #require(line()).key
+        if let printing { model.library.setDeckPrinting(printing, game: "riftbound", deck: "d", key: key) }
+        let product = try #require(try await model.reader.product(721334))
+        let card = try #require(line())
+        state.selected = DeckLine(card: card, shown: product, kind: nil, isBasic: false, owned: 0, missing: 0, price: nil).selection
+        state.changeSelected(by: -1, model: model)
+        #expect(line() == nil)
+        state.changeSelected(by: 1, model: model)
+        #expect(line()?.count == 1)
+        #expect(line()?.productID == printing)
     }
 }
 

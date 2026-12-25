@@ -511,7 +511,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(cell.waitForExistence(timeout: 20))
         openPage(cell)
         revealOnCardPage(app, "card-add-to-deck").click()
-        XCTAssertTrue(element(app, "card-page").staticTexts["Decks"].exists, "no Decks heading in a game without decks")
+        XCTAssertTrue(element(app, "card-page").descendants(matching: .any)["Decks"].firstMatch.exists, "no Decks heading in a game without decks")
         let newDeck = app.menuItems["New Deck…"].firstMatch
         XCTAssertTrue(newDeck.waitForExistence(timeout: 5))
         newDeck.click()
@@ -910,7 +910,7 @@ final class DecksFlowTests: UITestCase {
         }
     }
 
-    /// Switches the open card page to the printing `productID` (a row of "Other printings", below the window's edge)
+    /// Switches the open card page to the printing `productID` (a row of "Printings", below the window's edge)
     /// and waits until its facts line names `rarity`.
     private func showPrinting(_ app: XCUIApplication, _ productID: Int, rarity: String, file: StaticString = #filePath,
                               line: UInt = #line) {

@@ -55,6 +55,8 @@ final class SettingsPhoneTests: PhoneUITestCase {
         XCTAssertTrue(app.switches["profile-player-cyberpunk"].exists, "no Player toggle")
         XCTAssertTrue(app.switches["profile-collector-cyberpunk"].exists, "no Collector toggle")
         XCTAssertEqual(followed.value as? String, "1")
+        // A finger hits the switch it means: the game's and its roles' stand a touch target apart.
+        XCTAssertGreaterThanOrEqual(app.switches["profile-player-cyberpunk"].firstMatch.frame.midY - followed.frame.midY, 43.9)
         flip(followed)
         XCTAssertTrue(waitUntil(timeout: 10) { followed.value as? String == "0" }, "the toggle did not turn off")
         shot("settings-01")
@@ -87,6 +89,7 @@ final class SettingsPhoneTests: PhoneUITestCase {
             let button = app.buttons[identifier].firstMatch
             XCTAssertTrue(button.waitForExistence(timeout: 5), "no \(title)")
             XCTAssertEqual(button.label, title)
+            XCTAssertGreaterThanOrEqual(button.frame.height, 43.9, title)
         }
         XCTAssertTrue(element(app, "settings-folder-path").exists, "no folder path")
         shot("settings-03-catalog")

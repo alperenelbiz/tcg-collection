@@ -15,12 +15,6 @@ struct DeckUndoButton: View {
 }
 
 extension View {
-    /// The deck page's summary, in the place of the totals line. At the accessibility text sizes it would fill the screen:
-    /// there it is the first thing of the scrolling page instead (`DeckView`).
-    func pinnedDeckSummary(_ summary: DeckSummary?, state: DeckScreenState, addCards: (() -> Void)?) -> some View {
-        modifier(PinnedDeckSummary(summary: summary, state: state, addCards: addCards))
-    }
-
     /// Whether the keyboard is up.
     fileprivate func followsKeyboard(_ change: @escaping (Bool) -> Void) -> some View {
         onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in change(true) }
@@ -33,85 +27,8 @@ extension View {
     }
 }
 
-/// The summary of a deck page, with "Add cards" beside its type buttons: under them at the accessibility text sizes.
-struct DeckPageSummary: View {
-    let summary: DeckSummary
-    @Binding var focus: DeckFocus?
-    /// Nil: no button (an empty deck has one under its sentence; a deck that cannot change).
-    let addCards: (() -> Void)?
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: DeckSummaryHeader.gap) {
-            DeckSummaryHeader(summary: summary)
-            if typeSize.isAccessibilitySize {
-                DeckFocusButtons(summary: summary, focus: $focus)
-                button
-            } else {
-                HStack(spacing: Theme.lineGap * 2) {
-                    DeckFocusButtons(summary: summary, focus: $focus)
-                        // The row reaches the screen's edge at its left only.
-                        .padding(.trailing, addCards == nil ? 0 : Theme.margin)
-                    button
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private var button: some View {
-        if let addCards {
-            Button("Add cards", action: addCards)
-                .buttonStyle(AddCardsButtonStyle())
-                .accessibilityIdentifier("deck-add-cards")
-        }
-    }
-}
-
-/// The page's main button: inverted, in the shape of the buttons beside it.
-private struct AddCardsButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(Theme.panelLineFont.weight(.semibold))
-            .foregroundStyle(Theme.ground)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 5)
-            .background(Theme.text, in: Capsule())
-            .opacity(configuration.isPressed ? 0.6 : 1)
-            .frame(minHeight: CountControl.height)
-            .contentShape(Rectangle())
-            .fixedSize()
-    }
-}
-
-private struct PinnedDeckSummary: ViewModifier {
-    let summary: DeckSummary?
-    @Bindable var state: DeckScreenState
-    let addCards: (() -> Void)?
-    @Environment(AppModel.self) private var model
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    func body(content: Content) -> some View {
-        content.safeAreaInset(edge: .top, spacing: 0) {
-            if let summary, !typeSize.isAccessibilitySize {
-                Group {
-                    // The card sheet and the keyboard take half the screen: the room left is the cards'.
-                    if model.cardSheet == nil, !state.pageHasKeyboard {
-                        DeckPageSummary(summary: summary, focus: $state.focus, addCards: addCards)
-                    } else {
-                        DeckSummaryHeader(summary: summary, showsParts: false)
-                    }
-                }
-                    .padding(.horizontal, Theme.margin)
-                    .padding(.vertical, Theme.lineGap)
-                    .background(Theme.ground)
-            }
-        }
-        .followsKeyboard { state.pageHasKeyboard = $0 }
-    }
-}
-
-/// The deck under its own search. Closed it says how full the deck is; a press or a drag on its top opens the whole deck,
-/// each card with its count, and closes it again.
+/// The deck under its own search. Closed it is one line of facts; a press or a drag on its top opens the whole deck, each card
+/// with a stepper, and closes it again.
 ///
 /// The bottom of the screen: the card sheet lies over the panel. The keyboard leaves room for one line of it, and at the
 /// accessibility text sizes for nothing; an open panel closes when the keyboard comes. The message after a change stands above
@@ -132,8 +49,6 @@ private struct DeckPanel: ViewModifier {
     private static let motion = Animation.snappy(duration: 0.3)
 
     private static let radius: CGFloat = 16
-    /// What the open panel leaves free under the search field.
-    private static let gapAbove: CGFloat = 8
 
     func body(content: Content) -> some View {
         let game = Games.game(state.gameID) ?? Games.all[0]
@@ -141,6 +56,10 @@ private struct DeckPanel: ViewModifier {
         let listed = deck.flatMap { listed($0, game: game) }
         let shows = listed != nil && !(typing && typeSize.isAccessibilitySize)
         let open = shows && state.panelOpen
+        let headings = deck.flatMap { deck in
+            listed.map { DeckArrange.headings($0.sections, game: game, format: game.format(deck.format), grouping: model.deckGrouping,
+                                              sort: model.deckSort) }
+        } ?? []
         let cover = Cover(height: shows ? closedHeight : 0, open: open)
         // The deck page's join does not run while its page is covered.
         let key = DeckJoin.deckKey(game: state.gameID, model: model)
@@ -152,11 +71,14 @@ private struct DeckPanel: ViewModifier {
             .overlay {
                 if shows, let deck, let listed {
                     GeometryReader { area in
-                        panel(deck, listed: listed, game: game, open: open, room: max(closedHeight, area.size.height - Self.gapAbove))
+                        panel(deck, listed: listed, headings: headings, game: game, open: open,
+                              room: max(closedHeight, area.size.height))
                             .frame(maxHeight: .infinity, alignment: .bottom)
                     }
                 }
             }
+            // The page under this one does not look while it is covered.
+            .onChange(of: DeckArrange.places(headings)) { _, places in if listed != nil { state.moved(to: places) } }
             .task(id: key) {
                 if let deck { await state.join.run(key, cardKeys: Set(deck.cards.map(\.cardKey)), model: model) }
             }
@@ -191,14 +113,16 @@ private struct DeckPanel: ViewModifier {
 
     private func listed(_ deck: Deck, game: GameDefinition) -> DeckContent? { state.content(deck, game: game, model: model) }
 
-    private func panel(_ deck: Deck, listed: DeckContent, game: GameDefinition, open: Bool, room: CGFloat) -> some View {
+    private func panel(_ deck: Deck, listed: DeckContent, headings: [DeckHeading], game: GameDefinition, open: Bool,
+                       room: CGFloat) -> some View {
         let summary = DeckPage.summary(listed, deck: deck, game: game)
         let height = min(room, max(closedHeight, (open ? room : closedHeight) + (pull ?? 0)))
         return VStack(alignment: .leading, spacing: 0) {
             top(summary, open: open, room: room)
                 .fixedSize(horizontal: false, vertical: true)
             if open || pull != nil {
-                DeckPanelCards(state: state, deck: deck, sections: listed.sections, summary: summary, format: game.format(deck.format))
+                DeckPanelCards(state: state, headings: headings, showsWorth: listed.note != CollectionList.catalogDownloading, game: game,
+                               summary: summary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -217,20 +141,12 @@ private struct DeckPanel: ViewModifier {
 
     /// The part that opens and closes the panel. One element for VoiceOver, with the summary's sentence.
     private func top(_ summary: DeckSummary, open: Bool, room: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: DeckSummaryHeader.gap) {
+        VStack(alignment: .leading, spacing: 8) {
             Capsule()
                 .fill(Theme.faint)
                 .frame(width: 36, height: 5)
                 .frame(maxWidth: .infinity)
-            // Not where they would take the cards' room: under the card sheet, at the accessibility sizes. The section
-            // titles say them too.
-            DeckSummaryHeader(summary: summary, showsParts: open && model.cardSheet == nil && !typeSize.isAccessibilitySize)
-            if !open, !typing, let missing = summary.missingText {
-                Text(missing)
-                    .font(Theme.panelLineFont)
-                    .monospacedDigit()
-                    .foregroundStyle(Theme.riskText)
-            }
+            DeckPanelFacts(summary: summary)
         }
         .padding(.horizontal, Theme.margin)
         .padding(.top, 6)
@@ -262,42 +178,63 @@ private struct DeckPanel: ViewModifier {
     }
 }
 
-/// The open panel's deck: the type buttons, then every section in the deck page's list rows. A press on a card selects it
-/// in the search's own selection, so the card sheet comes as from the search.
-private struct DeckPanelCards: View {
-    @Bindable var state: DeckScreenState
-    let deck: Deck
-    let sections: [DeckSectionView]
+/// "**49** cards  **$120.40**  **5 missing**". The panel's top says it to VoiceOver.
+private struct DeckPanelFacts: View {
     let summary: DeckSummary
-    let format: DeckFormat
-    @Environment(AppModel.self) private var model
 
     var body: some View {
-        if deck.cards.isEmpty {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 18) { facts }
+            HStack(spacing: 11) { facts }
+            FlowLayout(spacing: 18, lineSpacing: 2) { facts }
+        }
+        .font(Theme.panelFont)
+        .monospacedDigit()
+        // As the deck page's header: the cards need the room.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+
+    @ViewBuilder private var facts: some View {
+        Text("\(Text("\(summary.cards)").fontWeight(.semibold).foregroundStyle(Theme.text)) \(Text(summary.cards == 1 ? "card" : "cards").foregroundStyle(Theme.muted))")
+        if let price = summary.price { Text(price).fontWeight(.semibold).foregroundStyle(Theme.text) }
+        if summary.missing > 0 { Text("\(summary.missing) missing").fontWeight(.semibold).foregroundStyle(Theme.riskText) }
+    }
+}
+
+/// The open panel's deck: what the rules still want, then the deck page's headings with a stepper in each row. A press on a card
+/// selects it in the search's own selection, so the card sheet comes as from the search.
+private struct DeckPanelCards: View {
+    @Bindable var state: DeckScreenState
+    let headings: [DeckHeading]
+    let showsWorth: Bool
+    let game: GameDefinition
+    let summary: DeckSummary
+
+    var body: some View {
+        if headings.isEmpty {
             EmptyMessage(sentence: "This deck has no cards yet.")
         } else {
+            let selected = Bindable(state.search).selected
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    // They scroll away: above the card sheet there is room for little more than the selected row.
-                    DeckFocusButtons(summary: summary, focus: $state.focus)
-                        .padding(.bottom, Theme.lineGap * 2)
-                    ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
-                        if index > 0 { RuleLine() }
-                        DeckSectionBlock(section: section, warning: section.warning, mode: .list) { _ in EmptyView() } row: { line in
-                            DeckListRow(line: line, format: format, canChange: true,
-                                        // Under the card sheet the buttons are scrolled away.
-                                        isFaded: summary.fades(line, focus: model.cardSheet == nil ? state.focus : nil), selected: Bindable(state.search).selected) {
-                                model.stepDeckCard(line.card, by: $0, game: state.gameID, deck: state.deckID)
-                            }
-                        }
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    // It scrolls away: above the card sheet there is room for little more than the selected row.
+                    if !summary.warnings.isEmpty {
+                        Text(summary.warnings.joined(separator: " · "))
+                            .font(Theme.panelLineFont)
+                            .foregroundStyle(Theme.muted)
+                            .padding(.horizontal, Theme.margin)
+                            .accessibilityIdentifier("deck-panel-rules")
                     }
+                    PhoneDeckList(state: state, headings: headings, showsWorth: showsWorth, game: game, summary: summary, selected: selected,
+                                  showsStepper: true)
                 }
-                .padding([.horizontal, .bottom], Theme.margin)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, Theme.margin)
+                // As on the deck's page.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             }
             .accessibilityIdentifier("deck-panel-cards")
-            .followsSelection(sections.flatMap { $0.groups.flatMap(\.lines) }, columns: 1, selected: Bindable(state.search).selected,
-                              changesOwned: false) { $0.selection }
+            .followsSelection(DeckArrange.shown(headings, folded: state.folded, selected: selected.wrappedValue?.id), columns: 1,
+                              selected: selected, changesOwned: false) { $0.selection }
         }
     }
 }

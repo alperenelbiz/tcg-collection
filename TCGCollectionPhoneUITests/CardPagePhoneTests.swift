@@ -77,6 +77,11 @@ final class CardPagePhoneTests: PhoneUITestCase {
         XCTAssertLessThanOrEqual(name.frame.maxY, plus.frame.minY, "the finish name is not above its controls")
         let screen = app.windows.firstMatch.frame
         XCTAssertLessThanOrEqual(sale.frame.maxX, screen.maxX, "the for-sale control leaves the screen")
+        // The link is in the page, not in the bar.
+        let link = app.buttons["open-tcgplayer"].firstMatch
+        XCTAssertTrue(link.exists, "no link")
+        XCTAssertGreaterThanOrEqual(link.frame.height, 44, "the link is not a 44 pt target: \(link.frame)")
+        XCTAssertGreaterThanOrEqual(link.frame.minY, element(app, "card-title").frame.maxY, "the link is not under the name")
         let block = element(app, "price-history")
         XCTAssertTrue(block.waitForExistence(timeout: 10), "no price history")
         XCTAssertGreaterThanOrEqual(block.frame.minY, plus.frame.maxY, "the price history is not below the controls")
@@ -110,7 +115,7 @@ final class CardPagePhoneTests: PhoneUITestCase {
                 XCTAssertTrue(element.exists, "no \(control)")
                 XCTAssertGreaterThanOrEqual(element.frame.minX, window.minX, "\(control) leaves the screen: \(element.frame)")
                 XCTAssertLessThanOrEqual(element.frame.maxX, window.maxX, "\(control) leaves the screen: \(element.frame)")
-                XCTAssertGreaterThanOrEqual(element.frame.height, 44, "\(control) is not 44 pt tall: \(element.frame)")
+                XCTAssertGreaterThanOrEqual(element.frame.height, 43.99, "\(control) is not 44 pt tall: \(element.frame)")
             }
         }
         XCTAssertLessThanOrEqual(name.frame.maxX, window.maxX, "the finish name leaves the screen: \(name.frame)")

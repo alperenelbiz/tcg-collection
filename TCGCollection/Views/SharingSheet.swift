@@ -50,7 +50,7 @@ nonisolated struct SharingChoices: Equatable, Sendable {
 
 /// The sheet "Sharing decisions" (E7, "The look of the new parts"): the import sheet's table look. Per pending card its
 /// name, under it in 12 pt `muted` its users and the owned count, right a segmented picker "Share" / "Buy more" with no
-/// choice at first; above the table "Share all" and "Buy all" as text buttons; "Cancel" (writes nothing) and the default
+/// choice at first; above the table "Share all" and "Buy all"; "Cancel" (writes nothing) and the default
 /// button "Done" (off until a choice is made; writes the chosen rows in one change). Every control is off while the game
 /// cannot change. The rows are the pending cards when the sheet opened: a card that stops being pending meanwhile keeps
 /// its row, and a late choice only writes its answer (Review Focus 1).
@@ -72,25 +72,24 @@ struct SharingSheet: View {
                     .font(Theme.sheetTitleFont)
                     .foregroundStyle(Theme.text)
                     .accessibilityIdentifier("sharing-title")
-                HStack(spacing: 16) {
+                HStack(spacing: Theme.controlGap) {
                     Button("Share all") { choices.chooseAll(true) }
                         .accessibilityIdentifier("sharing-share-all")
                     Button("Buy all") { choices.chooseAll(false) }
                         .accessibilityIdentifier("sharing-buy-all")
                 }
-                .buttonStyle(.plain)
-                .font(Theme.bodyFont)
-                .foregroundStyle(Theme.text)
-                .padding(.top, Theme.lineGap)
+                .buttonStyle(.sheet)
+                .padding(.top, Theme.controlGap)
                 .disabled(!canChange || choices.rows.isEmpty)
             }
             .padding([.horizontal, .top], Theme.sheetPadding)
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    RuleLine()
-                    LazyVStack(alignment: .leading, spacing: Theme.tableRowSpacing) {
-                        ForEach(choices.rows) { row($0, canChange: canChange) }
-                    }
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    Theme.ruleStrong
+                        .frame(height: 1)
+                        .padding(.top, Theme.sheetSpacing)
+                        .accessibilityHidden(true)
+                    ForEach(choices.rows) { row($0, canChange: canChange) }
                 }
                 .padding(.horizontal, Theme.sheetPadding)
                 .padding(.bottom, Theme.ruleSpacing)
@@ -109,8 +108,7 @@ struct SharingSheet: View {
                 .disabled(!canChange || !choices.canFinish)
                 .accessibilityIdentifier("sharing-done")
             }
-            .padding(Theme.sheetPadding)
-            .background(alignment: .top) { Theme.rule.frame(height: 1) }
+            .sheetFooter()
         }
         #if os(macOS)
         .frame(minWidth: Theme.importSheetMinWidth, idealWidth: Theme.importSheetIdealWidth,
@@ -120,14 +118,14 @@ struct SharingSheet: View {
         // Not the accent: the plain buttons in `text`.
         .tint(Theme.text)
         #endif
-        .presentationBackground(Theme.ground)
+        .presentationBackground(Theme.surface)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sharing-sheet")
     }
 
     /// The card's name and under it its users and owned count; the picker right, keeping its width.
     private func row(_ row: SharingChoices.Row, canChange: Bool) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Theme.columnGap) {
+        HStack(spacing: Theme.columnGap) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.need.name)
                     .font(Theme.bodyFont)
@@ -155,6 +153,7 @@ struct SharingSheet: View {
             .disabled(!canChange)
             .accessibilityIdentifier("sharing-choice-\(row.id)")
         }
+        .sheetRow()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sharing-row-\(row.id)")
     }
