@@ -1,9 +1,8 @@
 #if os(macOS)
 import SwiftUI
 
-// What stands around each list on the Mac: the Collection's header and tools; the other lists' title, subtitle, search field
-// and toolbar. `PhoneListChrome.swift` has a modifier
-// of the same name and parameters for each.
+// What stands around each list on the Mac: its header and tools. `PhoneListChrome.swift` has a modifier of the same name and
+// parameters for each.
 
 extension View {
     func collectionChrome(_ state: CollectionScreenState, phase: ListPhase, all: [CollectionEntry],
@@ -14,13 +13,15 @@ extension View {
 
     func wantedChrome(_ state: WantedScreenState, phase: ListPhase, all: [WantedCard], shown: [WantedCard], pdfReady: Bool,
                       pdf: @escaping () -> PDFJob?, decide: @escaping () -> Void) -> some View {
-        modifier(WantedChrome(state: state, totals: state.totals(phase, all: all, shown: shown),
+        modifier(WantedChrome(state: state, facts: phase == .list ? ListFacts.wanted(shown, found: state.searching) : [],
+                              totals: state.totals(phase, all: all, shown: shown),
                               pending: phase == .list ? all.filter(\.pending).count : 0, pdfReady: pdfReady, pdf: pdf, decide: decide))
     }
 
     func forSaleChrome(_ state: ForSaleScreenState, phase: ListPhase, all: [CollectionEntry], shown: [CollectionEntry],
                        pdfReady: Bool, pdf: @escaping () -> PDFJob?) -> some View {
-        modifier(ForSaleChrome(state: state, totals: state.totals(phase, all: all, shown: shown), pdfReady: pdfReady, pdf: pdf))
+        modifier(ForSaleChrome(state: state, facts: phase == .list ? ListFacts.sale(shown, found: state.searching) : [],
+                               totals: state.totals(phase, all: all, shown: shown), pdfReady: pdfReady, pdf: pdf))
     }
 
     /// `scope`: the one in effect (A27), not the one asked for. `all`: the sets of the scope without the search text.
@@ -91,7 +92,7 @@ private struct CollectionChrome: ViewModifier {
     private func filter(_ room: ListToolsRoom) -> some View {
         let on = state.filtersOn
         return ToolMenu(name: "Filter", value: on > 0 ? "\(on)" : room == .words ? "None" : "Filter", showsName: on > 0 || room == .words,
-                        id: "collection-filter") {
+                        spoken: on > 0 ? "\(on)" : "None", id: "collection-filter") {
             CollectionFilterItems(state: state, playset: model.game.playset)
         }
     }
@@ -115,6 +116,7 @@ private struct CollectionViewItems: View {
 private struct WantedChrome: ViewModifier {
     @Environment(AppModel.self) private var model
     @Bindable var state: WantedScreenState
+    let facts: [ListFact]
     let totals: String
     let pending: Int
     let pdfReady: Bool
@@ -123,43 +125,106 @@ private struct WantedChrome: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .listTools(ListField(text: $state.text, prompt: "Find in Wanted", identifier: "wanted-field"),
+                       isOnShow: model.showsRoot(.wanted) || state.path.isEmpty, moreID: "wanted-more") { room in
+                PDFProgressButton(export: state.export, identifier: "wanted-pdf")
+                SortTool(sort: $state.sort, room: room, identifier: "wanted-sort")
+            } more: { room in
+                // E7: only while a card is pending; the sheet's rows are the pending cards of this moment.
+                if pending > 0 {
+                    Button("Decisions (\(pending))…", action: decide)
+                        .disabled(!model.library.canChange(game: state.gameID))
+                        .accessibilityIdentifier("wanted-decisions")
+                }
+                PDFMenuItem(export: state.export, identifier: "wanted-pdf", enabled: pdfReady, job: pdf)
+                SortItems(sort: $state.sort, room: room, identifier: "wanted-sort")
+            }
+            .listPage(ListHeader(name: "Wanted", facts: facts))
             .navigationTitle("Wanted")
             .navigationSubtitle(totals)
-            .searchable(text: $state.text)
-            .toolbar {
-                ToolbarItemGroup {
-                    // E7: only while a card is pending; the sheet's rows are the pending cards of this moment.
-                    if pending > 0 {
-                        Button("Decisions (\(pending))…", action: decide)
-                            .disabled(!model.library.canChange(game: state.gameID))
-                            .accessibilityIdentifier("wanted-decisions")
-                    }
-                    PDFButton(export: state.export, identifier: "wanted-pdf", enabled: pdfReady, job: pdf)
-                    SortMenu(sort: $state.sort, identifier: "wanted-sort")
-                    InspectorToggle()
-                }
-            }
     }
 }
 
 private struct ForSaleChrome: ViewModifier {
+    @Environment(AppModel.self) private var model
     @Bindable var state: ForSaleScreenState
+    let facts: [ListFact]
     let totals: String
     let pdfReady: Bool
     let pdf: () -> PDFJob?
 
     func body(content: Content) -> some View {
         content
+            .listTools(ListField(text: $state.text, prompt: "Find in For Sale", identifier: "for-sale-field"),
+                       isOnShow: model.showsRoot(.forSale) || state.path.isEmpty, moreID: "for-sale-more") { room in
+                PDFProgressButton(export: state.export, identifier: "for-sale-pdf")
+                SortTool(sort: $state.sort, room: room, identifier: "for-sale-sort")
+            } more: { room in
+                PDFMenuItem(export: state.export, identifier: "for-sale-pdf", enabled: pdfReady, job: pdf)
+                SortItems(sort: $state.sort, room: room, identifier: "for-sale-sort")
+            }
+            .listPage(ListHeader(name: "For Sale", facts: facts))
             .navigationTitle("For Sale")
             .navigationSubtitle(totals)
-            .searchable(text: $state.text)
-            .toolbar {
-                ToolbarItemGroup {
-                    PDFButton(export: state.export, identifier: "for-sale-pdf", enabled: pdfReady, job: pdf)
-                    SortMenu(sort: $state.sort, identifier: "for-sale-sort")
-                    InspectorToggle()
-                }
+    }
+}
+
+/// "Sort **Name**" in the tools; in the narrowest room it stands in "…" (`SortItems`).
+private struct SortTool: View {
+    @Binding var sort: CollectionSort
+    let room: ListToolsRoom
+    let identifier: String
+
+    var body: some View {
+        if room != .least {
+            ToolMenu(name: "Sort", value: sort.title, showsName: room == .words, id: identifier) { SortPicker(sort: $sort) }
+        }
+    }
+}
+
+private struct SortItems: View {
+    @Binding var sort: CollectionSort
+    let room: ListToolsRoom
+    let identifier: String
+
+    var body: some View {
+        if room == .least {
+            Divider()
+            Menu("Sort") { SortPicker(sort: $sort) }
+                .accessibilityIdentifier(identifier)
+        }
+    }
+}
+
+/// "Make PDF…" in "…", until one is being made: then `PDFProgressButton` has its place in the tools.
+private struct PDFMenuItem: View {
+    let export: PDFExport
+    let identifier: String
+    let enabled: Bool
+    let job: () -> PDFJob?
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if export.progress == nil {
+            Button("Make PDF…") {
+                if let job = job() { export.start(job, pictures: model.pictures) { model.pdfEnded($0) } }
             }
+            .disabled(!enabled)
+            .accessibilityIdentifier(identifier)
+        }
+    }
+}
+
+/// "Making PDF… 12 / 40": a press cancels it.
+private struct PDFProgressButton: View {
+    let export: PDFExport
+    let identifier: String
+
+    var body: some View {
+        if let progress = export.progress {
+            ToolButton(title: progress.label, help: "Cancel the PDF", id: identifier) { export.cancel() }
+                .monospacedDigit()
+        }
     }
 }
 
@@ -250,61 +315,58 @@ private struct CatalogChrome: ViewModifier {
     let confirmRebuild: Binding<Bool>?
 
     func body(content: Content) -> some View {
+        // Not with a store in memory (`storeFailure`): a sync would do nothing there.
+        let isOff = model.options.offline || model.status.isSyncing || model.storeFailure != nil
         content
+            .listTools(ListField(text: $state.text, prompt: "Find a card", identifier: "catalog-field"),
+                       isOnShow: model.showsRoot(.allCards) || state.path.isEmpty, moreID: "catalog-menu", isMoreOff: isOff) { room in
+                if room == .least {
+                    ToolMenu(name: "Filter", value: state.filtersOn > 0 ? "\(state.filtersOn)" : "Filter", showsName: state.filtersOn > 0,
+                             spoken: state.filtersOn > 0 ? "\(state.filtersOn)" : "None", id: "catalog-filter") { filterMenus }
+                } else {
+                    filter("Set", $state.filter.groupID, sets.map { ($0.groupID, $0.name) }, room)
+                    filter("Type", $state.filter.typeFacet, facets(\.types), room)
+                    filter("Rarity", $state.filter.rarity, facets(\.rarities), room)
+                }
+                if state.filtersOn > 0 {
+                    ToolButton(title: "Clear", help: "Clear filters", id: "catalog-clear-filters") { state.clearFilters() }
+                }
+            } more: { _ in
+                Button("Refresh") { Task { await model.refresh(rebuild: false) } }
+                if let confirmRebuild { Button("Rebuild catalog…") { confirmRebuild.wrappedValue = true } }
+                Button(MissingDays.menuTitle) { model.askBackfill() }
+                    .disabled(!model.canAskBackfill)
+                    .accessibilityIdentifier("catalog-download-history")
+            }
+            .listPage(ListHeader(name: "All cards", facts: ListFacts.catalog(state.cards?.count ?? 0, hasMore: state.hasMore)))
+            // The window's title has the game: with the sidebar hidden nothing else says it.
             .navigationTitle(model.game.name)
             .navigationSubtitle(state.subtitle)
-            .searchable(text: $state.text)
-            .toolbar {
-                ToolbarItemGroup {
-                    CatalogFilterMenus(state: state, sets: sets)
-                    if state.filtersOn > 0 {
-                        ClearFiltersButton(identifier: "catalog-clear-filters") { state.clearFilters() }
-                    }
-                    if let confirmRebuild { CatalogMenu(confirmRebuild: confirmRebuild) }
-                    InspectorToggle()
-                }
-            }
     }
-}
 
-/// The Mac's Catalog menu: Refresh, Rebuild catalog…, Download Price History…. A symbol beside the card panel's: the two
-/// share one field of the toolbar, and at 900 pt the search field keeps its room.
-private struct CatalogMenu: View {
-    @Binding var confirmRebuild: Bool
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        Menu {
-            Button("Refresh") { Task { await model.refresh(rebuild: false) } }
-            Button("Rebuild catalog…") { confirmRebuild = true }
-            Button(MissingDays.menuTitle) { model.askBackfill() }
-                .disabled(!model.canAskBackfill)
-                .accessibilityIdentifier("catalog-download-history")
-        } label: {
-            ToolbarMenuLabel(title: "Catalog", symbol: "arrow.clockwise")
-        }
-        .menuIndicator(.hidden)
-        .help("Catalog")
-        // Not with a store in memory (`storeFailure`): a sync would do nothing there.
-        .disabled(model.options.offline || model.status.isSyncing || model.storeFailure != nil)
-        .accessibilityIdentifier("catalog-menu")
+    private func facets(_ list: KeyPath<FacetLists, [String]>) -> [(value: String, name: String)] {
+        (model.facets(game: state.gameID)?[keyPath: list] ?? []).map { ($0, $0) }
     }
-}
 
-/// The Sort menu of Wanted and For Sale.
-private struct SortMenu: View {
-    @Binding var sort: CollectionSort
-    let identifier: String
-
-    var body: some View {
-        Menu {
-            SortPicker(sort: $sort)
-        } label: {
-            ToolbarMenuLabel(title: "Sort", symbol: "arrow.up.arrow.down")
+    /// "Set **Any**". In a narrow page a choice stands without its grey name; "Any" alone would say nothing.
+    private func filter<Value: Hashable>(_ title: String, _ selection: Binding<Value?>, _ choices: [(value: Value, name: String)],
+                                         _ room: ListToolsRoom) -> some View {
+        let choice = choices.first { $0.value == selection.wrappedValue }?.name
+        return ToolMenu(name: title, value: choice.map(ToolText.short) ?? (room == .words ? "Any" : title), showsName: room == .words,
+                        spoken: choice ?? "Any", id: "filter-\(title.lowercased())") {
+            FilterPicker(title: title, none: "Any", selection: selection, choices: choices)
         }
-        .menuIndicator(.hidden)
-        .help("Sort")
-        .accessibilityIdentifier(identifier)
+    }
+
+    @ViewBuilder private var filterMenus: some View {
+        submenu("Set", $state.filter.groupID, sets.map { ($0.groupID, $0.name) })
+        submenu("Type", $state.filter.typeFacet, facets(\.types))
+        submenu("Rarity", $state.filter.rarity, facets(\.rarities))
+    }
+
+    private func submenu<Value: Hashable>(_ title: String, _ selection: Binding<Value?>, _ choices: [(value: Value, name: String)]) -> some View {
+        Menu(title) { FilterPicker(title: title, none: "Any", selection: selection, choices: choices) }
+            .accessibilityIdentifier("filter-\(title.lowercased())")
     }
 }
 

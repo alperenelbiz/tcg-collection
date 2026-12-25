@@ -63,6 +63,7 @@ import Testing
                     "\(part): \(frame)")
         }
         #expect(try #require(frames["collection-field"]).width >= 100)
+        #expect(page.host.text("collection-filter") == (filter ? "1" : "None"), "\(page.host.text("collection-filter") ?? "nothing")")
         // Nothing on top of another.
         let tools = parts.dropFirst(2).compactMap { frames[$0] }.sorted { $0.minX < $1.minX }
         for (left, right) in zip(tools, tools.dropFirst()) { #expect(left.maxX <= right.minX + 1, "\(left) lies on \(right)") }
@@ -174,11 +175,82 @@ import Testing
             page.host.window.makeFirstResponder(nil)
             try await Task.sleep(for: .milliseconds(200))
             #expect(editor(page.host) == nil)
-            await page.host.click(x, y)
+            await page.host.pressText(x, y)
             #expect(await soon { editor(page.host) != nil }, "a press at \(x), \(y)")
         }
         await page.host.tap("k", code: 40)
         #expect(await soon { page.state.text == "k" })
+    }
+
+    /// VoiceOver and Voice Control: they ask for the focus, or press.
+    @Test(arguments: [true, false]) func anAssistiveAppGivesItTheKeys(press: Bool) async throws {
+        let page = try await page()
+        defer { page.host.window.close() }
+        let element = try #require(page.host.accessible("collection-field"))
+        if press { #expect(page.host.pressAccessible("collection-field")) } else {
+            try #require(element as? any NSAccessibilityProtocol).setAccessibilityFocused(true)
+        }
+        #expect(await soon { editor(page.host) != nil })
+        await page.host.tap("k", code: 40)
+        #expect(await soon { page.state.text == "k" })
+    }
+
+    @Test(arguments: [NSEvent.ModifierFlags(), .shift]) func tabGoesIntoTheField(_ modifiers: NSEvent.ModifierFlags) async throws {
+        let page = try await page()
+        defer { page.host.window.close() }
+        await page.host.wake()
+        await page.host.click(100, 240)
+        try #require(page.state.selectedKey == Self.rune, "the click hit no card")
+        await page.host.tap("\t", code: 48, modifiers)
+        #expect(await soon { editor(page.host) != nil })
+        await page.host.tap("k", code: 40)
+        #expect(await soon { page.state.text == "k" })
+    }
+
+    @Test func returnKeepsTheKeys() async throws {
+        let page = try await page()
+        defer { page.host.window.close() }
+        await find(page.host)
+        await page.host.tap("d", code: 2)
+        // Past the half second the gate is open for.
+        try await Task.sleep(for: .milliseconds(700))
+        await page.host.tap("\r", code: 36)
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(editor(page.host) != nil)
+        await page.host.press(String(UnicodeScalar(NSRightArrowFunctionKey)!), code: 124)
+        await page.host.tap("o", code: 31)
+        #expect(await soon { page.state.text == "do" }, "\(page.state.text)")
+    }
+
+    /// A sheet that closes gives the window's keys back, not to the field.
+    @Test func afterASheetTheFieldHasNoKeys() async throws {
+        let model = try await model("riftbound", category: 89, screen: "collection", user: Self.user)
+        let host = window(model)
+        defer { host.window.close() }
+        try await Task.sleep(for: .seconds(1))
+        model.openNewDeck(game: "riftbound")
+        #expect(await soon { host.window.attachedSheet != nil })
+        try await Task.sleep(for: .milliseconds(500))
+        let sheet = try #require(host.window.attachedSheet)
+        host.window.endSheet(sheet)
+        model.showsNewDeck = false
+        #expect(await soon { host.window.attachedSheet == nil })
+        try await Task.sleep(for: .seconds(1))
+        #expect(editor(host) == nil)
+    }
+
+    /// With the keys in Quick Add's empty field: the panel, not the list's text.
+    @Test func escapeInThePanelLeavesTheListsText() async throws {
+        let page = try await page(CGSize(width: 1180, height: 600))
+        defer { page.host.window.close() }
+        page.state.text = "calm"
+        page.model.openQuickAdd()
+        #expect(await soon { editor(page.host) != nil }, "Quick Add has not the keys")
+        // Once the panel has come in: an Escape in the middle of it did not close it here.
+        try await Task.sleep(for: .seconds(1))
+        await escape(page.host)
+        #expect(!page.model.inspectorOpen)
+        #expect(page.state.text == "calm")
     }
 
     @Test func escapeClearsTheTextThenClosesThePanel() async throws {
@@ -273,6 +345,18 @@ import Testing
 }
 
 extension Host {
+    /// A press on a text: AppKit follows the pointer from the press on and waits for its end, so both are there at once.
+    func pressText(_ x: CGFloat, _ y: CGFloat) async {
+        let events = [NSEvent.EventType.leftMouseDown, .leftMouseUp].map {
+            NSEvent.mouseEvent(with: $0, location: CGPoint(x: x, y: window.frame.height - y), modifierFlags: [],
+                               timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                               eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        NSApplication.shared.postEvent(events[0], atStart: false)
+        Self.post(events[1])
+        try? await Task.sleep(for: .milliseconds(400))
+    }
+
     /// What VoiceOver reads of a text: its value, else its label.
     func text(_ identifier: String) -> String? {
         guard let element = accessible(identifier) else { return nil }

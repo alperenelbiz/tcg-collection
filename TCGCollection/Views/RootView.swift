@@ -125,6 +125,9 @@ struct CatalogStack: View {
             // and the gear.
             CatalogSearchView(state: state, confirmRebuild: $confirmRebuild)
                 .cardInspector($state.selected)
+                #if os(macOS)
+                .environment(\.reachesWindowTop, true)
+                #endif
                 // The library's lines are in the Mac's sidebar here.
                 .cardDestinations(lines: false)
                 #if os(iOS)

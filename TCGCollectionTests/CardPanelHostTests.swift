@@ -273,7 +273,7 @@ import Testing
     @Test func anotherScreenForgetsWhatOpenedThePanel() async throws {
         let (model, state, host) = try await collection(panel: false)
         defer { host.window.close() }
-        await host.click(100, 160)
+        await host.click(100, 240)
         try #require(state.selected != nil && model.panelOpener?.id == state.selected?.id)
         model.screen = .allCards
         #expect(model.panelOpener == nil)

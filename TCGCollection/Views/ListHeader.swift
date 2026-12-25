@@ -14,12 +14,9 @@ struct ListHeader: View {
     /// Pushed on a list: the name leaves room for the system's Back; the facts stand under it.
     var isPushed = false
 
-    /// The window's buttons and the sidebar's stand at the left end while the sidebar is hidden.
-    private static let windowButtonsWidth: CGFloat = 150
-
     var body: some View {
         GeometryReader { geometry in
-            let leading = max(Theme.deckMargin, Self.windowButtonsWidth - geometry.frame(in: .global).minX)
+            let leading = max(Theme.deckMargin, Theme.windowButtonsWidth - geometry.frame(in: .global).minX)
             let room = max(geometry.size.width - leading - Theme.deckMargin, 0)
             let back = isPushed ? Theme.backWidth : 0
             VStack(alignment: .leading, spacing: 0) {

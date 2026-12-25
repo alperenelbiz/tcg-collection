@@ -3,9 +3,10 @@ import SwiftUI
 
 // A list's cells with their controls, on the Mac. `PhoneListCells.swift` has the same names and parameters.
 
-/// C6, A24: a wanted card (its count line the total, `×3 · 2 for decks`), 8 pt, then one line with the hand-added count
-/// (`−` at 1 takes the hand entry and its pin off the list; a card the decks miss stays with their part; `−` is off at 0).
-/// A pending card (E3, E7) has one more row 8 pt under it (`PendingRow`). The controls are off while the game cannot change.
+/// C6, A24: a wanted card (its count line the total, `3 · 2 for decks`). Under the pointer the hand-added count can change
+/// (`−` at 1 takes the hand entry and its pin off the list; a card the decks miss stays with their part; `−` is off at 0);
+/// so it can in the context menu. A pending card (E3, E7) has a row 8 pt under it (`PendingRow`). All off while the game
+/// cannot change.
 struct WantedListCell: View {
     let card: WantedCard
     let listed: WantedContent
@@ -16,27 +17,36 @@ struct WantedListCell: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            WantedCell(card: card, left: listed.countText(for: card), label: listed.accessibilityText(for: card),
-                       selection: listed.selection(of: card, game: game), selected: $selected)
-                .accessibilityIdentifier("wanted-cell-\(card.id)")
-            HStack(spacing: 8) {
+            PointerControl(canChange: canChange) {
+                WantedCell(card: card, left: listed.countText(for: card), label: listed.accessibilityText(for: card),
+                           selection: listed.selection(of: card, game: game), selected: $selected)
+                    .accessibilityIdentifier("wanted-cell-\(card.id)")
+            } control: {
                 CountControl(count: card.entry.count, label: "\(card.name), wanted", prefix: "wanted-cell", key: card.id,
                              spoken: (remove: "Want one fewer \(card.name)", add: "Want one more \(card.name)")) {
-                    WantedView.step(by: $0 - card.entry.count, card: card, game: game, library: model.library)
+                    step($0 - card.entry.count)
                 }
-                Spacer(minLength: 0)
             }
-            .disabled(!canChange)
+            .contextMenu {
+                Group {
+                    Button("Want One More") { step(1) }
+                    Button("Want One Fewer") { step(-1) }
+                        .disabled(card.entry.count == 0)
+                }
+                .disabled(!canChange)
+            }
             if card.pending {
                 PendingRow(gameID: game, cardKey: card.id)
                     .disabled(!canChange)
             }
         }
     }
+
+    private func step(_ delta: Int) { WantedView.step(by: delta, card: card, game: game, library: model.library) }
 }
 
-/// C6: a printing for sale: the Collection's cell, 8 pt, then the for-sale count (`+` off at the owned count) and "Sold".
-/// The controls are off while the game cannot change.
+/// C6: a printing for sale: the Collection's cell. Under the pointer the for-sale count can change (`+` off at the owned
+/// count), with "Sold" beside it; so it can in the context menu. All off while the game cannot change.
 struct SaleListCell: View {
     let entry: CollectionEntry
     let selection: CardSelection?
@@ -52,9 +62,10 @@ struct SaleListCell: View {
 
     var body: some View {
         let suffix = "\(entry.row.productID)-\(entry.row.finish)"
-        VStack(alignment: .leading, spacing: 8) {
+        PointerControl(canChange: canChange) {
             PrintingCell(entry: entry, selection: selection, selected: $selected)
                 .accessibilityIdentifier("for-sale-cell-\(suffix)")
+        } control: {
             HStack(spacing: 8) {
                 CountControl(count: entry.row.count, label: "\(entry.name), \(entry.row.finish), for sale", maximum: owned,
                              prefix: "for-sale", key: suffix) { step($0 - entry.row.count) }
@@ -64,6 +75,16 @@ struct SaleListCell: View {
                     .disabled(isAsking)
                     .accessibilityLabel("Sold \(entry.name), \(entry.row.finish)")
                     .accessibilityIdentifier("for-sale-sold-\(suffix)")
+            }
+        }
+        .contextMenu {
+            Group {
+                Button("Mark One More for Sale") { step(1) }
+                    .disabled(entry.row.count >= owned)
+                Button("Mark One Fewer") { step(-1) }
+                Divider()
+                Button("Sold…", action: sold)
+                    .disabled(isAsking)
             }
             .disabled(!canChange)
         }

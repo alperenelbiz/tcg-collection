@@ -361,7 +361,7 @@ private final class QuietHeading: NSTableHeaderCell {
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail
         let title = NSAttributedString(string: stringValue, attributes: [
-            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor(isSorted ? Theme.text : Theme.muted), .paragraphStyle: style])
+            .font: Theme.tableHeadingFont, .foregroundColor: NSColor(isSorted ? Theme.text : Theme.muted), .paragraphStyle: style])
         let arrow = isSorted ? Self.gap + Self.arrowWidth : 0
         let room = frame.insetBy(dx: Self.inset, dy: 0), size = title.size()
         let width = min(ceil(size.width), max(room.width - arrow, 0))

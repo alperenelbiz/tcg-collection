@@ -14,25 +14,24 @@ final class RealCatalogTests: UITestCase {
         let cells = cardCells(app)
         XCTAssertTrue(waitUntil(timeout: 30) { cells.count > 0 }, "no Magic card in the gallery")
 
-        // The Type menu first: with the search field active, the toolbar moves it into the overflow.
         let typeMenu = element(app, "filter-type")
         XCTAssertTrue(typeMenu.waitForExistence(timeout: 10))
         typeMenu.click()
         XCTAssertTrue(app.menuItems["Creature"].firstMatch.waitForExistence(timeout: 5), "no Creature in the Type menu")
         shot("real-01-magic-type-menu")
-        // The menu's items as XCUITest lists them: an untitled one, the section title "Type", "All", then the values.
+        // The menu's items as XCUITest lists them: an untitled one, the section title "Type", "Any", then the values.
         let titles = Set(typeMenu.menuItems.allElementsBoundByIndex.map { $0.title.isEmpty ? $0.label : $0.title })
-        let values = titles.subtracting(["", "Type", "All"])
+        let values = titles.subtracting(["", "Type", "Any"])
         XCTContext.runActivity(named: "Type menu: \(titles.sorted())") { _ in
             XCTAssertFalse(values.isEmpty, "no type in the Type menu")
             XCTAssertTrue(values.isSubset(of: Self.magicTypes), "not a card type: \(values.subtracting(Self.magicTypes).sorted())")
             XCTAssertFalse(app.menuItems["Summon"].firstMatch.exists, "an old type-line word is in the Type menu")
         }
-        app.menuItems["All"].firstMatch.click()
+        app.menuItems["Any"].firstMatch.click()
 
         // The search matches a part of a word, so other cards (such as Sharp Eraser) may show too.
-        app.searchFields.firstMatch.click()
-        app.searchFields.firstMatch.typeText("erase")
+        searchField(app).click()
+        searchField(app).typeText("erase")
         let erase = ["card-cell-erase", "card-cell-erase not the urza s legacy one"]
         XCTAssertTrue(waitUntil(timeout: 15) { erase.allSatisfy { self.element(app, $0).exists } }, "\(identifiers(cells))")
         shot("real-02-magic-erase")
@@ -41,8 +40,8 @@ final class RealCatalogTests: UITestCase {
         XCTAssertTrue(app.menuItems["Yu-Gi-Oh!"].firstMatch.waitForExistence(timeout: 5))
         app.menuItems["Yu-Gi-Oh!"].firstMatch.click()
         XCTAssertTrue(waitUntil { app.windows.firstMatch.title.hasPrefix("Yu-Gi-Oh!") }, app.windows.firstMatch.title)
-        app.searchFields.firstMatch.click()
-        app.searchFields.firstMatch.typeText("call of the haunted")
+        searchField(app).click()
+        searchField(app).typeText("call of the haunted")
         let haunted = ["card-cell-call of the haunted", "card-cell-call of the haunted skill card"]
         XCTAssertTrue(waitUntil(timeout: 15) { haunted.allSatisfy { self.element(app, $0).exists } }, "\(identifiers(cells))")
         shot("real-03-yugioh-call-of-the-haunted")

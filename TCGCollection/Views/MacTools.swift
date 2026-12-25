@@ -1,5 +1,4 @@
 #if os(macOS)
-import Combine
 import SwiftUI
 
 struct ToolSymbol: View {
@@ -21,6 +20,8 @@ struct ToolMenu<Items: View>: View {
     let name: String
     let value: String
     let showsName: Bool
+    /// What VoiceOver reads after the name, where the text shown is not it.
+    var spoken: String?
     let id: String
     @ViewBuilder let items: Items
 
@@ -37,9 +38,14 @@ struct ToolMenu<Items: View>: View {
         .toolMenu()
         .help(name)
         .accessibilityLabel(name)
-        .accessibilityValue(value)
+        .accessibilityValue(spoken ?? value)
         .accessibilityIdentifier(id)
     }
+}
+
+enum ToolText {
+    /// A set's name can be longer than the page has room for; the menu and VoiceOver have all of it.
+    static func short(_ text: String) -> String { text.count > 20 ? text.prefix(19).trimmingCharacters(in: .whitespaces) + "…" : text }
 }
 
 /// A word that does something, beside the menus: "Clear".
@@ -84,9 +90,11 @@ extension View {
     /// panel is closed. `isOnShow`: no page lies over the list. Command-F gives the field the keys; Escape clears its text,
     /// also with the keys on a card, before it closes the panel. `hasMore` false: nothing stands in "…" but what a narrow line
     /// moves there. `hasPanel` false: a list without a card panel.
-    func listTools(_ field: ListField, isOnShow: Bool, moreID: String, hasMore: Bool = true, hasPanel: Bool = true, @ViewBuilder menus: @escaping (ListToolsRoom) -> some View,
+    /// `isMoreOff`: nothing in "…" can be done now.
+    func listTools(_ field: ListField, isOnShow: Bool, moreID: String, hasMore: Bool = true, hasPanel: Bool = true, isMoreOff: Bool = false,
+                   @ViewBuilder menus: @escaping (ListToolsRoom) -> some View,
                    @ViewBuilder more: @escaping (ListToolsRoom) -> some View) -> some View {
-        modifier(ListTools(field: field, isOnShow: isOnShow, moreID: moreID, hasMore: hasMore, hasPanel: hasPanel, menus: menus, more: more))
+        modifier(ListTools(field: field, isOnShow: isOnShow, moreID: moreID, hasMore: hasMore, hasPanel: hasPanel, isMoreOff: isMoreOff, menus: menus, more: more))
     }
 
     /// A menu drawn as its label alone.
@@ -101,12 +109,13 @@ private struct ListTools<Menus: View, More: View>: ViewModifier {
     let moreID: String
     let hasMore: Bool
     let hasPanel: Bool
+    let isMoreOff: Bool
     @ViewBuilder let menus: (ListToolsRoom) -> Menus
     @ViewBuilder let more: (ListToolsRoom) -> More
 
     @Environment(AppModel.self) private var model
-    @FocusState private var typing: Bool
-    @State private var gate = FieldGate()
+    @State private var typing = false
+    @State private var handle = ListTextField.Handle()
 
     func body(content: Content) -> some View {
         VStack(spacing: 0) {
@@ -125,7 +134,8 @@ private struct ListTools<Menus: View, More: View>: ViewModifier {
             .overlayPreferenceValue(FieldPlace.self) { anchor in
                 GeometryReader { geometry in
                     let place = anchor.map { geometry[$0] } ?? .zero
-                    ListTextField(field: field, typing: $typing, gate: gate, isOnShow: isOnShow)
+                    ListTextField(field: field, handle: handle, typing: $typing, isOnShow: isOnShow,
+                                  isNarrow: place.width < Theme.listPromptMinWidth)
                         .frame(width: place.width, height: place.height)
                         .offset(x: place.minX, y: place.minY)
                 }
@@ -134,15 +144,12 @@ private struct ListTools<Menus: View, More: View>: ViewModifier {
         }
         .environment(\.typesBesideGallery, typing)
         .closesOnEscape {
-            guard isOnShow, !field.text.isEmpty else { return .passes }
+            guard isOnShow, !field.text.isEmpty, !handle.isTypingElsewhere else { return .passes }
             field.text = ""
             return .closed
         }
         .background {
-            Button("Find") {
-                gate.open()
-                typing = true
-            }
+            Button("Find") { handle.takeKeys() }
                 .keyboardShortcut("f")
                 .disabled(!isOnShow)
                 .opacity(0)
@@ -166,6 +173,7 @@ private struct ListTools<Menus: View, More: View>: ViewModifier {
                     if hasMore || room == .least {
                         Menu { more(room) } label: { ToolSymbol(name: "ellipsis") }
                             .toolMenu()
+                            .disabled(isMoreOff)
                             .help("More")
                             .accessibilityLabel("More")
                             .accessibilityIdentifier(moreID)
@@ -188,144 +196,5 @@ private struct ListTools<Menus: View, More: View>: ViewModifier {
 private struct FieldPlace: PreferenceKey {
     static var defaultValue: Anchor<CGRect>? { nil }
     static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
-}
-
-/// Whether a list's field takes the keys. A window gives them to the first field that does, at launch, after a switch of
-/// screen, and again when a view that had them goes: so it takes them only when a person asks, with a press, Tab or Command-F.
-@MainActor private final class FieldGate {
-    fileprivate weak var field: NSTextField? {
-        didSet { if field !== oldValue { close() } }
-    }
-
-    private var closing: Task<Void, Never>?
-
-    func open() {
-        field?.refusesFirstResponder = false
-        // Tab went by. Only the last opening's end counts: an earlier one would shut the gate before a press gets there.
-        closing?.cancel()
-        closing = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(500))
-            if !Task.isCancelled { self?.close() }
-        }
-    }
-
-    func close() {
-        if let field, field.currentEditor() == nil { field.refusesFirstResponder = true }
-    }
-}
-
-/// Finds AppKit's field behind a `TextField`, and opens its gate before a press on it or a Tab gets there.
-private struct FieldFinder: NSViewRepresentable {
-    let gate: FieldGate
-    let isOnShow: Bool
-
-    func makeNSView(context: Context) -> Finder { Finder(gate: gate) }
-    func updateNSView(_ view: Finder, context: Context) {
-        view.isOnShow = isOnShow
-        view.find()
-    }
-    static func dismantleNSView(_ view: Finder, coordinator: ()) { view.stop() }
-
-    final class Finder: NSView {
-        private let gate: FieldGate
-        /// No page lies over the list.
-        var isOnShow = true
-        private var monitor: Any?
-
-        init(gate: FieldGate) {
-            self.gate = gate
-            super.init(frame: .zero)
-        }
-
-        required init?(coder: NSCoder) { fatalError("not from a nib") }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            stop()
-            guard window != nil else { return }
-            find()
-            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { [weak self] event in
-                self?.look(at: event) == true ? nil : event
-            }
-        }
-
-        override func layout() {
-            super.layout()
-            find()
-        }
-
-        /// The one text field that lies on this view, which has its size.
-        func find() {
-            guard gate.field?.window == nil, let window, let content = window.contentView, !bounds.isEmpty else { return }
-            let place = convert(bounds, to: nil)
-            func field(in view: NSView) -> NSTextField? {
-                if let field = view as? NSTextField, field.isEditable, place.insetBy(dx: -2, dy: -2).contains(field.convert(field.bounds, to: nil)) {
-                    return field
-                }
-                return view.subviews.lazy.compactMap(field).first
-            }
-            gate.field = field(in: content)
-        }
-
-        /// True for a press on the frame around AppKit's field, which gives the field the keys too (SwiftUI's tap gesture
-        /// gets none there).
-        private func look(at event: NSEvent) -> Bool {
-            guard isOnShow, let window, event.window === window, window.attachedSheet == nil else { return false }
-            find()
-            if event.type == .keyDown {
-                if event.keyCode == 48 { gate.open() }
-                return false
-            }
-            guard bounds.contains(convert(event.locationInWindow, from: nil)), !isHiddenOrHasHiddenAncestor else { return false }
-            gate.open()
-            guard let field = gate.field, !field.bounds.contains(field.convert(event.locationInWindow, from: nil)) else { return false }
-            return window.makeFirstResponder(field)
-        }
-
-        func stop() {
-            if let monitor { NSEvent.removeMonitor(monitor) }
-            monitor = nil
-        }
-    }
-}
-
-/// Looks and types as the deck's (`DeckSearchField`).
-private struct ListTextField: View {
-    let field: ListField
-    var typing: FocusState<Bool>.Binding
-    let gate: FieldGate
-    let isOnShow: Bool
-
-    private static let shape = RoundedRectangle(cornerRadius: Theme.pictureRadius)
-
-    var body: some View {
-        let focused = typing.wrappedValue
-        TextField(field.prompt, text: field.$text, prompt: Text(field.prompt).foregroundStyle(Theme.faint))
-            .textFieldStyle(.plain)
-            .font(Theme.bodyFont)
-            .foregroundStyle(Theme.text)
-            .autocorrectionDisabled()
-            .focused(typing)
-            .onChange(of: focused) { _, focused in if !focused { gate.close() } }
-            // Return ends a field's editing.
-            .onSubmit { typing.wrappedValue = true }
-            .onExitCommand { if field.text.isEmpty { typing.wrappedValue = false } else { field.text = "" } }
-            .accessibilityIdentifier(field.identifier)
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background { FieldFinder(gate: gate, isOnShow: isOnShow).accessibilityHidden(true) }
-            .background(Theme.field, in: Self.shape)
-            .overlay {
-                Self.shape.strokeBorder(focused ? Theme.accent : Theme.ruleStrong, lineWidth: focused ? 2 : 1).allowsHitTesting(false)
-            }
-            // AppKit takes the typing back in its editor only: the list would still be filtered by the old text.
-            .onReceive(Publishers.Merge(NotificationCenter.default.publisher(for: .NSUndoManagerDidUndoChange),
-                                        NotificationCenter.default.publisher(for: .NSUndoManagerDidRedoChange))) { note in
-                guard focused, let editor = NSApp.windows.lazy.compactMap({ $0.firstResponder as? NSTextView })
-                    .first(where: { $0.isEditable && $0.undoManager === note.object as? UndoManager }),
-                      editor.string != field.text else { return }
-                field.text = editor.string
-            }
-    }
 }
 #endif
