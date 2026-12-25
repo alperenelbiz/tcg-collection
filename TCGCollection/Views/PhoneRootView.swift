@@ -291,7 +291,8 @@ struct GameMenu: View {
             }
         } label: {
             HStack(spacing: Theme.lineGap) {
-                Text(Games.game(shown)?.name ?? model.game.name)
+                // "Magic", not "Magic: The Gathering": the whole name leaves no room for the page's title.
+                Text(String((Games.game(shown)?.name ?? model.game.name).prefix { $0 != ":" }))
                     .font(Theme.sectionFont)
                     .lineLimit(1)
                 Image(systemName: "chevron.down")
