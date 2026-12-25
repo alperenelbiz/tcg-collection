@@ -87,6 +87,9 @@ struct ForSaleView: View {
             .listScreen("for-sale", note: phase == .list ? listed?.note : nil)
             .forSaleChrome(state, phase: phase, all: all, shown: shown, pdfReady: pdfReady) { pdfJob(all) }
             .cardInspector($state.selected)
+            #if os(macOS)
+            .environment(\.reachesWindowTop, true)
+            #endif
             .launchPDF(state.export, screen: .forSale, ready: launchReady, model: model) { pdfJob(all) }
             // Plain buttons: selling is what the dialog is for, not a mistake to warn about (the system's destructive red
             // on its dark fill reads badly).

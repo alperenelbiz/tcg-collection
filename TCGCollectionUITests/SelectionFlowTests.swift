@@ -379,7 +379,7 @@ final class SelectionFlowTests: UITestCase {
         XCTAssertTrue(cell.waitForExistence(timeout: 30))
         XCTAssertTrue(waitUntilSynced(app))
         for rarity in ["Super Rare", "Starlight Rare"] {
-            element(app, "filter-rarity").click()
+            openFilter(app, "filter-rarity")
             let choice = app.menuItems[rarity].firstMatch
             XCTAssertTrue(choice.waitForExistence(timeout: 5), "no \(rarity) in the Rarity menu")
             choice.click()

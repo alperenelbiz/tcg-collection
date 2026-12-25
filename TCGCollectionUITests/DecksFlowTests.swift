@@ -1237,9 +1237,8 @@ final class DecksFlowTests: UITestCase {
         let pending = element(app, "wanted-pending-\(key)")
         XCTAssertTrue(pending.waitForExistence(timeout: 10), "no pending row")
         XCTAssertEqual(text(pending), "Decision pending")
-        let decisions = element(app, "wanted-decisions")
-        XCTAssertTrue(decisions.exists, "no Decisions button")
-        XCTAssertEqual(decisions.label, "Decisions (1)…")
+        XCTAssertEqual(moreItem(app, "wanted-decisions", of: "wanted").title, "Decisions (1)…")
+        app.typeKey(.escape, modifierFlags: [])
         // The cell is taller than the 450 pt test window: scroll the gallery until the row is in it.
         let share = settled(revealOnWanted(app, "wanted-share-\(key)")), buy = element(app, "wanted-buy-\(key)")
         assertInWindow(app, share)
@@ -1256,7 +1255,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { (try? self.storedSharing(game: "riftbound")) == [key: true] },
                       "\(String(describing: try? storedSharing(game: "riftbound")))")
         XCTAssertTrue(waitUntil { !self.element(app, "sidebar-deck-missing-rb2").exists }, "the second deck still misses copies")
-        XCTAssertFalse(decisions.exists, "Decisions stays with nothing pending")
+        assertNoDecisions(app)
         shot("decks-51-wanted-after-share")
     }
 
@@ -1275,7 +1274,7 @@ final class DecksFlowTests: UITestCase {
         let cell = app.buttons["wanted-cell-\(key)"]
         XCTAssertTrue(waitUntil { !self.element(app, "wanted-pending-\(key)").exists }, "the pending row stayed")
         XCTAssertTrue(cell.label.hasPrefix("Kai'Sa, Rebel, ×2, 2 for decks, "), cell.label)
-        XCTAssertFalse(element(app, "wanted-decisions").exists, "Decisions stays with nothing pending")
+        assertNoDecisions(app)
         XCTAssertEqual(text(element(app, "sidebar-deck-missing-rb2")), "2")
     }
 
@@ -1285,14 +1284,13 @@ final class DecksFlowTests: UITestCase {
         let app = try launch(game: "cyberpunk", extra: ["-screen", "wanted"]) { _ in
             try self.writeUserFile(game: "cyberpunk", json: Self.threePending)
         }
-        let decisions = element(app, "wanted-decisions")
-        XCTAssertTrue(decisions.waitForExistence(timeout: 20), "no Decisions button")
+        XCTAssertTrue(waitUntil(timeout: 20) { self.wantedCells(app).count > 0 }, "no card on Wanted")
         XCTAssertTrue(waitUntilSynced(app))
-        XCTAssertTrue(waitUntil { decisions.label == "Decisions (3)…" }, decisions.label)
-        assertInWindow(app, decisions)
         let before = try XCTUnwrap(root).appending(path: "user/cyberpunk.json")
         let bytes = try Data(contentsOf: before)
 
+        let decisions = moreItem(app, "wanted-decisions", of: "wanted")
+        XCTAssertEqual(decisions.title, "Decisions (3)…")
         decisions.click()
         let sheet = element(app, "sharing-sheet")
         XCTAssertTrue(sheet.waitForExistence(timeout: 10), "no sharing sheet")
@@ -1309,9 +1307,10 @@ final class DecksFlowTests: UITestCase {
         cancel.click()
         XCTAssertTrue(waitUntil { !sheet.exists }, "Cancel did not close the sheet")
         XCTAssertEqual(try Data(contentsOf: before), bytes, "Cancel wrote the file")
-        XCTAssertEqual(decisions.label, "Decisions (3)…")
 
-        decisions.click()
+        let again = moreItem(app, "wanted-decisions", of: "wanted")
+        XCTAssertEqual(again.title, "Decisions (3)…")
+        again.click()
         XCTAssertTrue(sheet.waitForExistence(timeout: 10), "no sharing sheet the second time")
         element(app, "sharing-share-all").click()
         XCTAssertTrue(waitUntil { done.isEnabled }, "Done stays off after Share all")
@@ -1322,7 +1321,7 @@ final class DecksFlowTests: UITestCase {
                                                                                   "kerry eurodyne the last rockerboy": true,
                                                                                   "satori sword of saburo": true] },
                       "\(String(describing: try? storedSharing(game: "cyberpunk")))")
-        XCTAssertTrue(waitUntil { !decisions.exists }, "Decisions stays with nothing pending")
+        assertNoDecisions(app)
         let pendingRows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'wanted-pending-'"))
         XCTAssertEqual(pendingRows.count, 0, "a pending row stayed")
         shot("decks-54-wanted-after-share-all")

@@ -323,7 +323,7 @@ final class RealCollectionTests: UITestCase {
         let soldName = try XCTUnwrap(forSale.first { (try? entryKey($0)) == sold }?["name"] as? String)
         let soldButton = element(app, "for-sale-sold-\(sold)")
         XCTAssertTrue(waitUntil { soldButton.isEnabled }, "Sold is off")
-        soldButton.click()
+        pressInCell(soldButton)
         let one = app.sheets.buttons["Sold 1"].firstMatch
         XCTAssertTrue(one.waitForExistence(timeout: 5), app.sheets.firstMatch.debugDescription)
         XCTAssertEqual(app.sheets.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sold all'")).count, 0,
@@ -1563,7 +1563,8 @@ final class RealCollectionTests: UITestCase {
         let pending = element(app, "wanted-pending-\(key)")
         XCTAssertTrue(pending.waitForExistence(timeout: 10), "no pending row")
         XCTAssertEqual(text(pending), "Decision pending")
-        XCTAssertEqual(element(app, "wanted-decisions").label, "Decisions (1)…")
+        XCTAssertEqual(moreItem(app, "wanted-decisions", of: "wanted").title, "Decisions (1)…")
+        app.typeKey(.escape, modifierFlags: [])
         XCTAssertEqual(text(element(app, "sidebar-deck-missing-\(deckIDs[1])")), "\(card.owned)")
         XCTAssertFalse(text(app.staticTexts["status-line"]).contains("sharing decision"), "the launch said the pending card")
         let share = settled(reveal(app, "wanted-share-\(key)", in: "wanted-screen"))
@@ -1574,7 +1575,7 @@ final class RealCollectionTests: UITestCase {
         times.append("Share click -> the cell gone: \(seconds(clicked))")
         XCTAssertTrue(waitUntil { self.storedSharing() == [key: true] }, "\(storedSharing())")
         XCTAssertTrue(waitUntil { !self.element(app, "sidebar-deck-missing-\(deckIDs[1])").exists }, "the second deck still misses copies")
-        XCTAssertFalse(element(app, "wanted-decisions").exists, "Decisions stays with nothing pending")
+        assertNoDecisions(app)
         shot("real-sharing-3-wanted-after-share")
 
         // Both decks not active again (a later test of this class on the same root).

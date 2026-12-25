@@ -124,6 +124,9 @@ struct WantedView: View {
             .wantedChrome(state, phase: phase, all: all, shown: shown, pdfReady: pdfReady, pdf: { pdfJob(all) },
                           decide: { openSharing(Set(all.filter(\.pending).map(\.id))) })
             .cardInspector($state.selected)
+            #if os(macOS)
+            .environment(\.reachesWindowTop, true)
+            #endif
             .launchPDF(state.export, screen: .wanted, ready: launchReady, model: model) { pdfJob(all) }
             .task(id: join) { await state.join.run(join, model: model) }
             .sheet(isPresented: Bindable(model).showsSharing, onDismiss: { state.endSharing(model: model) }) {

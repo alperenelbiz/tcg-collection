@@ -224,6 +224,29 @@ class UITestCase: XCTestCase {
         return item
     }
 
+    /// Wanted's "…" without "Decisions (n)…": nothing is pending.
+    func assertNoDecisions(_ app: XCUIApplication) {
+        _ = moreItem(app, "wanted-pdf", of: "wanted")
+        XCTAssertFalse(app.menuItems.matching(identifier: "wanted-decisions").firstMatch.exists, "Decisions stays with nothing pending")
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
+    /// A control at a cell's foot is seen, and takes a press, only with the pointer on the cell.
+    func pressInCell(_ control: XCUIElement) {
+        control.hover()
+        control.click()
+    }
+
+    /// One of All cards' filters: its own menu, or in a narrow page the submenu of "Filter".
+    func openFilter(_ app: XCUIApplication, _ identifier: String) {
+        let menu = element(app, identifier)
+        if menu.exists, menu.isHittable { return menu.click() }
+        element(app, "catalog-filter").click()
+        let item = app.menuItems.matching(identifier: identifier).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "no \(identifier) in the Filter menu")
+        item.hover()
+    }
+
     /// The Collection's View menu.
     func showCollection(_ app: XCUIApplication, as view: String) {
         openTool(app, "collection-view", of: "collection")
