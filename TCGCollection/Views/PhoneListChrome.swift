@@ -66,7 +66,6 @@ private struct CollectionChrome: ViewModifier {
             }
             .searchable(text: $state.text)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { UndoButton() }
                 ToolbarItem(placement: .topBarTrailing) { QuickAddButton() }
                 ToolbarItem(placement: .topBarTrailing) {
                     MoreMenu(identifier: "collection-more") {
@@ -128,7 +127,6 @@ private struct ForSaleChrome: ViewModifier {
             }
             .searchable(text: $state.text)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { UndoButton() }
                 ToolbarItem(placement: .topBarTrailing) {
                     MoreMenu(identifier: "for-sale-more") {
                         PDFButton(export: state.export, identifier: "for-sale-pdf", enabled: pdfReady, job: pdf)

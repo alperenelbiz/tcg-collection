@@ -115,7 +115,7 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
         let missing = element(app, "sets-missing-\(Self.radiance)")
         XCTAssertTrue(date.exists && cost.exists && missing.exists, "no date, cost or missing count")
         XCTAssertEqual(text(missing), "3 missing")
-        XCTAssertEqual(text(cost), "$15.62")
+        XCTAssertEqual(text(cost), "$15.62 to complete")
         XCTAssertGreaterThanOrEqual(date.frame.minY, cost.frame.maxY - 0.5, "the date is not under the name's line")
         XCTAssertGreaterThanOrEqual(count.frame.minY, cost.frame.maxY - 0.5, "the counts are not under the cost")
         XCTAssertGreaterThanOrEqual(row.frame.height, 43.5)

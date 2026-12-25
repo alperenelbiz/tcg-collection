@@ -159,9 +159,9 @@ private struct ListTools<Menus: View, More: View>: ViewModifier {
     }
 
     private func line(_ room: ListToolsRoom) -> some View {
-        HStack(spacing: room == .words ? 22 : 14) {
+        HStack(spacing: room == .words ? 22 : 10) {
             Color.clear
-                .frame(minWidth: 110, idealWidth: 110, maxWidth: Theme.deckFieldMaxWidth)
+                .frame(minWidth: 124, idealWidth: 124, maxWidth: Theme.deckFieldMaxWidth)
                 .anchorPreference(key: FieldPlace.self, value: .bounds) { $0 }
                 // Before the spacer beside it.
                 .layoutPriority(1)

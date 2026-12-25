@@ -37,12 +37,13 @@ struct CountNumber: View {
             .background {
                 RoundedRectangle(cornerRadius: Theme.pictureRadius - 1)
                     .fill(Theme.field)
-                    .frame(height: Self.boxHeight)
+                    .padding(.vertical, Self.boxInset)
             }
     }
 
     #if os(macOS)
-    private static let boxHeight = CountControl.height - 4
+    /// Above and under the box, in the control's field.
+    private static let boxInset: CGFloat = 2
 
     @ViewBuilder private var field: some View {
         if typed != nil {
@@ -51,12 +52,12 @@ struct CountNumber: View {
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Theme.text)
                 // Room for the four digits of `most`.
-                .frame(width: width + 8)
+                .frame(width: width + 8, height: CountControl.height)
                 .focused($focused)
                 .overlay {
                     RoundedRectangle(cornerRadius: Theme.pictureRadius - 1)
                         .strokeBorder(Theme.accent, lineWidth: 1)
-                        .frame(height: Self.boxHeight)
+                        .padding(.vertical, Self.boxInset)
                         .allowsHitTesting(false)
                 }
                 .onSubmit {
@@ -83,7 +84,7 @@ struct CountNumber: View {
         }
     }
     #else
-    private static let boxHeight = CountControl.height - 12
+    private static let boxInset: CGFloat = 6
 
     private var field: some View {
         text.alert("How many copies?", isPresented: Binding(get: { typed != nil }, set: { if !$0 { typed = nil } })) {

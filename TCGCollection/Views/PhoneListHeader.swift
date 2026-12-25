@@ -34,7 +34,21 @@ private struct PhoneListHeader<Tools: View>: ViewModifier {
             .defaultScrollAnchor(.top, for: .sizeChanges)
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
-                    if isInCollectionTab, !isSmall { CollectionWords() }
+                    if isInCollectionTab, !isSmall {
+                        HStack(alignment: .top, spacing: Theme.toolGap) {
+                            CollectionWords()
+                            Spacer(minLength: 0)
+                            // Not in the bar: there it pushed Quick Add's `+` into the system's overflow menu.
+                            UndoButton()
+                                .buttonStyle(.plain)
+                                .foregroundStyle(Theme.text)
+                                .font(Theme.listTitleFont.weight(.regular))
+                                .imageScale(.small)
+                                .frame(minWidth: Theme.toolHeight, minHeight: Theme.toolHeight, alignment: .trailing)
+                                .contentShape(Rectangle())
+                                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                        }
+                    }
                     HStack(spacing: Theme.toolGap) {
                         if !facts.isEmpty {
                             PhoneListFacts(facts: facts, identifier: identifier, showsMissing: showsMissing, onMissing: onMissing)
