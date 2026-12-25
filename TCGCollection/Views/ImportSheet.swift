@@ -414,8 +414,8 @@ struct ImportSheet: View {
                 Spacer()
                 Button("Close") { model.importing = nil }
                     .sheetDefaultButton()
-                    .onEscape { model.importing = nil }
                     .accessibilityIdentifier("import-close")
+                    .onEscape { model.importing = nil }
             }
         }
         .sheetFooter()

@@ -241,10 +241,8 @@ nonisolated enum Theme {
     static let inspectorWidth: CGFloat = 304
     static let inspectorMinWidth: CGFloat = 260
     static let inspectorMaxWidth: CGFloat = 420
-    /// The card panel: on the iPhone its picture, left of the name; on the Mac its sides, the line of tabs with the X (at the
-    /// window's top beside a deck), and its rows.
+    /// The card panel on the Mac: its sides, the line of tabs with the X (at the window's top beside a deck), and its rows.
     #if os(iOS)
-    static let panelPictureWidth: CGFloat = 84
     /// A touch target in the card sheet: 44 pt on the screen, also on a 375 pt wide iPhone (`touchTarget`).
     static let sheetTouchTarget: CGFloat = 46
     #else

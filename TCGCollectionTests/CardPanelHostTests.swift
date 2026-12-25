@@ -298,16 +298,14 @@ import Testing
         defer { host.window.close() }
         // So wide that the "+" comes over the list, not over the panel.
         if panel { host.window.setFrame(CGRect(x: -3000, y: -3000, width: 1200, height: 600), display: true) }
-        if mode == .rows {
-            // Rows down to that "+".
-            for finish in 1...6 {
-                model.library.addCopies(1, game: "riftbound", key: PrintingKey(productID: 721337, finish: "Finish \(finish)"), name: "Kai'Sa, Rebel")
-            }
-            try #require(await soon { state.join.entries?.count == 10 && table(host)?.numberOfRows == 10 })
+        // A row or a picture under that "+".
+        for finish in 1...6 {
+            model.library.addCopies(1, game: "riftbound", key: PrintingKey(productID: 721337, finish: "Finish \(finish)"), name: "Kai'Sa, Rebel")
         }
+        try #require(await soon { state.join.entries?.count == 10 && (mode == .gallery || table(host)?.numberOfRows == 10) })
         state.path = page("kai sa rebel", 721337)
         try await Task.sleep(for: .seconds(1))
-        let plus = try #require(host.frame("sale-plus-Normal"))
+        let plus = try #require(host.frame("count-plus-Normal"))
         state.path = NavigationPath()
         try await Task.sleep(for: .seconds(1))
         await host.click(plus.midX, plus.midY, times: 2)

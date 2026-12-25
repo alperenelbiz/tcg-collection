@@ -96,7 +96,7 @@ extension View {
             .overlay(alignment: .bottom) { Theme.ruleStrong.frame(height: 1).accessibilityHidden(true) }
     }
 
-    /// Escape for a sheet whose one button is the default one, which has Return.
+    /// Escape for a sheet whose one button is the default one, which has Return. After the button's identifier, which it would share.
     func onEscape(_ action: @escaping () -> Void) -> some View {
         background {
             Button("", action: action)
