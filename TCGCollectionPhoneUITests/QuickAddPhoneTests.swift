@@ -50,6 +50,12 @@ final class QuickAddPhoneTests: PhoneUITestCase {
     func testCardsInARowAndOneUndo() {
         let app = open()
         chooseSet(app, "Radiance")
+        // Set and finish share a line where they fit.
+        let set = app.buttons["quick-add-set"].firstMatch, normal = app.buttons["quick-add-finish-Normal"].firstMatch
+        XCTAssertTrue(normal.waitForExistence(timeout: 5), "no finish")
+        XCTAssertEqual(set.frame.midY, normal.frame.midY, accuracy: 1, "set \(set.frame), finish \(normal.frame)")
+        XCTAssertLessThan(set.frame.maxX, normal.frame.minX)
+        XCTAssertGreaterThan(set.frame.width, 150, "no room for the set's name")
         type(app, "136")
         waitForText(app, "quick-add-typed", "136")
         shot("quick-add-phone-01-match")
@@ -62,6 +68,7 @@ final class QuickAddPhoneTests: PhoneUITestCase {
         XCTAssertTrue(waitUntil(timeout: 10) { self.stored("riftbound") == [721334: 1, 721337: 3] }, "\(stored("riftbound"))")
         app.buttons["added-plus-721334-Normal"].firstMatch.tap()
         waitForText(app, "quick-add-count", "5 cards added")
+        shot("quick-add-phone-01b-added")
         let foil = app.buttons["quick-add-finish-Foil"].firstMatch
         XCTAssertGreaterThanOrEqual(foil.frame.height, 44, "a small target: \(foil.frame)")
         foil.tap()

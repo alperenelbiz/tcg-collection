@@ -73,8 +73,10 @@ extension View {
     /// A sheet's text editor.
     func editorBox() -> some View { modifier(EditorBox()) }
 
-    /// A sheet's text that is only read.
-    func textBox() -> some View { modifier(FieldBox()) }
+    /// A sheet's text that is only read, or a field whose focus is kept elsewhere.
+    func textBox(focused: Bool = false, focus: (() -> Void)? = nil) -> some View {
+        modifier(FieldBox(focused: focused, focus: focus))
+    }
 
     /// A row of a sheet's table, on a hairline.
     func sheetRow() -> some View {
