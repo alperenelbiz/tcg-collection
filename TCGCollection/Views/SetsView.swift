@@ -161,6 +161,10 @@ struct SetsView: View {
                                         hasIndex: model.setIndexes[game] != nil, indexInWork: model.setIndexInWork(game),
                                         rows: state.rows)
         let key = SetsKey.of(game: game, model: model)
+        #if os(macOS)
+        // The path's first page is always a set's.
+        let setIsOnTop = state.path.count == 1
+        #endif
         content(phase, shown: shown)
             .safeAreaInset(edge: .top, spacing: 0) {
                 CatalogNote(text: phase == .unavailable ? nil : note, identifier: "sets-note")
@@ -175,6 +179,7 @@ struct SetsView: View {
                     .cardInspector(Bindable(page).selected)
                     #if os(macOS)
                     .environment(\.reachesWindowTop, true)
+                    .environment(\.isTopPage, setIsOnTop)
                     #endif
                     .environment(\.openCardPage, openCardPage)
             }
@@ -234,6 +239,23 @@ private struct LoadingSetRows: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: SetRowsLayout.spacing) {
                 ForEach(0..<Self.placeholders, id: \.self) { _ in
+                    #if os(macOS)
+                    SetRowColumns {
+                        VStack(alignment: .leading, spacing: 4) {
+                            block(width: 120, height: 13)
+                            block(width: 80, height: 11)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    } owned: {
+                        block(width: 56, height: 13)
+                    } missing: {
+                        block(width: 72, height: 13)
+                    } price: {
+                        block(width: 64, height: 13)
+                    }
+                    .frame(height: Theme.setRowHeight)
+                    .background(alignment: .bottom) { Theme.rule.frame(height: 1) }
+                    #else
                     HStack(spacing: Theme.columnGap) {
                         VStack(alignment: .leading, spacing: 4) {
                             block(width: 220, height: 13)
@@ -245,10 +267,6 @@ private struct LoadingSetRows: View {
                         block(width: 72, height: 11)
                             .frame(width: Theme.setCostWidth, alignment: .trailing)
                     }
-                    #if os(macOS)
-                    .frame(height: Theme.setRowHeight)
-                    .background(alignment: .bottom) { Theme.rule.frame(height: 1) }
-                    #else
                     .padding(.vertical, 6)
                     #endif
                 }

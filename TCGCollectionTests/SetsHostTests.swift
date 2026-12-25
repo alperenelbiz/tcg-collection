@@ -73,10 +73,7 @@ import Testing
         #expect(page.host.accessible("inspector-toggle") == nil)
         #expect(page.host.accessible("sets-more") == nil)
         #expect(abs(try #require(page.host.frame("sets-sort")).maxX - (size.width - Theme.deckMargin)) < 2, "not at the margin")
-        try expectWhole(["sets-date-\(Self.radiance)", "sets-missing-\(Self.radiance)"], in: page, size)
-        if size.width > 500 {
-            try expectWhole(["sets-date-\(Self.radiance)", "sets-count-\(Self.radiance)", "sets-missing-\(Self.radiance)"], in: page, size)
-        }
+        try expectWhole(["sets-date-\(Self.radiance)", "sets-count-\(Self.radiance)", "sets-missing-\(Self.radiance)"], in: page, size)
     }
 
     @Test func theLongestSortLeavesRoomInANarrowList() async throws {
@@ -90,6 +87,16 @@ import Testing
         #expect(try #require(page.host.frame("sets-field")).width >= 80)
         #expect(page.host.window.frame.size == size)
         try expectWhole(["sets-field", "sets-scope", page.host.accessible("sets-sort") == nil ? "sets-more" : "sets-sort"], in: page, size)
+    }
+
+    /// The texts' widths, as AppKit sets them, against their columns.
+    @Test func theColumnsHoldTheLargestNumbers() {
+        func width(_ text: String) -> CGFloat {
+            NSAttributedString(string: text, attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)]).size().width
+        }
+        #expect(width("$9,999,999.99") * Theme.setPriceScale <= Theme.setPriceWidth)
+        #expect(width("$99,999.99") <= Theme.setPriceWidth, "a price of five figures is set smaller")
+        #expect(width("9,999 owned") <= Theme.setOwnedWidth && width("9,999 missing") <= Theme.setMissingWidth)
     }
 
     @Test func aRowSaysOwnedAndMissing() async throws {
@@ -255,6 +262,46 @@ import Testing
         try await Task.sleep(for: .milliseconds(900))
         #expect(editor(page.host) == nil, "back with the keys in the field")
         await find(page.host)
+        await page.host.tap("k", code: 40)
+        #expect(await soon { page.set.text == "k" })
+    }
+
+    /// The count makes the set's page again while the card's page lies over it.
+    @Test func afterACountOnACardsPageTheSetsFieldStillWorks() async throws {
+        let page = try await page(CGSize(width: 1180, height: 600), set: true, inspector: true)
+        defer { page.host.window.close() }
+        await page.host.wake()
+        page.state.path.append(CardTarget(gameID: "riftbound", cardKey: "calm rune", startProductID: 722282))
+        try #require(await soon { page.host.accessible("count-plus-Normal") != nil })
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(page.host.pressAccessible("count-plus-Normal"))
+        #expect(await soon { page.model.library.count(game: "riftbound", key: PrintingKey(productID: 722282, finish: "Normal")) == 4 })
+        try await Task.sleep(for: .milliseconds(400))
+        page.state.path.removeLast()
+        try await Task.sleep(for: .milliseconds(900))
+        await find(page.host)
+        #expect(editor(page.host) != nil, "Cmd-F is dead")
+        await page.host.tap("k", code: 40)
+        #expect(await soon { page.set.text == "k" })
+        await escape(page.host)
+        #expect(page.set.text.isEmpty && page.model.inspectorOpen, "Escape did not empty the field first")
+        page.host.window.makeFirstResponder(nil)
+        try await Task.sleep(for: .milliseconds(300))
+        let field = try #require(page.host.frame("set-field"))
+        await page.host.click(field.minX + 4, field.midY)
+        await page.host.tap("d", code: 2)
+        #expect(await soon { page.set.text == "d" }, "a press on the field is dead")
+    }
+
+    @Test func aCardsPageInAnotherWindowLeavesTheFieldAlone() async throws {
+        let page = try await page()
+        defer { page.host.window.close() }
+        page.model.pagesShown.insert(UUID())
+        page.state.path.append(SetPageTarget(groupID: Self.radiance))
+        try #require(await soon { page.host.accessible("set-field") != nil })
+        try await Task.sleep(for: .milliseconds(700))
+        await find(page.host)
+        #expect(editor(page.host) != nil, "Cmd-F is dead")
         await page.host.tap("k", code: 40)
         #expect(await soon { page.set.text == "k" })
     }

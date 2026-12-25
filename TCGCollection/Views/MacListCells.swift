@@ -118,33 +118,45 @@ struct SetTargetCell: View {
     }
 }
 
+/// The columns of a set in the list, also while it loads. In a narrow list the price stands under what is missing.
+struct SetRowColumns<Name: View, Owned: View, Missing: View, Price: View>: View {
+    @ViewBuilder let name: Name
+    @ViewBuilder let owned: Owned
+    @ViewBuilder let missing: Missing
+    @ViewBuilder let price: Price
+
+    var body: some View {
+        // Not by their contents: all rows of a list take the same of the two.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Theme.columnGap) {
+                name
+                owned.frame(width: Theme.setOwnedWidth, alignment: .trailing)
+                missing.frame(width: Theme.setMissingWidth, alignment: .trailing)
+                price.frame(width: Theme.setPriceWidth, alignment: .trailing)
+            }
+            .frame(minWidth: Theme.setRowWideWidth, idealWidth: Theme.setRowWideWidth, maxWidth: .infinity)
+            HStack(spacing: Theme.columnGap) {
+                name
+                owned.frame(width: Theme.setOwnedWidth, alignment: .trailing)
+                VStack(alignment: .trailing, spacing: 2) {
+                    missing
+                    price
+                }
+                .frame(width: Theme.setMissingWidth, alignment: .trailing)
+            }
+        }
+    }
+}
+
 /// One set of the list: its name and release month; right of them, in fixed columns, what is owned, what is missing (or
-/// "Complete") and the price of the missing ones. A press opens the set. The missing cards without a price are in the tooltip.
+/// "Complete") and the price of the missing ones. A press opens the set. The tooltip has the whole name and cost.
 struct SetListRow: View {
     let row: SetRow
     @State private var hovering = false
 
     var body: some View {
         let numbers = row.numbers
-        // Not by their texts: all rows of a list take the same of the two.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: Theme.columnGap) {
-                name
-                owned(numbers)
-                missing(numbers).frame(width: Theme.setMissingWidth, alignment: .trailing)
-                price(numbers).frame(width: Theme.setPriceWidth, alignment: .trailing)
-            }
-            .frame(minWidth: Theme.setRowWideWidth, idealWidth: Theme.setRowWideWidth, maxWidth: .infinity)
-            HStack(spacing: Theme.columnGap) {
-                name
-                owned(numbers)
-                VStack(alignment: .trailing, spacing: 2) {
-                    missing(numbers)
-                    price(numbers)
-                }
-                .frame(width: Theme.setMissingWidth, alignment: .trailing)
-            }
-        }
+        SetRowColumns { name } owned: { owned(numbers) } missing: { missing(numbers) } price: { price(numbers) }
         .monospacedDigit()
         .lineLimit(1)
         .frame(height: Theme.setRowHeight)
@@ -157,7 +169,7 @@ struct SetListRow: View {
                 Color.clear.contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(numbers.missingUnpriced > 0 ? SetMaths.costText(numbers) ?? "" : "")
+            .help(SetMaths.tooltip(name: row.set.name, numbers))
             .accessibilityLabel(SetMaths.label(name: row.set.name, numbers))
             .accessibilityIdentifier("sets-row-\(row.id)")
         }
@@ -186,7 +198,6 @@ struct SetListRow: View {
         Text(SetMaths.ownedText(numbers))
             .font(Theme.bodyFont)
             .foregroundStyle(Theme.muted)
-            .frame(width: Theme.setOwnedWidth, alignment: .trailing)
             .accessibilityIdentifier("sets-count-\(row.id)")
     }
 
@@ -203,6 +214,7 @@ struct SetListRow: View {
             Text(CollectionList.priceTail(sum: numbers.missingSum, unpriced: 0) ?? CardFacts.priceText(nil))
                 .font(Theme.bodyFont)
                 .foregroundStyle(Theme.faint)
+                .minimumScaleFactor(Theme.setPriceScale)
                 .accessibilityIdentifier("sets-cost-\(row.id)")
         }
     }
