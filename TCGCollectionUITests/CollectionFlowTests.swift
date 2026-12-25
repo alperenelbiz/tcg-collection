@@ -168,11 +168,13 @@ final class CollectionFlowTests: UITestCase {
         XCTAssertTrue(screen.descendants(matching: .staticText).matching(empty).firstMatch.waitForExistence(timeout: 10))
         XCTAssertEqual(collectionCells(app).count, 0)
         XCTAssertTrue(element(app, "collection-search-catalog").exists)
-        // "Import CSV…" is the empty state's first button, and in the toolbar (an icon).
+        // "Import CSV…" is the empty state's first button, and in "…".
         let importButton = element(app, "collection-empty-import")
         XCTAssertTrue(importButton.exists && importButton.isHittable)
         XCTAssertLessThan(importButton.frame.minY, element(app, "collection-search-catalog").frame.minY, "Import CSV… is not first")
-        XCTAssertTrue(element(app, "collection-import").isHittable)
+        XCTAssertTrue(moreItem(app, "collection-import", of: "collection").isHittable)
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(waitUntil { !app.menuItems.matching(identifier: "collection-import").firstMatch.exists })
         XCTAssertTrue(waitUntil { app.windows.firstMatch.title.hasSuffix("0 copies · 0 printings") }, app.windows.firstMatch.title)
         shot("collection-11-empty-again")
         // For 6 s after the last change the message with Undo covers half of the sidebar's last row in this small window.
@@ -254,9 +256,9 @@ final class CollectionFlowTests: UITestCase {
         search.typeText("rune")
         XCTAssertTrue(waitUntil { shown() == ids(["722282-Foil", "722282-Normal"]) }, "\(shown())")
         XCTAssertTrue(waitUntil { app.windows.firstMatch.title.hasSuffix("4 of 8 copies · 2 of 5 printings") }, app.windows.firstMatch.title)
-        // Task 7: with the search field active, Import CSV…, Filter and Sort still fit the toolbar (no overflow).
-        for item in ["collection-import", "collection-filter", "collection-sort"] {
-            XCTAssertTrue(element(app, item).isHittable, "\(item) is not in the toolbar while searching")
+        XCTAssertEqual(text(element(app, "list-header-facts")), "4 cards · 2 printings · found")
+        for item in ["collection-filter", "collection-sort", "collection-more"] {
+            XCTAssertTrue(element(app, item).isHittable, "\(item) is not in the tools while searching")
         }
         shot("collection-17-search-rune")
         // The search text survives a visit to All cards, which has a search field of its own.
@@ -268,9 +270,9 @@ final class CollectionFlowTests: UITestCase {
         XCTAssertEqual(text(searchField(app)), "rune")
     }
 
-    /// Feedback 1: "Clear" stands right of "Filter (n)" only while a filter is on; it turns every filter off. A search
+    /// Feedback 1: "Clear" stands right of "Filter n" only while a filter is on; it turns every filter off. A search
     /// text alone shows no button.
-    func testClearInTheToolbarWhileAFilterIsOn() throws {
+    func testClearInTheToolsWhileAFilterIsOn() throws {
         let app = try launch(game: "riftbound", extra: ["-screen", "collection"]) { root in
             try self.writeCollection([StoredRow(productID: 721334, finish: "Normal", count: 1, name: "Dockside Lock-Up"),
                                       StoredRow(productID: 721337, finish: "Normal", count: 1, name: "Kai'Sa, Rebel"),
@@ -287,14 +289,14 @@ final class CollectionFlowTests: UITestCase {
         XCTAssertTrue(clear.waitForExistence(timeout: 5))
         XCTAssertEqual(clear.label, "Clear")
         XCTAssertTrue(waitUntil { app.windows.firstMatch.title.hasSuffix("3 of 5 copies · 1 of 3 printings") }, app.windows.firstMatch.title)
-        shot("collection-18-clear-in-the-toolbar")
+        shot("collection-18-clear-in-the-tools")
         clear.click()
         XCTAssertTrue(waitUntil { cells.count == 3 }, "\(identifiers(cells))")
         XCTAssertTrue(waitUntil { !clear.exists }, "Clear stays with no filter on")
         XCTAssertTrue(app.windows.firstMatch.title.hasSuffix("– 5 copies · 3 printings"), app.windows.firstMatch.title)
 
-        // The search text alone is no filter. With the search field active and a filter on, Filter and Clear are in the
-        // toolbar; what is used less may be in the overflow.
+        // The search text alone is no filter. With the keys in the field and a filter on, Filter and Clear are in the
+        // tools.
         let search = searchField(app)
         search.click()
         search.typeText("rune")
@@ -305,7 +307,7 @@ final class CollectionFlowTests: UITestCase {
         search.click()
         shot("collection-19-searching-with-a-filter")
         for item in ["collection-filter", "collection-clear-filters"] {
-            XCTAssertTrue(element(app, item).isHittable, "\(item) is not in the toolbar while searching")
+            XCTAssertTrue(element(app, item).isHittable, "\(item) is not in the tools while searching")
         }
         clear.click()
         XCTAssertTrue(waitUntil { !clear.exists })
@@ -764,7 +766,7 @@ final class CollectionFlowTests: UITestCase {
 
     /// Picks `item` in the Sort menu.
     private func sort(_ app: XCUIApplication, _ item: String) {
-        element(app, "collection-sort").click()
+        openTool(app, "collection-sort", of: "collection")
         let choice = app.menuItems[item].firstMatch
         XCTAssertTrue(choice.waitForExistence(timeout: 5), "no \(item) in the Sort menu")
         choice.click()

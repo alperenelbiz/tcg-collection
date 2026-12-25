@@ -115,7 +115,7 @@ final class DecksPhoneTests: PhoneUITestCase {
         XCTAssertTrue(element(app, "deck-add-screen").waitForExistence(timeout: 10), "no deck search")
         let key = "calm rune"
         tapWhenReady(app, "deck-add-plus-\(key)", timeout: 30)
-        XCTAssertTrue(waitUntil(timeout: 10) { self.text(self.element(app, "deck-add-value-\(key)")) == "1" })
+        XCTAssertTrue(waitUntil(timeout: 10) { app.buttons["deck-add-plus-\(key)"].firstMatch.value as? String == "1 in the deck" })
         XCTAssertTrue(waitUntil(timeout: 10) { self.storedDeckCards(game: "riftbound").first?.hasSuffix("|\(key)|runes|1") == true },
                       "\(storedDeckCards(game: "riftbound"))")
         app.navigationBars.buttons["Deck"].firstMatch.tap()
@@ -372,7 +372,7 @@ final class DecksPhoneTests: PhoneUITestCase {
         XCTAssertFalse(row.waitForExistence(timeout: 1), "a copy less opened the heading")
         app.buttons["deck-add-cards"].firstMatch.tap()
         tapWhenReady(app, "deck-add-plus-kai sa rebel", timeout: 30)
-        XCTAssertTrue(waitUntil(timeout: 10) { self.text(self.element(app, "deck-add-value-kai sa rebel")) == "3" })
+        XCTAssertTrue(waitUntil(timeout: 10) { app.buttons["deck-add-plus-kai sa rebel"].firstMatch.value as? String == "3 in the deck" })
         app.navigationBars.buttons["Wind"].firstMatch.tap()
         XCTAssertTrue(row.waitForExistence(timeout: 10), "a card added under a folded heading stays hidden")
 

@@ -958,10 +958,12 @@ extension Host {
         return find(window)
     }
 
-    /// The element's place in the window, from its top left.
+    /// An element's place from the window's top left.
     func frame(_ identifier: String) -> CGRect? {
-        guard let frame = (accessible(identifier)?.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue else { return nil }
-        return CGRect(x: frame.minX - window.frame.minX, y: window.frame.maxY - frame.maxY, width: frame.width, height: frame.height)
+        guard let element = accessible(identifier), element.responds(to: Selector(("accessibilityFrame"))),
+              let screen = (element.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue else { return nil }
+        let frame = window.convertFromScreen(screen)
+        return CGRect(x: frame.minX, y: window.frame.height - frame.maxY, width: frame.width, height: frame.height)
     }
 
     /// Every identifier, in VoiceOver's order.

@@ -53,9 +53,9 @@ extension ForSaleScreenState {
 /// The window's For Sale state.
 typealias ForSaleMemory = ScreenMemory<ForSaleScreenState>
 
-/// The printings the user has for sale in the selected game (C3): the totals as the window's subtitle, one search field
-/// and the Sort menu (price high to low first), and a gallery of Collection cells (A10), each with its for-sale count and
-/// "Sold" under it (C6). A press on a cell's picture or name selects that printing: the card panel shows its counts. The
+/// The printings the user has for sale in the selected game (C3), the dearest first, as Collection cells (A10) with their
+/// for-sale count and "Sold" (C6): under the pointer on the Mac (`SaleListCell`). What stands around the gallery is
+/// `forSaleChrome`'s. A press on a cell's picture or name selects that printing: the card panel shows its counts. The
 /// cells follow the catalog as the Collection's do: a printing the catalog lacks is pending while
 /// the game's catalog downloads (it cannot be selected; its controls still work), and is a printing that left the
 /// catalog once the catalog is settled.
@@ -87,6 +87,9 @@ struct ForSaleView: View {
             .listScreen("for-sale", note: phase == .list ? listed?.note : nil)
             .forSaleChrome(state, phase: phase, all: all, shown: shown, pdfReady: pdfReady) { pdfJob(all) }
             .cardInspector($state.selected)
+            #if os(macOS)
+            .environment(\.reachesWindowTop, true)
+            #endif
             .launchPDF(state.export, screen: .forSale, ready: launchReady, model: model) { pdfJob(all) }
             // Plain buttons: selling is what the dialog is for, not a mistake to warn about (the system's destructive red
             // on its dark fill reads badly).

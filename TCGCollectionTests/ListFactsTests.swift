@@ -88,9 +88,10 @@ struct ListFactsTests {
     }
 
     @Test func theCatalogSaysWhenThereIsMore() {
-        #expect(ListFacts.text(ListFacts.catalog(300, hasMore: true)) == "300+ cards")
-        #expect(ListFacts.text(ListFacts.catalog(300, hasMore: false)) == "300 cards")
-        #expect(ListFacts.text(ListFacts.catalog(1, hasMore: false)) == "1 card")
+        #expect(ListFacts.text(ListFacts.catalog(300, hasMore: true, found: false)) == "300+ cards")
+        #expect(ListFacts.text(ListFacts.catalog(300, hasMore: false, found: false)) == "300 cards")
+        #expect(ListFacts.text(ListFacts.catalog(1, hasMore: false, found: false)) == "1 card")
+        #expect(ListFacts.text(ListFacts.catalog(300, hasMore: true, found: true)) == "300+ cards · found")
     }
 
     @Test func anEmptyListHasNoFacts() {
@@ -101,7 +102,7 @@ struct ListFactsTests {
             #expect(ListFacts.sets(0, found: found).isEmpty)
         }
         #expect(ListFacts.set(numbers(owned: 0, total: 0)).isEmpty)
-        #expect(ListFacts.catalog(0, hasMore: false).isEmpty)
+        #expect(ListFacts.catalog(0, hasMore: false, found: false).isEmpty)
         #expect(ListFacts.text([]) == "")
     }
 }

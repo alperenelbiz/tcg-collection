@@ -182,7 +182,6 @@ nonisolated enum Theme {
     static let deckHeaderTop: CGFloat = 16
     static let deckHeaderArtPart: CGFloat = 0.6
     static let deckHeaderTextPart: CGFloat = 0.56
-    static let windowButtonsWidth: CGFloat = 150
     static let deckFactsHeight: CGFloat = 44
     static let deckFactSpacing: CGFloat = 22
     static let deckFactNarrowSpacing: CGFloat = 10
@@ -216,7 +215,7 @@ nonisolated enum Theme {
     /// A selected row's fill in the Mac's Collection table ends this far from the table's sides, as the system's does.
     static let tableRowInset: CGFloat = 10
     /// The picture in a row of the Mac's Collection table.
-    static let tablePictureHeight: CGFloat = 26
+    static let tablePictureHeight: CGFloat = 24
     /// The iPhone's Collection list: a row's picture, and its height: a line of text and the count control under it.
     #if os(iOS)
     static let listPictureHeight: CGFloat = 64

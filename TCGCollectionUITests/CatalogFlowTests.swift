@@ -47,8 +47,8 @@ final class CatalogFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { identifiers(cells) == ["card-cell-dockside lock up"] }, "\(identifiers(cells))")
         shot("06-type-gear")
         typeMenu.click()
-        XCTAssertTrue(app.menuItems["All"].firstMatch.waitForExistence(timeout: 5))
-        app.menuItems["All"].firstMatch.click()
+        XCTAssertTrue(app.menuItems["Any"].firstMatch.waitForExistence(timeout: 5))
+        app.menuItems["Any"].firstMatch.click()
         XCTAssertTrue(waitUntil { cells.count == all })
     }
 
@@ -71,9 +71,7 @@ final class CatalogFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { cells.count == all }, "\(cells.count) of \(all)")
         XCTAssertTrue(waitUntil { !clear.exists }, "Clear stays with no filter on")
 
-        // With a filter on and the search field active: Set and Rarity stay in the toolbar; Type was in the overflow (>>)
-        // while searching before Clear came, and Clear joins it there. Clear leaves the text,
-        // and the search text alone is no filter: no button.
+        // Clear leaves the search text, and the text alone is no filter: no button.
         chooseType(app, "Gear")
         XCTAssertTrue(clear.waitForExistence(timeout: 5))
         let search = searchField(app)
@@ -81,17 +79,10 @@ final class CatalogFlowTests: UITestCase {
         search.typeText("dock")
         XCTAssertTrue(waitUntil { self.identifiers(cells) == ["card-cell-dockside lock up"] }, "\(identifiers(cells))")
         shot("catalog-clear-02-searching-with-a-filter")
-        for item in ["filter-set", "filter-rarity"] {
-            XCTAssertTrue(element(app, item).isHittable, "\(item) is not in the toolbar while searching")
+        for item in ["filter-set", "filter-rarity", "filter-type", "catalog-clear-filters"] {
+            XCTAssertTrue(element(app, item).isHittable, "\(item) is not in the tools while searching")
         }
-        // At 900 pt with the search field active, Clear goes into the overflow with Type: reach it there.
-        let more = app.toolbars.popUpButtons["more toolbar items"].firstMatch
-        XCTAssertTrue(more.isHittable, "no overflow while searching: \(app.toolbars.firstMatch.debugDescription)")
-        more.click()
-        let overflowClear = app.menuItems["Clear"].firstMatch
-        XCTAssertTrue(overflowClear.waitForExistence(timeout: 5), "no Clear in the overflow")
-        shot("catalog-clear-03-overflow-open")
-        overflowClear.click()
+        clear.click()
         XCTAssertTrue(waitUntil { !clear.exists }, "Clear stays with no filter on")
         XCTAssertEqual(text(searchField(app)), "dock")
         XCTAssertTrue(waitUntil { self.identifiers(cells) == ["card-cell-dockside lock up"] }, "\(identifiers(cells))")

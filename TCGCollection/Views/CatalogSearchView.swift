@@ -42,6 +42,9 @@ final class CatalogScreenState {
         if searched != found { searched = found }
     }
 
+    /// A search text with a word in it, or a filter.
+    var isSearching: Bool { filtersOn > 0 || !CardName.searchKey(text).isEmpty }
+
     static let limit = 300
 
     /// The last read of the catalog failed: "No card matches" would not be true.
@@ -304,7 +307,8 @@ extension CatalogScreenState {
     }
 }
 
-/// The Set, Rarity and Type menus: in the Mac's toolbar, in the iPhone's "…" menu.
+#if os(iOS)
+/// The Set, Rarity and Type menus of "…".
 struct CatalogFilterMenus: View {
     @Environment(AppModel.self) private var model
     @Bindable var state: CatalogScreenState
@@ -316,6 +320,7 @@ struct CatalogFilterMenus: View {
         FilterMenu(title: "Type", selection: $state.filter.typeFacet, choices: (model.facets(game: model.gameID)?.types ?? []).map { ($0, $0) })
     }
 }
+#endif
 
 /// The copies owned of each result, counted once per search and state of the library, not at every selection. Not observed.
 final class OwnedOfResults {
@@ -367,6 +372,7 @@ struct ClearFiltersButton: View {
     }
 }
 
+#if os(iOS)
 /// A toolbar menu that holds a picker with "All" and the choices. Its label is the title, or the choice made.
 struct FilterMenu<Value: Hashable>: View {
     let title: String
@@ -382,6 +388,7 @@ struct FilterMenu<Value: Hashable>: View {
         .accessibilityIdentifier("filter-\(title.lowercased())")
     }
 }
+#endif
 
 /// The items of a filter's menu: `none` for no filter, then the choices.
 struct FilterPicker<Value: Hashable>: View {

@@ -62,10 +62,10 @@ import Testing
         let printings = try await model.reader.printings(game: "yu-gi-oh", cardKey: Self.panther)
         let other = try #require(printings.first { $0.productID != card.cover.productID })
         try await Task.sleep(for: .milliseconds(500))
-        await host.click(100, 160)
+        await host.click(100, 260)
         #expect(state.selected?.productID == card.cover.productID, "the click hit no card")
         state.selected = state.selected?.showing(other)
-        await host.click(100, 160, times: 2)
+        await host.click(100, 260, times: 2)
         #expect(state.selected?.productID == other.productID)
         #expect(await soon { state.path.count == 1 })
         var expected = NavigationPath()
@@ -125,7 +125,7 @@ import Testing
         #expect(await soon { state.join.entries?.count == 4 })
         try await Task.sleep(for: .milliseconds(500))
         // By name, five columns: the second cell.
-        await host.click(280, 160)
+        await host.click(280, 240)
         try #require(state.selected?.id == "721334|Foil", "the click selected \(state.selected?.id ?? "nothing")")
         await host.minus()
         #expect(await soon { model.library.rows(game: "riftbound").count == 3 })
@@ -152,7 +152,7 @@ import Testing
         #expect(await soon { (page.products?.count ?? 0) >= 3 })
         try await Task.sleep(for: .milliseconds(700))
         // By number: Kai'Sa, Dockside Lock-Up, Calm Rune.
-        await host.click(280, 200)
+        await host.click(280, 240)
         try #require(page.selected?.productID == 721334, "the click selected \(page.selected?.id ?? "nothing")")
         await host.plus()
         #expect(await soon { model.library.rows(game: "riftbound").map(\.productID) == [721334] })
@@ -173,7 +173,7 @@ import Testing
         state.path.append(SetPageTarget(groupID: set.id))
         #expect(await soon { state.page(set.id).products?.isEmpty == false })
         try await Task.sleep(for: .milliseconds(700))
-        await host.click(100, 200, times: 2)
+        await host.click(100, 240, times: 2)
         #expect(state.page(set.id).selected != nil, "the click hit no card")
         #expect(await soon { state.path.count == 2 }, "a double-click on a set's page opened nothing")
     }
@@ -227,7 +227,7 @@ import Testing
         let host = window(model)
         defer { host.window.close() }
         try await Task.sleep(for: .seconds(2))
-        await host.click(320, 200)
+        await host.click(320, 260)
         try #require(host.window.firstResponder !== sidebar(host), "the click hit no card")
         model.screen = .wanted
         try await Task.sleep(for: .milliseconds(800))

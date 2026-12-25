@@ -239,6 +239,27 @@ struct SetMathsTests {
 
     // MARK: texts
 
+    @Test func ownedAndMissing() {
+        let some = numbers(owned: 187, total: 412, sum: 1240.5, unpriced: 0), all = numbers(owned: 412, total: 412, sum: nil, unpriced: 0)
+        #expect(some.missing == 225 && all.missing == 0)
+        #expect(SetMaths.ownedText(some) == "187 owned" && SetMaths.missingText(some) == "225 missing")
+        #expect(SetMaths.ownedText(all) == "412 owned" && SetMaths.missingText(all) == "Complete")
+        let large = numbers(owned: 1200, total: 5794, sum: nil, unpriced: 0)
+        #expect(SetMaths.ownedText(large) == "1,200 owned" && SetMaths.missingText(large) == "4,594 missing")
+    }
+
+    @Test func aRowsLabel() {
+        #expect(SetMaths.label(name: "Radiance", numbers(owned: 1, total: 4, sum: 10.5, unpriced: 1))
+                == "Radiance, 1 owned, 3 missing, $10.50 + 1 without a price")
+        #expect(SetMaths.label(name: "Radiance", numbers(owned: 4, total: 4, sum: nil, unpriced: 0)) == "Radiance, 4 owned, Complete")
+    }
+
+    @Test func aRowsTooltip() {
+        #expect(SetMaths.tooltip(name: "Radiance", numbers(owned: 1, total: 4, sum: 1_234_567.5, unpriced: 1))
+                == "Radiance\n$1,234,567.50 + 1 without a price")
+        #expect(SetMaths.tooltip(name: "Radiance", numbers(owned: 4, total: 4, sum: nil, unpriced: 0)) == "Radiance")
+    }
+
     @Test func countText() {
         #expect(SetMaths.countText(numbers(owned: 187, total: 412, sum: 1240.5, unpriced: 0)) == "187 / 412")
     }
@@ -285,11 +306,11 @@ struct SetMathsTests {
     }
 
     @Test func leftTexts() {
-        #expect(SetMaths.leftText(count: 2, finish: "Normal") == "×2")
-        #expect(SetMaths.leftText(count: 2, finish: "Foil") == "×2 · Foil")
+        #expect(SetMaths.leftText(count: 2, finish: "Normal") == "2")
+        #expect(SetMaths.leftText(count: 2, finish: "Foil") == "2 · Foil")
         #expect(SetMaths.leftText(count: 0, finish: "Foil") == "Foil")
         #expect(SetMaths.leftText(count: 0, finish: "Normal") == "")
-        #expect(SetMaths.leftText(count: 1, finish: "1st Edition") == "×1 · 1st Edition")
+        #expect(SetMaths.leftText(count: 1, finish: "1st Edition") == "1 · 1st Edition")
     }
 
     // MARK: filtered

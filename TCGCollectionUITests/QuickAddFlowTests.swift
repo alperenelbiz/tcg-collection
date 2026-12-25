@@ -34,7 +34,7 @@ final class QuickAddFlowTests: UITestCase {
     func testCardsInARow() throws {
         let app = try open()
         let width = app.windows.firstMatch.frame.width
-        app.buttons["quick-add-open"].firstMatch.click()
+        moreItem(app, "quick-add-open", of: "collection").click()
         XCTAssertTrue(app.textFields["quick-add-field"].waitForExistence(timeout: 5), "no Quick Add")
         chooseSet(app, "Radiance")
         app.typeText("136\r3x63\rr02a\r")
@@ -48,9 +48,9 @@ final class QuickAddFlowTests: UITestCase {
         app.typeText("999\r")
         waitForText(app, "quick-add-message", "No card 999 in this set.")
         XCTAssertEqual(app.textFields["quick-add-field"].value as? String, "999")
-        element(app, "inspector-toggle").click()
+        element(app, "inspector-close").click()
         XCTAssertTrue(waitUntil { !app.textFields["quick-add-field"].exists })
-        app.buttons["quick-add-open"].firstMatch.click()
+        moreItem(app, "quick-add-open", of: "collection").click()
         XCTAssertTrue(app.textFields["quick-add-field"].waitForExistence(timeout: 5))
         XCTAssertFalse(element(app, "quick-add-count").exists, "the list outlived Quick Add")
         XCTAssertEqual(app.buttons["quick-add-set"].label, "Set, Radiance", "the set used last is not there")
@@ -77,7 +77,7 @@ final class QuickAddFlowTests: UITestCase {
     /// A name; then a press on a card shows Card, and the tab brings Quick Add back with its list.
     func testANameAndTheTabs() throws {
         let app = try open(rows: [StoredRow(productID: 722282, finish: "Normal", count: 1, name: "Calm Rune (R02a)")])
-        app.buttons["quick-add-open"].firstMatch.click()
+        moreItem(app, "quick-add-open", of: "collection").click()
         XCTAssertTrue(app.textFields["quick-add-field"].waitForExistence(timeout: 5))
         app.typeText("dockside lock-up\r")
         waitForText(app, "quick-add-count", "1 card added")

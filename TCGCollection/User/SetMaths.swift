@@ -16,6 +16,7 @@ nonisolated struct SetNumbers: Sendable, Equatable {
     var missingSum: Double?
     var missingUnpriced: Int
     var isComplete: Bool { owned >= total }
+    var missing: Int { max(total - owned, 0) }
 }
 
 /// One row of the Sets list: a set and its numbers. Its id is the set's group id.
@@ -183,6 +184,24 @@ nonisolated enum SetMaths {
         }.map(\.row)
     }
 
+    /// `1,187 owned`.
+    static func ownedText(_ n: SetNumbers) -> String { "\(ListFacts.grouped(n.owned)) owned" }
+
+    /// `225 missing`; a complete set says `Complete`.
+    static func missingText(_ n: SetNumbers) -> String {
+        n.isComplete ? "Complete" : "\(ListFacts.grouped(n.missing)) missing"
+    }
+
+    /// What VoiceOver reads of a set in the Mac's list: `Radiance, 1 owned, 3 missing, $10.50 + 1 without a price`.
+    static func label(name: String, _ n: SetNumbers) -> String {
+        [name, ownedText(n), missingText(n), costText(n)].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// The tooltip of a set in the Mac's list: its name, which a narrow window cuts, and the whole cost.
+    static func tooltip(name: String, _ n: SetNumbers) -> String {
+        [name, costText(n)].compactMap { $0 }.joined(separator: "\n")
+    }
+
     /// `187 / 412`.
     static func countText(_ n: SetNumbers) -> String { "\(n.owned) / \(n.total)" }
 
@@ -242,10 +261,10 @@ nonisolated enum SetMaths {
         }
     }
 
-    /// A set cell's left text: owned `×2`, `×2 · Foil`; missing `Foil`, nothing for Normal.
+    /// A set cell's left text: owned `2`, `2 · Foil`; missing `Foil`, nothing for Normal.
     static func leftText(count: Int, finish: String) -> String {
         let isNormal = finish == "Normal"
         guard count >= 1 else { return isNormal ? "" : finish }
-        return isNormal ? "×\(count)" : "×\(count) · \(finish)"
+        return isNormal ? "\(count)" : "\(count) · \(finish)"
     }
 }

@@ -37,14 +37,14 @@ nonisolated enum ListFacts {
         guard numbers.total > 0 else { return [] }
         let owned = ListFact(number: grouped(numbers.owned), word: "owned")
         guard !numbers.isComplete else { return [owned, ListFact(number: "", word: "Complete")] }
-        return [owned, ListFact(number: grouped(numbers.total - numbers.owned), word: "missing", isMissing: true,
+        return [owned, ListFact(number: grouped(numbers.missing), word: "missing", isMissing: true,
                                 cost: CollectionList.priceTail(sum: numbers.missingSum, unpriced: 0),
                                 note: without(numbers.missingUnpriced))]
     }
 
-    static func catalog(_ count: Int, hasMore: Bool) -> [ListFact] {
+    static func catalog(_ count: Int, hasMore: Bool, found: Bool) -> [ListFact] {
         guard count > 0 else { return [] }
-        return hasMore ? [ListFact(number: grouped(count) + "+", word: "cards")] : [fact(count, "card", "cards")]
+        return [hasMore ? ListFact(number: grouped(count) + "+", word: "cards") : fact(count, "card", "cards")] + foundFact(found)
     }
 
     /// The facts in one line, without the notes: "187 owned · 225 missing $1,240.50".
@@ -73,5 +73,5 @@ nonisolated enum ListFacts {
 
     private static func without(_ unpriced: Int) -> String? { CollectionList.priceTail(sum: nil, unpriced: unpriced) }
 
-    private static func grouped(_ number: Int) -> String { number.formatted(.number.locale(Locale(identifier: "en_US"))) }
+    static func grouped(_ number: Int) -> String { number.formatted(.number.locale(Locale(identifier: "en_US"))) }
 }

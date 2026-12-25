@@ -6,12 +6,12 @@ extension View {
     /// tab the words "Collection" and "For sale" stand over them (`isInCollectionTab`).
     ///
     /// While the card sheet or the keyboard is up, only the facts stay: the cells need the room. `keepsTools`: except on the
-    /// search tab, whose filters belong to the typing. A tap on what is missing calls `onMissing`.
+    /// search tab, whose filters belong to the typing. `clear` stays beside the facts then. A tap on what is missing calls `onMissing`.
     func phoneListHeader<Tools: View>(facts: [ListFact], identifier: String, isInCollectionTab: Bool = false, keepsTools: Bool = false,
-                                      showsMissing: Bool = false, onMissing: (() -> Void)? = nil,
+                                      clear: PhoneClearButton? = nil, showsMissing: Bool = false, onMissing: (() -> Void)? = nil,
                                       @ViewBuilder tools: @escaping () -> Tools) -> some View {
         modifier(PhoneListHeader(facts: facts, identifier: identifier, isInCollectionTab: isInCollectionTab, keepsTools: keepsTools,
-                                 showsMissing: showsMissing, onMissing: onMissing, tools: tools))
+                                 clear: clear, showsMissing: showsMissing, onMissing: onMissing, tools: tools))
     }
 }
 
@@ -20,6 +20,7 @@ private struct PhoneListHeader<Tools: View>: ViewModifier {
     let identifier: String
     let isInCollectionTab: Bool
     let keepsTools: Bool
+    let clear: PhoneClearButton?
     let showsMissing: Bool
     let onMissing: (() -> Void)?
     @ViewBuilder let tools: () -> Tools
@@ -34,11 +35,14 @@ private struct PhoneListHeader<Tools: View>: ViewModifier {
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     if isInCollectionTab, !isSmall { CollectionWords() }
-                    if !facts.isEmpty {
-                        PhoneListFacts(facts: facts, identifier: identifier, showsMissing: showsMissing, onMissing: onMissing)
-                            // A fact to tap has a touch target of its own beside the tools.
-                            .frame(minHeight: onMissing != nil && !isSmall ? Theme.toolHeight : nil)
-                            .padding(.vertical, isSmall ? Theme.lineGap : 0)
+                    HStack(spacing: Theme.toolGap) {
+                        if !facts.isEmpty {
+                            PhoneListFacts(facts: facts, identifier: identifier, showsMissing: showsMissing, onMissing: onMissing)
+                                // A fact to tap has a touch target of its own beside the tools.
+                                .frame(minHeight: onMissing != nil && !isSmall ? Theme.toolHeight : nil)
+                                .padding(.vertical, isSmall ? Theme.lineGap : 0)
+                        }
+                        if isSmall, !keepsTools { clear }
                     }
                     if !isSmall || keepsTools { PhoneListTools(tools: tools) }
                 }
@@ -87,7 +91,7 @@ private struct PhoneListTools<Tools: View>: View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Theme.toolGap) { tools() }
             HStack(spacing: Theme.toolGapNarrow) { tools() }
-            FlowLayout(spacing: Theme.toolGap, lineSpacing: 0) { tools() }
+            PhoneToolLine { tools() }
         }
         .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -105,8 +109,8 @@ private struct PhoneListFacts: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: Theme.factGap) { parts(spacing: Theme.factGap) }
-            FlowLayout(spacing: Theme.factGap, lineSpacing: 2) { parts(spacing: Theme.factGap) }
+            HStack(spacing: Theme.factGap) { parts }
+            FlowLayout(spacing: Theme.factGap, lineSpacing: 2) { parts }
         }
         .font(Theme.panelFont)
         .monospacedDigit()
@@ -114,7 +118,7 @@ private struct PhoneListFacts: View {
     }
 
     /// For VoiceOver the facts are one text; a missing part that can be tapped is a button beside it.
-    @ViewBuilder private func parts(spacing: CGFloat) -> some View {
+    @ViewBuilder private var parts: some View {
         ForEach(Array(facts.enumerated()), id: \.offset) { index, fact in
             if fact.isMissing, let onMissing {
                 missing(fact, press: onMissing)
@@ -184,14 +188,12 @@ struct PhoneClearButton: View {
     }
 }
 
-/// The round white `+` on a card's picture, and at the left how many the list has of it (`count`, from one copy). It lies over
+/// The round white `+` on a card's picture, and at the left how many the deck has of it (`count`, from one copy). It lies over
 /// a `CardCell`: the picture is the cell's top. Without a count there is no badge.
 struct PictureAddButton: View {
     var count: Int?
     let label: String
     let identifier: String
-    /// The badge's.
-    var valueIdentifier = ""
     let add: () -> Void
     @Environment(\.isEnabled) private var isEnabled
 
@@ -208,6 +210,7 @@ struct PictureAddButton: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Add one \(label)")
+            .accessibilityValue(count.map { "\($0) in the deck" } ?? "")
             .accessibilityIdentifier(identifier)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             if let count, count > 0 {
@@ -219,7 +222,8 @@ struct PictureAddButton: View {
                     .frame(minWidth: Theme.pictureBadgeSize, minHeight: Theme.pictureBadgeSize)
                     .background(Theme.ground, in: RoundedRectangle(cornerRadius: Theme.pictureBadgeRadius))
                     .allowsHitTesting(false)
-                    .accessibilityIdentifier(valueIdentifier)
+                    // The button's value says it.
+                    .accessibilityHidden(true)
                     // On a line with the drawn button.
                     .padding((Theme.toolHeight - Theme.pictureAddSize) / 2)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)

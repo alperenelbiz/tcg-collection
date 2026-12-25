@@ -22,7 +22,7 @@ struct SaleListTests {
         #expect(e.map(\.row.count) == [1, 2])
         #expect(e[1].product?.productID == 1 && e[1].setName == "Origins" && e[1].price == ShownPrice(amount: 5.12, isLow: false))
         #expect(e[1].row.condition == "Near Mint")
-        #expect(e[1].countText == "×2")
+        #expect(e[1].countText == "2")
         #expect(e[1].accessibilityText == "Dockside Lock-Up, ×2, Normal, Origins, $5.12")
         #expect(e[0].product == nil && e[0].price == nil && e[0].name == "Gone Card")
         #expect(e[0].accessibilityText == "Gone Card, ×1, Normal, no price")
@@ -37,7 +37,7 @@ struct SaleListTests {
                                  collection: collection)
         #expect(e[0] == CollectionEntry(row: CollectionRow(productID: 7, finish: "Foil", count: 2, condition: "", name: "Hand Edited"),
                                         product: nil, setName: "", price: nil, copiesOfCard: 2))
-        #expect(e[0].countText == "×2 · Foil")
+        #expect(e[0].countText == "2 · Foil")
         #expect(e[1].name == "Gone Card" && e[1].row.name == "Gone Card")
         // With no collection entry and no saved name: the product id, as the Collection shows it.
         #expect(SaleList.entries(sale: [SaleEntry(productID: 5, finish: "Normal", count: 1, name: "")], collection: []).map(\.name)

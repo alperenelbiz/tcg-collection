@@ -67,7 +67,7 @@ final class SelectionFlowTests: UITestCase {
     }
 
     private func sort(_ app: XCUIApplication, _ item: String) {
-        element(app, "collection-sort").click()
+        openTool(app, "collection-sort", of: "collection")
         let choice = app.menuItems[item].firstMatch
         XCTAssertTrue(choice.waitForExistence(timeout: 5), "no \(item) in the Sort menu")
         choice.click()
@@ -223,8 +223,8 @@ final class SelectionFlowTests: UITestCase {
             XCTAssertLessThanOrEqual(element(app, control).frame.maxX, app.windows.firstMatch.frame.maxX)
         }
         shot("select-05-small-window")
-        for item in ["collection-import", "collection-filter", "collection-sort", "inspector-toggle"] {
-            XCTAssertTrue(element(app, item).isHittable, "\(item) is not in the toolbar")
+        for item in ["collection-field", "collection-filter", "collection-more", "inspector-close"] {
+            XCTAssertTrue(element(app, item).isHittable, "\(item) is not in the page")
         }
     }
 
@@ -234,8 +234,9 @@ final class SelectionFlowTests: UITestCase {
         let file = try XCTUnwrap(root).appending(path: "user/riftbound.json"), before = try Data(contentsOf: file)
         let empty = element(app, "card-panel-empty")
         XCTAssertTrue(empty.waitForExistence(timeout: 5), "not open the first time")
-        element(app, "inspector-toggle").click()
-        XCTAssertTrue(waitUntil { !empty.exists }, "the button did not hide it")
+        element(app, "inspector-close").click()
+        XCTAssertTrue(waitUntil { !empty.exists }, "the X did not hide it")
+        XCTAssertTrue(element(app, "inspector-toggle").isHittable, "no button to open it again")
         shot("select-06-closed")
         // A press on a card opens it, the X closes it, a key does not open it.
         app.buttons[Self.foil].click()
@@ -377,7 +378,7 @@ final class SelectionFlowTests: UITestCase {
         XCTAssertTrue(cell.waitForExistence(timeout: 30))
         XCTAssertTrue(waitUntilSynced(app))
         for rarity in ["Super Rare", "Starlight Rare"] {
-            element(app, "filter-rarity").click()
+            openFilter(app, "filter-rarity")
             let choice = app.menuItems[rarity].firstMatch
             XCTAssertTrue(choice.waitForExistence(timeout: 5), "no \(rarity) in the Rarity menu")
             choice.click()
