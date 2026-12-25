@@ -245,7 +245,7 @@ import Testing
         page.host.window.makeFirstResponder(nil)
         try await Task.sleep(for: .milliseconds(300))
         let field = try #require(page.host.frame("set-field"))
-        await page.host.click(field.minX + 4, field.midY)
+        await page.host.pressText(field.minX + 4, field.midY)
         await page.host.tap("d", code: 2)
         #expect(await soon { page.set.text == "d" })
         #expect(page.state.text.isEmpty)
@@ -288,7 +288,7 @@ import Testing
         page.host.window.makeFirstResponder(nil)
         try await Task.sleep(for: .milliseconds(300))
         let field = try #require(page.host.frame("set-field"))
-        await page.host.click(field.minX + 4, field.midY)
+        await page.host.pressText(field.minX + 4, field.midY)
         await page.host.tap("d", code: 2)
         #expect(await soon { page.set.text == "d" }, "a press on the field is dead")
     }

@@ -189,7 +189,7 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
         XCTAssertTrue(waitUntil(timeout: 10) { !app.buttons["card-cell-dockside lock up"].exists }, "rune did not filter")
         XCTAssertTrue(calm.waitForExistence(timeout: 10), "no Calm Rune")
         let totals = element(app, "catalog-totals")
-        XCTAssertTrue(waitUntil(timeout: 10) { totals.exists && self.text(totals) == "1 card" }, text(totals))
+        XCTAssertTrue(waitUntil(timeout: 10) { totals.exists && self.text(totals) == "1 card · found" }, text(totals))
         XCTAssertTrue(app.buttons["filter-rarity"].firstMatch.isHittable, "no tools while it searches")
         shot("search-01")
         // The keyboard can cover the cell: dismiss it first. With a hardware keyboard connected it is there, below the screen.

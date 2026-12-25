@@ -208,7 +208,7 @@ private struct CatalogChrome: ViewModifier {
     func body(content: Content) -> some View {
         let facets = model.facets(game: model.gameID)
         framed(content
-            .phoneListHeader(facts: ListFacts.catalog(state.cards?.count ?? 0, hasMore: state.hasMore), identifier: "catalog-totals",
+            .phoneListHeader(facts: ListFacts.catalog(state.cards?.count ?? 0, hasMore: state.hasMore, found: state.isSearching), identifier: "catalog-totals",
                              keepsTools: deckID == nil) {
                 PhoneFilterTool(title: "Set", selection: $state.filter.groupID, choices: sets.map { ($0.groupID, $0.name) },
                                 short: sets.first { $0.groupID == state.filter.groupID }?.abbreviation)
