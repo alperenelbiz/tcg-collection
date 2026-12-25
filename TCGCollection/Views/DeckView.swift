@@ -1072,7 +1072,8 @@ extension DeckLine {
     /// The card as a deck page selects it: on its shown printing; nil without one.
     var selection: CardSelection? {
         shown.map {
-            CardSelection(id: id, product: $0, cardKey: card.cardKey, name: name, finish: nil, offersPrintings: false)
+            CardSelection(id: id, product: $0, cardKey: card.cardKey, name: name, finish: nil, offersPrintings: false,
+                          deckPrinting: card.productID)
         }
     }
 }

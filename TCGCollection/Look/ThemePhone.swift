@@ -11,5 +11,7 @@ extension Theme {
     static let sheetButtonRadius: CGFloat = 8
     /// Above its first line: the grabber's room.
     static let sheetTop: CGFloat = 14
+    /// Under its buttons, also on a phone without a home indicator.
+    static let sheetBottom: CGFloat = 12
 }
 #endif

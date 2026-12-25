@@ -135,7 +135,8 @@ extension DeckScreenState {
     func selectionMoved(from card: DeckCard, to section: String) {
         guard let selected, selected.id == card.id, let product = selected.product else { return }
         self.selected = CardSelection(id: DeckCard(cardKey: card.cardKey, name: card.name, section: section, count: 1).id,
-                                      product: product, cardKey: card.cardKey, name: selected.name, finish: nil, offersPrintings: false)
+                                      product: product, cardKey: card.cardKey, name: selected.name, finish: nil, offersPrintings: false,
+                                      deckPrinting: selected.deckPrinting)
     }
 }
 

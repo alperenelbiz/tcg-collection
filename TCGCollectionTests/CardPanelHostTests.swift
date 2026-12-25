@@ -568,6 +568,23 @@ import Testing
         state.selected = nil
         #expect(state.copies(model.library) == nil)
     }
+
+    /// Taken to 0 and brought back, a row has the printing it was given; one that had none is not pinned to what it showed.
+    @Test(arguments: [721334, nil]) func aRowComesBackWithItsPrinting(_ printing: Int?) async throws {
+        let (model, state, host) = try await deck(panel: true)
+        defer { host.window.close() }
+        func line() -> DeckCard? { model.library.deck(game: "riftbound", id: "d")?.cards.first { $0.id == "dockside lock up|main" } }
+        let key = try #require(line()).key
+        if let printing { model.library.setDeckPrinting(printing, game: "riftbound", deck: "d", key: key) }
+        let product = try #require(try await model.reader.product(721334))
+        let card = try #require(line())
+        state.selected = DeckLine(card: card, shown: product, kind: nil, isBasic: false, owned: 0, missing: 0, price: nil).selection
+        state.changeSelected(by: -1, model: model)
+        #expect(line() == nil)
+        state.changeSelected(by: 1, model: model)
+        #expect(line()?.count == 1)
+        #expect(line()?.productID == printing)
+    }
 }
 
 extension Host {

@@ -67,15 +67,14 @@ struct CardPanel: View {
         let width = min(max(panel.width - 2 * Theme.panelMargin, 0), max(panel.height - Theme.panelUnderPicture, Theme.panelPictureMinHeight) * ratio)
         return CGSize(width: width, height: width / ratio)
     }
-
-    var body: some View {
-        GeometryReader { panel($0.size) }
-    }
-    #else
-    var body: some View { panel(.zero) }
     #endif
 
-    private func panel(_ size: CGSize) -> some View {
+    var body: some View {
+        GeometryReader { panel($0.size, bottom: $0.safeAreaInsets.bottom) }
+    }
+
+    /// `bottom`: the window's or the sheet's own room under the panel.
+    private func panel(_ size: CGSize, bottom: CGFloat) -> some View {
         let library = model.library, game = selection.gameID
         // A refused file reads as no rows: its counts are not known, so none is shown (not a false 0).
         let locked = library.countsLocked(game: game)
@@ -102,6 +101,7 @@ struct CardPanel: View {
                 buttons(printings, locked: locked != nil)
                     .padding(.horizontal, Theme.margin)
                     .padding(.top, Theme.lineGap * 2)
+                    .padding(.bottom, max(Theme.sheetBottom - bottom, 0))
                     .background(Theme.surface)
             }
         }
@@ -254,7 +254,6 @@ struct CardPanel: View {
                 .help(selection.name)
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 place(printings, isWhole: true)
-                    .lineLimit(1)
                 Spacer(minLength: Theme.lineGap * 2)
                 if let price = Self.price(selection, prices: model.prices) {
                     priceText(price)
@@ -280,11 +279,13 @@ struct CardPanel: View {
                 let set = catalog.setNames[product.groupID] ?? "", number = Self.number(product, among: printings ?? [])
                 if !set.isEmpty {
                     Text(set)
+                        .lineLimit(isWhole ? 1 : nil)
                         .accessibilityIdentifier("card-panel-set")
                     if isWhole, !number.isEmpty { Text(verbatim: " · ").accessibilityHidden(true) }
                 }
                 if !number.isEmpty {
                     Text(number)
+                        .lineLimit(isWhole ? 1 : nil)
                         .layoutPriority(1)
                         .accessibilityIdentifier("card-panel-facts")
                 }

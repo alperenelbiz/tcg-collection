@@ -368,6 +368,9 @@ final class CardSheetPhoneTests: PhoneUITestCase {
         app.buttons["deck-line-count-plus"].firstMatch.tap()
         XCTAssertTrue(waitUntil(timeout: 10) { self.storedCards().values.reduce(0) { $0 + $1.count } == 4 }, "\(storedCards())")
         XCTAssertEqual(text(count), "4")
+        // The new copy is in the card's own section.
+        XCTAssertEqual(storedCards()["kai sa rebel|main"]?.count, 3)
+        XCTAssertEqual(storedCards()["kai sa rebel|sideboard"]?.count, 1)
         shot("card-sheet-11-add-cards")
     }
 
