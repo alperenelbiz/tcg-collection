@@ -19,6 +19,16 @@ final class ListsPhoneTests: PhoneUITestCase {
                     {"cardKey": "calm rune", "name": "Calm Rune", "count": 2}]}
         """
 
+    /// Two active decks want the one owned copy: a card that waits for an answer.
+    private static let waitingFile = """
+        {"version": 1,
+         "collection": [{"productID": 721334, "finish": "Normal", "count": 1, "condition": "", "name": "Dockside Lock-Up"}],
+         "decks": [{"id": "rb1", "name": "Wind", "format": "standard", "active": true,
+                    "cards": [{"cardKey": "dockside lock up", "name": "Dockside Lock-Up", "section": "main", "count": 1}]},
+                   {"id": "rb2", "name": "Cheap", "format": "standard", "active": true,
+                    "cards": [{"cardKey": "dockside lock up", "name": "Dockside Lock-Up", "section": "main", "count": 1}]}]}
+        """
+
     private func writeUserFile(_ json: String, game: String, root: URL) throws {
         let folder = root.appending(path: "user", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -179,6 +189,25 @@ final class ListsPhoneTests: PhoneUITestCase {
         })
     }
 
+    /// A waiting card's two answers stay under its own picture, each a touch target, and an answer takes them away.
+    func testAWaitingCardsAnswersFitItsCell() throws {
+        let app = launch(extra: ["-screen", "wanted"],
+                         prepare: { root in try self.writeUserFile(Self.waitingFile, game: "riftbound", root: root) })
+        let key = "dockside lock up"
+        let share = app.buttons["wanted-share-\(key)"].firstMatch, buy = app.buttons["wanted-buy-\(key)"].firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 30) && buy.exists, "no answers")
+        let cell = app.buttons["wanted-cell-\(key)"].firstMatch.frame
+        for frame in [share.frame, buy.frame] {
+            XCTAssertGreaterThanOrEqual(frame.height, 43.5)
+            XCTAssertTrue(frame.minX >= cell.minX - 1 && frame.maxX <= cell.maxX + 1, "\(frame) leaves its cell \(cell)")
+        }
+        XCTAssertFalse(share.frame.intersects(buy.frame))
+        shot("lists-10-waiting")
+        buy.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { !share.exists && !buy.exists }, "the answers stay")
+        XCTAssertEqual(((try storedUserFile(game: "riftbound"))?["sharing"] as? [[String: Any]])?.first?["shared"] as? Bool, false)
+    }
+
     /// Filter and Sort stand in the page. While the card sheet or the keyboard is up only the facts stay.
     func testTheCollectionsTools() throws {
         let app = launch(prepare: { root in try self.writeUserFile(Self.saleFile, game: "riftbound", root: root) })
@@ -215,7 +244,8 @@ final class ListsPhoneTests: PhoneUITestCase {
         shot("lists-08-sheet")
         app.buttons["card-panel-close"].firstMatch.tap()
         XCTAssertTrue(filter.waitForExistence(timeout: 5) && words.exists, "the tools did not come back")
-
+        // The list stays where the sheet had it, and there the bar's field is put away.
+        element(app, "collection-screen").swipeDown()
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5), "no search field")
         field.tap()

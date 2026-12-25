@@ -35,8 +35,9 @@ final class CollectionListPhoneTests: PhoneUITestCase {
 
     private func chooseView(_ app: XCUIApplication, _ title: String) {
         let view = app.buttons["collection-view"].firstMatch
-        XCTAssertTrue(waitUntil(timeout: 10) { view.isHittable }, "no View in the page")
-        view.tap()
+        XCTAssertTrue(view.waitForExistence(timeout: 10), "no View in the page")
+        // By its place: over a scrolled list XCUITest takes the cell under the header for the one a tap would hit.
+        view.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let item = app.buttons["collection-view-\(title == "List" ? "table" : "gallery")"].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 5), "no \(title) in View")
         item.tap()
