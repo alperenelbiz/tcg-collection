@@ -20,6 +20,8 @@ extension Theme {
     static let setMissingWidth: CGFloat = 92
     static let setPriceWidth: CGFloat = 84
     static let setRowWideWidth: CGFloat = 460
+    /// A price of seven figures is set smaller instead of cut.
+    static let setPriceScale: CGFloat = 0.8
     /// What the title of a page pushed on a list leaves for the system's Back.
     static let backWidth: CGFloat = 32
     /// How far a cell's control reaches under it (`PointerControl`).

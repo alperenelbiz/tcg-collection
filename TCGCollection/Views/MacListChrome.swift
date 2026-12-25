@@ -265,7 +265,7 @@ private extension SetScope {
 }
 
 private struct SetPageChrome: ViewModifier {
-    @Environment(AppModel.self) private var model
+    @Environment(\.isTopPage) private var isTopPage
     @Bindable var state: SetPageState
     let name: String
     let facts: [ListFact]
@@ -277,8 +277,7 @@ private struct SetPageChrome: ViewModifier {
             .safeAreaInset(edge: .top, spacing: 0) { LibraryLines(inSidebar: false) }
             .setScreen()
             .listTools(ListField(text: $state.text, prompt: "Find in this set", identifier: "set-field"),
-                       // A card's page over the set.
-                       isOnShow: model.pagesShown.isEmpty, moreID: "set-more", hasMore: false) { room in
+                       isOnShow: isTopPage, moreID: "set-more", hasMore: false) { room in
                 if room != .least {
                     ToolMenu(name: "Show", value: state.filter.title, showsName: true, id: "set-filter") { SetFilterItems(state: state) }
                 }
@@ -291,6 +290,11 @@ private struct SetPageChrome: ViewModifier {
             .navigationTitle(name)
             .navigationSubtitle(totals)
     }
+}
+
+extension EnvironmentValues {
+    /// False while another page lies over this one (a card's over a set's).
+    @Entry var isTopPage = true
 }
 
 private extension SetFilter {
