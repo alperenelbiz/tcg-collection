@@ -35,7 +35,7 @@ struct RootView: View {
             Sidebar(screen: model.screen, showsMessage: columns != .detailOnly)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
         } detail: {
-            // One screen at a time: a hidden screen would still fill the toolbar (its menus, search field and title).
+            // One screen at a time: a hidden screen would still have its shortcuts and the window's title.
             // Each screen keeps what it showed (`collection`, `wanted`, `forSale`, `catalog`), so a visit to another one
             // loses nothing; its open pages too (`kept(on:in:)`). Search text, filters and the open pages belong to one
             // game: a game switch drops the kept state of every screen (`keep(game:)` below; `.id` makes new stacks).

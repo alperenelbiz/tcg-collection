@@ -282,6 +282,27 @@ import Testing
         #expect(!page.model.inspectorOpen)
     }
 
+    /// Escape in the empty field: `+` and the arrows are the card's again.
+    @Test(arguments: [CollectionViewMode.gallery, .rows]) func escapeGivesTheKeysBackToTheCard(mode: CollectionViewMode) async throws {
+        let page = try await page(CGSize(width: 1180, height: 600), mode: mode)
+        defer { page.host.window.close() }
+        let rune = try #require(page.state.join.entries?.first { $0.id == Self.rune })
+        let listed = try #require(page.state.content(rows: page.model.library.rows(game: "riftbound")))
+        page.state.selected = listed.selection(of: rune, game: "riftbound")
+        try #require(page.state.selectedKey == Self.rune)
+        try await Task.sleep(for: .milliseconds(500))
+        await page.host.wake()
+        await find(page.host)
+        try #require(editor(page.host) != nil)
+        await escape(page.host)
+        #expect(await soon { editor(page.host) == nil })
+        try await Task.sleep(for: .milliseconds(300))
+        await page.host.tap("+", code: 24)
+        #expect(await soon { page.model.library.count(game: "riftbound", key: Self.rune) == 4 }, "the key was lost")
+        await page.host.press(String(UnicodeScalar(NSDownArrowFunctionKey)!), code: 125)
+        #expect(await soon { page.state.selectedKey != Self.rune }, "the arrow was lost")
+    }
+
     @Test func undoInTheFieldIsTheTypings() async throws {
         let page = try await page()
         defer { page.host.window.close() }

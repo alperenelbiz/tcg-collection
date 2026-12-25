@@ -16,9 +16,17 @@ struct CollectionTable: View {
     /// from there.
     @State private var place = 0
     @State private var keys = TableKeys()
+    @Environment(\.fieldLeft) private var fieldLeft
 
     var body: some View {
-        ScrollViewReader { reader in
+        GeometryReader { geometry in
+            table(width: geometry.size.width - 2 * Theme.tableMargin)
+        }
+    }
+
+    private func table(width: CGFloat) -> some View {
+        let columns = TableColumns(width: width)
+        return ScrollViewReader { reader in
             Table(rows, selection: selection, sortOrder: order) {
                 TableColumn("Card", sortUsing: ColumnOrder(.card)) { entry in
                     // Given again: on macOS 27 the cell of a row that goes away draws once more without the table's
@@ -26,23 +34,29 @@ struct CollectionTable: View {
                     CardColumnCell(entry: entry, state: state, keys: keys).environment(model)
                         .listRowSeparatorTint(Theme.rule)
                 }
-                    .width(min: 90, ideal: 190)
-                TableColumn("Set", sortUsing: ColumnOrder(.set)) { entry in
-                    text(entry.setText).help(entry.setName)
+                    .width(min: TableColumns.least(.card), ideal: columns.start(.card))
+                if columns.shows(.set) {
+                    TableColumn("Set", sortUsing: ColumnOrder(.set)) { entry in
+                        text(entry.setText).help(entry.setName)
+                    }
+                    .width(min: TableColumns.least(.set), ideal: columns.start(.set))
                 }
-                .width(min: 34, ideal: 52)
-                TableColumn("Number", sortUsing: ColumnOrder(.number)) { text($0.product?.number ?? "") }
-                    .width(min: 40, ideal: 70)
-                    .alignment(.trailing)
-                TableColumn("Type", sortUsing: ColumnOrder(.type)) { text($0.typeText) }
-                    .width(min: 40, ideal: 90)
+                if columns.shows(.number) {
+                    TableColumn("Number", sortUsing: ColumnOrder(.number)) { text($0.product?.number ?? "") }
+                        .width(min: TableColumns.least(.number), ideal: columns.start(.number))
+                        .alignment(.trailing)
+                }
+                if columns.shows(.type) {
+                    TableColumn("Type", sortUsing: ColumnOrder(.type)) { text($0.typeText) }
+                        .width(min: TableColumns.least(.type), ideal: columns.start(.type))
+                }
                 TableColumn("Finish", sortUsing: ColumnOrder(.finish)) { text($0.row.finish) }
-                    .width(min: 40, ideal: 66)
+                    .width(min: TableColumns.least(.finish), ideal: columns.start(.finish))
                 TableColumn("Owned", sortUsing: ColumnOrder(.owned)) { value(String($0.row.count)) }
-                    .width(min: 40, ideal: 60)
+                    .width(min: TableColumns.least(.owned), ideal: columns.start(.owned))
                     .alignment(.trailing)
                 TableColumn("Price", sortUsing: ColumnOrder(.price)) { text(CardFacts.priceText($0.price), Theme.faint).monospacedDigit() }
-                    .width(min: 44, ideal: 64)
+                    .width(min: TableColumns.least(.price), ideal: columns.start(.price))
                     .alignment(.trailing)
             }
             .tableStyle(.inset(alternatesRowBackgrounds: false))
@@ -76,6 +90,16 @@ struct CollectionTable: View {
                     if state.picks.isEmpty, rows.indices.contains(row), rows[row].id == state.selectedKey { openCard() }
                 }
             }
+            // A column that comes back has the system's heading, and AppKit does not always fit the others when one goes or
+            // comes: at once, and when the panel stands still.
+            .task(id: width) {
+                keys.table?.quieted()
+                keys.fit(columns)
+                guard (try? await Task.sleep(for: .milliseconds(120))) != nil else { return }
+                keys.table?.quieted()
+                keys.fit(columns)
+            }
+            .onChange(of: fieldLeft) { if state.selectedKey != nil { Task { keys.take() } } }
             // Back from a card's page: Return and the arrows go on where they were.
             .onChange(of: state.path.isEmpty) { _, isRoot in
                 if isRoot, state.selectedKey != nil { Task { keys.take() } }
@@ -195,6 +219,14 @@ private final class TableKeys {
     /// The row under a click.
     func row(_ event: NSEvent) -> Int? {
         table.map { $0.row(at: $0.convert(event.locationInWindow, from: nil)) }.flatMap { $0 < 0 ? nil : $0 }
+    }
+
+    /// Nothing stands beyond the right edge. (`sizeToFit` gave endless widths while the panel moved.)
+    func fit(_ columns: TableColumns) {
+        let shown = TableSort.Column.allCases.filter(columns.shows)
+        guard let table, let clip = table.enclosingScrollView?.contentView, table.numberOfColumns == shown.count,
+              table.rect(ofColumn: shown.count - 1).maxX > clip.bounds.width else { return }
+        for (column, kind) in zip(table.tableColumns, shown) { column.width = columns.start(kind) }
     }
 
     func take() {

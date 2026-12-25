@@ -106,6 +106,8 @@ extension EnvironmentValues {
     @Entry var galleryKeys: GalleryKeys?
     /// A text field of the page beside the gallery has the keys (`isSearching` knows only the toolbar's).
     @Entry var typesBesideGallery = false
+    /// Goes up when Escape leaves that field: the selected card has the keys again.
+    @Entry var fieldLeft = 0
 }
 #endif
 
@@ -203,6 +205,7 @@ private struct ListKeys<Cell: Identifiable>: ViewModifier {
     /// it from the text being typed, and a view that can have the focus takes it at any click.
     @Environment(\.isSearching) private var searching
     @Environment(\.typesBesideGallery) private var typing
+    @Environment(\.fieldLeft) private var fieldLeft
     @State private var asked = false
     @State private var keys = GalleryKeys()
     /// Where the selected cell stands, or stood last: a card counted down to 0 leaves the list, and the next arrow goes on
@@ -221,6 +224,7 @@ private struct ListKeys<Cell: Identifiable>: ViewModifier {
                 .focused($focused)
                 .onKeyPress(phases: [.down, .repeat]) { press in handle(press, reader: reader) }
                 .onChange(of: focused) { _, focused in if !focused { asked = false } }
+                .onChange(of: fieldLeft) { if selected != nil { keys.takeFocus() } }
                 .onChange(of: now.index, initial: true) { _, index in if let index { place = index } }
                 .modifier(RevealsPressedCard(selected: selected, cell: now.index.map { cells[$0].id }, reader: reader))
                 .onAppear {

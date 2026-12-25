@@ -14,6 +14,8 @@ struct ListTextField: View {
     let isOnShow: Bool
     /// No room for the whole prompt.
     let isNarrow: Bool
+    /// Escape in the empty field.
+    let leave: () -> Void
 
     private static let shape = RoundedRectangle(cornerRadius: Theme.pictureRadius)
 
@@ -31,7 +33,7 @@ struct ListTextField: View {
     }
 
     var body: some View {
-        AppKitField(field: field, handle: handle, typing: $typing, isOnShow: isOnShow, isNarrow: isNarrow)
+        AppKitField(field: field, handle: handle, typing: $typing, isOnShow: isOnShow, isNarrow: isNarrow, leave: leave)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.field, in: Self.shape)
             .overlay {
@@ -46,6 +48,7 @@ private struct AppKitField: NSViewRepresentable {
     @Binding var typing: Bool
     let isOnShow: Bool
     let isNarrow: Bool
+    let leave: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -109,6 +112,7 @@ private struct AppKitField: NSViewRepresentable {
             case #selector(NSResponder.cancelOperation):
                 if textView.string.isEmpty {
                     control.window?.makeFirstResponder(nil)
+                    parent.leave()
                 } else {
                     textView.insertText("", replacementRange: NSRange(location: 0, length: (textView.string as NSString).length))
                 }
