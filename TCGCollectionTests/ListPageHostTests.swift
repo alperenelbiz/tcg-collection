@@ -335,6 +335,32 @@ import Testing
         #expect(editor(page.host) == nil, "back with the keys in the field")
     }
 
+    // MARK: A card that left its list
+
+    /// Alperen, 2026-12-25: a card wanted only by an active deck, selected; the deck is set not active; back on Wanted the panel
+    /// still showed it. A card that is still on the list stays selected.
+    @Test(arguments: [false, true]) func backInWantedACardThatLeftItIsNotSelected(stays: Bool) async throws {
+        let model = try await model("riftbound", category: 89, screen: "wanted", user: """
+            {"version":1,"collection":[],"wanted":[],
+             "decks":[{"id":"d","name":"Wind","format":"standard","active":true,"cards":
+              [{"cardKey":"dockside lock up","name":"Dockside Lock-Up","section":"main","count":3}]}]}
+            """)
+        model.inspectorOpen = true
+        let host = window(model)
+        defer { host.window.close() }
+        #expect(await soon { host.frame("wanted-cell-dockside lock up") != nil })
+        let cell = try #require(host.frame("wanted-cell-dockside lock up"))
+        await host.click(cell.midX, cell.minY + 60)
+        #expect(await soon { host.accessible("card-panel-title") != nil }, "nothing was selected")
+        model.screen = .deck("d")
+        try await Task.sleep(for: .milliseconds(500))
+        if !stays { model.library.changeDeck(game: "riftbound", id: "d") { var deck = $0; deck.active = false; return deck } }
+        model.screen = .wanted
+        try await Task.sleep(for: .seconds(1))
+        #expect((host.accessible("card-panel-title") != nil) == stays)
+        #expect((host.accessible("card-panel-empty") != nil) == !stays)
+    }
+
     // MARK: The sidebar
 
     /// Yours and the active decks' (`WantedListTests.copiesAreTheCardsTotals`); none for an empty list.

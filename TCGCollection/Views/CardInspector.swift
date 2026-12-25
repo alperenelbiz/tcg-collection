@@ -15,6 +15,17 @@ extension View {
         #endif
     }
 
+    /// A list that comes on show again does not keep a card selected that has left it meanwhile (a deck set not active, a card
+    /// sold elsewhere). While the list is on show a card counted down to 0 stays in the panel, for `+`.
+    /// `isRead`: the list says what it holds now. The iPhone's lists drop their card when they go away (`CardSheetLink`).
+    @ViewBuilder func dropsLostCard(_ selected: Binding<CardSelection?>, isRead: Bool, holds: @escaping (CardSelection) -> Bool) -> some View {
+        #if os(macOS)
+        modifier(DropsLostCard(selected: selected, isRead: isRead, holds: holds))
+        #else
+        self
+        #endif
+    }
+
     /// A page without an inspector over a list that has one (`AppModel.pagesShown`).
     func coversInspector() -> some View { modifier(CoversInspector()) }
 }
@@ -35,6 +46,22 @@ private struct CoversInspector: ViewModifier {
 }
 
 #if os(macOS)
+private struct DropsLostCard: ViewModifier {
+    @Binding var selected: CardSelection?
+    let isRead: Bool
+    let holds: (CardSelection) -> Bool
+    /// The sidebar makes a list's view anew at each visit, so once per visit. A card page over the list and Back are one visit.
+    @State private var isChecked = false
+
+    func body(content: Content) -> some View {
+        content.onChange(of: isRead, initial: true) { _, isRead in
+            guard isRead, !isChecked else { return }
+            isChecked = true
+            if let card = selected, !holds(card) { selected = nil }
+        }
+    }
+}
+
 extension EnvironmentValues {
     /// The list's page has a header under the title bar (`listPage`). Set outside its `cardInspector`; a deck's page needs
     /// it not (`deckOnShow`).

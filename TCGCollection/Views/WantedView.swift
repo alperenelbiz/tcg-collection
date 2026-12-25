@@ -124,6 +124,7 @@ struct WantedView: View {
             .wantedChrome(state, phase: phase, all: all, shown: shown, pdfReady: pdfReady, pdf: { pdfJob(all) },
                           decide: { openSharing(Set(all.filter(\.pending).map(\.id))) })
             .cardInspector($state.selected)
+            .dropsLostCard($state.selected, isRead: pdfReady && state.join.joined == join) { card in all.contains { $0.id == card.id } }
             #if os(macOS)
             .environment(\.reachesWindowTop, true)
             #endif

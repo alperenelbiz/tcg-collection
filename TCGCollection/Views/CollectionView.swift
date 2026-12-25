@@ -121,6 +121,9 @@ struct CollectionView: View {
             #else
             .cardInspector($state.selected)
             #endif
+            .dropsLostCard($state.selected, isRead: phase == .list || phase == .empty) { card in
+                model.library.rows(game: state.gameID).contains { "\($0.productID)|\($0.finish)" == card.id }
+            }
             .task(id: RowsJoin.key(game: state.gameID, model: model)) { await joinRows() }
     }
 

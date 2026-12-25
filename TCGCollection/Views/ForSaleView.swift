@@ -87,6 +87,9 @@ struct ForSaleView: View {
             .listScreen("for-sale", note: phase == .list ? listed?.note : nil)
             .forSaleChrome(state, phase: phase, all: all, shown: shown, pdfReady: pdfReady) { pdfJob(all) }
             .cardInspector($state.selected)
+            .dropsLostCard($state.selected, isRead: pdfReady) { card in
+                library.forSale(game: state.gameID).contains { "\($0.productID)|\($0.finish)" == card.id }
+            }
             #if os(macOS)
             .environment(\.reachesWindowTop, true)
             #endif

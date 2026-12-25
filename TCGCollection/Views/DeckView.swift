@@ -488,7 +488,16 @@ final class DeckMemory {
 private struct DeckInspector: ViewModifier {
     @Bindable var state: DeckScreenState
 
-    func body(content: Content) -> some View { content.cardInspector($state.selected) }
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content
+            .cardInspector($state.selected)
+            // A result of the deck's card search has no section in its id: it is no row of the deck.
+            .dropsLostCard($state.selected, isRead: model.library.isLoaded) { card in
+                !card.id.contains("|") || model.library.deck(game: state.gameID, id: state.deckID)?.cards.contains { $0.id == card.id } == true
+            }
+    }
 }
 
 /// One deck of the selected game (D8): header, tools, and its cards as rows or as `DeckGallery`; the iPhone's page is
