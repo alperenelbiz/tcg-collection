@@ -141,7 +141,7 @@ final class SetsScreenState: GameScreenState {
 typealias SetsMemory = ScreenMemory<SetsScreenState>
 
 /// The game's sets (A27, F7, F9): a table of one row per set, its name and release month, how many targets of its master
-/// set are owned (`187 / 412`) and what the missing ones cost. The toolbar has "My sets" / "All sets", Sort and one search
+/// set are owned, how many are missing and what those cost. The tools have "My sets" / "All sets", Sort and one search
 /// field (name or abbreviation). A click opens the set's page in this screen's own navigation stack.
 struct SetsView: View {
     @Environment(AppModel.self) private var model
@@ -161,6 +161,10 @@ struct SetsView: View {
                                         hasIndex: model.setIndexes[game] != nil, indexInWork: model.setIndexInWork(game),
                                         rows: state.rows)
         let key = SetsKey.of(game: game, model: model)
+        #if os(macOS)
+        // The path's first page is always a set's.
+        let setIsOnTop = state.path.count == 1
+        #endif
         content(phase, shown: shown)
             .safeAreaInset(edge: .top, spacing: 0) {
                 CatalogNote(text: phase == .unavailable ? nil : note, identifier: "sets-note")
@@ -169,51 +173,17 @@ struct SetsView: View {
             .navigationDestination(for: SetPageTarget.self) { target in
                 let page = state.page(target.groupID)
                 SetPageView(state: page, name: rows.first { $0.id == target.groupID }?.set.name ?? "")
+                    #if os(iOS)
                     .safeAreaInset(edge: .top, spacing: 0) { LibraryLines(inSidebar: false) }
+                    #endif
                     .cardInspector(Bindable(page).selected)
+                    #if os(macOS)
+                    .environment(\.reachesWindowTop, true)
+                    .environment(\.isTopPage, setIsOnTop)
+                    #endif
                     .environment(\.openCardPage, openCardPage)
             }
-            .navigationTitle("Sets")
-            #if os(macOS)
-            .navigationSubtitle(phase == .list ? SetMaths.subtitle(shown: shown.count, of: all, searching: state.searching) : "")
-            #else
-            // R3: no subtitle on the iPhone; the totals are a line above the rows.
-            .listTotals(phase == .list ? SetMaths.subtitle(shown: shown.count, of: all, searching: state.searching) : "",
-                        identifier: "sets-totals")
-            #endif
-            .searchable(text: $state.text)
-            #if os(iOS)
-            // A54: the scope and Sort in one "…" menu, with their Mac identifiers.
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    MoreMenu(identifier: "sets-more") {
-                        Picker("Sets", selection: Binding(get: { scope }, set: { state.scope = $0 })) {
-                            Text("My sets").tag(SetScope.mine)
-                            Text("All sets").tag(SetScope.all)
-                        }
-                        .pickerStyle(.inline)
-                        .accessibilityIdentifier("sets-scope")
-                        SetSortMenu(sort: $state.sort)
-                    }
-                }
-            }
-            #else
-            .toolbar {
-                ToolbarItemGroup {
-                    Picker("Sets", selection: Binding(get: { scope }, set: { state.scope = $0 })) {
-                        Text("My sets").tag(SetScope.mine)
-                        Text("All sets").tag(SetScope.all)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    // Not the accent (the sidebar row and a sheet's default button only), as the sharing sheet's choice.
-                    .tint(Theme.faint)
-                    .fixedSize()
-                    .accessibilityIdentifier("sets-scope")
-                    SetSortMenu(sort: $state.sort)
-                }
-            }
-            #endif
+            .setsChrome(state, phase: phase, scope: scope, shown: shown.count, all: all)
             .task(id: key) { await state.makeRows(key, model: model) }
     }
 
@@ -230,11 +200,11 @@ struct SetsView: View {
                 EmptyMessage(sentence: "No set matches \"\(state.text)\".", identifier: "empty-state") { EmptyView() }
             } else {
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: Theme.tableRowSpacing) {
+                    LazyVStack(alignment: .leading, spacing: SetRowsLayout.spacing) {
                         ForEach(shown) { row in SetListRow(row: row) }
                     }
                     .scrollTargetLayout()
-                    .padding(Theme.margin)
+                    .modifier(SetRowsLayout())
                 }
                 .scrollPosition(id: $state.scrolledTo, anchor: .top)
             }
@@ -242,113 +212,21 @@ struct SetsView: View {
     }
 }
 
-/// One set of the list: its name (13 pt, truncates) and under it its release month (12 pt `muted`, nothing when
-/// unknown); right-aligned in fixed columns, so the numbers of every row stand in one column: `187 / 412` (13 pt,
-/// tabular; `text` only for a complete set, else `muted`), then the price of the missing targets (12 pt `muted`,
-/// nothing for a complete set). Hover puts `surface` behind the row; a click opens the set.
-private struct SetListRow: View {
-    let row: SetRow
-    @State private var hovering = false
+/// Around the list's rows. The Mac's rows have their own height and hairline, and stand under the header's margin.
+private struct SetRowsLayout: ViewModifier {
+    #if os(macOS)
+    static let spacing: CGFloat = 0
 
-    /// The hover background reaches this far past the row's texts.
-    private static let hoverPadding: CGFloat = 6
-
-    var body: some View {
-        let numbers = row.numbers, id = row.id
-        let cost = SetMaths.costText(numbers), date = SetMaths.releaseText(row.set.publishedOn)
-        texts(numbers: numbers, cost: cost, date: date)
-        .padding(Self.hoverPadding)
-        .background { if hovering { RoundedRectangle(cornerRadius: Theme.pictureRadius).fill(Theme.surface) } }
-        // The link lies over the texts, so the texts keep their own identifiers for the tests.
-        .overlay {
-            NavigationLink(value: SetPageTarget(groupID: id)) {
-                Color.clear.contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel([row.set.name, "\(numbers.owned) of \(numbers.total)", cost].compactMap { $0 }.joined(separator: ", "))
-            .accessibilityIdentifier("sets-row-\(id)")
-        }
-        .onHover { hovering = $0 }
-        .padding(.horizontal, -Self.hoverPadding)
-    }
-
-    private var name: some View {
-        Text(row.set.name)
-            .font(Theme.bodyFont)
-            .foregroundStyle(Theme.text)
-            .lineLimit(1)
-            .truncationMode(.tail)
-    }
-
-    private func count(_ numbers: SetNumbers) -> some View {
-        Text(SetMaths.countText(numbers))
-            .font(Theme.bodyFont)
-            .monospacedDigit()
-            .foregroundStyle(numbers.isComplete ? Theme.text : Theme.muted)
-            .lineLimit(1)
-    }
-
-    private func costText(_ cost: String) -> some View {
-        Text(cost)
-            .font(Theme.lineFont)
-            .monospacedDigit()
-            .foregroundStyle(Theme.muted)
-            .lineLimit(1)
-            .accessibilityIdentifier("sets-cost-\(row.id)")
-    }
-
-    private func dateText(_ date: String) -> some View {
-        Text(date)
-            .font(Theme.lineFont)
-            .foregroundStyle(Theme.muted)
-            .lineLimit(1)
-            .accessibilityIdentifier("sets-date-\(row.id)")
-    }
-
-    #if os(iOS)
-    /// The iPhone's row (the look's "Sets list"): two lines across the screen's width. Line 1 the name (one line, cut at
-    /// the end) and `187 / 412` trailing; line 2 the release month and the missing targets' cost trailing.
-    private func texts(numbers: SetNumbers, cost: String?, date: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: Theme.columnGap) {
-                // The name's own frame (the identifier before the frame) ends where its text is cut: the tests compare
-                // it with the count's.
-                name
-                    .accessibilityIdentifier("sets-name-\(row.id)")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                count(numbers).fixedSize()
-                    .accessibilityIdentifier("sets-count-\(row.id)")
-            }
-            if !date.isEmpty || cost != nil {
-                HStack(alignment: .firstTextBaseline, spacing: Theme.columnGap) {
-                    if !date.isEmpty { dateText(date) }
-                    Spacer(minLength: 0)
-                    if let cost { costText(cost).fixedSize() }
-                }
-            }
-        }
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, Theme.deckMargin)
+            .padding(.top, Theme.deckListTop)
+            .padding(.bottom, Theme.deckMargin)
     }
     #else
-    private func texts(numbers: SetNumbers, cost: String?, date: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Theme.columnGap) {
-            VStack(alignment: .leading, spacing: 2) {
-                name
-                if !date.isEmpty { dateText(date) }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            count(numbers)
-                .frame(width: Theme.setCountWidth, alignment: .trailing)
-                .accessibilityIdentifier("sets-count-\(row.id)")
-            Group {
-                if let cost {
-                    costText(cost)
-                } else {
-                    Color.clear.frame(height: 1)
-                }
-            }
-            .frame(width: Theme.setCostWidth, alignment: .trailing)
-        }
-    }
+    static let spacing = Theme.tableRowSpacing
+
+    func body(content: Content) -> some View { content.padding(Theme.margin) }
     #endif
 }
 
@@ -359,23 +237,41 @@ private struct LoadingSetRows: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: Theme.tableRowSpacing) {
+            LazyVStack(alignment: .leading, spacing: SetRowsLayout.spacing) {
                 ForEach(0..<Self.placeholders, id: \.self) { _ in
+                    #if os(macOS)
+                    SetRowColumns {
+                        VStack(alignment: .leading, spacing: 4) {
+                            block(width: 120, height: 13)
+                            block(width: 80, height: 11)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    } owned: {
+                        block(width: 56, height: 13)
+                    } missing: {
+                        block(width: 72, height: 13)
+                    } price: {
+                        block(width: 64, height: 13)
+                    }
+                    .frame(height: Theme.setRowHeight)
+                    .background(alignment: .bottom) { Theme.rule.frame(height: 1) }
+                    #else
                     HStack(spacing: Theme.columnGap) {
                         VStack(alignment: .leading, spacing: 4) {
                             block(width: 220, height: 13)
                             block(width: 96, height: 11)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        block(width: 64, height: 13)
-                            .frame(width: Theme.setCountWidth, alignment: .trailing)
-                        block(width: 72, height: 11)
-                            .frame(width: Theme.setCostWidth, alignment: .trailing)
+                        VStack(alignment: .trailing, spacing: 4) {
+                            block(width: 64, height: 13)
+                            block(width: 110, height: 11)
+                        }
                     }
                     .padding(.vertical, 6)
+                    #endif
                 }
             }
-            .padding(Theme.margin)
+            .modifier(SetRowsLayout())
         }
         .accessibilityHidden(true)
     }
@@ -385,25 +281,26 @@ private struct LoadingSetRows: View {
     }
 }
 
-/// The Sets list's Sort menu: Newest (the default), Name, Most complete, Cost to complete.
-private struct SetSortMenu: View {
+extension SetSort {
+    var title: String {
+        switch self {
+        case .newest: "Newest"
+        case .name: "Name"
+        case .complete: "Most complete"
+        case .cost: "Cost to complete"
+        }
+    }
+}
+
+/// What the Sets list's Sort menu holds: Newest (the default), Name, Most complete, Cost to complete.
+struct SetSortPicker: View {
     @Binding var sort: SetSort
 
     var body: some View {
-        Menu {
-            Picker("Sort", selection: $sort) {
-                Text("Newest").tag(SetSort.newest)
-                Text("Name").tag(SetSort.name)
-                Text("Most complete").tag(SetSort.complete)
-                Text("Cost to complete").tag(SetSort.cost)
-            }
-            .pickerStyle(.inline)
-            .labelsHidden()
-        } label: {
-            ToolbarMenuLabel(title: "Sort", symbol: "arrow.up.arrow.down")
+        Picker("Sort", selection: $sort) {
+            ForEach(SetSort.allCases, id: \.self) { Text($0.title).tag($0) }
         }
-        .menuIndicator(.hidden)
-        .help("Sort")
-        .accessibilityIdentifier("sets-sort")
+        .pickerStyle(.inline)
+        .labelsHidden()
     }
 }

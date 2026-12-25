@@ -35,7 +35,7 @@ struct RootView: View {
             Sidebar(screen: model.screen, showsMessage: columns != .detailOnly)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
         } detail: {
-            // One screen at a time: a hidden screen would still fill the toolbar (its menus, search field and title).
+            // One screen at a time: a hidden screen would still have its shortcuts and the window's title.
             // Each screen keeps what it showed (`collection`, `wanted`, `forSale`, `catalog`), so a visit to another one
             // loses nothing; its open pages too (`kept(on:in:)`). Search text, filters and the open pages belong to one
             // game: a game switch drops the kept state of every screen (`keep(game:)` below; `.id` makes new stacks).
@@ -125,6 +125,9 @@ struct CatalogStack: View {
             // and the gear.
             CatalogSearchView(state: state, confirmRebuild: $confirmRebuild)
                 .cardInspector($state.selected)
+                #if os(macOS)
+                .environment(\.reachesWindowTop, true)
+                #endif
                 // The library's lines are in the Mac's sidebar here.
                 .cardDestinations(lines: false)
                 #if os(iOS)
@@ -201,6 +204,7 @@ private struct Sidebar: View {
         // window nothing is drawn over its last rows.
         VStack(spacing: 0) {
             list
+                .scrollContentBackground(.hidden)
                 #if DEBUG && os(macOS)
                 .capturableSidebar()
                 #endif
@@ -208,6 +212,7 @@ private struct Sidebar: View {
             // A view of its own: a status change redraws only it, not the list and its decks (final fix B9).
             SidebarStatus()
         }
+        .background { Theme.sidebar.ignoresSafeArea() }
         // E8: the count of pending cards of the game on screen, from the sidebar's join; a view of its own, as above.
         .background { PendingWatcher(activeDecks: activeDecks) }
     }
@@ -232,28 +237,33 @@ private struct Sidebar: View {
             .tint(Theme.text)
             .accessibilityIdentifier("game-picker")
             // Collection, Wanted, For Sale, Sets, in this order.
-            Section("Lists") {
-                row(.collection, title: "Collection", icon: "rectangle.portrait.on.rectangle.portrait")
+            Section {
+                row(.collection, title: "Collection")
                     .accessibilityIdentifier("sidebar-collection")
-                row(.wanted, title: "Wanted", icon: "star")
-                    .accessibilityIdentifier("sidebar-wanted")
-                row(.forSale, title: "For Sale", icon: "tag")
+                wantedRow
+                row(.forSale, title: "For Sale")
                     .accessibilityIdentifier("sidebar-for-sale")
                 // G8: only with the collector role; a hidden row leaves no gap.
                 if GameSections.showsSets(profile) {
-                    row(.sets, title: "Sets", icon: "square.stack.3d.up")
+                    row(.sets, title: "Sets")
                         .accessibilityIdentifier("sidebar-sets")
                 }
+            } header: {
+                SidebarGap(heading: "Lists")
             }
             // G7: only with the player role; a hidden section leaves no heading.
             if GameSections.showsDecks(profile) {
                 SidebarDecks(selection: selection, activeDecks: activeDecks)
             }
-            Section("Catalog") {
-                row(.allCards, title: "All cards", icon: "square.grid.2x2")
+            Section {
+                row(.allCards, title: "All cards")
                     .accessibilityIdentifier("sidebar-all-cards")
+            } header: {
+                SidebarGap(heading: "Catalog")
             }
         }
+        // Else the system gives an empty heading the height of a written one.
+        .environment(\.defaultMinListHeaderHeight, Theme.sidebarGap)
         .focused($focused)
         .onChange(of: selection) { _, new in
             guard let new, new != model.screen else { return }
@@ -266,13 +276,54 @@ private struct Sidebar: View {
         .onChange(of: model.screen) { _, new in selection = new }
     }
 
-    /// A row of the list's selection. The selected one draws its own accent fill over the system's (`selectionFill`), so it
-    /// is amber in every state; it stays the list's real selection for the arrow keys and VoiceOver.
-    private func row(_ screen: Screen, title: String, icon: String) -> some View {
+    /// "Wanted" with the copies on it, as a deck's row.
+    private var wantedRow: some View {
+        let selected = selection == .wanted
+        return HStack(spacing: 6) {
+            SidebarRow(title: "Wanted", selected: selected)
+            Spacer(minLength: 4)
+            WantedCount(activeDecks: activeDecks)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("sidebar-wanted")
+        .tag(Screen.wanted)
+        .selectionFill(selected)
+    }
+
+    /// A row of the list's selection. The selected one draws its own fill over the system's (`selectionFill`), so it
+    /// is the same grey in every state; it stays the list's real selection for the arrow keys and VoiceOver.
+    private func row(_ screen: Screen, title: String) -> some View {
         let selected = selection == screen
-        return SidebarRow(title: title, icon: icon, selected: selected)
+        return SidebarRow(title: title, selected: selected)
             .tag(screen)
             .selectionFill(selected)
+    }
+}
+
+/// The copies on Wanted, yours and the active decks' (`WantedList.copies`), from the sidebar's join of those decks: none
+/// while they are not known, or 0. A view of its own, so a changed count does not compute the whole list again.
+private struct WantedCount: View {
+    @Environment(AppModel.self) private var model
+    let activeDecks: DeckJoin
+
+    var body: some View {
+        if let copies, copies > 0 {
+            Text(verbatim: "\(copies)")
+                .monospacedDigit()
+                .foregroundStyle(Theme.muted)
+                .accessibilityIdentifier("sidebar-wanted-count")
+        }
+    }
+
+    private var copies: Int? {
+        let library = model.library, game = model.gameID
+        guard library.isLoaded else { return nil }
+        let decks = model.decksInPlay(game: game), read = activeDecks.read(game: game)
+        guard read != nil || !decks.contains(where: \.active) else { return nil }
+        // As on Wanted itself, a card without a printing has no decks' part (`WantedList.needs`).
+        let needs = DeckPage.needs(decks: decks, sharing: library.sharing(game: game), read: read)
+            .filter { read?.printings[$0.key]?.isEmpty == false }
+        return WantedList.copies(wanted: library.wanted(game: game), needs: needs)
     }
 }
 
@@ -347,7 +398,7 @@ private struct SidebarDecks: View {
         let read = activeDecks.read(game: game), decks = model.decksInPlay(game: game)
         // E4: the active decks are served in deck order (a shared card: each sees every owned copy).
         let needs = DeckPage.needs(decks: decks, sharing: library.sharing(game: game), read: read)
-        Section("Decks") {
+        Section {
             ForEach(decks) { deck in
                 deckRow(deck, missing: DeckPage.sidebarCount(deck, read: read,
                                                              available: DeckPage.available(to: deck, needs: needs, read: read)))
@@ -365,11 +416,13 @@ private struct SidebarDecks: View {
                     .accessibilityIdentifier("sidebar-decks-unreadable")
             }
             Button { model.openNewDeck(game: game) } label: {
-                SidebarRow(title: "New Deck…", icon: "plus", selected: false, muted: true)
+                SidebarRow(title: "New Deck…", muted: true)
             }
             .buttonStyle(.plain)
             .disabled(!library.canChange(game: game))
             .accessibilityIdentifier("sidebar-new-deck")
+        } header: {
+            SidebarGap(heading: "Decks")
         }
     }
 
@@ -377,12 +430,12 @@ private struct SidebarDecks: View {
     private func deckRow(_ deck: Deck, missing: String?) -> some View {
         let screen = Screen.deck(deck.id), selected = selection == screen
         return HStack(spacing: 6) {
-            SidebarRow(title: deck.name, icon: "rectangle.stack", selected: selected)
+            SidebarRow(title: deck.name, selected: selected)
             Spacer(minLength: 4)
             if let missing {
                 Text(missing)
                     .monospacedDigit()
-                    .foregroundStyle(selected ? Theme.ground : Theme.muted)
+                    .foregroundStyle(Theme.muted)
                     .accessibilityIdentifier("sidebar-deck-missing-\(deck.id)")
             }
         }
@@ -394,8 +447,8 @@ private struct SidebarDecks: View {
 }
 
 private extension View {
-    /// The selected sidebar row's fill: `accent`, with the size of the system's selection on macOS 27 (measured: 10 pt in
-    /// from each side, 10 pt corners, the row's full height), so none of the system's own fill shows around it.
+    /// The selected sidebar row's fill: `raised`, with the size of the system's selection on macOS 27 (measured: 10 pt in
+    /// from each side, the row's full height), so none of the system's own fill shows around it.
     ///
     /// Behind the row's content, not its `listRowBackground`: once the selection has moved, the system's fill lies over that
     /// background (grey without the focus, the user's colour with a system accent other than Multicolor), and the row was
@@ -404,36 +457,40 @@ private extension View {
         frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .background {
                 if selected {
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(Theme.accent)
-                        // The content stands 16 pt in.
-                        .padding(.horizontal, -6)
+                    RoundedRectangle(cornerRadius: 9)
+                        .fill(Theme.raised)
+                        // The content stands 16 pt in, and a title alone is 8 pt short of the row. Half a point more on
+                        // each side and a tighter corner: else the system's blue fill shows as a rim around a grey one.
+                        .padding(.horizontal, -6.5)
+                        .padding(.vertical, -4)
                 }
             }
     }
 }
 
-/// A sidebar row: an outline icon (`sidebarIconSize`) in `muted` and the title in `text`. Selected, it sits on the
-/// accent fill and both are `ground`, as the mockup has them: white on the amber accent reads at under 2:1.
+/// A sidebar row: its title alone, in `body`; the selected one in `text`.
 private struct SidebarRow: View {
     let title: String
-    let icon: String
-    let selected: Bool
-    /// "New Deck…": the title in `muted`.
+    var selected = false
+    /// "New Deck…".
     var muted = false
 
     var body: some View {
-        Label {
-            Text(title)
-                .foregroundStyle(selected ? Theme.ground : muted ? Theme.muted : Theme.text)
-        } icon: {
-            Image(systemName: icon)
-                .resizable()
-                .scaledToFit()
-                .symbolVariant(.none)
-                .frame(width: Theme.sidebarIconSize, height: Theme.sidebarIconSize)
-                .foregroundStyle(selected ? Theme.ground : Theme.muted)
-        }
+        Text(title)
+            .foregroundStyle(selected ? Theme.text : muted ? Theme.muted : Theme.body)
+    }
+}
+
+/// A group's heading in the sidebar: a gap to see, a heading for VoiceOver.
+private struct SidebarGap: View {
+    let heading: String
+
+    var body: some View {
+        Color.clear
+            .frame(height: Theme.sidebarGap)
+            .accessibilityElement()
+            .accessibilityLabel(heading)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -448,6 +505,7 @@ struct LibraryLines: View {
     /// games, in a screen's look.
     var allGames = false
     @Environment(AppModel.self) private var model
+    @Environment(\.pageMargin) private var margin
 
     var body: some View {
         let library = model.library
@@ -475,7 +533,7 @@ struct LibraryLines: View {
             }
             .font(inSidebar ? Theme.labelFont : Theme.bodyFont)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, inSidebar ? 16 : Theme.margin)
+            .padding(.horizontal, inSidebar ? 16 : margin)
             .padding(.top, inSidebar ? 10 : Theme.ruleSpacing)
             .padding(.bottom, inSidebar ? 0 : Theme.ruleSpacing)
             .background(alignment: .bottom) {

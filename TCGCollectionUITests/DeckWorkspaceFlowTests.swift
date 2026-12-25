@@ -1,6 +1,6 @@
 import XCTest
 
-/// Efficiency step 5: the Mac's deck page, the card search on its left and the deck on its right.
+/// The Mac's deck page: its header, tools, rows and pictures, and the card search that opens beside it.
 final class DeckWorkspaceFlowTests: UITestCase {
     private static let dockside = "dockside lock up", kaisa = "kai sa rebel", rune = "calm rune"
 
@@ -51,56 +51,91 @@ final class DeckWorkspaceFlowTests: UITestCase {
         XCTAssertEqual(stored().count, 2)
     }
 
-    /// The picture selects and adds nothing; the `+` on it adds; the badge and the row say so.
+    /// The `+` on a result adds; the badge and the row beside it say so. The picture adds nothing: it selects the card and
+    /// opens the panel, and in a 900 pt window the search then lies over the deck.
     func testThePictureSelectsAndTheCrossAdds() throws {
         let app = try launchDeck(Self.twoCards)
-        let result = app.buttons["card-cell-\(Self.rune)"]
+        app.typeKey("f", modifierFlags: .command)
+        let result = app.buttons["card-cell-\(Self.rune)"], row = app.buttons["deck-cell-\(Self.kaisa)-main"]
         XCTAssertTrue(result.waitForExistence(timeout: 10))
-        result.click()
-        XCTAssertTrue(waitUntil { result.isSelected }, "a click did not select")
         XCTAssertEqual(deckCopies(app, Self.rune), "0")
         XCTAssertEqual(deckCopies(app, Self.kaisa), "2")
         element(app, "deck-add-plus-\(Self.rune)").click()
         XCTAssertTrue(waitUntil { self.deckCopies(app, Self.rune) == "1" })
         XCTAssertTrue(element(app, "deck-cell-\(Self.rune)-runes").waitForExistence(timeout: 5), "no row beside the search")
         shot("workspace-02-both-panes")
+        result.click()
+        XCTAssertTrue(waitUntil { result.isSelected }, "a click did not select")
+        XCTAssertTrue(element(app, "card-panel").waitForExistence(timeout: 5), "a press on a result opened no panel")
+        XCTAssertEqual(deckCopies(app, Self.rune), "1", "the picture added a copy")
+        XCTAssertTrue(waitUntil { !row.exists }, "the deck stands under the search")
+        XCTAssertTrue(result.isHittable, "the results went away with the press")
+        shot("workspace-02b-search-over-the-deck")
         // One selection for both panes.
-        let row = app.buttons["deck-cell-\(Self.kaisa)-main"]
-        // It stands at the window's edge, where a click is the window's.
-        element(app, "deck-screen").coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.85)).scroll(byDeltaX: 0, deltaY: -80)
-        XCTAssertTrue(waitUntil { row.frame.maxY < app.windows.firstMatch.frame.maxY - 20 })
+        element(app, "inspector-close").click()
+        XCTAssertTrue(waitUntil { row.exists && row.isHittable }, "the deck did not come back beside the search")
         row.click()
-        XCTAssertTrue(waitUntil { row.isSelected && !result.isSelected })
+        XCTAssertTrue(waitUntil { row.isSelected && !(result.exists && result.isSelected) })
         app.typeText("+")
         XCTAssertTrue(waitUntil { self.stored().first == "\(Self.kaisa)|main|3" }, "\(stored())")
     }
 
-    /// "Card Search" hides the search: the large picture shows the card under the pointer. The state and the divider's place
-    /// are kept over a relaunch; the window keeps its size.
-    func testTheSearchIsHiddenAndTheDividerIsDragged() throws {
+    /// A deck opens without the search. The first letter typed into "Add a card" opens it and none is lost; Escape empties the
+    /// field, then closes the search; the X closes it; the filters stay. Then the panel: its X, and Escape.
+    func testTheSearchOpensByTypingAndCloses() throws {
+        let app = try launchDeck(Self.twoCards)
+        let pane = element(app, "deck-add-screen"), row = app.buttons["deck-cell-\(Self.kaisa)-main"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        XCTAssertFalse(pane.exists, "a deck opens with the search")
+        XCTAssertTrue(app.textFields["deck-add-field"].isHittable, "no field above the deck")
+        shot("workspace-10-deck-alone")
+        searchInDeck(app, "dockside")
+        XCTAssertTrue(app.buttons["card-cell-\(Self.dockside)"].waitForExistence(timeout: 10))
+        XCTAssertTrue(waitUntil { self.element(app, "deck-search-hint").exists }, "nothing says what Return does")
+        XCTAssertTrue(row.isHittable, "the deck went away")
+        shot("workspace-11-search-by-typing")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(waitUntil { self.deckSearchField(app).value as? String == "" }, "Escape did not empty the field")
+        XCTAssertTrue(pane.exists, "the first Escape closed the search too")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(waitUntil { !pane.exists }, "the second Escape left the search")
+
+        app.typeKey("f", modifierFlags: .command)
+        XCTAssertTrue(pane.waitForExistence(timeout: 5), "Command-F did not open the search")
+        element(app, "deck-search-close").click()
+        XCTAssertTrue(waitUntil { !pane.exists }, "the X left the search")
+
+        for close in ["X", "Escape"] {
+            row.click()
+            XCTAssertTrue(element(app, "card-panel").waitForExistence(timeout: 5), "a press opened no panel")
+            XCTAssertFalse(element(app, "inspector-toggle").exists, "two buttons for the panel")
+            if close == "X" { element(app, "inspector-close").click() } else { app.typeKey(.escape, modifierFlags: []) }
+            XCTAssertTrue(waitUntil { !self.element(app, "card-panel").exists }, "\(close) left the panel")
+            XCTAssertTrue(waitUntil { row.isSelected }, "\(close) took the selection")
+        }
+        element(app, "inspector-toggle").click()
+        XCTAssertTrue(element(app, "card-panel").waitForExistence(timeout: 5), "the tools' button did not open the panel")
+    }
+
+    /// The divider is dragged; the search is closed after a relaunch, and comes back as wide as it was left. The window keeps
+    /// its size.
+    func testTheDividerIsDraggedAndItsPlaceKept() throws {
         let app = try launchDeck(Self.twoCards)
         let pane = element(app, "deck-add-screen"), divider = element(app, "deck-divider")
+        app.typeKey("f", modifierFlags: .command)
         XCTAssertTrue(divider.waitForExistence(timeout: 5), "no divider")
         let before = pane.frame.width
         divider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .click(forDuration: 0.2, thenDragTo: divider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 40, dy: 0)))
-        XCTAssertTrue(waitUntil { abs(pane.frame.width - before - 40) < 4 }, "\(before) became \(pane.frame.width)")
+            .click(forDuration: 0.2, thenDragTo: divider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: -24, dy: 0)))
+        XCTAssertTrue(waitUntil { abs(pane.frame.width - before + 24) < 4 }, "\(before) became \(pane.frame.width)")
         let dragged = pane.frame.width
-        element(app, "deck-search-toggle").click()
-        XCTAssertTrue(waitUntil { !pane.exists }, "the search stayed")
-        let picture = element(app, "deck-picture")
-        XCTAssertTrue(picture.waitForExistence(timeout: 5), "no large picture")
-        element(app, "deck-cell-\(Self.dockside)-main").hover()
-        XCTAssertTrue(waitUntil { self.text(picture).contains("Dockside Lock-Up") }, text(picture))
-        element(app, "deck-cell-\(Self.kaisa)-main").hover()
-        XCTAssertTrue(waitUntil { self.text(picture).contains("Kai'Sa, Rebel") }, text(picture))
-        shot("workspace-03-search-hidden")
+        shot("workspace-03-dragged")
         XCTAssertEqual(app.windows.firstMatch.frame.size, CGSize(width: 900, height: 450))
 
         quit(app)
         app.launch()
         XCTAssertTrue(element(app, "deck-cell-\(Self.kaisa)-main").waitForExistence(timeout: 20))
-        XCTAssertFalse(pane.exists, "the hidden search came back")
+        XCTAssertFalse(pane.exists, "the search was open at the start")
         app.menuBars.menuBarItems["View"].click()
         let show = app.menuItems["Show Card Search"].firstMatch
         XCTAssertTrue(show.waitForExistence(timeout: 5))
@@ -109,23 +144,66 @@ final class DeckWorkspaceFlowTests: UITestCase {
         XCTAssertEqual(pane.frame.width, dragged, accuracy: 2, "the divider's place was not kept")
     }
 
-    /// The summary counts along, and its buttons look at a part of the deck; the last missing copy ends "Missing".
-    func testTheSummaryCountsAndLooksAtAPart() throws {
+    /// The header counts along; "2 missing" fades the other cards and opens a folded heading that has a missing one. By the
+    /// pointer with the facts on one line, then on two beside the card panel.
+    func testTheHeaderCountsAndMissingIsPressed() throws {
         let app = try launchDeck(Self.twoCards)
-        let summary = element(app, "deck-summary")
+        let summary = element(app, "deck-summary"), missing = app.buttons["deck-header-missing"]
         XCTAssertTrue(waitUntil { summary.label.hasPrefix("3 cards, ") && summary.label.contains(", 2 missing") }, summary.label)
-        let missing = app.buttons["deck-focus-missing"], units = app.buttons["deck-focus-type-Units"]
-        XCTAssertTrue(units.waitForExistence(timeout: 5), "no button for the units")
+        XCTAssertTrue(missing.label.hasPrefix("2 missing"), missing.label)
+        XCTAssertEqual(missing.frame.midY, summary.frame.midY, accuracy: 3, "the facts are not on one line")
+        let units = element(app, "deck-heading-main|Units"), row = app.buttons["deck-cell-\(Self.kaisa)-main"]
         units.click()
-        XCTAssertTrue(waitUntil { units.isSelected })
-        shot("workspace-06-units")
+        XCTAssertTrue(waitUntil { units.value as? String == "folded" && !row.exists }, "the heading did not fold")
         missing.click()
-        XCTAssertTrue(waitUntil { missing.isSelected && !units.isSelected })
+        XCTAssertTrue(waitUntil { missing.isSelected }, "a press on the missing cards did nothing")
+        XCTAssertTrue(waitUntil { units.value as? String == "open" && row.exists }, "a missing card stays folded away")
         shot("workspace-07-missing")
         missing.click()
         XCTAssertTrue(waitUntil { !missing.isSelected }, "a second press did not end it")
+
+        row.click()
+        XCTAssertTrue(element(app, "card-panel").waitForExistence(timeout: 5))
+        shot("workspace-06-beside-the-panel")
+        for expected in [true, false] {
+            missing.click()
+            XCTAssertTrue(waitUntil { missing.isSelected == expected }, "beside the panel a press did nothing")
+        }
         element(app, "deck-cell-plus-\(Self.dockside)-main").click()
         XCTAssertTrue(waitUntil { summary.label.hasPrefix("4 cards, ") }, summary.label)
+        XCTAssertEqual(app.windows.firstMatch.frame.size, CGSize(width: 900, height: 450))
+    }
+
+    /// Folding takes a heading's rows away and is not kept; Group and Sort are, for every deck, and write nothing to the user
+    /// folder.
+    func testFoldingGroupAndSort() throws {
+        let app = try launchDeck(Self.twoCards)
+        let file = try XCTUnwrap(root).appending(path: "user/riftbound.json"), before = try Data(contentsOf: file)
+        let gear = element(app, "deck-heading-main|Gear"), dockside = app.buttons["deck-cell-\(Self.dockside)-main"]
+        let kaisa = app.buttons["deck-cell-\(Self.kaisa)-main"]
+        XCTAssertTrue(gear.waitForExistence(timeout: 10))
+        XCTAssertEqual(gear.value as? String, "open")
+        gear.click()
+        XCTAssertTrue(waitUntil { gear.value as? String == "folded" && !dockside.exists }, "Gear did not fold")
+        XCTAssertTrue(kaisa.exists, "another heading folded too")
+        XCTAssertEqual(deckHeading(app, "main|Gear"), "Gear, 1 card")
+        shot("workspace-12-folded")
+        gear.click()
+        XCTAssertTrue(waitUntil { gear.value as? String == "open" && dockside.exists }, "Gear did not open again")
+
+        deckMenuItem(app, "None", in: "deck-tools-group").click()
+        XCTAssertTrue(waitUntil { self.deckHeading(app, "main") == "Main Deck, 3 cards" && !gear.exists }, "not one heading")
+        XCTAssertLessThan(dockside.frame.minY, kaisa.frame.minY, "not by name")
+        deckMenuItem(app, "Price", in: "deck-tools-sort").click()
+        shot("workspace-13-group-none-sort-price")
+        XCTAssertEqual(try Data(contentsOf: file), before, "Group or Sort wrote the user folder")
+
+        quit(app)
+        app.launch()
+        XCTAssertTrue(kaisa.waitForExistence(timeout: 20))
+        XCTAssertEqual(deckHeading(app, "main"), "Main Deck, 3 cards", "Group was not kept")
+        XCTAssertTrue(waitUntilSynced(app))
+        XCTAssertEqual(element(app, "deck-tools-sort").value as? String, "Price", "Sort was not kept")
     }
 
     /// Beside the card panel a 900 pt window has no room for both panes: the deck shows, and the search opens over it.
@@ -134,31 +212,35 @@ final class DeckWorkspaceFlowTests: UITestCase {
         let row = element(app, "deck-cell-\(Self.kaisa)-main"), pane = element(app, "deck-add-screen")
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         XCTAssertFalse(pane.exists, "the search hides the deck")
-        let toggle = element(app, "deck-search-toggle")
-        XCTAssertTrue(toggle.isHittable, "Card Search is not in the toolbar")
-        toggle.click()
-        XCTAssertTrue(pane.waitForExistence(timeout: 5))
-        XCTAssertFalse(row.isHittable, "the deck shows through")
-        app.typeText("calm\r")
+        // The narrow page: the menus stay, without their grey names.
+        shot("workspace-14-narrow-tools")
+        for menu in ["deck-tools-view", "deck-tools-group", "deck-tools-sort", "deck-more"] {
+            XCTAssertTrue(element(app, menu).isHittable, "\(menu) has no room")
+        }
+
+        searchInDeck(app, "calm")
+        XCTAssertFalse(row.exists && row.isHittable, "the deck shows through")
+        app.typeText("\r")
         XCTAssertTrue(waitUntil { self.stored().last == "\(Self.rune)|runes|1" }, "\(stored())")
         shot("workspace-04-search-over-the-deck")
         XCTAssertEqual(app.windows.firstMatch.frame.size, CGSize(width: 900, height: 450))
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(waitUntil { !pane.exists && row.isHittable }, "Escape did not bring the deck back")
+        XCTAssertTrue(element(app, "card-panel-empty").exists, "one Escape closed the panel too")
         // Another deck does not open behind the search of this one.
-        toggle.click()
+        app.typeKey("f", modifierFlags: .command)
         XCTAssertTrue(pane.waitForExistence(timeout: 5))
         element(app, "sidebar-deck-rb2").click()
         XCTAssertTrue(element(app, "deck-cell-\(Self.rune)-runes").waitForExistence(timeout: 10))
         XCTAssertFalse(pane.exists)
     }
 
-    /// The context menu's moves are in the Deck menu too, for the selected row; without one they are off.
+    /// The context menu's moves are in "…" too, for the selected row; without one they are off.
     func testTheDeckMenuMovesTheSelectedRow() throws {
         let app = try launchDeck(Self.twoCards)
         let row = app.buttons["deck-cell-\(Self.kaisa)-main"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
-        element(app, "deck-menu").click()
+        element(app, "deck-more").click()
         let moveTo = app.menuItems["Move to"].firstMatch
         XCTAssertTrue(moveTo.waitForExistence(timeout: 5))
         XCTAssertFalse(moveTo.isEnabled, "Move to is on without a card")
@@ -166,7 +248,10 @@ final class DeckWorkspaceFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { !moveTo.exists })
         row.click()
         XCTAssertTrue(waitUntil { row.isSelected })
-        element(app, "deck-menu").click()
+        // The press opened the panel, which moves the tools.
+        XCTAssertTrue(element(app, "card-panel").waitForExistence(timeout: 5))
+        sleep(1)
+        element(app, "deck-more").click()
         let moveOne = app.menuItems["Move one to"].firstMatch
         XCTAssertTrue(moveOne.waitForExistence(timeout: 5))
         moveOne.hover()
@@ -177,7 +262,7 @@ final class DeckWorkspaceFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { self.stored() == ["\(Self.kaisa)|main|1", "\(Self.dockside)|main|1", "\(Self.kaisa)|sideboard|1"] }, "\(stored())")
     }
 
-    /// The toolbar's actions are in the menu bar too: the Deck menu, on a deck's page only.
+    /// The page's actions are in the menu bar too: the Deck menu, on a deck's page only.
     func testTheMenuBarHasTheDecksActions() throws {
         let app = try launchDeck(Self.twoCards)
         let row = app.buttons["deck-cell-\(Self.kaisa)-main"]
@@ -185,7 +270,8 @@ final class DeckWorkspaceFlowTests: UITestCase {
         row.click()
         XCTAssertTrue(waitUntil { row.isSelected })
         app.menuBars.menuBarItems["Deck"].click()
-        for item in ["Paste into Deck…", "Rename Deck…", "Export Deck…", "Active Deck", "Move Card to", "Show Deck as Gallery"] {
+        for item in ["Paste into Deck…", "Rename Deck…", "Export Deck…", "Active Deck", "Move Card to", "Show Deck as Gallery", "Group Deck by",
+                     "Sort Deck by"] {
             XCTAssertTrue(app.menuItems[item].firstMatch.waitForExistence(timeout: 5) && app.menuItems[item].firstMatch.isEnabled, item)
         }
         shot("workspace-08-menu-bar")

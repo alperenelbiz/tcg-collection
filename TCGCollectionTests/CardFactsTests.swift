@@ -8,9 +8,9 @@ struct CardFactsTests {
     private let cyberpunk = Games.game("cyberpunk")!
 
     @Test func factLine() {
-        #expect(CardFacts.line(setName: "Radiance", product: product(number: "136/167", rarity: "Epic")) == "Radiance · Epic · 136/167")
+        #expect(CardFacts.line(setName: "Radiance", product: product(number: "136/167", rarity: "Epic")) == "Radiance · 136/167 · Epic")
         #expect(CardFacts.line(setName: "Radiance", product: product(number: "", rarity: "Epic")) == "Radiance · Epic")
-        #expect(CardFacts.line(setName: "", product: product(number: "136/167", rarity: "Epic")) == "Epic · 136/167")
+        #expect(CardFacts.line(setName: "", product: product(number: "136/167", rarity: "Epic")) == "136/167 · Epic")
     }
 
     @Test func statsPerGame() {
@@ -24,6 +24,12 @@ struct CardFactsTests {
                 == [CardStat(label: "Domain", value: "Fury"), CardStat(label: "Energy", value: "2"), CardStat(label: "Power", value: "1"),
                     CardStat(label: "Might", value: "3"), CardStat(label: "Tag", value: "Yordle")])
         #expect(CardFacts.stats(product(fields: [:]), game: riftbound).isEmpty)
+    }
+
+    @Test func statsLine() {
+        #expect(CardFacts.statsLine(cardType: "Unit", stats: [CardStat(label: "Energy", value: "2")]) == "Unit\u{A0}· Energy 2")
+        #expect(CardFacts.statsLine(cardType: "", stats: [CardStat(label: "P/T", value: "3/4")]) == "P/T 3/4")
+        #expect(CardFacts.statsLine(cardType: "", stats: []) == nil)
     }
 
     @Test func priceTextNeverShowsZero() {

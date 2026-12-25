@@ -1,6 +1,31 @@
 #if os(iOS)
 import SwiftUI
 
+extension CollectionView {
+    /// The iPhone's gallery or list of the shown printings; the Mac's is in `CollectionView`.
+    func rows(_ shown: [CollectionEntry], listed: CollectionContent, picked: [CollectionEntry]?) -> some View {
+        let isList = model.collectionViewMode == .rows, canChange = model.library.canChange(game: state.gameID)
+        return ScrollView {
+            if isList {
+                CollectionRows(entries: shown, listed: listed, state: state)
+            } else {
+                GalleryGrid(minimum: Theme.plainCellMinWidth) {
+                    ForEach(shown) { entry in
+                        PrintingCell(entry: entry, selection: listed.selection(of: entry, game: state.gameID), selected: $state.selected)
+                            .accessibilityIdentifier("collection-cell-\(entry.row.productID)-\(entry.row.finish)")
+                            .countSteps(canAdd: canChange, canTake: canChange && entry.row.count > 0) {
+                                model.library.addCopies($0, game: state.gameID, key: entry.id, name: entry.product?.name ?? entry.row.name)
+                            }
+                    }
+                }
+            }
+        }
+        .keepsPlace($state.scrolledTo)
+        .accessibilityIdentifier("collection-gallery")
+        .followsSelection(shown, columns: isList ? 1 : nil, selected: $state.selected) { listed.selection(of: $0, game: state.gameID) }
+    }
+}
+
 /// The Collection's list on the iPhone: a row per printing, with its count.
 struct CollectionRows: View {
     let entries: [CollectionEntry]
@@ -73,7 +98,7 @@ struct CollectionListRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.deckRowGap) {
                     Text(entry.name)
                         .font(Theme.panelFont)
-                        .foregroundStyle(Theme.text)
+                        .foregroundStyle(Theme.body)
                         .lineLimit(isLarge ? 2 : 1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if !isLarge { price }
@@ -95,7 +120,7 @@ struct CollectionListRow: View {
     private var price: some View {
         Text(CardFacts.priceText(entry.price))
             .font(Theme.panelFont)
-            .foregroundStyle(Theme.text)
+            .foregroundStyle(Theme.muted)
             .monospacedDigit()
             .lineLimit(1)
             .fixedSize()

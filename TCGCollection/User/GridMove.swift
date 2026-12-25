@@ -9,6 +9,12 @@ nonisolated enum GridMove {
         max(1, Int((width + gap) / (minimum + gap)))
     }
 
+    /// The least width of a column in `width`: `least`, or a little less where that brings a second column. A mouse's scroll
+    /// bar takes 17 pt from the list, and beside the panel of a small window one card would fill the page.
+    static func minimum(width: CGFloat, least: CGFloat, tight: CGFloat, gap: CGFloat) -> CGFloat {
+        columns(width: width, minimum: least, gap: gap) == 1 && columns(width: width, minimum: tight, gap: gap) == 2 ? tight : least
+    }
+
     /// The cell after the move: the first one when none is selected, the same one at an edge, and the last one below a
     /// shorter last row. Nil without cells.
     static func index(from: Int?, count: Int, columns: Int, _ direction: Direction) -> Int? {

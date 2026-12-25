@@ -95,9 +95,9 @@ nonisolated struct UnknownCard: Hashable, Sendable {
     let name: String
 }
 
-/// The cards the user wants in the selected game (C2, C5: added by hand only): the totals as the window's subtitle, one
-/// search field and the Sort menu, and a gallery of `CardCell`s, each with its wanted count under it (C6). A cell shows
-/// the card's cheapest printing and price, or the pinned printing with its set and price (C12). A press on a cell's
+/// The cards the user wants in the selected game and those the active decks miss, as `CardCell`s with their wanted count
+/// (C6): under the pointer on the Mac (`WantedListCell`). What stands around the gallery is `wantedChrome`'s. A cell shows the
+/// card's cheapest printing and price, or the pinned printing with its set and price (C12). A press on a cell's
 /// picture or name selects the card on that printing: the card panel shows its counts. The cells follow the catalog as the
 /// Collection's do: a card without a printing is pending while the game's catalog downloads (it cannot be selected; its
 /// control still works), and is a card that left the catalog once the catalog is settled.
@@ -119,54 +119,19 @@ struct WantedView: View {
         let pdfReady = phase == .list || phase == .empty
         let launchReady = PDFExport.launchReady(listRead: pdfReady, joined: state.join.joined, offline: model.options.offline)
         let join = WantedJoin.key(game: game, model: model)
-        let pending = phase == .list ? all.filter(\.pending).count : 0
         content(phase, shown: shown, listed: listed)
             .listScreen("wanted", note: phase == .list ? listed?.note : nil)
-            .navigationTitle("Wanted")
-            #if os(macOS)
-            .navigationSubtitle(phase != .list ? "" : state.searching ? WantedList.totals(shown, of: all) : WantedList.totals(all))
-            #else
-            // R3: no subtitle on the iPhone (the bar has no room for it); the totals are a line above the gallery.
-            .listTotals(phase != .list ? "" : state.searching ? WantedList.totals(shown, of: all) : WantedList.totals(all),
-                        identifier: "wanted-totals")
-            #endif
-            .searchable(text: $state.text)
-            #if os(iOS)
-            // A54: the toolbar's items in one "…" menu.
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    MoreMenu(identifier: "wanted-more") {
-                        // E7: only while a card is pending; the sheet's rows are the pending cards of this moment.
-                        if pending > 0 {
-                            Button("Decisions (\(pending))…") { openSharing(Set(all.filter(\.pending).map(\.id))) }
-                                .disabled(!library.canChange(game: game))
-                                .accessibilityIdentifier("wanted-decisions")
-                        }
-                        PDFButton(export: state.export, identifier: "wanted-pdf", enabled: pdfReady) { pdfJob(all) }
-                        SortMenu(sort: $state.sort, identifier: "wanted-sort")
-                    }
-                }
-            }
-            #else
-            .toolbar {
-                ToolbarItemGroup {
-                    // E7: only while a card is pending; the sheet's rows are the pending cards of this moment.
-                    if pending > 0 {
-                        Button("Decisions (\(pending))…") { openSharing(Set(all.filter(\.pending).map(\.id))) }
-                            .disabled(!library.canChange(game: game))
-                            .accessibilityIdentifier("wanted-decisions")
-                    }
-                    PDFButton(export: state.export, identifier: "wanted-pdf", enabled: pdfReady) { pdfJob(all) }
-                    SortMenu(sort: $state.sort, identifier: "wanted-sort")
-                    InspectorToggle()
-                }
-            }
-            #endif
+            .wantedChrome(state, phase: phase, all: all, shown: shown, pdfReady: pdfReady, pdf: { pdfJob(all) },
+                          decide: { openSharing(Set(all.filter(\.pending).map(\.id))) })
             .cardInspector($state.selected)
+            #if os(macOS)
+            .environment(\.reachesWindowTop, true)
+            #endif
             .launchPDF(state.export, screen: .wanted, ready: launchReady, model: model) { pdfJob(all) }
             .task(id: join) { await state.join.run(join, model: model) }
             .sheet(isPresented: Bindable(model).showsSharing, onDismiss: { state.endSharing(model: model) }) {
                 SharingSheet(gameID: game, needs: state.sharingNeeds)
+                    .launchPhoneWidth(model)
                     .environment(model)
                     .preferredColorScheme(.dark)
             }
@@ -207,7 +172,10 @@ struct WantedView: View {
                 ScrollView {
                     // Only a pending cell has the extra row: cells of one grid row align at the top.
                     GalleryGrid(alignment: .top) {
-                        ForEach(shown) { card in cell(card, listed: listed, canChange: canChange) }
+                        ForEach(shown) { card in
+                            WantedListCell(card: card, listed: listed, game: state.gameID, canChange: canChange,
+                                           selected: $state.selected)
+                        }
                     }
                 }
                 .keepsPlace($state.scrolledTo)
@@ -215,30 +183,6 @@ struct WantedView: View {
                 .followsSelection(shown, selected: $state.selected) { listed.selection(of: $0, game: state.gameID) }
             } else {
                 EmptyMessage(sentence: "No card matches \"\(state.text)\".")
-            }
-        }
-    }
-
-    /// C6, A24: the cell (its count line the total, `×3 · 2 for decks`), 8 pt, then one line with the hand-added count
-    /// (`−` at 1 takes the hand entry and its pin off the list; a card the decks miss stays with their part; `−` is off at
-    /// 0). A pending card (E3, E7) has one more row 8 pt under it: "Decision pending" (12 pt `muted`), "Share" and "Buy
-    /// more" (`PendingRow`). The controls are off while the game cannot change.
-    private func cell(_ card: WantedCard, listed: WantedContent, canChange: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            WantedCell(card: card, left: listed.countText(for: card), label: listed.accessibilityText(for: card),
-                       selection: listed.selection(of: card, game: state.gameID), selected: $state.selected)
-                .accessibilityIdentifier("wanted-cell-\(card.id)")
-            HStack(spacing: 8) {
-                CountControl(count: card.entry.count, label: "\(card.name), wanted", prefix: "wanted-cell", key: card.id,
-                             spoken: (remove: "Want one fewer \(card.name)", add: "Want one more \(card.name)")) {
-                    Self.step(by: $0 - card.entry.count, card: card, game: state.gameID, library: model.library)
-                }
-                Spacer(minLength: 0)
-            }
-            .disabled(!canChange)
-            if card.pending {
-                PendingRow(gameID: state.gameID, cardKey: card.id)
-                    .disabled(!canChange)
             }
         }
     }
@@ -257,7 +201,7 @@ struct WantedView: View {
 /// more" (false), each `FieldButtonStyle`; one row when the cell is wide enough, else the buttons under the text. A click
 /// writes the answer even when the card stopped being pending since the render: an answer on a card that is not in
 /// conflict changes no number (Review Focus 1).
-private struct PendingRow: View {
+struct PendingRow: View {
     @Environment(AppModel.self) private var model
     let gameID: String
     let cardKey: String
@@ -309,14 +253,14 @@ struct WantedCell: View {
 
     var body: some View {
         let isSelected = selection != nil && selection?.id == selected?.id
-        let cell = CardCell(content: CellContent(product: card.shown, name: card.name, left: left, price: card.price),
+        let cell = CardCell(content: CellContent(product: card.shown, name: card.name, left: left, price: card.price, isCount: true),
                             selected: isSelected)
         if let selection {
             SelectableCell(selection: selection, selected: $selected) { cell }
                 .accessibilityLabel(label)
         } else {
             cell
-                .allowsHitTesting(false)
+                .takesNoPress()
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(label)
         }
@@ -339,6 +283,13 @@ extension WantedContent {
     }
 }
 
+extension WantedScreenState {
+    /// The totals line; the shown part of the whole while the search text is on.
+    func totals(_ phase: ListPhase, all: [WantedCard], shown: [WantedCard]) -> String {
+        phase != .list ? "" : searching ? WantedList.totals(shown, of: all) : WantedList.totals(all)
+    }
+}
+
 /// The page of a wanted card that is not in the catalog any more (Review Focus 4): its saved name, one sentence, and its
 /// wanted count, so the entry can be changed or removed by hand. No pin: there is no printing to pin.
 struct UnknownCardPage: View {
@@ -346,29 +297,11 @@ struct UnknownCardPage: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let locked = model.library.countsLocked(game: card.gameID)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(card.name)
-                    .font(Theme.pageTitleFont)
-                    .foregroundStyle(Theme.text)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("card-title")
-                Text("This card is not in the catalog any more.")
-                    .font(Theme.bodyFont)
-                    .foregroundStyle(Theme.muted)
-                    .padding(.top, 4)
-                RuleLine()
-                VStack(alignment: .leading, spacing: 8) {
-                    WantedLine(gameID: card.gameID, cardKey: card.cardKey, name: card.name, pin: nil, hasPrinting: false)
-                    if let locked { CountsLockedLine(text: locked) }
-                }
+        GoneCardPage(name: card.name, sentence: "This card is not in the catalog any more.") {
+            VStack(alignment: .leading, spacing: Theme.pageHeadingGap) {
+                WantedLine(gameID: card.gameID, cardKey: card.cardKey, name: card.name, pin: nil, hasPrinting: false)
+                if let locked = model.library.countsLocked(game: card.gameID) { CountsLockedLine(text: locked) }
             }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background { Theme.ground.ignoresSafeArea() }
-        .navigationTitle(card.name)
     }
 }

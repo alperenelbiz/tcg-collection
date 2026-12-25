@@ -8,19 +8,21 @@ import SwiftUI
 struct PasteDeckSheet: View {
     @Environment(AppModel.self) private var model
     @Bindable var paste: PasteDeckModel
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header
-            switch paste.step {
-            case .text:
-                textStep
-            case .reading:
-                EmptyMessage(sentence: "Reading the cards…")
-            case .table:
-                table
-            case .failed(let sentence):
-                EmptyMessage(sentence: sentence, identifier: "paste-failed") { EmptyView() }
+            // Large text needs the room: the title scrolls with what is under it.
+            if typeSize.isAccessibilitySize {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        header
+                        if paste.step == .table { table } else { step }
+                    }
+                }
+            } else {
+                header
+                if paste.step == .table { ScrollView { table } } else { step }
             }
             buttons
         }
@@ -29,10 +31,10 @@ struct PasteDeckSheet: View {
                minHeight: Theme.importSheetMinHeight, idealHeight: Theme.importSheetIdealHeight)
         #else
         .presentationDetents([.large])
-        // The accent is the default button's only (it draws its own fill): the plain buttons in `text`.
+        // Not the accent: the plain buttons in `text`.
         .tint(Theme.text)
         #endif
-        .presentationBackground(Theme.ground)
+        .presentationBackground(Theme.surface)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("paste-sheet")
         // Whether the catalog has cards of the game: when the sheet opens, and again when the catalog changes.
@@ -43,21 +45,31 @@ struct PasteDeckSheet: View {
 
     private var deckName: String { paste.deck?.name ?? "this deck" }
 
+    /// Every step but the table.
+    @ViewBuilder private var step: some View {
+        switch paste.step {
+        case .text: textStep
+        case .reading: EmptyMessage(sentence: "Reading the cards…")
+        case .failed(let sentence): EmptyMessage(sentence: sentence, identifier: "paste-failed") { EmptyView() }
+        case .table: EmptyView()
+        }
+    }
+
     // MARK: Header
 
     private var header: some View {
         let formats = Games.game(paste.gameID)?.formats ?? []
         return VStack(alignment: .leading, spacing: Theme.lineGap) {
             Text(paste.deckID == nil ? "Paste a Deck" : "Paste into \(deckName)")
-                .font(Theme.sheetTitleFont)
+                .font(Theme.panelTitleFont)
                 .foregroundStyle(Theme.text)
-                .lineLimit(1)
+                .lineLimit(typeSize.stacksColumns ? 3 : 1)
                 .truncationMode(.middle)
                 .accessibilityIdentifier("paste-title")
             if paste.deckID == nil {
-                HStack(spacing: Theme.columnGap) {
+                columns(HStackLayout(spacing: Theme.columnGap)) {
                     TextField("Name", text: $paste.name)
-                        .textFieldStyle(.roundedBorder)
+                        .plainField()
                         .accessibilityIdentifier("paste-name")
                     if formats.count > 1 {
                         Picker("Format", selection: $paste.format) {
@@ -76,7 +88,7 @@ struct PasteDeckSheet: View {
             }
             if paste.step == .table {
                 Text(paste.summary)
-                    .font(Theme.lineFont)
+                    .font(Theme.panelLineFont)
                     .monospacedDigit()
                     .foregroundStyle(Theme.muted)
                     .padding(.top, Theme.lineGap)
@@ -93,7 +105,7 @@ struct PasteDeckSheet: View {
 
     private func line(_ text: String, color: Color, id: String) -> some View {
         Text(text)
-            .font(Theme.bodyFont)
+            .font(Theme.panelFont)
             .foregroundStyle(color)
             .padding(.top, Theme.lineGap)
             .accessibilityIdentifier(id)
@@ -104,16 +116,17 @@ struct PasteDeckSheet: View {
     private var textStep: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("One card per line: a count, then the name (3 Ash Blossom & Joyous Spring). A line ending with \":\" starts a section; a line starting with # is a note.")
-                .font(Theme.lineFont)
+                .font(Theme.panelLineFont)
                 .foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
             TextEditor(text: $paste.text)
-                .font(Theme.bodyFont)
+                .font(Theme.panelFont)
                 .foregroundStyle(Theme.text)
                 .autocorrectionDisabled()
                 .scrollContentBackground(.hidden)
                 .padding(8)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.pictureRadius))
+                .frame(minHeight: typeSize.isAccessibilitySize ? 260 : nil)
+                .editorBox()
                 .accessibilityIdentifier("paste-text")
         }
         .padding(.horizontal, Theme.sheetPadding)
@@ -125,22 +138,28 @@ struct PasteDeckSheet: View {
     private var table: some View {
         let lines = paste.lines
         let format = paste.currentFormat
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: Theme.tableRowSpacing) {
-                RuleLine()
-                HStack(alignment: .firstTextBaseline, spacing: Theme.columnGap) {
+        return LazyVStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.columnGap) {
+                if typeSize.stacksColumns {
+                    Text("Cards")
+                } else {
                     Text("Line").frame(width: Self.numberWidth, alignment: .trailing)
                     Text("Count").frame(width: Self.countWidth, alignment: .trailing)
                     Text("Name").frame(maxWidth: .infinity, alignment: .leading)
                     Text("Section").frame(width: Theme.tableFinishWidth, alignment: .leading)
                 }
-                .font(Theme.labelFont)
-                .foregroundStyle(Theme.muted)
-                ForEach(lines) { line in row(line, sectionName: format?.section(line.section)?.name ?? line.section) }
             }
-            .padding(.horizontal, Theme.sheetPadding)
-            .padding(.bottom, Theme.ruleSpacing)
+            .sheetHeading()
+            .padding(.top, Theme.sheetRowPadding)
+            ForEach(lines) { line in row(line, sectionName: format?.section(line.section)?.name ?? line.section) }
         }
+        .padding(.horizontal, Theme.sheetPadding)
+        .padding(.bottom, Theme.ruleSpacing)
+    }
+
+    /// Parts on a line, under each other where the text is too large for that.
+    private func columns(_ line: HStackLayout, @ViewBuilder _ parts: () -> some View) -> some View {
+        (typeSize.stacksColumns ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.lineGap)) : AnyLayout(line)) { parts() }
     }
 
     private static let numberWidth: CGFloat = 40
@@ -150,20 +169,21 @@ struct PasteDeckSheet: View {
     /// note under it, and the section. A dropped line is drawn in `faint`.
     private func row(_ line: PastedLine, sectionName: String) -> some View {
         let dropped = line.match == .dropped
+        let isStacked = typeSize.stacksColumns
         let notes = [line.note, paste.isDroppedByHand(line) ? "dropped" : nil].compactMap { $0 }
-        return HStack(alignment: .firstTextBaseline, spacing: Theme.columnGap) {
-            Text("\(line.number)")
+        return columns(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.columnGap)) {
+            Text(isStacked ? "Line \(line.number)" : "\(line.number)")
                 .foregroundStyle(Theme.muted)
-                .frame(width: Self.numberWidth, alignment: .trailing)
-            Text(line.section.isEmpty ? "—" : "\(line.count)")
+                .frame(width: isStacked ? nil : Self.numberWidth, alignment: .trailing)
+            Text(line.section.isEmpty ? "—" : isStacked ? "×\(line.count)" : "\(line.count)")
                 .foregroundStyle(dropped ? Theme.faint : Theme.text)
-                .frame(width: Self.countWidth, alignment: .trailing)
+                .frame(width: isStacked ? nil : Self.countWidth, alignment: .trailing)
                 .accessibilityIdentifier("paste-count-\(line.number)")
             VStack(alignment: .leading, spacing: 2) {
                 name(line)
                 if !notes.isEmpty {
                     Text(notes.joined(separator: " · "))
-                        .font(Theme.lineFont)
+                        .font(Theme.panelLineFont)
                         .foregroundStyle(Theme.muted)
                         .accessibilityIdentifier("paste-note-\(line.number)")
                 }
@@ -172,11 +192,12 @@ struct PasteDeckSheet: View {
             Text(line.section.isEmpty ? "—" : sectionName)
                 .foregroundStyle(dropped ? Theme.faint : Theme.muted)
                 .lineLimit(1)
-                .frame(width: Theme.tableFinishWidth, alignment: .leading)
+                .frame(width: isStacked ? nil : Theme.tableFinishWidth, alignment: .leading)
                 .accessibilityIdentifier("paste-section-\(line.number)")
         }
         .monospacedDigit()
-        .font(Theme.bodyFont)
+        .font(Theme.panelFont)
+        .sheetRow()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("paste-line-\(line.number)")
     }
@@ -202,7 +223,7 @@ struct PasteDeckSheet: View {
                 nameText(line)
             }
             .menuStyle(.borderlessButton)
-            .fixedSize()
+            .fixedSize(horizontal: !typeSize.stacksColumns, vertical: true)
             .accessibilityIdentifier("paste-unknown-\(line.number)")
         } else {
             nameText(line)
@@ -213,18 +234,18 @@ struct PasteDeckSheet: View {
     @ViewBuilder private func nameText(_ line: PastedLine) -> some View {
         switch line.match {
         case .card(_, let name):
-            Text(name).foregroundStyle(Theme.text).lineLimit(2)
+            Text(name).foregroundStyle(Theme.text).lineLimit(typeSize.stacksColumns ? nil : 2)
         case .unknown:
-            Text(line.text).foregroundStyle(Theme.muted).lineLimit(2)
+            Text(line.text).foregroundStyle(Theme.muted).lineLimit(typeSize.stacksColumns ? nil : 2)
         case .dropped:
-            Text(line.text).foregroundStyle(Theme.faint).lineLimit(2)
+            Text(line.text).foregroundStyle(Theme.faint).lineLimit(typeSize.stacksColumns ? nil : 2)
         }
     }
 
     // MARK: Buttons
 
     private var buttons: some View {
-        HStack {
+        SheetButtons {
             Button("Cancel") {
                 paste.cancelRead()
                 model.pasting = nil
@@ -239,7 +260,7 @@ struct PasteDeckSheet: View {
             case .text?, .reading?, nil:
                 EmptyView()
             }
-            Spacer()
+            SheetSpacer()
             switch paste.problem == nil ? paste.step : nil {
             case .text?, .reading?:
                 // Return is a new line in the text editor, not Read.
@@ -256,8 +277,7 @@ struct PasteDeckSheet: View {
                 EmptyView()
             }
         }
-        .padding(Theme.sheetPadding)
-        .background(alignment: .top) { Theme.rule.frame(height: 1) }
+        .sheetFooter()
     }
 
     /// The paste is written, the sheet closes, and a new deck's page opens.

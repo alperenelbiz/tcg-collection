@@ -4,8 +4,8 @@ import SwiftUI
 import Testing
 @testable import TCGCollection2
 
-/// Several selected cards and the table, in the real Collection in a window off the screen (`SelectionHostTests`).
-extension SelectionHostTests {
+/// Several selected cards and the table, in the real Collection in a window off the screen (`HostTesting`).
+@MainActor @Suite(.serialized, .oneWindow) struct CollectionTableHostTests: HostTesting {
     /// By name: Calm Rune ×3, Dockside Lock-Up Foil ×1 and Normal ×2, Kai'Sa ×1.
     private static let user = """
         {"version":1,"collection":[
@@ -32,7 +32,7 @@ extension SelectionHostTests {
 
     private func table(_ host: Host) -> NSTableView? {
         func find(in view: NSView) -> NSTableView? {
-            if let table = view as? NSTableView, table.numberOfColumns == 7 { return table }
+            if let table = view as? NSTableView, table.numberOfColumns > 1 { return table }
             return view.subviews.lazy.compactMap { find(in: $0) }.first
         }
         return host.window.contentView.flatMap { find(in: $0) }
@@ -56,16 +56,49 @@ extension SelectionHostTests {
         [Self.rune, Self.foil, Self.normal, Self.kaisa].map { model.library.count(game: "riftbound", key: $0) }
     }
 
+    /// Beside the sidebar, in the least window: every column while the card panel is closed.
+    @Test(arguments: [false, true]) func everyHeadingIsInSight(startsWithPanel: Bool) async throws {
+        let model = try await model("riftbound", category: 89, screen: "collection", user: Self.user)
+        model.collectionViewMode = .rows
+        model.inspectorOpen = startsWithPanel
+        let host = Host(RootView(), model: model, height: 450)
+        defer { host.window.close() }
+        func titles(_ step: String) async throws -> [String] {
+            try await Task.sleep(for: .milliseconds(1200))
+            look(host, "table-\(step)")
+            let table = try #require(table(host)), clip = try #require(table.enclosingScrollView?.contentView)
+            for (index, column) in table.tableColumns.enumerated() {
+                let frame = table.rect(ofColumn: index)
+                #expect(frame.minX >= 0 && frame.maxX <= clip.bounds.width, "\(step): \(column.title) \(frame) in \(clip.bounds.width)")
+                let title = NSAttributedString(string: column.title, attributes: [.font: Theme.tableHeadingFont]).size().width
+                #expect(title + 13 <= frame.width - 16, "\(step): \(column.title) has no room for its arrow")
+            }
+            let own = Set(table.tableColumns.map { String(describing: type(of: $0.headerCell)) })
+            #expect(own.count == 1, "\(step): headings of two looks: \(own)")
+            return table.tableColumns.map(\.title)
+        }
+        let all = ["Card", "Set", "Number", "Type", "Finish", "Owned", "Price"], few = ["Card", "Finish", "Owned", "Price"]
+        if !startsWithPanel { #expect(try await titles("900") == all) }
+        model.inspectorOpen = true
+        #expect(try await titles("900-panel") == few)
+        host.window.setFrame(CGRect(x: -3000, y: -3000, width: 1440, height: 450), display: true)
+        #expect(try await titles("1440-panel") == all)
+        host.window.setFrame(CGRect(x: -3000, y: -3000, width: 900, height: 450), display: true)
+        #expect(try await titles("900-panel-again") == few)
+        model.inspectorOpen = false
+        #expect(try await titles("900-again") == all)
+        #expect(host.window.frame.width == 900)
+    }
+
     // MARK: The gallery
 
     @Test func galleryCmdAndShiftClicks() async throws {
         let (model, state, host) = try await collection(.gallery, inspector: true)
         defer { host.window.close() }
-        // The very first click of a process without its app is lost.
-        await host.click(5, 590)
-        await host.click(100, 160)
+        await host.wake()
+        await host.click(100, 240)
         #expect(await soon { state.selectedKey == Self.rune } && state.picks.isEmpty)
-        await host.click(280, 160, modifiers: .command)
+        await host.click(280, 240, modifiers: .command)
         #expect(state.picks.ids == [Self.rune, Self.foil])
         look(host, "gallery-several")
         await host.plus()
@@ -74,9 +107,9 @@ extension SelectionHostTests {
         // The last copy of the foil goes, and the picked cards in sight are one.
         await host.minus(); await host.minus()
         #expect(counts(model) == [2, 0, 2, 1])
-        await host.click(100, 160)
+        await host.click(100, 240)
         #expect(state.picks.isEmpty && state.selectedKey == Self.rune, "a click selects one")
-        await host.click(280, 160, modifiers: .shift)
+        await host.click(280, 240, modifiers: .shift)
         #expect(state.picks.ids == [Self.rune, Self.normal])
         await host.press(String(UnicodeScalar(NSRightArrowFunctionKey)!), code: 124, modifiers: .shift)
         #expect(state.picks.ids == [Self.rune, Self.normal, Self.kaisa])
@@ -105,6 +138,8 @@ extension SelectionHostTests {
         #expect(model.library.undoName(game: "riftbound")?.menu == "Remove One Each of 3 Cards")
         try await click(row: 0, host, modifiers: .command)
         #expect(state.picks.ids == [Self.rune, Self.foil, Self.normal, Self.kaisa] || state.picks.ids == [Self.rune, Self.foil, Self.normal])
+        // Seen: a double-click about half a second after the Command-click on the same row can open nothing.
+        try await Task.sleep(for: .seconds(1))
         try await click(row: 0, host, times: 2)
         #expect(await soon { state.path.count == 1 }, "a double-click opened nothing")
     }
@@ -122,6 +157,20 @@ extension SelectionHostTests {
         #expect(state.selectedKey == Self.kaisa, "\(keys)")
         await host.press("\r", code: 36)
         #expect(await soon { state.path.count == 1 }, "Return opened nothing")
+    }
+
+    /// Return with Shift or Command does nothing.
+    @Test(arguments: [NSEvent.ModifierFlags.shift, .command]) func returnWithAModifier(_ modifiers: NSEvent.ModifierFlags) async throws {
+        let (model, state, host) = try await collection(.rows, inspector: true)
+        defer { host.window.close() }
+        try await click(row: 1, host)
+        await host.press("\r", code: 36, modifiers: modifiers)
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(state.path.isEmpty)
+        #expect(state.selectedKey == Self.foil && state.picks.isEmpty)
+        #expect(counts(model) == [3, 1, 2, 1])
+        await host.down()
+        #expect(state.selectedKey == Self.normal, "the table lost the keys")
     }
 
     /// `-` to 0 takes the row away; the card stays selected, `+` brings it back, and the arrows go on from its place.
@@ -174,7 +223,7 @@ extension SelectionHostTests {
         if mode == .rows {
             try await click(row: 0, host); try await click(row: 1, host, modifiers: .command)
         } else {
-            await host.click(5, 590); await host.click(100, 160); await host.click(280, 160, modifiers: .command)
+            await host.wake(); await host.click(100, 240); await host.click(280, 240, modifiers: .command)
         }
         try #require(state.picks.ids == [Self.rune, Self.foil])
         state.text = "calm"
@@ -245,7 +294,7 @@ extension SelectionHostTests {
     @Test(arguments: CollectionViewMode.allCases) func anArrowShowsTheCard(_ mode: CollectionViewMode) async throws {
         let (model, state, host) = try await collection(mode, inspector: true)
         defer { host.window.close() }
-        if mode == .rows { try await click(row: 0, host) } else { await host.click(100, 160) }
+        if mode == .rows { try await click(row: 0, host) } else { await host.click(100, 240) }
         let first = try #require(state.selectedKey)
         model.inspectorTab = .quickAdd
         try await Task.sleep(for: .milliseconds(300))

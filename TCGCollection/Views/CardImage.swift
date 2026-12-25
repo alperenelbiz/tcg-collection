@@ -7,6 +7,8 @@ nonisolated enum PictureSize: Sendable {
     case cell, page
     /// A list row's small picture (the iPhone's deck list, A57): 40 pt tall.
     case row
+    /// The deck gallery: a card of a pile, up to 201 pt wide, and one of the grid, up to 118 pt.
+    case pile, tile
 
     /// The long side of the decoded picture. A cell: 960 px, enough for the widest gallery cell (316 pt, a picture 461 pt
     /// tall, 922 px at 2×; `CardImageTests`). A page: 1200 px (280 pt wide, 817 px at 2×).
@@ -16,6 +18,14 @@ nonisolated enum PictureSize: Sendable {
         case .page: 1200
         // 40 pt at 3×.
         case .row: 128
+        #if os(iOS)
+        // 250 and 165 pt tall at 3×.
+        case .pile: 750
+        case .tile: 495
+        #else
+        case .pile: 576
+        case .tile: 344
+        #endif
         }
     }
 
@@ -26,7 +36,7 @@ nonisolated enum PictureSize: Sendable {
 
     var cornerRadius: CGFloat {
         switch self {
-        case .cell: Theme.pictureRadius
+        case .cell, .pile, .tile: Theme.pictureRadius
         case .page: Theme.largePictureRadius
         case .row: Theme.deckRowPictureRadius
         }
@@ -34,7 +44,8 @@ nonisolated enum PictureSize: Sendable {
 }
 
 /// The picture of one printing. Downloaded once by `PictureStore`, decoded off the main actor, kept in memory.
-/// While it loads: a flat `surface` block of the final size, no shimmer. With no picture: that block with the card name.
+/// While it loads: a flat `raised` block of the final size with a thin edge, no shimmer. With no picture: that block with
+/// the card name.
 struct CardImage: View {
     let product: ProductRecord?
     let size: PictureSize
@@ -59,25 +70,30 @@ struct CardImage: View {
     }()
 
     var body: some View {
-        Theme.surface
+        Theme.raised
             .aspectRatio(size.aspectRatio, contentMode: .fit)
             .overlay {
                 if let picture {
                     Image(decorative: picture, scale: 1).resizable().scaledToFill()
                 } else if missing, size != .row, let product {
                     Text(product.cardName)
-                        .font(size == .cell ? Theme.lineFont : .system(size: 15))
-                        .foregroundStyle(Theme.faint)
+                        .font(size == .cell ? Theme.lineFont : Theme.bodyFont)
+                        .foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.center)
                         .padding(8)
                 }
+            }
+            .overlay {
+                if picture == nil { RoundedRectangle(cornerRadius: size.cornerRadius).strokeBorder(Theme.pictureEdge) }
             }
             .clipShape(RoundedRectangle(cornerRadius: size.cornerRadius))
             .task(id: url) { await load() }
     }
 
-    private var url: URL? {
-        guard let product, let game = Games.game(product.gameID) else { return nil }
+    private var url: URL? { product.flatMap { Self.url(for: $0, model: model) } }
+
+    static func url(for product: ProductRecord, model: AppModel) -> URL? {
+        guard let game = Games.game(product.gameID) else { return nil }
         return PictureSource.url(for: product, game: game, ygo: model.ygoIndex)
     }
 
@@ -88,20 +104,28 @@ struct CardImage: View {
             missing = true
             return
         }
-        let pixels = size.maxPixels
-        let key = "\(url.absoluteString)@\(pixels)" as NSString
-        if let hit = Self.cache.object(forKey: key) {
-            picture = hit.image
-            return
-        }
-        guard let data = await model.pictures.data(for: url),
-              let decoded = await Self.decode(data, maxPixels: pixels) else {
-            if !Task.isCancelled { missing = true }
-            return
-        }
-        Self.cache.setObject(Entry(decoded.image), forKey: key, cost: Self.cost(of: decoded.image))
-        if !Task.isCancelled { picture = decoded.image }
+        let loaded = await Self.picture(at: url, size: size, model: model)
+        guard !Task.isCancelled else { return }
+        picture = loaded
+        missing = loaded == nil
     }
+
+    /// From memory, else from `PictureStore`, decoded; nil when there is none.
+    static func picture(at url: URL, size: PictureSize, model: AppModel) async -> CGImage? {
+        if let hit = cached(at: url, size: size) { return hit }
+        guard let data = await model.pictures.data(for: url), let decoded = await decode(data, maxPixels: size.maxPixels) else { return nil }
+        cache.setObject(Entry(decoded.image), forKey: key(url, size), cost: cost(of: decoded.image))
+        return decoded.image
+    }
+
+    /// Only from memory: for a view's first frame.
+    static func cached(at url: URL, size: PictureSize) -> CGImage? { cache.object(forKey: key(url, size))?.image }
+
+    #if DEBUG
+    static func forgetPictures() { cache.removeAllObjects() }
+    #endif
+
+    private static func key(_ url: URL, _ size: PictureSize) -> NSString { "\(url.absoluteString)@\(size.maxPixels)" as NSString }
 
     /// Off the main actor and off the `PictureStore` actor.
     @concurrent private nonisolated static func decode(_ data: Data, maxPixels: Int) async -> DecodedPicture? {

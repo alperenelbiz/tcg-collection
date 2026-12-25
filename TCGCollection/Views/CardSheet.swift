@@ -2,14 +2,15 @@
 import SwiftUI
 
 extension View {
-    /// The iPhone's card sheet, on the root: one for every list, so another card changes the open sheet. `openPage` puts a
-    /// page on the stack of the screen shown.
-    func cardSheet(openPage: @escaping (CardPage) -> Void) -> some View {
-        modifier(CardSheetPresenter(openPage: openPage))
+    /// The iPhone's card sheet, on the root: one for every list, so another card changes the open sheet. `deck`: the deck
+    /// of the screen shown, on its page and in its Add cards. `openPage` puts a page on the stack of the screen shown.
+    func cardSheet(deck: DeckScreenState?, openPage: @escaping (CardPage) -> Void) -> some View {
+        modifier(CardSheetPresenter(deck: deck, openPage: openPage))
     }
 }
 
 private struct CardSheetPresenter: ViewModifier {
+    let deck: DeckScreenState?
     let openPage: (CardPage) -> Void
     @Environment(AppModel.self) private var model
 
@@ -17,7 +18,8 @@ private struct CardSheetPresenter: ViewModifier {
         // Not `sheet(item:)`: a new item closes the sheet and opens another.
         content.sheet(isPresented: Binding(get: { model.cardSheet != nil }, set: { if !$0 { model.cardSheet = nil } }),
                       onDismiss: { model.cardSheetClosed() }) {
-            CardSheet()
+            CardSheet(deck: deck)
+                .launchPhoneWidth(model)
                 // The sheet goes first: it would lie over the page.
                 .environment(\.openCardPage) { page in model.afterCardSheet(.page) { openPage(page) } }
                 .environment(\.touchTarget, Theme.sheetTouchTarget)
@@ -32,20 +34,33 @@ private struct CardSheetPresenter: ViewModifier {
 
 /// The card panel over the lower half of the screen. The list above stays usable, until the sheet is dragged up.
 private struct CardSheet: View {
+    let deck: DeckScreenState?
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var detent = PresentationDetent.medium
     /// Shown while the sheet moves away: its card is nil by then.
     @State private var last: CardSelection?
+    @State private var lastDeck: DeckScreenState?
+    /// The detent's look. It follows once the finger has let go: nothing moves inside the sheet under it.
+    @State private var isTall = false
 
     var body: some View {
         Group {
             if let selection = model.cardSheet ?? last {
-                CardPanel(selection: selection) { model.cardSheet = $0 }
+                CardPanel(selection: selection, isTall: isTall) { model.cardSheet = $0 }
+                    .environment(\.deckOnShow, model.cardSheet == nil ? lastDeck : deck)
                     // Another card starts at the panel's top.
                     .id("\(selection.gameID)|\(selection.id)")
             }
         }
-        .onChange(of: model.cardSheet, initial: true) { _, now in if let now { last = now } }
+        .onChange(of: model.cardSheet, initial: true) { _, now in
+            guard let now else { return }
+            last = now
+            lastDeck = deck
+        }
+        .onChange(of: detent) { _, detent in
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { isTall = detent == .large }
+        }
         .onGeometryChange(for: CGFloat.self) { $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom } action: {
             if detent == .medium { model.cardSheetHeight = $0 }
         }

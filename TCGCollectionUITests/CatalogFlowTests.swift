@@ -12,7 +12,7 @@ final class CatalogFlowTests: UITestCase {
         shot("01-gallery-hover")
         openPage(cell)
         XCTAssertTrue(app.descendants(matching: .any)["card-page"].waitForExistence(timeout: 10))
-        XCTAssertEqual(text(app.staticTexts["card-title"]), "Kerry Eurodyne - The Last Rockerboy"); shot("02-card-page")
+        XCTAssertEqual(text(element(app, "card-title")), "Kerry Eurodyne - The Last Rockerboy"); shot("02-card-page")
     }
 
     func testSearchTyping() {
@@ -47,8 +47,8 @@ final class CatalogFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { identifiers(cells) == ["card-cell-dockside lock up"] }, "\(identifiers(cells))")
         shot("06-type-gear")
         typeMenu.click()
-        XCTAssertTrue(app.menuItems["All"].firstMatch.waitForExistence(timeout: 5))
-        app.menuItems["All"].firstMatch.click()
+        XCTAssertTrue(app.menuItems["Any"].firstMatch.waitForExistence(timeout: 5))
+        app.menuItems["Any"].firstMatch.click()
         XCTAssertTrue(waitUntil { cells.count == all })
     }
 
@@ -71,9 +71,7 @@ final class CatalogFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { cells.count == all }, "\(cells.count) of \(all)")
         XCTAssertTrue(waitUntil { !clear.exists }, "Clear stays with no filter on")
 
-        // With a filter on and the search field active: Set and Rarity stay in the toolbar; Type was in the overflow (>>)
-        // while searching before Clear came, and Clear joins it there. Clear leaves the text,
-        // and the search text alone is no filter: no button.
+        // Clear leaves the search text, and the text alone is no filter: no button.
         chooseType(app, "Gear")
         XCTAssertTrue(clear.waitForExistence(timeout: 5))
         let search = searchField(app)
@@ -81,17 +79,10 @@ final class CatalogFlowTests: UITestCase {
         search.typeText("dock")
         XCTAssertTrue(waitUntil { self.identifiers(cells) == ["card-cell-dockside lock up"] }, "\(identifiers(cells))")
         shot("catalog-clear-02-searching-with-a-filter")
-        for item in ["filter-set", "filter-rarity"] {
-            XCTAssertTrue(element(app, item).isHittable, "\(item) is not in the toolbar while searching")
+        for item in ["filter-set", "filter-rarity", "filter-type", "catalog-clear-filters"] {
+            XCTAssertTrue(element(app, item).isHittable, "\(item) is not in the tools while searching")
         }
-        // At 900 pt with the search field active, Clear goes into the overflow with Type: reach it there.
-        let more = app.toolbars.popUpButtons["more toolbar items"].firstMatch
-        XCTAssertTrue(more.isHittable, "no overflow while searching: \(app.toolbars.firstMatch.debugDescription)")
-        more.click()
-        let overflowClear = app.menuItems["Clear"].firstMatch
-        XCTAssertTrue(overflowClear.waitForExistence(timeout: 5), "no Clear in the overflow")
-        shot("catalog-clear-03-overflow-open")
-        overflowClear.click()
+        clear.click()
         XCTAssertTrue(waitUntil { !clear.exists }, "Clear stays with no filter on")
         XCTAssertEqual(text(searchField(app)), "dock")
         XCTAssertTrue(waitUntil { self.identifiers(cells) == ["card-cell-dockside lock up"] }, "\(identifiers(cells))")
@@ -161,7 +152,7 @@ final class CatalogFlowTests: UITestCase {
         gallery.scroll(byDeltaX: 0, deltaY: -120)
         openPage(last)                                            // at once, no wait after the scroll
         XCTAssertTrue(element(app, "card-page").waitForExistence(timeout: 10))
-        XCTAssertTrue(name.hasPrefix(text(app.staticTexts["card-title"])), "opened \(text(app.staticTexts["card-title"])), clicked \(name)")
+        XCTAssertTrue(name.hasPrefix(text(element(app, "card-title"))), "opened \(text(element(app, "card-title"))), clicked \(name)")
         shot("12-card-after-scroll")
     }
 
@@ -250,15 +241,15 @@ final class CatalogFlowTests: UITestCase {
         shot("18-after-reset")
     }
 
-    /// Task 4 fix 1: the selected sidebar row is on the accent fill with and without focus in the sidebar (the system's
+    /// Task 4 fix 1: the selected sidebar row is on its own fill with and without focus in the sidebar (the system's
     /// own selection is a grey pill while another control has focus).
-    func testTheSelectedSidebarRowIsAmberWithAndWithoutFocus() {
+    func testTheSelectedSidebarRowIsFilledWithAndWithoutFocus() {
         let app = launch(game: "riftbound")
         XCTAssertTrue(element(app, "card-cell-dockside lock up").waitForExistence(timeout: 20))
         element(app, "sidebar-all-cards").click()                // the sidebar has focus
-        assertAccentFill(app, row: "sidebar-all-cards")
+        assertSelectedFill(app, row: "sidebar-all-cards")
         searchField(app).click()                                 // focus moves to the search field
-        assertAccentFill(app, row: "sidebar-all-cards")
+        assertSelectedFill(app, row: "sidebar-all-cards")
         shot("19-sidebar-selection-search-focused")
     }
 

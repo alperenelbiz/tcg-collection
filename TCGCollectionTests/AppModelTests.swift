@@ -1663,6 +1663,24 @@ struct AppModelTests {
         #expect(!model(arguments).inspectorOpen, "the flag was stored")
     }
 
+    @MainActor @Test func aClosedPanelStaysClosedUntilAPress() {
+        let arguments = ["app", "-store", tempRoot().path, "-offline", "YES"]
+        let first = model(arguments)
+        first.inspectorTab = .quickAdd
+        first.closePanel()
+        #expect(first.inspectorTab == .card)
+        let second = model(arguments)
+        #expect(!second.inspectorOpen, "open after a relaunch")
+        second.openCard(nil) { _ in }
+        #expect(second.inspectorOpen && second.secondClick != nil)
+        #expect(model(arguments).inspectorOpen)
+        // Beside an open panel nothing moves: a double-click is the cell's own.
+        second.secondClick = nil
+        second.inspectorTab = .quickAdd
+        second.openCard(nil) { _ in }
+        #expect(second.inspectorTab == .card && second.secondClick == nil)
+    }
+
     /// A58: the deck page's view is a device preference (`deckViewMode`), kept across launches on one root, and never
     /// written to the user folder.
     @MainActor @Test func theDeckViewModeIsKeptInThePreferences() async throws {
@@ -1688,54 +1706,74 @@ struct AppModelTests {
         #expect(try userFiles(user) == before)
     }
 
-    /// The card search beside a deck: open the first time, its state and width kept on the device; opened over the deck it is
-    /// neither kept nor a change of what is kept.
-    @MainActor @Test func theDeckSearchIsKeptInThePreferences() {
+    @MainActor @Test func theDecksGroupsAndOrderAreKeptInThePreferences() {
+        let root = tempRoot(), arguments = ["app", "-store", root.path, "-offline", "YES"]
+        let first = model(arguments)
+        #expect(first.deckGrouping == .type && first.deckSort == .name)
+        #expect(first.defaults.string(forKey: "deckGrouping") == nil && first.defaults.string(forKey: "deckSort") == nil)
+        first.deckGrouping = DeckGrouping.none
+        first.deckSort = .cost
+        let second = model(arguments)
+        #expect(second.deckGrouping == DeckGrouping.none && second.deckSort == .cost)
+        second.defaults.set("color", forKey: "deckGrouping")
+        second.defaults.set("rarity", forKey: "deckSort")
+        let third = model(arguments)
+        #expect(third.deckGrouping == .type && third.deckSort == .name)
+    }
+
+    /// The card search beside a deck: closed at every launch and for every deck, whatever an older build stored; only its
+    /// width is kept.
+    @MainActor @Test func theDeckSearchIsClosedWhenADeckOpens() {
         let root = tempRoot()
-        func search() -> DeckSearchSetting { model(["app", "-store", root.path, "-offline", "YES"]).deckSearch }
-        let first = search()
-        #expect(first.isShown && first.width == nil)
-        first.toggle()
-        first.setWidth(412)
-        #expect(!first.isShown)
+        func launch() -> AppModel { model(["app", "-store", root.path, "-offline", "YES", "-screen", "deck:a"]) }
+        let first = launch()
+        #expect(!first.deckSearch.isShown && first.deckSearch.width == nil)
+        first.defaults.set(true, forKey: "deckSearchOpen")
+        first.deckSearch.show()
+        first.deckSearch.setWidth(412)
+        #expect(first.deckSearch.isShown && first.deckSearch.wantsFocus)
 
-        let second = search()
-        #expect(!second.isShown && second.width == 412)
-        second.measured(hasRoom: false)
-        second.toggle()
-        #expect(second.isShown && second.isOver && second.wantsFocus)
-        #expect(!search().isShown, "over the deck is not kept")
-        second.toggle()
-        #expect(!second.isShown)
-        second.measured(hasRoom: true)
-        second.show()
-        #expect(second.isShown && !second.isOver)
+        let second = launch(), search = second.deckSearch
+        #expect(!search.isShown && search.width == 412)
+        // Another deck, another screen, the same deck again; not the deck on show.
+        for screen in [Screen.deck("b"), .collection, .deck("a")] {
+            search.show()
+            second.screen = second.screen
+            #expect(search.isShown)
+            second.screen = screen
+            #expect(!search.isShown && !search.wantsFocus)
+        }
+        search.measured(hasRoom: false)
+        search.show()
+        #expect(search.isOver)
+        second.screen = .deck("b")
+        #expect(!search.isShown)
+    }
 
-        // Over the deck when the room comes back: beside it from now on, also without room and back again.
-        second.toggle()
-        #expect(!second.isShown)
-        second.measured(hasRoom: false)
-        second.toggle()
-        second.measured(hasRoom: true)
-        #expect(second.isShown && !second.isOver && search().isShown)
-        // Another deck ends what was asked for on this one.
-        second.shows(deck: "a")
-        second.measured(hasRoom: false)
-        second.show()
-        second.shows(deck: "a")
-        #expect(second.isOver && second.wantsFocus)
-        second.shows(deck: "b")
-        #expect(!second.isOver && !second.wantsFocus)
-
-        // Closed over the deck: still wanted beside it.
-        let third = search()
-        third.measured(hasRoom: false)
-        #expect(!third.isShown)
-        third.show()
-        third.hide()
-        #expect(!third.isShown)
-        third.measured(hasRoom: true)
-        #expect(third.isShown && search().isShown)
+    /// Where it stands as the room changes: beside the deck with room, over it without.
+    @MainActor @Test func theDeckSearchAndItsRoom() {
+        let search = DeckSearchSetting(UserDefaults(suiteName: UUID().uuidString)!)
+        search.toggle()
+        #expect(search.isShown && !search.isOver)
+        // The room goes and comes back.
+        search.measured(hasRoom: false)
+        #expect(!search.isShown)
+        search.measured(hasRoom: true)
+        #expect(search.isShown)
+        // Opened over the deck, then there is room.
+        search.toggle()
+        #expect(!search.isShown)
+        search.measured(hasRoom: false)
+        search.toggle()
+        #expect(search.isShown && search.isOver)
+        search.measured(hasRoom: true)
+        #expect(search.isShown && !search.isOver)
+        // Closed over the deck: it does not come back beside it.
+        search.measured(hasRoom: false)
+        search.show()
+        search.hide()
+        search.measured(hasRoom: true)
+        #expect(!search.isShown)
     }
 
     /// Every file of the user folder with its bytes.

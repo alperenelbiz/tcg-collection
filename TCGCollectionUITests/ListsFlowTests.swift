@@ -20,7 +20,7 @@ final class ListsFlowTests: UITestCase {
         openPage(cell)
         let plus = element(app, "sale-plus-Normal")
         XCTAssertTrue(plus.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Owned"].exists && app.staticTexts["For sale"].exists, "no column titles")
+        XCTAssertTrue(app.staticTexts["Own"].firstMatch.exists && app.staticTexts["For sale"].firstMatch.exists, "the controls have no titles")
         XCTAssertEqual(text(element(app, "sale-value-Normal")), "0")
         XCTAssertEqual(text(element(app, "sale-value-Foil")), "0")
         XCTAssertFalse(element(app, "sale-minus-Normal").isEnabled, "− is on at 0")
@@ -45,7 +45,7 @@ final class ListsFlowTests: UITestCase {
         XCTAssertTrue(element(app, "for-sale-minus-721334-Normal").isEnabled)
         XCTAssertTrue(element(app, "for-sale-sold-721334-Normal").isEnabled)
         XCTAssertTrue(element(app, "for-sale-sort").exists)
-        assertAccentFill(app, row: "sidebar-for-sale")
+        assertSelectedFill(app, row: "sidebar-for-sale")
         shot("lists-03-for-sale-one-cell")
         XCTAssertTrue(waitUntil { (try? self.storedForSale(game: "riftbound"))
                 == [StoredSale(productID: 721334, finish: "Normal", count: 2, name: "Dockside Lock-Up")] },
@@ -69,7 +69,7 @@ final class ListsFlowTests: UITestCase {
         shot("lists-04-for-sale-before-sold")
         let file = try XCTUnwrap(root).appending(path: "user/riftbound.json")
         let before = try Data(contentsOf: file)
-        sold.click()
+        pressInCell(sold)
         let cancel = app.sheets.buttons["Cancel"].firstMatch
         XCTAssertTrue(cancel.waitForExistence(timeout: 5), app.sheets.firstMatch.debugDescription)
         cancel.click()
@@ -77,7 +77,7 @@ final class ListsFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { sold.isEnabled }, "Sold stayed off after Cancel")
         XCTAssertEqual(text(element(app, "for-sale-value-721334-Normal")), "2")
         XCTAssertEqual(try Data(contentsOf: file), before, "Cancel changed the file")
-        sold.click()
+        pressInCell(sold)
         let all = app.sheets.buttons["Sold all 2"].firstMatch
         XCTAssertTrue(all.waitForExistence(timeout: 5), app.sheets.firstMatch.debugDescription)
         XCTAssertTrue(app.sheets.buttons["Sold 1"].firstMatch.exists)
@@ -107,7 +107,7 @@ final class ListsFlowTests: UITestCase {
         let owned = element(app, "collection-cell-721334-Normal")
         XCTAssertTrue(owned.waitForExistence(timeout: 10))
         XCTAssertTrue(owned.label.hasPrefix("Dockside Lock-Up, ×1, Normal"), owned.label)
-        assertAccentFill(app, row: "sidebar-collection")
+        assertSelectedFill(app, row: "sidebar-collection")
         shot("lists-07-collection-after-sold")
     }
 
@@ -119,7 +119,7 @@ final class ListsFlowTests: UITestCase {
         let sold = element(app, "for-sale-sold-721334-Normal")
         XCTAssertTrue(sold.waitForExistence(timeout: 20))
         XCTAssertTrue(waitUntilSynced(app))
-        sold.click()
+        pressInCell(sold)
         let one = app.sheets.buttons["Sold 1"].firstMatch
         XCTAssertTrue(one.waitForExistence(timeout: 5), app.sheets.firstMatch.debugDescription)
         let soldAll = NSPredicate(format: "label BEGINSWITH %@", "Sold all")
@@ -158,7 +158,7 @@ final class ListsFlowTests: UITestCase {
         // The join has read the printing (its set and price are in the label): the card key and owned copies are known.
         XCTAssertTrue(waitUntil { self.element(app, "for-sale-cell-721334-Normal").label == "Dockside Lock-Up, ×1, Normal, Radiance, $5.12" },
                       element(app, "for-sale-cell-721334-Normal").label)
-        sold.click()
+        pressInCell(sold)
         let one = app.sheets.buttons["Sold 1"].firstMatch
         XCTAssertTrue(one.waitForExistence(timeout: 5), app.sheets.firstMatch.debugDescription)
         let message = "You use this card in Wind. If you sell it the deck will miss a copy."
@@ -189,7 +189,7 @@ final class ListsFlowTests: UITestCase {
         let sold = element(app, "for-sale-sold-721334-Normal")
         XCTAssertTrue(sold.waitForExistence(timeout: 20))
         XCTAssertTrue(waitUntilSynced(app))
-        sold.click()
+        pressInCell(sold)
         let one = app.sheets.buttons["Sold 1"].firstMatch
         XCTAssertTrue(one.waitForExistence(timeout: 5), app.sheets.firstMatch.debugDescription)
         one.doubleClick()
@@ -203,7 +203,7 @@ final class ListsFlowTests: UITestCase {
 
         // Return: the dialog offers "Sold 1" and "Sold all 2"; the default button sells one copy.
         XCTAssertTrue(waitUntil { sold.isEnabled }, "Sold stayed off after the double click")
-        sold.click()
+        pressInCell(sold)
         XCTAssertTrue(app.sheets.buttons["Sold all 2"].firstMatch.waitForExistence(timeout: 5), app.sheets.firstMatch.debugDescription)
         XCTAssertTrue(app.sheets.buttons["Sold 1"].firstMatch.exists)
         shot("lists-05b-sold-dialog-before-return")
@@ -226,7 +226,7 @@ final class ListsFlowTests: UITestCase {
         let sold = element(app, "for-sale-sold-721334-Normal")
         XCTAssertTrue(sold.waitForExistence(timeout: 20))
         XCTAssertTrue(waitUntilSynced(app))
-        sold.click()
+        pressInCell(sold)
         XCTAssertTrue(app.sheets.buttons["Sold all 2"].firstMatch.waitForExistence(timeout: 5), app.sheets.firstMatch.debugDescription)
         XCTAssertTrue(app.sheets.staticTexts.matching(Self.showing("Sold 2 of Dockside Lock-Up?")).firstMatch.exists)
         shot("lists-13-sold-dialog-two-for-sale")
@@ -276,7 +276,7 @@ final class ListsFlowTests: UITestCase {
         search.typeKey(.delete, modifierFlags: [])
         XCTAssertTrue(waitUntil { cells.count == 2 }, "\(identifiers(cells))")
 
-        element(app, "for-sale-minus-721334-Normal").click()
+        pressInCell(element(app, "for-sale-minus-721334-Normal"))
         XCTAssertTrue(waitUntil { self.identifiers(cells) == ["for-sale-cell-722282-Normal"] }, "\(identifiers(cells))")
         XCTAssertTrue(waitUntil { title().hasSuffix("1 copy · 1 printing · 1 without a price") }, title())
         XCTAssertTrue(waitUntil { (try? self.storedForSale(game: "riftbound"))
@@ -395,7 +395,7 @@ final class ListsFlowTests: UITestCase {
         XCTAssertTrue(element(app, "wanted-cell-minus-dockside lock up").isEnabled)
         XCTAssertTrue(waitUntil { app.windows.firstMatch.title.hasSuffix("2 copies · 1 card · $10.24") }, app.windows.firstMatch.title)
         XCTAssertTrue(element(app, "wanted-sort").exists)
-        assertAccentFill(app, row: "sidebar-wanted")
+        assertSelectedFill(app, row: "sidebar-wanted")
         shot("lists-20-wanted-one-card")
         XCTAssertTrue(waitUntil { (try? self.storedWanted(game: "riftbound"))
                 == [StoredWanted(cardKey: "dockside lock up", name: "Dockside Lock-Up", count: 2)] },
@@ -404,9 +404,8 @@ final class ListsFlowTests: UITestCase {
     }
 
     /// C2, C12: a pin is the printing on screen and its first finish line. Yu-Gi-Oh!'s Swiftwind Panther Warrior has two
-    /// printings; its page opens on 719835 (Starlight Rare, the newest: one set, the higher id). "Other printings" →
-    /// 719834 (Super Rare), `wanted-plus`, "Want this printing": the entry saves the card's name (not "(Starlight Rare)")
-    /// and pins 719834 1st Edition. Wanted shows that printing's set and that finish's price ($14.50: not its cheapest
+    /// printings; its page opens on 719834 (Super Rare; the Starlight Rare is special). `wanted-plus`, "Want this
+    /// printing": the entry saves the card's name and pins 719834 1st Edition. Wanted shows that printing's set and that finish's price ($14.50: not its cheapest
     /// finish, $9.00, nor the card's cheapest, $3.10). Fix rounds 1 and 2: on another printing's page the pin is named
     /// ("Pinned to Beyond the Brave · BETB-EN001 · Super Rare") with both choices; "Want this printing" moves it there,
     /// "Any printing" on that pinned page clears it in the file (then it is pinned again), and from the first printing's
@@ -417,21 +416,11 @@ final class ListsFlowTests: UITestCase {
         let card = element(app, "card-cell-swiftwind panther warrior")
         XCTAssertTrue(card.waitForExistence(timeout: 20))
         XCTAssertTrue(waitUntilSynced(app))
-        XCTAssertTrue(card.label.hasSuffix("$3.10"), "the fixture prices replaced the test's own: \(card.label)")
+        XCTAssertTrue(card.label.hasSuffix("$9.00"), "the fixture prices replaced the test's own: \(card.label)")
         openPage(card)
         let facts = app.staticTexts["card-facts-line"]
         XCTAssertTrue(facts.waitForExistence(timeout: 10))
-        XCTAssertTrue(text(facts).contains("Starlight Rare"), text(facts))
-        let row = element(app, "printing-row-719834")
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
-        // The printing rows are below the test window's edge: scroll down, then click on the row's text (see
-        // CatalogFlowTests.testPrintingSwitchByRowText).
-        let page = element(app, "card-page")
-        page.scroll(byDeltaX: 0, deltaY: -2000)
-        XCTAssertTrue(waitUntil { row.isHittable }, "the printing row is not on screen")
-        row.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.5)).click()
-        XCTAssertTrue(waitUntil { self.text(facts).contains("Super Rare") }, text(facts))
-        page.scroll(byDeltaX: 0, deltaY: 2000)
+        XCTAssertTrue(text(facts).contains("Super Rare"), text(facts))
         let plus = element(app, "wanted-plus")
         XCTAssertTrue(waitUntil { plus.isHittable }, "the Wanted line is not on screen")
         plus.click()
@@ -467,7 +456,8 @@ final class ListsFlowTests: UITestCase {
         XCTAssertTrue(pinned.waitForExistence(timeout: 5))
         // Fix round 2: the line names the printing (one set holds both), not only its set.
         XCTAssertEqual(text(pinned), "Pinned to Beyond the Brave · BETB-EN001 · Super Rare")
-        XCTAssertGreaterThan(pinned.frame.height, 20, "the pin line is cut on one line: \(pinned.frame)")   // it wraps
+        let whole = (text(pinned) as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12)]).width
+        XCTAssertTrue(pinned.frame.height > 20 || pinned.frame.width + 1 >= whole, "the pin line is cut: \(pinned.frame)")
         XCTAssertEqual(pin.label, "Want this printing")
         XCTAssertEqual(unpin.label, "Any printing")
         shot("lists-33-card-page-pinned-elsewhere")
@@ -524,13 +514,13 @@ final class ListsFlowTests: UITestCase {
         XCTAssertEqual(element(app, "wanted-cell-calm rune").label, "Calm Rune, ×2, no price")
         shot("lists-24-wanted-two-cards")
         let value = element(app, "wanted-cell-value-dockside lock up")
-        element(app, "wanted-cell-plus-dockside lock up").click()
+        pressInCell(element(app, "wanted-cell-plus-dockside lock up"))
         XCTAssertTrue(waitUntil { self.text(value) == "2" }, text(value))
         XCTAssertTrue(waitUntil { title().hasSuffix("4 copies · 2 cards · $10.24 + 1 without a price") }, title())
         let minus = element(app, "wanted-cell-minus-dockside lock up")
-        minus.click()
+        pressInCell(minus)
         XCTAssertTrue(waitUntil { self.text(value) == "1" }, text(value))
-        minus.click()
+        pressInCell(minus)
         XCTAssertTrue(waitUntil { self.identifiers(cells) == ["wanted-cell-calm rune"] }, "\(identifiers(cells))")
         XCTAssertTrue(waitUntil { title().hasSuffix("2 copies · 1 card · 1 without a price") }, title())
         XCTAssertEqual(text(element(app, "wanted-cell-value-calm rune")), "2")
@@ -561,7 +551,7 @@ final class ListsFlowTests: UITestCase {
         openPage(cell)
         let sentence = app.staticTexts.matching(Self.showing("This card is not in the catalog any more.")).firstMatch
         XCTAssertTrue(sentence.waitForExistence(timeout: 10))
-        XCTAssertEqual(text(app.staticTexts["card-title"]), "Gone Card")
+        XCTAssertEqual(text(element(app, "card-title")), "Gone Card")
         XCTAssertEqual(text(element(app, "wanted-value")), "1")
         XCTAssertFalse(element(app, "wanted-pin").exists, "a card without a printing has nothing to pin")
         XCTAssertFalse(element(app, "wanted-unpin").exists || element(app, "wanted-pinned").exists, "no pin to name")
@@ -577,9 +567,9 @@ final class ListsFlowTests: UITestCase {
 
         let minus = element(app, "wanted-cell-minus-gone card")
         XCTAssertTrue(minus.waitForExistence(timeout: 10))
-        minus.click()
+        pressInCell(minus)
         XCTAssertTrue(waitUntil { self.text(self.element(app, "wanted-cell-value-gone card")) == "1" })
-        minus.click()
+        pressInCell(minus)
         let screen = element(app, "wanted-screen")
         XCTAssertTrue(screen.descendants(matching: .staticText).matching(Self.showing("Nothing on your wanted list.")).firstMatch
             .waitForExistence(timeout: 10))
@@ -592,7 +582,7 @@ final class ListsFlowTests: UITestCase {
         element(app, "wanted-search-catalog").click()           // "Search a card"
         let rune = element(app, "card-cell-calm rune")
         XCTAssertTrue(rune.waitForExistence(timeout: 10))
-        assertAccentFill(app, row: "sidebar-all-cards")
+        assertSelectedFill(app, row: "sidebar-all-cards")
         openPage(rune)
         let plus = element(app, "wanted-plus")
         XCTAssertTrue(plus.waitForExistence(timeout: 10))
@@ -627,11 +617,9 @@ final class ListsFlowTests: UITestCase {
         keep(data, name: "pdf-01-for-sale", page: page)
         try assertPictureInFirstCell(of: data)
 
-        let button = element(app, "for-sale-pdf")
-        XCTAssertTrue(button.waitForExistence(timeout: 10))
-        XCTAssertTrue(waitUntil { button.isEnabled }, "Make PDF… is off on a read list")
-        XCTAssertTrue(element(app, "for-sale-sort").exists)
-        XCTAssertLessThan(button.frame.minX, element(app, "for-sale-sort").frame.minX, "Make PDF… is not left of Sort")
+        XCTAssertTrue(element(app, "for-sale-sort").waitForExistence(timeout: 10))
+        let button = moreItem(app, "for-sale-pdf", of: "for-sale")
+        XCTAssertTrue(button.isEnabled, "Make PDF… is off on a read list")
         shot("pdf-02-for-sale-make-pdf-button")
         button.click()
         // The system's panel (identifiers of AppKit's save panel): "Export As:" with the suggested name, "Export", "Cancel".
@@ -644,7 +632,8 @@ final class ListsFlowTests: UITestCase {
         shot("pdf-03-for-sale-save-panel")
         cancel.click()
         XCTAssertTrue(waitUntil { !app.sheets.firstMatch.exists }, "the save panel stayed open")
-        XCTAssertTrue(waitUntil { button.isEnabled }, "Make PDF… stayed off after the panel")
+        XCTAssertTrue(moreItem(app, "for-sale-pdf", of: "for-sale").isEnabled, "Make PDF… stayed off after the panel")
+        app.typeKey(.escape, modifierFlags: [])
         XCTAssertFalse(text(app.staticTexts["status-line"]).hasPrefix("The PDF could not be saved"), "a cancel was said as a failure")
     }
 
@@ -679,7 +668,8 @@ final class ListsFlowTests: UITestCase {
         XCTAssertLessThan(dockside.lowerBound, calm.lowerBound, "the priced card is not first")
         keep(data, name: "pdf-07-wanted", page: page)
         try assertPictureInFirstCell(of: data)
-        XCTAssertTrue(element(app, "wanted-pdf").waitForExistence(timeout: 10))
+        XCTAssertTrue(moreItem(app, "wanted-pdf", of: "wanted").isEnabled)
+        app.typeKey(.escape, modifierFlags: [])
     }
 
     /// Phase 3B task 5 (E5, A17, A24): an active deck misses 2 Dockside Lock-Up (none owned, none hand-added). Wanted lists
@@ -707,7 +697,7 @@ final class ListsFlowTests: UITestCase {
         XCTAssertEqual(try storedWanted(game: "riftbound"), [])
         shot("lists-40-wanted-from-a-deck")
 
-        element(app, "wanted-cell-plus-dockside lock up").click()
+        pressInCell(element(app, "wanted-cell-plus-dockside lock up"))
         XCTAssertTrue(waitUntil { self.text(value) == "1" }, text(value))
         XCTAssertTrue(waitUntil { cell.label == "Dockside Lock-Up, ×3, 2 for decks, $5.12" }, cell.label)
         XCTAssertTrue(waitUntil { title().hasSuffix("3 copies · 1 card · $15.36") }, title())
@@ -723,7 +713,7 @@ final class ListsFlowTests: UITestCase {
         toggleActive(app)
         XCTAssertTrue(waitUntil { cell.label == "Dockside Lock-Up, ×3, 2 for decks, $5.12" }, cell.label)
 
-        // The card page: the control is the hand-added 1, "+ 2 for decks" beside it; owning 2 takes the decks' part away.
+        // The card page: the control is the hand-added 1, "+ 2 for decks" by it; owning 2 takes the decks' part away.
         openPage(cell)
         let forDecks = element(app, "wanted-for-decks")
         XCTAssertTrue(forDecks.waitForExistence(timeout: 10))
@@ -755,14 +745,14 @@ final class ListsFlowTests: UITestCase {
         element(app, "sidebar-deck-rb1").click()
         XCTAssertTrue(element(app, "deck-cell-dockside lock up-main").waitForExistence(timeout: 10), "the deck page did not open",
                       file: file, line: line)
-        element(app, "deck-menu").click()
+        element(app, "deck-more").click()
         let active = app.menuItems["Active"].firstMatch
         XCTAssertTrue(active.waitForExistence(timeout: 5), "no Active item", file: file, line: line)
         active.click()
         element(app, "sidebar-wanted").click()
     }
 
-    /// A23: Swiftwind Panther Warrior has two printings; its page opens on the newest, 719835 ($3.10, the card's cheapest).
+    /// A23: Swiftwind Panther Warrior has two printings; the card's cheapest is 719835 ($3.10).
     /// An active deck misses 1 copy and its line holds 719834: the Wanted cell shows that printing and its own cheapest
     /// finish price (Unlimited $9.00), and opens that printing's page. The prices are this test's own (`writePinPrices`).
     func testTheDecksPrintingShowsOnWanted() throws {
@@ -792,9 +782,9 @@ final class ListsFlowTests: UITestCase {
     /// C11: an export goes on while a card page is open on the list's stack, and ends in the save panel when the list is on
     /// show again; leaving the screen (the sidebar) cancels one: when the screen is back, there is no panel and the button
     /// is idle.
-    /// `-pictureDelay 6000` keeps each export waiting for its picture (a cell's download of the same picture is joined).
+    /// `-pictureDelay 12000` keeps each export waiting for its picture (a cell's download of the same picture is joined).
     func testAnExportGoesOnUnderACardPageAndStopsOnAnotherScreen() throws {
-        let app = try launch(game: "riftbound", extra: ["-screen", "for-sale", "-pictureDelay", "6000"]) { _ in
+        let app = try launch(game: "riftbound", extra: ["-screen", "for-sale", "-pictureDelay", "12000"]) { _ in
             try self.writeUserFile(game: "riftbound", json: """
             {"version": 1,
              "collection": [{"productID": 721334, "finish": "Normal", "count": 2, "condition": "", "name": "Dockside Lock-Up"}],
@@ -804,14 +794,13 @@ final class ListsFlowTests: UITestCase {
         }
         let cell = app.buttons["for-sale-cell-721334-Normal"]
         XCTAssertTrue(cell.waitForExistence(timeout: 20), "the cell is not a link")
-        let button = element(app, "for-sale-pdf")
-        XCTAssertTrue(waitUntil { button.isEnabled })
-        button.click()
-        XCTAssertTrue(waitUntil(timeout: 3) { button.label.hasPrefix("Making PDF…") }, button.label)
+        moreItem(app, "for-sale-pdf", of: "for-sale").click()
+        let button = app.buttons["for-sale-pdf"].firstMatch           // while it runs, in the tools
+        XCTAssertTrue(waitUntil(timeout: 3) { button.exists && button.label.hasPrefix("Making PDF…") }, "no progress in the tools")
         shot("pdf-04-for-sale-making-pdf")
         openPage(cell)                                             // a card page on For Sale's own stack
         XCTAssertTrue(element(app, "card-page").waitForExistence(timeout: 5))
-        RunLoop.current.run(until: Date().addingTimeInterval(8))   // the export's picture arrives meanwhile
+        RunLoop.current.run(until: Date().addingTimeInterval(13))   // the export's picture arrives meanwhile
         XCTAssertTrue(element(app, "card-page").exists)
         goBack(app)
         // The export went on under the page: its PDF is made, and the save panel opens once the list is on show again
@@ -824,16 +813,15 @@ final class ListsFlowTests: UITestCase {
 
         element(app, "sidebar-wanted").click()
         XCTAssertTrue(app.buttons["wanted-cell-calm rune"].waitForExistence(timeout: 10))
-        let wanted = element(app, "wanted-pdf")
-        XCTAssertTrue(waitUntil { wanted.isEnabled })
-        wanted.click()
-        XCTAssertTrue(waitUntil(timeout: 3) { wanted.label.hasPrefix("Making PDF…") }, wanted.label)
+        moreItem(app, "wanted-pdf", of: "wanted").click()
+        let wanted = app.buttons["wanted-pdf"].firstMatch
+        XCTAssertTrue(waitUntil(timeout: 3) { wanted.exists && wanted.label.hasPrefix("Making PDF…") }, "no progress in the tools")
         element(app, "sidebar-collection").click()               // Wanted's stack goes away: its export is cancelled
         XCTAssertTrue(element(app, "collection-screen").waitForExistence(timeout: 5))
-        RunLoop.current.run(until: Date().addingTimeInterval(8))   // longer than the picture's delay
+        RunLoop.current.run(until: Date().addingTimeInterval(13))   // longer than the picture's delay
         element(app, "sidebar-wanted").click()
-        XCTAssertTrue(wanted.waitForExistence(timeout: 5))
-        XCTAssertTrue(waitUntil { wanted.isEnabled && !wanted.label.hasPrefix("Making PDF…") }, wanted.label)
+        XCTAssertTrue(element(app, "wanted-sort").waitForExistence(timeout: 5))
+        XCTAssertFalse(wanted.exists, "the export goes on")
         XCTAssertFalse(app.sheets.firstMatch.exists, "a cancelled export opened the save panel")
         shot("pdf-06-wanted-after-a-cancelled-export")
     }
@@ -867,7 +855,7 @@ final class ListsFlowTests: UITestCase {
             XCTAssertTrue(cell.waitForExistence(timeout: 10), "\(screen.cell) is not a link")
             openPage(cell)
             XCTAssertTrue(page.waitForExistence(timeout: 10), "no page from \(screen.cell)")
-            XCTAssertTrue(waitUntil { self.text(app.staticTexts["card-title"]) == screen.title }, text(app.staticTexts["card-title"]))
+            XCTAssertTrue(waitUntil { self.text(element(app, "card-title")) == screen.title }, text(element(app, "card-title")))
 
             let next = screens[(index + 1) % screens.count]
             element(app, next.sidebar).click()
@@ -875,7 +863,7 @@ final class ListsFlowTests: UITestCase {
             XCTAssertFalse(page.exists)
             element(app, screen.sidebar).click()
             XCTAssertTrue(page.waitForExistence(timeout: 10), "the page of \(screen.sidebar) was lost on a visit to \(next.sidebar)")
-            XCTAssertTrue(waitUntil { self.text(app.staticTexts["card-title"]) == screen.title }, text(app.staticTexts["card-title"]))
+            XCTAssertTrue(waitUntil { self.text(element(app, "card-title")) == screen.title }, text(element(app, "card-title")))
             XCTAssertFalse(cell.exists)
             if screen.sidebar == "sidebar-collection" { shot("lists-29-page-kept-after-a-switch") }
             goBack(app)
@@ -937,7 +925,7 @@ final class ListsFlowTests: UITestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 10), "All cards did not open on its gallery")
         XCTAssertFalse(page.exists, "All cards showed the page it kept")
         XCTAssertTrue(searchField(app).exists)
-        assertAccentFill(app, row: "sidebar-all-cards")
+        assertSelectedFill(app, row: "sidebar-all-cards")
         shot("lists-35-search-a-card-shows-the-gallery")
         element(app, "sidebar-wanted").click()
         XCTAssertTrue(search.waitForExistence(timeout: 10))
@@ -975,12 +963,12 @@ final class ListsFlowTests: UITestCase {
         apply.click()
         XCTAssertTrue(app.buttons["collection-cell-721334-Foil"].waitForExistence(timeout: 10), "the Collection did not show its list")
         XCTAssertFalse(page.exists, "the Collection showed the page it kept")
-        assertAccentFill(app, row: "sidebar-collection")
+        assertSelectedFill(app, row: "sidebar-collection")
         shot("lists-36-import-shows-the-collection")
     }
 
-    /// The finish column at 900 pt with a long made-up finish ("1st Edition Holofoil", no price): its name may take two
-    /// lines, the other names stay whole on one line, the window keeps its width, and every control of the row is inside
+    /// The finish column at 900 pt with a long made-up finish ("1st Edition Holofoil", no price): every name
+    /// stands over its controls, the short ones on one line, the window keeps its width, and every control of the row is inside
     /// the window and hittable.
     func testALongFinishNameKeepsTheRowInTheWindow() throws {
         let app = try launch(game: "yu-gi-oh") { root in try self.writePinPrices(in: root, longFinish: true) }
@@ -990,7 +978,7 @@ final class ListsFlowTests: UITestCase {
         openPage(card)
         let facts = app.staticTexts["card-facts-line"]
         XCTAssertTrue(facts.waitForExistence(timeout: 10))
-        showPrinting(app, 719834, facts: facts, rarity: "Super Rare")
+        XCTAssertTrue(text(facts).contains("Super Rare"), text(facts))
         let long = "1st Edition Holofoil"
         XCTAssertTrue(element(app, "card-finish-\(long)").waitForExistence(timeout: 5))
         assertFinishLines(app, ["1st Edition", "Unlimited"])
@@ -998,7 +986,8 @@ final class ListsFlowTests: UITestCase {
         // A row wider than the column does not stay inside it: SwiftUI widens the window to the content (seen: 937 pt).
         XCTAssertEqual(window.width, 900, accuracy: 1, "the row widened the window")
         XCTAssertLessThan(name.frame.height, 40, "more than two lines: \(name.frame)")
-        XCTAssertLessThanOrEqual(name.frame.maxX, element(app, "count-minus-\(long)").frame.minX)
+        XCTAssertLessThanOrEqual(name.frame.maxY, element(app, "count-minus-\(long)").frame.minY + 1, "the name lies on its controls")
+        element(app, "card-page").scroll(byDeltaX: 0, deltaY: -120)
         for control in ["count-minus-", "count-plus-", "sale-minus-", "sale-plus-"].map({ $0 + long }) {
             let element = element(app, control)
             XCTAssertTrue(element.isHittable, "\(control) is not hittable")
@@ -1009,7 +998,7 @@ final class ListsFlowTests: UITestCase {
 
     // MARK: Helpers
 
-    /// Shows the printing `productID` on the open card page through "Other printings" (the rows are below the test
+    /// Shows the printing `productID` on the open card page through "Printings" (the rows are below the test
     /// window's edge: scroll down, click on the row's text), waits until the facts line has `rarity`, and scrolls back up
     /// to the Wanted line.
     private func showPrinting(_ app: XCUIApplication, _ productID: Int, facts: XCUIElement, rarity: String,
@@ -1020,12 +1009,13 @@ final class ListsFlowTests: UITestCase {
         row.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.5)).click()
         XCTAssertTrue(waitUntil { self.text(facts).contains(rarity) }, text(facts), file: file, line: line)
         page.scroll(byDeltaX: 0, deltaY: 2000)
+        page.scroll(byDeltaX: 0, deltaY: -120)                    // the buttons under the Wanted line too
         XCTAssertTrue(waitUntil { self.element(app, "wanted-plus").isHittable }, "the Wanted line is not on screen",
                       file: file, line: line)
     }
 
     /// Each finish name of the card page (`card-finish-<finish>`) is on one line and as wide as its whole text at 13 pt
-    /// (not cut to "Unlimit…"), its price is right of it, and its "For sale" control ends inside the window.
+    /// (not cut to "Unlimit…"), its controls stand under it, and its "For sale" control ends inside the window.
     private func assertFinishLines(_ app: XCUIApplication, _ finishes: [String], file: StaticString = #filePath,
                                    line: UInt = #line) {
         let window = app.windows.firstMatch.frame
@@ -1035,7 +1025,8 @@ final class ListsFlowTests: UITestCase {
             let whole = (finish as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13)]).width
             XCTAssertLessThan(name.frame.height, 22, "\(finish) is on more than one line: \(name.frame)", file: file, line: line)
             XCTAssertGreaterThanOrEqual(name.frame.width + 1, whole, "\(finish) is cut: \(name.frame)", file: file, line: line)
-            XCTAssertLessThanOrEqual(name.frame.maxX, element(app, "count-minus-\(finish)").frame.minX, file: file, line: line)
+            XCTAssertLessThanOrEqual(name.frame.maxY, element(app, "count-minus-\(finish)").frame.minY + 1, "\(finish) lies on its controls",
+                                     file: file, line: line)
             XCTAssertLessThanOrEqual(element(app, "sale-plus-\(finish)").frame.maxX, window.maxX, "\(finish): the controls leave the window",
                                      file: file, line: line)
         }

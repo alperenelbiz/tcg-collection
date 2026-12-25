@@ -61,6 +61,7 @@ final class ImportPhoneTests: PhoneUITestCase {
         XCTAssertGreaterThanOrEqual(remove.frame.height, 24, "Remove is too small to tap: \(remove.frame)")
         shot("import-01")
 
+        XCTAssertGreaterThanOrEqual(app.buttons["import-skipped"].firstMatch.frame.height, 43.9, "a small target")
         element(app, "import-skipped").tap()
         XCTAssertTrue(element(app, "import-skipped-line-5").waitForExistence(timeout: 5), "Not imported did not open")
         XCTAssertTrue(screen.contains(element(app, "import-skipped-line-6").frame), "line 6 is not inside the screen")
@@ -72,7 +73,7 @@ final class ImportPhoneTests: PhoneUITestCase {
         XCTAssertTrue(waitUntil(timeout: 10) { !sheet.exists }, "the sheet stayed open")
         let totals = app.staticTexts["collection-totals"].firstMatch
         XCTAssertTrue(totals.waitForExistence(timeout: 20), "no collection-totals")
-        XCTAssertTrue(waitUntil(timeout: 20) { self.text(totals) == "12 copies · 4 printings" }, text(totals))
+        XCTAssertTrue(waitUntil(timeout: 20) { self.text(totals) == "12 cards · 4 printings" }, text(totals))
         shot("import-03-collection")
     }
 }

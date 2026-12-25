@@ -15,7 +15,7 @@ final class CatalogScreenState {
     /// The card at the top of the gallery.
     var scrolledTo: String?
     var selected: CardSelection?
-    /// A deck's search only: every printing of each card in `cards`, in the catalog's order (newest set first), read in
+    /// A deck's search only: every printing of each card in `cards`, in the catalog's order, read in
     /// one batched call per search; a cell's kind comes from them (`CardKinds.deckKind`), not from its cover alone, which
     /// a filter chose. A card without an entry has no kind yet: its count control is off.
     var deckPrintings: [String: [ProductRecord]] = [:]
@@ -41,6 +41,9 @@ final class CatalogScreenState {
         if cards != shown { cards = shown }
         if searched != found { searched = found }
     }
+
+    /// A search text with a word in it, or a filter.
+    var isSearching: Bool { filtersOn > 0 || !CardName.searchKey(text).isEmpty }
 
     static let limit = 300
 
@@ -115,7 +118,7 @@ final class CatalogMemory {
 
 /// The catalog of the selected game: search field, three filter menus, and a gallery of cards. All cards shows it as its
 /// root; a deck's "Add cards" pushes it on the deck's stack with the deck as its target (`deckID`, D10): the title "Add to
-/// <deck name>", and under every cell a `CountControl` with the deck's copies of the card over all its sections. A press on
+/// <deck name>", "own 1" under every name, and on every picture a `+` and the deck's copies (`DeckAddCell`). A press on
 /// a cell selects its card; the caller puts the card panel beside it (`cardInspector`).
 struct CatalogSearchView: View {
     /// Placeholder cells while the first search runs: about one window of the gallery.
@@ -128,71 +131,18 @@ struct CatalogSearchView: View {
     /// "Rebuild catalog…" asked for its question: All cards has the Mac's Catalog menu. Nil: no menu.
     var confirmRebuild: Binding<Bool>? = nil
     @State private var sets: [SetRecord] = []
+    @State private var owned = OwnedOfResults()
 
     var body: some View {
-        framed(content
+        content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background { Theme.ground.ignoresSafeArea() })
-            #if os(macOS)
-            .navigationSubtitle(subtitle)
-            .searchable(text: $state.text)
-            .toolbar {
-                ToolbarItemGroup {
-                    filterMenus
-                    if state.filtersOn > 0 {
-                        ClearFiltersButton(identifier: "catalog-clear-filters") { state.clearFilters() }
-                    }
-                    if let confirmRebuild { CatalogMenu(confirmRebuild: confirmRebuild) }
-                    InspectorToggle()
-                }
-            }
-            #else
-            // R3: no subtitle on the iPhone; the count is a line above the gallery.
-            .listTotals(subtitle, identifier: "catalog-totals")
-            // All cards: the search tab's field (`PhoneRootView`); a deck's search has its own.
-            .modifier(DeckSearchField(text: $state.text, applies: deckID != nil))
-            // A54: the Set / Rarity / Type menus in one "…" menu; "Clear" stays a button while a filter is on.
-            .toolbar {
-                if state.filtersOn > 0 {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        ClearFiltersButton(identifier: "catalog-clear-filters") { state.clearFilters() }
-                    }
-                }
-                if deckID != nil {
-                    ToolbarItem(placement: .topBarTrailing) { DeckUndoButton() }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    MoreMenu(identifier: "catalog-more") { filterMenus }
-                }
-            }
-            #endif
+            .background { Theme.ground.ignoresSafeArea() }
+            .catalogChrome(state, deckID: deckID, sets: sets, confirmRebuild: confirmRebuild)
             // A deck's search reads its cards' printings again when the Yu-Gi-Oh! index is replaced (final fix B7).
             .task(id: SearchKey(text: state.text, filter: state.filter, catalogVersion: model.catalogVersion,
                                 ygoIndexVersion: deckID == nil ? 0 : model.ygoIndexVersion)) { await search() }
             // The set list is cheap; the rarity and type lists come from `model.facets` (a file, P4).
             .task(id: model.filtersVersion) { await loadSets() }
-    }
-
-    /// The Set, Rarity and Type menus: in the Mac's toolbar, in the iPhone's "…" menu.
-    @ViewBuilder private var filterMenus: some View {
-        FilterMenu(title: "Set", selection: $state.filter.groupID, choices: sets.map { ($0.groupID, $0.name) })
-        FilterMenu(title: "Rarity", selection: $state.filter.rarity, choices: (model.facets(game: model.gameID)?.rarities ?? []).map { ($0, $0) })
-        FilterMenu(title: "Type", selection: $state.filter.typeFacet, choices: (model.facets(game: model.gameID)?.types ?? []).map { ($0, $0) })
-    }
-
-    /// All cards: the game's name as the title, and the pages its cells open. A deck's search: "Add to <deck name>" and the
-    /// identifier `deck-add-screen`; its cells open card pages through the deck's stack, which has their destination
-    /// (`listScreen`).
-    @ViewBuilder private func framed(_ view: some View) -> some View {
-        if let deckID {
-            view
-                .navigationTitle("Add to \(model.library.deck(game: state.gameID, id: deckID)?.name ?? "deck")")
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("deck-add-screen")
-        } else {
-            view
-                .navigationTitle(model.game.name)
-        }
     }
 
     @ViewBuilder private var content: some View {
@@ -215,13 +165,17 @@ struct CatalogSearchView: View {
                 GalleryGrid(minimum: deckID == nil ? Theme.plainCellMinWidth : Theme.cellMinWidth) {
                     if let cards = state.cards {
                         ForEach(cards) { card in
+                            #if os(iOS)
                             if let deckID {
                                 DeckAddCell(gameID: state.gameID, deckID: deckID, card: card, printings: state.deckPrintings[card.id]) {
-                                    cell(card)
+                                    deckCell(card, deckID: deckID)
                                 }
                             } else {
                                 cell(card)
                             }
+                            #else
+                            cell(card)
+                            #endif
                         }
                     } else {
                         // Loading: until the first search has ended, the final layout with flat `surface` blocks where
@@ -245,21 +199,31 @@ struct CatalogSearchView: View {
         .accessibilityIdentifier("card-cell-\(card.id)")
     }
 
+    #if os(iOS)
+    /// A deck's search: how many are owned in the place of the printings.
+    private func deckCell(_ card: CardSummary, deckID: String) -> some View {
+        let library = model.library, game = state.gameID
+        let owned = library.canChange(game: game) ? owned.copies(state.deckPrintings, library: library, game: game)[card.id] ?? 0 : nil
+        let copies = library.deck(game: game, id: deckID)?.cards.filter { $0.cardKey == card.id }.reduce(0) { $0 + $1.count } ?? 0
+        let price = card.price(model.prices)
+        return SelectableCell(selection: selection(of: card), selected: $state.selected) {
+            CardCell(content: CellContent(product: card.cover, name: card.name, left: owned.map { "own \($0)" } ?? "",
+                                          price: price), selected: card.id == state.selected?.id)
+        }
+        .accessibilityLabel(DeckPage.searchText(name: card.name, copies: copies, owned: owned, price: price))
+        .accessibilityIdentifier("card-cell-\(card.id)")
+    }
+    #endif
+
     /// The card on its cover printing.
     private func selection(of card: CardSummary) -> CardSelection {
         CardSelection(id: card.id, product: card.cover, cardKey: card.id, name: card.name, finish: nil, offersPrintings: true)
     }
 
-    /// A catalog cell: the card's cover printing, how many printings passed the filter, and the cheapest of their prices.
+    /// A catalog cell: the card's cover printing with its price, and how many printings passed the filter.
     private func cellContent(_ card: CardSummary) -> CellContent {
         CellContent(product: card.cover, name: card.name, left: card.printings > 1 ? "\(card.printings) printings" : "",
-                    price: model.prices.cheapest(game: card.cover.gameID, productIDs: card.productIDs))
-    }
-
-    private var subtitle: String {
-        guard let cards = state.cards else { return "" }
-        if state.hasMore { return "\(CatalogScreenState.limit)+ cards" }
-        return cards.count == 1 ? "1 card" : "\(cards.count) cards"
+                    price: card.price(model.prices))
     }
 
     private func search() async {
@@ -317,50 +281,14 @@ struct EmptyCatalogMessage: View {
     }
 }
 
-/// A result cell of a deck's search (D10): the catalog's cell (`cell`), 8 pt, then a `CountControl` with the deck's copies of the card over all its sections. `+` adds one copy to
-/// the card's default section (`DeckPage.addingOne`) and is off at 999 or more there (`DeckPage.searchCount`); `−` takes one
-/// off that section first, then off the others in the format's order (`DeckPage.takingOne`). The card's kind comes from all
-/// its printings (`printings`, the search's batched read; `AppModel.deckKind`), as on its card page. Both are off while the
-/// printings are not read, the game cannot change, or the deck is gone.
-private struct DeckAddCell<Cell: View>: View {
-    let gameID: String
-    let deckID: String
-    let card: CardSummary
-    /// Every printing of the card, newest set first; nil until the search has read them.
-    let printings: [ProductRecord]?
-    @ViewBuilder let cell: Cell
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        let library = model.library
-        let game = Games.game(gameID) ?? Games.all[0]
-        let deck = library.deck(game: gameID, id: deckID)
-        let adding = printings.map { DeckCardToAdd(cardKey: card.id, name: card.name, kind: model.deckKind(game: game, printings: $0)) }
-        let count = deck.flatMap { deck in adding.map { DeckPage.searchCount(deck, $0, game: game) } }
-        let usable = count != nil && library.canChange(game: gameID)
-        VStack(alignment: .leading, spacing: 8) {
-            cell
-            HStack(spacing: 8) {
-                CountControl(count: usable ? count?.copies : nil, label: card.name, maximum: count?.plusLimit,
-                             prefix: "deck-add", key: card.id) { new in
-                    guard let adding, let count else { return }
-                    library.changeDeck(game: gameID, id: deckID) { deck in
-                        new > count.copies ? DeckPage.addingOne(deck, adding, game: game) : DeckPage.takingOne(deck, adding, game: game)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            .disabled(!usable)
-        }
-    }
-}
-
 /// A gallery cell before its card is known: the picture's `surface` block and the two text lines' height, blank. All
 /// cards and the Collection use it.
 struct PlaceholderCell: View {
+    var fill = Theme.surface
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Theme.surface
+            fill
                 .aspectRatio(59.0 / 86.0, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.pictureRadius))
             Text(" ").font(Theme.bodyFont).padding(.top, 7)
@@ -370,22 +298,43 @@ struct PlaceholderCell: View {
     }
 }
 
-#if os(iOS)
-/// A deck's search keeps the field on its own page; All cards' field is the search tab's (`PhoneRootView`).
-private struct DeckSearchField: ViewModifier {
-    @Binding var text: String
-    let applies: Bool
-
-    func body(content: Content) -> some View {
-        if applies {
-            // Always there: the field is what this page is for.
-            content.searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search cards to add")
-        } else {
-            content
-        }
+extension CatalogScreenState {
+    /// How many cards are shown; nothing before the first search.
+    var subtitle: String {
+        guard let cards else { return "" }
+        if hasMore { return "\(Self.limit)+ cards" }
+        return cards.count == 1 ? "1 card" : "\(cards.count) cards"
     }
 }
-#endif
+
+/// The copies owned of each result, counted once per search and state of the library, not at every selection. Not observed.
+final class OwnedOfResults {
+    private var key: (version: Int, printings: [String: [ProductRecord]])?
+    private var counted: [String: Int] = [:]
+    private(set) var counts = 0
+
+    func copies(_ printings: [String: [ProductRecord]], library: UserLibrary, game: String) -> [String: Int] {
+        // Equal dictionaries that share their storage compare at once.
+        if let key, key.version == library.version, key.printings == printings { return counted }
+        key = (library.version, printings)
+        counted = WantedList.ownedByCard(rows: library.rows(game: game), printings: printings)
+        counts += 1
+        return counted
+    }
+}
+
+extension DeckPage {
+    /// What VoiceOver reads for a result: "Anger, 1 in the deck, own 2, $0.41". `owned` is nil while the counts are not known.
+    nonisolated static func searchText(name: String, copies: Int, owned: Int?, price: ShownPrice?) -> String {
+        [name, copies > 0 ? "\(copies) in the deck" : nil, owned.map { "own \($0)" }, price.map { CardFacts.priceText($0) } ?? "no price"]
+            .compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+extension CardSummary {
+    /// The price beside the card's picture: the cheapest finish of the printing in it, never another printing's.
+    func price(_ prices: PriceTable) -> ShownPrice? { prices.cheapest(game: cover.gameID, productIDs: [cover.productID]) }
+}
 
 /// What a search is run again for.
 nonisolated struct SearchKey: Equatable {
@@ -408,50 +357,20 @@ struct ClearFiltersButton: View {
     }
 }
 
-/// A toolbar menu that holds a picker with "All" and the choices. Its label is the title, or the choice made.
-struct FilterMenu<Value: Hashable>: View {
+/// The items of a filter's menu: `none` for no filter, then the choices.
+struct FilterPicker<Value: Hashable>: View {
     let title: String
+    let none: String
     @Binding var selection: Value?
     let choices: [(value: Value, name: String)]
 
     var body: some View {
-        Menu {
-            Picker(title, selection: $selection) {
-                Text("All").tag(Value?.none)
-                ForEach(choices, id: \.value) { choice in
-                    Text(choice.name).tag(Value?.some(choice.value))
-                }
+        Picker(title, selection: $selection) {
+            Text(none).tag(Value?.none)
+            ForEach(choices, id: \.value) { choice in
+                Text(choice.name).tag(Value?.some(choice.value))
             }
-            .pickerStyle(.inline)
-        } label: {
-            Text(choices.first { $0.value == selection }?.name ?? title)
         }
-        .accessibilityIdentifier("filter-\(title.lowercased())")
+        .pickerStyle(.inline)
     }
 }
-
-#if os(macOS)
-/// The Mac's Catalog menu: Refresh, Rebuild catalog…, Download Price History…. A symbol beside the card panel's: the two
-/// share one field of the toolbar, and at 900 pt the search field keeps its room.
-private struct CatalogMenu: View {
-    @Binding var confirmRebuild: Bool
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        Menu {
-            Button("Refresh") { Task { await model.refresh(rebuild: false) } }
-            Button("Rebuild catalog…") { confirmRebuild = true }
-            Button(MissingDays.menuTitle) { model.askBackfill() }
-                .disabled(!model.canAskBackfill)
-                .accessibilityIdentifier("catalog-download-history")
-        } label: {
-            ToolbarMenuLabel(title: "Catalog", symbol: "arrow.clockwise")
-        }
-        .menuIndicator(.hidden)
-        .help("Catalog")
-        // Not with a store in memory (`storeFailure`): a sync would do nothing there.
-        .disabled(model.options.offline || model.status.isSyncing || model.storeFailure != nil)
-        .accessibilityIdentifier("catalog-menu")
-    }
-}
-#endif

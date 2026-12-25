@@ -55,14 +55,16 @@ struct PhoneRootView: View {
             // The system draws it as the separate search button.
             Tab(value: PhoneTab.search, role: .search) {
                 tabContent(.search)
+                    // The system draws the field in the tab bar's place. It is All cards' text. In the tab, not on the tab
+                    // view: there every page without a field of its own (a deck's, the deck list) got it. While the search is
+                    // presented the bar keeps the game menu, the "…" menu and the gear (`avoidHidingContent`), so the filters
+                    // stay at hand over the results.
+                    .searchable(text: Binding(get: { catalog.state(game: model.gameID, search: model.options.search).text },
+                                              set: { catalog.state(game: model.gameID, search: model.options.search).text = $0 }))
+                    .searchPresentationToolbarBehavior(.avoidHidingContent)
             }
         }
-        // The search tab's field (`Tab(role: .search)`): on the tab view, so the system draws it in the tab bar's place
-        // while the search tab shows. It is All cards' text. While the search is presented the bar keeps the game menu, the
-        // "…" menu and the gear (`avoidHidingContent`), so the filters stay at hand over the results.
-        .searchable(text: Binding(get: { catalog.state(game: model.gameID, search: model.options.search).text },
-                                  set: { catalog.state(game: model.gameID, search: model.options.search).text = $0 }))
-        .searchPresentationToolbarBehavior(.avoidHidingContent)
+        .launchPhoneWidth(model)
         .onChange(of: model.screen, initial: true) { _, screen in
             last[PhoneTabs.tab(of: screen)] = screen
             model.markDeckScreen()
@@ -88,18 +90,23 @@ struct PhoneRootView: View {
         // E8: the count of pending cards of the game on screen, from the root's join (the Mac's sidebar does the same).
         .background { PendingWatcher(activeDecks: activeDecks) }
         .activeDecksJoin(activeDecks, model: model)
-        .cardSheet { open($0) }
+        .cardSheet(deck: deckOnShow) { open($0) }
         .quickAddSheet()
         // A54: Settings, a sheet of this window like the others: it opens only while no other sheet is open or due
         // (`openSettings`), and the folder sheet or the first-run question it hands over to opens once it has gone
         // (`settingsClosed`).
         .sheet(isPresented: $model.showsSettings, onDismiss: { model.settingsClosed() }) {
             SettingsSheet()
+                .launchPhoneWidth(model)
                 .environment(model)
                 .preferredColorScheme(.dark)
                 .onAppear { model.settingsOnScreen = true }
         }
         .rootSheets(confirmRebuild: $confirmRebuild)
+    }
+
+    private var deckOnShow: DeckScreenState? {
+        if case .deck(let id) = model.screen { decks.state(game: model.gameID, deck: id) } else { nil }
     }
 
     /// Opens a card's page on the stack of the screen shown, from its sheet.
@@ -144,13 +151,13 @@ struct PhoneRootView: View {
         case .collection:
             let state = collection.state(game: game)
             ListStack(path: Bindable(state).path.kept(on: .collection, in: model)) {
-                CollectionView(state: state).phoneRootToolbar().collectionSwitch()
+                CollectionView(state: state).phoneRootToolbar()
             }
             .id(game)
         case .forSale:
             let state = forSale.state(game: game)
             ListStack(path: Bindable(state).path.kept(on: .forSale, in: model)) {
-                ForSaleView(state: state).phoneRootToolbar().collectionSwitch()
+                ForSaleView(state: state).phoneRootToolbar()
             }
             .pdfSaving(state.export, model: model)
             .id(game)
@@ -262,45 +269,6 @@ private struct PhoneRootToolbar: ViewModifier {
     }
 }
 
-extension View {
-    /// A50: the Collection tab's one control row, the switch "Collection / For Sale" and the Collection's view, above the screen's content.
-    func collectionSwitch() -> some View {
-        safeAreaInset(edge: .top, spacing: 0) { CollectionSwitch() }
-            // The switch and the tab say it already, and beside the game menu and three buttons the title was cut.
-            .toolbar(removing: .title)
-    }
-}
-
-/// A50: For Sale is inside the Collection tab, behind one segmented switch bound to the model's screen. Each side keeps
-/// its own stack (`PhoneRootView.stacks`), so each keeps its pages.
-private struct CollectionSwitch: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        HStack(spacing: Theme.deckRowGap) {
-            screens
-            if model.screen != .forSale { CollectionViewSwitch() }
-        }
-        .frame(minHeight: CountControl.height)
-        .padding(.horizontal, Theme.margin)
-        .padding(.vertical, Theme.lineGap)
-        .background(Theme.ground)
-    }
-
-    private var screens: some View {
-        Picker("Collection or For Sale", selection: Binding(get: { model.screen == .forSale ? Screen.forSale : .collection },
-                                                            set: { model.screen = $0 })) {
-            Text("Collection").tag(Screen.collection)
-            Text("For Sale").tag(Screen.forSale)
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        // Not the accent (the selected tab and a sheet's default button only), as the other segmented controls.
-        .tint(Theme.faint)
-        .accessibilityIdentifier("collection-switch")
-    }
-}
-
 /// A54: the game's name and a chevron, a menu of the followed games (G4). A control, not a selection: `Theme.text`.
 struct GameMenu: View {
     @Environment(AppModel.self) private var model
@@ -323,7 +291,8 @@ struct GameMenu: View {
             }
         } label: {
             HStack(spacing: Theme.lineGap) {
-                Text(Games.game(shown)?.name ?? model.game.name)
+                // "Magic", not "Magic: The Gathering": the whole name leaves no room for the page's title.
+                Text(String((Games.game(shown)?.name ?? model.game.name).prefix { $0 != ":" }))
                     .font(Theme.sectionFont)
                     .lineLimit(1)
                 Image(systemName: "chevron.down")
@@ -338,6 +307,7 @@ struct GameMenu: View {
 /// The status line above the tab bar: one line, only while there is something to say (`PhoneStatus.shows`). Its full
 /// text is always in Settings.
 private struct PhoneStatusLine: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -348,7 +318,7 @@ private struct PhoneStatusLine: View {
                     ProgressView().controlSize(.small)
                 }
                 Text(model.statusLineText)
-                    .lineLimit(1)
+                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                     .truncationMode(.tail)
                     .accessibilityIdentifier("status-inset")
             }
@@ -368,6 +338,7 @@ private struct PhoneStatusLine: View {
 /// every active deck (`activeDecks`). A tap on a deck shows its page in the tab. The identifiers are the sidebar's.
 struct DeckListView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var typeSize
     let activeDecks: DeckJoin
 
     var body: some View {
@@ -378,7 +349,7 @@ struct DeckListView: View {
             ForEach(decks) { deck in
                 row(deck, missing: DeckPage.sidebarCount(deck, read: read,
                                                          available: DeckPage.available(to: deck, needs: needs, read: read)))
-                    .listRowBackground(Theme.ground)
+                    .phoneListRow()
             }
             // E6: a drag changes the deck order. Off while the game cannot change.
             .onMove(perform: library.canChange(game: game) ? { sources, destination in
@@ -387,21 +358,24 @@ struct DeckListView: View {
             } : nil)
             if let text = DeckPage.unreadableText(library.unreadableDecks(game: game)) {
                 Text(text)
-                    .font(Theme.labelFont)
+                    .font(Theme.panelLineFont)
                     .foregroundStyle(Theme.muted)
+                    .frame(maxWidth: .infinity, minHeight: Theme.phoneRowHeight, alignment: .leading)
                     .accessibilityIdentifier("sidebar-decks-unreadable")
-                    .listRowBackground(Theme.ground)
+                    .phoneListRow()
             }
             Button {
                 model.openNewDeck(game: game)
             } label: {
-                Label("New Deck…", systemImage: "plus")
-                    .font(Theme.bodyFont)
+                Text("New Deck…")
+                    .font(Theme.panelFont)
                     .foregroundStyle(Theme.muted)
+                    .frame(maxWidth: .infinity, minHeight: Theme.phoneRowHeight, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             .disabled(!library.canChange(game: game))
             .accessibilityIdentifier("sidebar-new-deck")
-            .listRowBackground(Theme.ground)
+            .phoneListRow()
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -414,33 +388,34 @@ struct DeckListView: View {
         .accessibilityIdentifier("decks-screen")
     }
 
-    /// A deck's row: the icon and the name (one line, cut at the end), the missing count in `muted` with tabular digits,
-    /// and a chevron (the row opens a page). A container, so the count keeps its own identifier.
+    /// A deck's row: its name (one line, cut at the end) and what it misses, or that it is not active. At the accessibility
+    /// text sizes the second stands under the first. A container, so the count keeps its own identifier.
     private func row(_ deck: Deck, missing: String?) -> some View {
-        HStack(spacing: Theme.columnGap) {
-            Label {
-                Text(deck.name)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .foregroundStyle(Theme.text)
-            } icon: {
-                Image(systemName: "rectangle.stack")
-                    .foregroundStyle(Theme.muted)
+        let isLarge = typeSize.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.columnGap))
+        return layout {
+            Text(deck.name)
+                .foregroundStyle(Theme.body)
+                .lineLimit(isLarge ? 2 : 1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Group {
+                if let missing {
+                    Text("\(missing) missing")
+                        .foregroundStyle(Theme.muted)
+                        .accessibilityIdentifier("sidebar-deck-missing-\(deck.id)")
+                } else if !deck.active {
+                    Text("not active")
+                        .foregroundStyle(Theme.faint)
+                        .accessibilityIdentifier("sidebar-deck-inactive-\(deck.id)")
+                }
             }
-            .font(Theme.bodyFont)
-            Spacer(minLength: Theme.lineGap)
-            if let missing {
-                Text(missing)
-                    .font(Theme.bodyFont)
-                    .monospacedDigit()
-                    .foregroundStyle(Theme.muted)
-                    .accessibilityIdentifier("sidebar-deck-missing-\(deck.id)")
-            }
-            Image(systemName: "chevron.forward")
-                .font(Theme.labelFont)
-                .foregroundStyle(Theme.faint)
-                .accessibilityHidden(true)
+            .monospacedDigit()
+            .fixedSize()
         }
+        .font(Theme.panelFont)
+        .frame(minHeight: Theme.phoneRowHeight)
         .contentShape(Rectangle())
         .onTapGesture { model.screen = .deck(deck.id) }
         .accessibilityElement(children: .contain)
@@ -450,4 +425,14 @@ struct DeckListView: View {
     }
 }
 
+private extension View {
+    /// A row of the deck list on the page's ground: hairlines from margin to margin.
+    func phoneListRow() -> some View {
+        listRowBackground(Theme.ground)
+            .listRowInsets(EdgeInsets(top: 0, leading: Theme.margin, bottom: 0, trailing: Theme.margin))
+            .listRowSeparatorTint(Theme.rule)
+            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+            .alignmentGuide(.listRowSeparatorTrailing) { $0.width }
+    }
+}
 #endif

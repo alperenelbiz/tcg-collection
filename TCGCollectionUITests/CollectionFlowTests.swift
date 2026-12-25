@@ -51,7 +51,7 @@ final class CollectionFlowTests: UITestCase {
         XCTAssertTrue(collection.descendants(matching: .staticText).matching(sentence).firstMatch.exists)
         XCTAssertFalse(element(app, "gallery").exists)
         XCTAssertTrue(waitUntilSynced(app))
-        assertAccentFill(app, row: "sidebar-collection")
+        assertSelectedFill(app, row: "sidebar-collection")
         shot("collection-03-empty-collection")
 
         element(app, "sidebar-all-cards").click()
@@ -60,11 +60,11 @@ final class CollectionFlowTests: UITestCase {
         element(app, "sidebar-collection").click()
         XCTAssertTrue(collection.waitForExistence(timeout: 10))
         XCTAssertFalse(element(app, "gallery").exists)
-        assertAccentFill(app, row: "sidebar-collection")
+        assertSelectedFill(app, row: "sidebar-collection")
         shot("collection-04-sidebar-collection-selected")
     }
 
-    /// Task 4 fix 1: the drawn accent fill sits on the list's own selection, so the arrow keys still move it and the
+    /// Task 4 fix 1: the drawn selection fill sits on the list's own selection, so the arrow keys still move it and the
     /// screen follows. The rows are Collection, Wanted, For Sale (phase 2C), Sets (phase 4A), All cards.
     func testTheArrowKeysMoveTheSidebarSelection() {
         let app = launch(game: "riftbound", extra: ["-screen", "collection"])
@@ -73,16 +73,16 @@ final class CollectionFlowTests: UITestCase {
         // Lists: Collection, Wanted, For Sale, Sets; then Catalog: All cards.
         app.typeKey(.downArrow, modifierFlags: [])
         XCTAssertTrue(element(app, "wanted-screen").waitForExistence(timeout: 10))
-        assertAccentFill(app, row: "sidebar-wanted")
+        assertSelectedFill(app, row: "sidebar-wanted")
         app.typeKey(.downArrow, modifierFlags: [])
         XCTAssertTrue(element(app, "for-sale-screen").waitForExistence(timeout: 10))
-        assertAccentFill(app, row: "sidebar-for-sale")
+        assertSelectedFill(app, row: "sidebar-for-sale")
         app.typeKey(.downArrow, modifierFlags: [])
         XCTAssertTrue(element(app, "sets-screen").waitForExistence(timeout: 10))
-        assertAccentFill(app, row: "sidebar-sets")
+        assertSelectedFill(app, row: "sidebar-sets")
         app.typeKey(.downArrow, modifierFlags: [])
         XCTAssertTrue(element(app, "card-cell-dockside lock up").waitForExistence(timeout: 10))
-        assertAccentFill(app, row: "sidebar-all-cards")
+        assertSelectedFill(app, row: "sidebar-all-cards")
         // VoiceOver reads the selection from the row (the static text inside it is never "selected").
         let row = app.outlineRows.containing(.any, identifier: "sidebar-all-cards").firstMatch
         XCTAssertTrue(row.exists && row.isSelected, "the All cards row is not the list's selection")
@@ -91,7 +91,7 @@ final class CollectionFlowTests: UITestCase {
         app.typeKey(.upArrow, modifierFlags: [])
         app.typeKey(.upArrow, modifierFlags: [])
         XCTAssertTrue(element(app, "collection-screen").waitForExistence(timeout: 10))
-        assertAccentFill(app, row: "sidebar-collection")
+        assertSelectedFill(app, row: "sidebar-collection")
         shot("collection-05-arrow-up-to-collection")
     }
 
@@ -168,18 +168,20 @@ final class CollectionFlowTests: UITestCase {
         XCTAssertTrue(screen.descendants(matching: .staticText).matching(empty).firstMatch.waitForExistence(timeout: 10))
         XCTAssertEqual(collectionCells(app).count, 0)
         XCTAssertTrue(element(app, "collection-search-catalog").exists)
-        // "Import CSV…" is the empty state's first button, and in the toolbar (an icon).
+        // "Import CSV…" is the empty state's first button, and in "…".
         let importButton = element(app, "collection-empty-import")
         XCTAssertTrue(importButton.exists && importButton.isHittable)
         XCTAssertLessThan(importButton.frame.minY, element(app, "collection-search-catalog").frame.minY, "Import CSV… is not first")
-        XCTAssertTrue(element(app, "collection-import").isHittable)
+        XCTAssertTrue(moreItem(app, "collection-import", of: "collection").isHittable)
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(waitUntil { !app.menuItems.matching(identifier: "collection-import").firstMatch.exists })
         XCTAssertTrue(waitUntil { app.windows.firstMatch.title.hasSuffix("0 copies · 0 printings") }, app.windows.firstMatch.title)
         shot("collection-11-empty-again")
         // For 6 s after the last change the message with Undo covers half of the sidebar's last row in this small window.
         XCTAssertTrue(waitUntil { !self.element(app, "change-message").exists }, "the message stays")
         element(app, "collection-search-catalog").click()      // "Search a card" switches the sidebar to All cards
         XCTAssertTrue(element(app, "card-cell-dockside lock up").waitForExistence(timeout: 10))
-        assertAccentFill(app, row: "sidebar-all-cards")
+        assertSelectedFill(app, row: "sidebar-all-cards")
     }
 
     /// Five printings of the fixture catalog (three cards; a Riftbound playset is 3): the Filter menu's rarity, price and
@@ -254,9 +256,9 @@ final class CollectionFlowTests: UITestCase {
         search.typeText("rune")
         XCTAssertTrue(waitUntil { shown() == ids(["722282-Foil", "722282-Normal"]) }, "\(shown())")
         XCTAssertTrue(waitUntil { app.windows.firstMatch.title.hasSuffix("4 of 8 copies · 2 of 5 printings") }, app.windows.firstMatch.title)
-        // Task 7: with the search field active, Import CSV…, Filter and Sort still fit the toolbar (no overflow).
-        for item in ["collection-import", "collection-filter", "collection-sort"] {
-            XCTAssertTrue(element(app, item).isHittable, "\(item) is not in the toolbar while searching")
+        XCTAssertEqual(text(element(app, "list-header-facts")), "4 cards · 2 printings · found")
+        for item in ["collection-filter", "collection-sort", "collection-more"] {
+            XCTAssertTrue(element(app, item).isHittable, "\(item) is not in the tools while searching")
         }
         shot("collection-17-search-rune")
         // The search text survives a visit to All cards, which has a search field of its own.
@@ -268,9 +270,9 @@ final class CollectionFlowTests: UITestCase {
         XCTAssertEqual(text(searchField(app)), "rune")
     }
 
-    /// Feedback 1: "Clear" stands right of "Filter (n)" only while a filter is on; it turns every filter off. A search
+    /// Feedback 1: "Clear" stands right of "Filter n" only while a filter is on; it turns every filter off. A search
     /// text alone shows no button.
-    func testClearInTheToolbarWhileAFilterIsOn() throws {
+    func testClearInTheToolsWhileAFilterIsOn() throws {
         let app = try launch(game: "riftbound", extra: ["-screen", "collection"]) { root in
             try self.writeCollection([StoredRow(productID: 721334, finish: "Normal", count: 1, name: "Dockside Lock-Up"),
                                       StoredRow(productID: 721337, finish: "Normal", count: 1, name: "Kai'Sa, Rebel"),
@@ -287,14 +289,14 @@ final class CollectionFlowTests: UITestCase {
         XCTAssertTrue(clear.waitForExistence(timeout: 5))
         XCTAssertEqual(clear.label, "Clear")
         XCTAssertTrue(waitUntil { app.windows.firstMatch.title.hasSuffix("3 of 5 copies · 1 of 3 printings") }, app.windows.firstMatch.title)
-        shot("collection-18-clear-in-the-toolbar")
+        shot("collection-18-clear-in-the-tools")
         clear.click()
         XCTAssertTrue(waitUntil { cells.count == 3 }, "\(identifiers(cells))")
         XCTAssertTrue(waitUntil { !clear.exists }, "Clear stays with no filter on")
         XCTAssertTrue(app.windows.firstMatch.title.hasSuffix("– 5 copies · 3 printings"), app.windows.firstMatch.title)
 
-        // The search text alone is no filter. With the search field active and a filter on, Filter and Clear are in the
-        // toolbar; what is used less may be in the overflow.
+        // The search text alone is no filter. With the keys in the field and a filter on, Filter and Clear are in the
+        // tools.
         let search = searchField(app)
         search.click()
         search.typeText("rune")
@@ -305,7 +307,7 @@ final class CollectionFlowTests: UITestCase {
         search.click()
         shot("collection-19-searching-with-a-filter")
         for item in ["collection-filter", "collection-clear-filters"] {
-            XCTAssertTrue(element(app, item).isHittable, "\(item) is not in the toolbar while searching")
+            XCTAssertTrue(element(app, item).isHittable, "\(item) is not in the tools while searching")
         }
         clear.click()
         XCTAssertTrue(waitUntil { !clear.exists })
@@ -402,7 +404,7 @@ final class CollectionFlowTests: UITestCase {
         shot("collection-18-unknown-product")
 
         openPage(gone)
-        let title = app.staticTexts["card-title"]
+        let title = element(app, "card-title")
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         XCTAssertEqual(text(title), "Gone Card")
         let sentence = NSPredicate(format: "label == %@ OR value == %@", "This printing is not in the catalog any more.",
@@ -517,7 +519,7 @@ final class CollectionFlowTests: UITestCase {
         XCTAssertFalse(app.buttons["collection-cell-721334-Foil"].exists, "a cell is a link without a catalog")
         shot("collection-25-empty-catalog")
         openPage(element(app, "collection-cell-721334-Foil"))
-        XCTAssertFalse(app.staticTexts["card-title"].waitForExistence(timeout: 2), "a cell opened a page")
+        XCTAssertFalse(element(app, "card-title").waitForExistence(timeout: 2), "a cell opened a page")
         XCTAssertEqual(app.staticTexts.matching(gone).count, 0)
     }
 
@@ -764,7 +766,7 @@ final class CollectionFlowTests: UITestCase {
 
     /// Picks `item` in the Sort menu.
     private func sort(_ app: XCUIApplication, _ item: String) {
-        element(app, "collection-sort").click()
+        openTool(app, "collection-sort", of: "collection")
         let choice = app.menuItems[item].firstMatch
         XCTAssertTrue(choice.waitForExistence(timeout: 5), "no \(item) in the Sort menu")
         choice.click()

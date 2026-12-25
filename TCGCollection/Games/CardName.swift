@@ -19,18 +19,33 @@ nonisolated enum CardName {
 
     /// The bracket rule alone, without the type suffix.
     static func withoutBrackets(_ productName: String, game: GameDefinition) -> String {
+        split(productName, game: game).name
+    }
+
+    /// The texts of the bracket groups that are not part of the card's name, last first: `0329`, `Borderless`.
+    static func printingBrackets(_ productName: String, game: GameDefinition) -> [String] {
+        split(productName, game: game).brackets
+    }
+
+    private static func split(_ productName: String, game: GameDefinition) -> (name: String, brackets: [String]) {
         var name = productName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let last = name.last, last == ")" || last == "]" else { return (name, []) }
         let kept = game.keptBrackets.map { $0.lowercased() }
         var keptGroup: String?
+        var brackets: [String] = []
         while !game.wholeNames.contains(name), let start = trailingGroupStart(name) {
             let rest = name[..<start].trimmingCharacters(in: .whitespaces)
             guard !rest.isEmpty else { break }
             let group = String(name[start...])
-            let inner = group.dropFirst().dropLast().trimmingCharacters(in: .whitespaces).lowercased()
-            if keptGroup == nil, kept.contains(inner) { keptGroup = group }
+            let inner = group.dropFirst().dropLast().trimmingCharacters(in: .whitespaces)
+            if !kept.contains(inner.lowercased()) {
+                brackets.append(inner)
+            } else if keptGroup == nil {
+                keptGroup = group
+            }
             name = rest
         }
-        return keptGroup.map { "\(name) \($0)" } ?? name
+        return (keptGroup.map { "\(name) \($0)" } ?? name, brackets)
     }
 
     /// Lowercase, accent-free text where every run of other characters is one space.

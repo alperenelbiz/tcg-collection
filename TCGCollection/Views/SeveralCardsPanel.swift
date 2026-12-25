@@ -47,12 +47,12 @@ struct SeveralCardsPanel: View {
                                 .accessibilityIdentifier("several-deck")
                         }
                         Button { model.change(.remove, entries, game: game) } label: {
-                            label("Remove from collection").foregroundStyle(locked == nil ? Theme.risk : Theme.faint)
+                            label("Remove from collection").foregroundStyle(locked == nil ? Theme.riskText : Theme.faint)
                         }
                         .padding(.top, Theme.tableRowSpacing)
                         .accessibilityIdentifier("several-remove")
                     }
-                    .buttonStyle(FieldButtonStyle(font: Theme.panelFont, fills: true))
+                    .buttonStyle(Self.button(fills: true))
                 }
                 .disabled(locked != nil)
                 if let locked {
@@ -62,19 +62,26 @@ struct SeveralCardsPanel: View {
             }
             .font(Theme.panelFont)
             .foregroundStyle(Theme.text)
-            .padding(Theme.margin)
+            .padding([.horizontal, .bottom], Theme.panelMargin)
+            .padding(.top, Theme.lineGap)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("several-panel")
     }
 
+    private static func button(fills: Bool) -> FieldButtonStyle {
+        var style = FieldButtonStyle.sheet
+        style.fills = fills
+        return style
+    }
+
     private func label(_ text: String) -> some View {
-        Text(text).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+        Text(text).lineLimit(1)
     }
 
     private func step(_ symbol: String, name: String, identifier: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { Text(symbol) }
-            .buttonStyle(FieldButtonStyle(font: Theme.panelFont))
+            .buttonStyle(Self.button(fills: false))
             .accessibilityLabel(name)
             .help(name)
             .accessibilityIdentifier(identifier)

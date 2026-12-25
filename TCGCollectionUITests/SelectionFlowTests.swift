@@ -61,8 +61,13 @@ final class SelectionFlowTests: UITestCase {
         back.click()
     }
 
+    /// The panel's copies over all finishes.
+    private func ownedCopies(_ app: XCUIApplication) -> String {
+        String(element(app, "card-panel-owned").label.dropFirst("Owned, ".count))
+    }
+
     private func sort(_ app: XCUIApplication, _ item: String) {
-        element(app, "collection-sort").click()
+        openTool(app, "collection-sort", of: "collection")
         let choice = app.menuItems[item].firstMatch
         XCTAssertTrue(choice.waitForExistence(timeout: 5), "no \(item) in the Sort menu")
         choice.click()
@@ -77,8 +82,8 @@ final class SelectionFlowTests: UITestCase {
         XCTAssertFalse(app.buttons[Self.normal].isSelected, "the other finish of the card is selected too")
         waitForText(app, "card-panel-title", "Dockside Lock-Up")
         waitForText(app, "card-panel-set", "Radiance")
-        XCTAssertEqual(text(element(app, "card-panel-facts")), "136/167 · Epic · Gear")
-        XCTAssertEqual(text(element(app, "card-panel-owned")), "3")
+        XCTAssertEqual(text(element(app, "card-panel-facts")), "136/167")
+        XCTAssertEqual(ownedCopies(app), "3")
         XCTAssertEqual(text(element(app, "card-panel-price")), "~$9.50", "not the price of the cell's finish")
         reveal(app, "count-plus-Foil")
         XCTAssertEqual(text(element(app, "count-value-Foil")), "1")
@@ -218,8 +223,8 @@ final class SelectionFlowTests: UITestCase {
             XCTAssertLessThanOrEqual(element(app, control).frame.maxX, app.windows.firstMatch.frame.maxX)
         }
         shot("select-05-small-window")
-        for item in ["collection-import", "collection-filter", "collection-sort", "inspector-toggle"] {
-            XCTAssertTrue(element(app, item).isHittable, "\(item) is not in the toolbar")
+        for item in ["collection-field", "collection-filter", "collection-more", "inspector-close"] {
+            XCTAssertTrue(element(app, item).isHittable, "\(item) is not in the page")
         }
     }
 
@@ -229,13 +234,23 @@ final class SelectionFlowTests: UITestCase {
         let file = try XCTUnwrap(root).appending(path: "user/riftbound.json"), before = try Data(contentsOf: file)
         let empty = element(app, "card-panel-empty")
         XCTAssertTrue(empty.waitForExistence(timeout: 5), "not open the first time")
-        element(app, "inspector-toggle").click()
-        XCTAssertTrue(waitUntil { !empty.exists }, "the button did not hide it")
-        // A click never opens what the user closed.
-        app.buttons[Self.foil].click()
-        assertSelected(app, Self.foil)
-        XCTAssertFalse(element(app, "card-panel").exists)
+        element(app, "inspector-close").click()
+        XCTAssertTrue(waitUntil { !empty.exists }, "the X did not hide it")
+        XCTAssertTrue(element(app, "inspector-toggle").isHittable, "no button to open it again")
         shot("select-06-closed")
+        // A press on a card opens it, the X closes it, a key does not open it.
+        app.buttons[Self.foil].click()
+        XCTAssertTrue(element(app, "card-panel").waitForExistence(timeout: 5), "a press did not open it")
+        element(app, "inspector-close").click()
+        XCTAssertTrue(waitUntil { !self.element(app, "card-panel").exists }, "the X did not close it")
+        assertSelected(app, Self.foil)
+        app.typeKey(.rightArrow, modifierFlags: [])
+        assertSelected(app, Self.normal)
+        XCTAssertFalse(element(app, "card-panel").exists, "a key opened it")
+        app.buttons[Self.foil].click()
+        XCTAssertTrue(element(app, "card-panel").waitForExistence(timeout: 5))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(waitUntil { !self.element(app, "card-panel").exists }, "Escape did not close it")
 
         app.menuBars.menuBarItems["View"].click()
         let show = app.menuItems["Show Card Panel"].firstMatch
@@ -282,7 +297,7 @@ final class SelectionFlowTests: UITestCase {
         select("for-sale-cell-721334-Foil", title: "Dockside Lock-Up", screen: "for-sale-screen", picture: "select-07-for-sale")
         element(app, "sidebar-wanted").click()
         select("wanted-cell-calm rune", title: "Calm Rune", screen: "wanted-screen", picture: "select-08-wanted")
-        XCTAssertEqual(text(element(app, "card-panel-owned")), "0")
+        XCTAssertEqual(ownedCopies(app), "0")
         element(app, "sidebar-all-cards").click()
         select("card-cell-kai sa rebel", title: "Kai'Sa, Rebel", screen: "gallery", picture: "select-09-all-cards")
 
@@ -294,9 +309,9 @@ final class SelectionFlowTests: UITestCase {
 
         element(app, "sidebar-deck-rb1").click()
         select("deck-cell-kai sa rebel-main", title: "Kai'Sa, Rebel", screen: "deck-screen", picture: "select-11-deck")
-        app.radioButtons["deck-view-gallery"].click()
+        showDeck(as: "Gallery", app)
         assertSelected(app, "deck-cell-kai sa rebel-main")
-        app.radioButtons["deck-view-list"].click()
+        showDeck(as: "List", app)
         assertSelected(app, "deck-cell-kai sa rebel-main")
         shot("select-12-deck-list")
         // The arrow shows that the keys reach the list.
@@ -307,10 +322,10 @@ final class SelectionFlowTests: UITestCase {
         assertSelected(app, "deck-cell-kai sa rebel-main")
         app.typeText("+")
         sleep(1)
-        XCTAssertEqual(text(element(app, "card-panel-owned")), "0", "+ on a deck page changed the owned copies")
+        XCTAssertEqual(ownedCopies(app), "0", "+ on a deck page changed the owned copies")
         waitForText(app, "deck-cell-value-kai sa rebel-main", "2")
         // Beside the panel there is no room for both panes: the search lies over the deck.
-        element(app, "deck-search-toggle").click()
+        app.typeKey("f", modifierFlags: .command)
         XCTAssertTrue(element(app, "deck-add-screen").waitForExistence(timeout: 10))
         select("card-cell-dockside lock up", title: "Dockside Lock-Up", screen: "deck-add-screen", picture: "select-13-add-cards")
 
@@ -336,25 +351,24 @@ final class SelectionFlowTests: UITestCase {
         // By the identifier alone: a menu button has a title here and no label, and so had the second one of an earlier build.
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "card-panel-printing").count, 1,
                        "VoiceOver reads the menu more than once")
-        XCTAssertEqual(menu.label.isEmpty ? menu.title : menu.label, "2 printings")
+        XCTAssertEqual(menu.label.isEmpty ? menu.title : menu.label, "Printings")
         let facts = element(app, "card-panel-facts")
-        let starlightFirst = text(facts).contains("Starlight")
-        let other = starlightFirst ? "Super Rare" : "Starlight Rare"
-        XCTAssertEqual(text(element(app, "card-panel-owned")), starlightFirst ? "3" : "0")
+        XCTAssertTrue(text(facts).contains("Super Rare"), text(facts))
+        XCTAssertEqual(ownedCopies(app), "0")
         reveal(app, "card-panel-printing")
         menu.click()
-        let item = app.menuItems["Beyond the Brave · BETB-EN001 · \(other)"].firstMatch
-        XCTAssertTrue(item.waitForExistence(timeout: 5), "no \(other) in the menu")
+        let item = app.menuItems["Beyond the Brave · BETB-EN001 · Starlight Rare · $3.10"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "no Starlight Rare in the menu")
         item.click()
-        XCTAssertTrue(waitUntil { self.text(facts).contains(other) }, text(facts))
-        waitForText(app, "card-panel-owned", starlightFirst ? "0" : "3")
+        XCTAssertTrue(waitUntil { self.text(facts).contains("Starlight Rare") }, text(facts))
+        XCTAssertTrue(waitUntil { self.ownedCopies(app) == "3" }, ownedCopies(app))
         XCTAssertTrue(cell.isSelected)
         shot("select-14-another-printing")
         reveal(app, "card-panel-page")
         element(app, "card-panel-page").click()
         let line = app.staticTexts["card-facts-line"]
         XCTAssertTrue(line.waitForExistence(timeout: 5))
-        XCTAssertTrue(waitUntil { self.text(line).contains(other) }, text(line))
+        XCTAssertTrue(waitUntil { self.text(line).contains("Starlight Rare") }, text(line))
     }
 
     /// All cards: a filter that shows another printing in the selected cell. The ring, the panel and Return mean that one.
@@ -364,7 +378,7 @@ final class SelectionFlowTests: UITestCase {
         XCTAssertTrue(cell.waitForExistence(timeout: 30))
         XCTAssertTrue(waitUntilSynced(app))
         for rarity in ["Super Rare", "Starlight Rare"] {
-            element(app, "filter-rarity").click()
+            openFilter(app, "filter-rarity")
             let choice = app.menuItems[rarity].firstMatch
             XCTAssertTrue(choice.waitForExistence(timeout: 5), "no \(rarity) in the Rarity menu")
             choice.click()
@@ -428,7 +442,7 @@ final class SelectionFlowTests: UITestCase {
             let button = app.buttons[cell]
             XCTAssertTrue(button.waitForExistence(timeout: 10), "no \(cell)", line: line)
             openPage(button)
-            let shown = app.staticTexts["card-title"]
+            let shown = element(app, "card-title")
             XCTAssertTrue(shown.waitForExistence(timeout: 5), "no page from \(cell)", line: line)
             XCTAssertTrue(waitUntil { self.text(shown) == title }, "\(cell) opened \(text(shown))", line: line)
             goBack(app)
@@ -451,6 +465,7 @@ final class SelectionFlowTests: UITestCase {
         open("deck-cell-kai sa rebel-main", title: "Kai'Sa, Rebel")
         element(app, "sidebar-deck-rb2").click()
         open("deck-cell-dockside lock up-main", title: "Dockside Lock-Up")
+        app.typeKey("f", modifierFlags: .command)
         XCTAssertTrue(element(app, "deck-add-screen").waitForExistence(timeout: 10))
         open("card-cell-calm rune", title: "Calm Rune")
     }

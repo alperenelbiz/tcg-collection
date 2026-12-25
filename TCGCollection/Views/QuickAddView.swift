@@ -2,29 +2,6 @@ import SwiftUI
 
 // Quick Add's parts, shared by the Mac's inspector (`QuickAddPanel`) and the iPhone's sheet (`QuickAddSheet`).
 
-/// The Collection's main button.
-struct QuickAddButton: View {
-    @Environment(AppModel.self) private var model
-    #if os(macOS)
-    /// In a window without the focus the system takes the accent away: a dark symbol could not be seen.
-    @Environment(\.appearsActive) private var isActive
-    #else
-    private let isActive = true
-    #endif
-
-    var body: some View {
-        Button { model.openQuickAdd() } label: {
-            Label("Quick Add", systemImage: "plus")
-                .fontWeight(.semibold)
-                .foregroundStyle(isActive ? Theme.ground : Theme.text)
-        }
-        .buttonStyle(.glassProminent)
-        .tint(Theme.accent)
-        .help("Quick Add")
-        .accessibilityIdentifier("quick-add-open")
-    }
-}
-
 /// The chosen set, as a button that opens the search for another one.
 struct QuickAddSetButton: View {
     let quickAdd: QuickAddModel
@@ -37,13 +14,15 @@ struct QuickAddSetButton: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 0)
+                #if os(iOS)
                 Image(systemName: "chevron.down")
                     .imageScale(.small)
                     .foregroundStyle(Theme.muted)
                     .accessibilityHidden(true)
+                #endif
             }
         }
-        .buttonStyle(FieldButtonStyle(font: Theme.panelFont, fills: true))
+        .buttonStyle(FieldButtonStyle.quickAdd(fills: true))
         .accessibilityLabel(quickAdd.set.map { "Set, \($0.name)" } ?? "Choose a set")
         .accessibilityIdentifier("quick-add-set")
     }
@@ -71,15 +50,21 @@ struct QuickAddSetSearch: View {
                     .onKeyPress(.downArrow) { move(1, sets.count) }
                     .onKeyPress(.upArrow) { move(-1, sets.count) }
                     .onKeyPress(.escape) {
-                        done()
+                        if text.isEmpty { done() } else { text = "" }
                         return .handled
                     }
                     .padding(.horizontal, 10)
+                    #if os(iOS)
                     .frame(minHeight: CountControl.height)
-                    .background(Theme.ground, in: RoundedRectangle(cornerRadius: Theme.pictureRadius))
+                    .textBox(focused: focused) { focused = true }
+                    #else
+                    .frame(minHeight: Theme.quickAddChoiceHeight)
+                    .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.quickAddRadius))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.quickAddRadius).strokeBorder(Theme.ruleStrong))
+                    #endif
                     .accessibilityIdentifier("quick-add-set-field")
                 Button("Cancel", action: done)
-                    .buttonStyle(FieldButtonStyle(font: Theme.panelFont))
+                    .buttonStyle(FieldButtonStyle.quickAdd())
                     .accessibilityIdentifier("quick-add-set-cancel")
             }
             ScrollViewReader { reader in
@@ -143,17 +128,16 @@ struct QuickAddSetSearch: View {
 /// The finish for the next cards; nothing where the set's cards come in one.
 struct QuickAddFinishPicker: View {
     let quickAdd: QuickAddModel
+    /// The Mac: under the set, over the panel's width.
+    var fills = false
 
     var body: some View {
         let finishes = quickAdd.finishes
         if finishes.count > 1 {
+            #if os(iOS)
             // As segments where their names fit, else a menu.
             ViewThatFits(in: .horizontal) {
-                #if os(iOS)
                 segments(finishes)
-                #else
-                picker(finishes).pickerStyle(.segmented)
-                #endif
                 picker(finishes).pickerStyle(.menu)
                     .frame(maxWidth: .infinity, minHeight: CountControl.height)
             }
@@ -162,6 +146,19 @@ struct QuickAddFinishPicker: View {
             .tint(Theme.faint)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("quick-add-finish")
+            #else
+            Menu {
+                picker(finishes).pickerStyle(.inline).labelsHidden()
+            } label: {
+                Text(quickAdd.finish).lineLimit(1)
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(FieldButtonStyle.quickAdd(fills: fills))
+            .fixedSize(horizontal: !fills, vertical: true)
+            .accessibilityLabel("Finish, \(quickAdd.finish)")
+            .accessibilityIdentifier("quick-add-finish")
+            #endif
         }
     }
 
@@ -177,16 +174,18 @@ struct QuickAddFinishPicker: View {
                         .fixedSize()
                         .padding(.horizontal, Theme.lineGap * 2)
                         .frame(maxWidth: .infinity, minHeight: CountControl.height)
-                        .background(isChosen ? Theme.faint.opacity(0.45) : .clear, in: Capsule())
-                        .contentShape(Capsule())
+                        .background(isChosen ? Theme.faint.opacity(0.45) : .clear, in: Self.shape)
+                        .contentShape(Self.shape)
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(isChosen ? .isSelected : [])
                 .accessibilityIdentifier("quick-add-finish-\(finish)")
             }
         }
-        .background(Theme.raised, in: Capsule())
+        .background(Theme.raised, in: Self.shape)
     }
+
+    private static let shape = RoundedRectangle(cornerRadius: Theme.controlRadius)
     #endif
 
     private func picker(_ finishes: [String]) -> some View {
@@ -200,6 +199,11 @@ struct QuickAddFinishPicker: View {
 struct QuickAddMatches: View {
     let quickAdd: QuickAddModel
 
+    /// Nothing to show: the list under it needs no room above.
+    var isEmpty: Bool {
+        quickAdd.off == nil && !quickAdd.canRetry && message(quickAdd.answer) == nil && quickAdd.answer?.matches.isEmpty != false
+    }
+
     var body: some View {
         let answer = quickAdd.answer
         LazyVStack(alignment: .leading, spacing: Theme.lineGap) {
@@ -212,7 +216,7 @@ struct QuickAddMatches: View {
             }
             if quickAdd.canRetry {
                 Button("Try again") { Task { await quickAdd.retry() } }
-                    .buttonStyle(FieldButtonStyle(font: Theme.panelFont))
+                    .buttonStyle(FieldButtonStyle.quickAdd())
                     .accessibilityIdentifier("quick-add-retry")
             }
             if quickAdd.off == nil, let answer {
@@ -257,16 +261,16 @@ struct QuickAddMatchRow: View {
             Button { quickAdd.choose(match.id) } label: {
                 HStack(alignment: .top, spacing: Theme.deckRowGap) {
                     CardImage(product: match.product, size: isLarge ? .cell : .row)
-                        .frame(width: isLarge ? Theme.panelPictureWidth : Theme.quickAddPictureWidth)
+                        .frame(width: isLarge ? Theme.quickAddFoundWidth : Theme.quickAddPictureWidth)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(match.product.name)
-                            .font(isLarge ? Theme.panelTitleFont : Theme.panelFont)
+                            .font(isLarge ? Self.largeFont : Theme.panelFont.weight(.semibold))
                             .foregroundStyle(Theme.text)
                             .lineLimit(isLarge ? 3 : 2)
                         Group {
                             Text(Self.place(match, quickAdd))
                             if let finish { Text(Self.finish(match, finish, quickAdd)) }
-                            Text("\(isLarge ? "You own" : "own") \(quickAdd.owned(match.product.productID))")
+                            Text("own \(quickAdd.owned(match.product.productID))")
                             if let finish, !match.wantsFoil, finish != quickAdd.finish {
                                 Text("No \(quickAdd.finish): \(finish) is added.")
                                     .foregroundStyle(Theme.text)
@@ -275,6 +279,7 @@ struct QuickAddMatchRow: View {
                         .font(Theme.panelLineFont)
                         .foregroundStyle(Theme.muted)
                         .monospacedDigit()
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                     .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
@@ -289,17 +294,17 @@ struct QuickAddMatchRow: View {
             .accessibilityIdentifier("quick-add-match-\(match.id)")
             if !match.printings.isEmpty { printings }
         }
-        .padding(Theme.lineGap * 2)
-        .background(isMarked ? Theme.selectedRow : .clear, in: RoundedRectangle(cornerRadius: Theme.pictureRadius))
+        .padding(Theme.quickAddCardPadding)
+        .background(isMarked ? Theme.raised : .clear, in: RoundedRectangle(cornerRadius: Theme.controlRadius))
     }
 
-    private var isLarge: Bool {
-        #if os(iOS)
-        isAlone
-        #else
-        false
-        #endif
-    }
+    private var isLarge: Bool { isAlone }
+
+    #if os(iOS)
+    private static let largeFont = Theme.panelTitleFont
+    #else
+    private static let largeFont = Theme.deckSectionFont
+    #endif
 
     private var printings: some View {
         Menu {
@@ -317,7 +322,8 @@ struct QuickAddMatchRow: View {
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
-        .buttonStyle(FieldButtonStyle(font: Theme.panelLineFont))
+        // On the marked card's `raised` block it needs another fill.
+        .buttonStyle(FieldButtonStyle.quickAdd(fill: isMarked ? Theme.surface : Theme.raised))
         .fixedSize()
         .help("Printings")
         .accessibilityLabel("\(match.printings.count) printings of \(match.product.cardName)")
@@ -343,15 +349,18 @@ struct QuickAddMatchRow: View {
 /// The cards added since Quick Add was opened, newest first, each with its count.
 struct QuickAddedList: View {
     let quickAdd: QuickAddModel
+    #if os(iOS)
     @Environment(\.dynamicTypeSize) private var typeSize
+    #endif
 
     static func title(_ added: [QuickAddModel.Added]) -> String {
         let copies = added.reduce(0) { $0 + $1.copies }
         return "\(copies) card\(copies == 1 ? "" : "s") added"
     }
 
+    #if os(iOS)
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.lineGap * 2) {
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(quickAdd.added) { card in
                 let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.lineGap))
                                                           : AnyLayout(HStackLayout(spacing: Theme.lineGap * 2))
@@ -362,6 +371,8 @@ struct QuickAddedList: View {
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(card.product.name)
+                                .fontWeight(.semibold)
+                                .foregroundStyle(Theme.body)
                                 .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                             Text(quickAdd.place(of: card.product) + (card.id.finish == "Normal" ? "" : " · \(card.id.finish)"))
                                 .font(Theme.panelLineFont)
@@ -371,14 +382,102 @@ struct QuickAddedList: View {
                         Spacer(minLength: 0)
                     }
                     CountControl(count: card.copies, label: "\(card.product.name), \(card.id.finish)", prefix: "added",
-                                 key: "\(card.id.productID)-\(card.id.finish)", font: Theme.panelFont) {
+                                 key: "\(card.id.productID)-\(card.id.finish)", font: Theme.panelFont, isApart: true) {
                         quickAdd.change(card, by: $0 - card.copies)
                     }
                     .disabled(quickAdd.off != nil)
                 }
+                .padding(.vertical, Theme.quickAddRowPadding)
+                Theme.rule.frame(height: 1)
+                    .accessibilityHidden(true)
             }
         }
         .font(Theme.panelFont)
         .foregroundStyle(Theme.text)
     }
+    #else
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(quickAdd.added) { card in
+                HStack(spacing: Theme.lineGap * 2) {
+                    CardImage(product: card.product, size: .row)
+                        .frame(width: Theme.quickAddPictureWidth)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(card.product.name)
+                            .font(Theme.panelFont.weight(.semibold))
+                            .foregroundStyle(Theme.body)
+                            .lineLimit(1)
+                        Group {
+                            Text(quickAdd.place(of: card.product))
+                            if card.id.finish != "Normal" { Text(card.id.finish) }
+                        }
+                        .font(Theme.panelLineFont)
+                        .foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                    QuickAddStepper(card: card) { quickAdd.change(card, by: $0) }
+                        .disabled(quickAdd.off != nil)
+                }
+                .padding(.vertical, Theme.quickAddRowPadding)
+                Theme.rule.frame(height: 1)
+                    .accessibilityHidden(true)
+            }
+        }
+        .font(Theme.panelFont)
+        .foregroundStyle(Theme.text)
+    }
+    #endif
 }
+
+#if os(macOS)
+/// `−`, the copies added, `+`: the buttons apart, the number on the panel's ground.
+private struct QuickAddStepper: View {
+    let card: QuickAddModel.Added
+    let change: (Int) -> Void
+
+    var body: some View {
+        let key = "\(card.id.productID)-\(card.id.finish)", label = "\(card.product.name), \(card.id.finish)"
+        HStack(spacing: 0) {
+            step("−", by: -1)
+                .disabled(card.copies == 0)
+                .accessibilityLabel("Remove one \(label)")
+                .accessibilityIdentifier("added-minus-\(key)")
+            Text("\(card.copies)")
+                .fontWeight(.semibold)
+                .monospacedDigit()
+                .frame(minWidth: Theme.quickAddStepWidth)
+                .accessibilityIdentifier("added-value-\(key)")
+            step("+", by: 1)
+                .accessibilityLabel("Add one \(label)")
+                .accessibilityIdentifier("added-plus-\(key)")
+        }
+        .fixedSize()
+    }
+
+    private func step(_ symbol: String, by step: Int) -> some View {
+        Button { change(step) } label: {
+            Text(symbol).frame(width: Theme.quickAddStepWidth)
+        }
+        .buttonStyle(FieldButtonStyle.quickAdd(padding: 0, height: Theme.quickAddStepHeight))
+    }
+}
+
+extension FieldButtonStyle {
+    /// Quick Add's buttons on the Mac: taller and rounder than a `CountControl`'s neighbour.
+    static func quickAdd(fills: Bool = false, fill: Color = Theme.raised, padding: CGFloat = Theme.quickAddButtonPadding,
+                         height: CGFloat = Theme.quickAddChoiceHeight) -> FieldButtonStyle {
+        FieldButtonStyle(font: Theme.panelFont, fills: fills, fill: fill, radius: Theme.quickAddRadius, padding: padding,
+                         height: height)
+    }
+}
+#else
+extension FieldButtonStyle {
+    /// A sheet's button (`ButtonStyle.sheet`) whose text follows Dynamic Type.
+    static func quickAdd(fills: Bool = false, fill: Color = Theme.raised) -> FieldButtonStyle {
+        FieldButtonStyle(font: Theme.panelFont.weight(.semibold), fills: fills, fill: fill, radius: Theme.controlRadius,
+                         padding: Theme.controlPadding)
+    }
+}
+#endif

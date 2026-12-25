@@ -33,6 +33,11 @@ struct GridMoveTests {
         #expect(GridMove.columns(width: 316, minimum: 150, gap: 16) == 2)
         #expect(GridMove.columns(width: 315, minimum: 150, gap: 16) == 1)
         #expect(GridMove.columns(width: 100, minimum: 150, gap: 16) == 1)
+        // 900 pt window, panel open: 318 pt with the overlay scroll bar, 301 pt with a mouse's.
+        #expect(GridMove.minimum(width: 318, least: 150, tight: 130, gap: 16) == 150)
+        #expect(GridMove.minimum(width: 301, least: 150, tight: 130, gap: 16) == 130)
+        #expect(GridMove.minimum(width: 260, least: 150, tight: 130, gap: 16) == 150)
+        #expect(GridMove.minimum(width: 638, least: 150, tight: 130, gap: 16) == 150)
     }
 
     /// A deck's groups, 4 columns: 0–5 (two rows), none, 6–7, 8–12 (two rows).

@@ -156,6 +156,11 @@ enum ListPhase {
     }
 }
 
+extension EnvironmentValues {
+    /// The side margin of a list's lines and cells: a page with a header has the header's (`listPage`).
+    @Entry var pageMargin = Theme.margin
+}
+
 extension View {
     /// The frame of a list screen: the catalog's line (`note`, identifier `<name>-catalog-note`) and the library's lines
     /// above the content, the ground, and the identifier `<name>-screen`. The library's lines are on the screen and on the
@@ -193,6 +198,7 @@ struct CatalogNote: View {
     let text: String?
     let identifier: String
     @Environment(AppModel.self) private var model
+    @Environment(\.pageMargin) private var margin
 
     /// B7 (final fix): while nothing can download (the catalog's gate is closed: no folder chosen, the first-run question
     /// open) "The catalog is still downloading…" is not said: nothing. Any other note is said.
@@ -206,57 +212,10 @@ struct CatalogNote: View {
                 .font(Theme.lineFont)
                 .foregroundStyle(Theme.muted)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Theme.margin)
+                .padding(.horizontal, margin)
                 .padding(.top, Theme.ruleSpacing)
                 .accessibilityIdentifier(identifier)
         }
-    }
-}
-
-/// A gallery's grid (the cell rule): adaptive columns of at least `cellMinWidth`, the gaps and the outer margin. A grid
-/// that is one of several in a page (a deck's groups) has no margin of its own (`padded` false): the page has it.
-struct GalleryGrid<Cells: View>: View {
-    var padded = true
-    /// Where a cell sits in its grid row: `.top` when cells of a row may differ in height (a pending Wanted cell).
-    var alignment: Alignment? = nil
-    /// The least width of a column. The iPhone's galleries without a control under the cell ask for less.
-    var minimum = Theme.cellMinWidth
-    @ViewBuilder let cells: Cells
-    #if os(macOS)
-    @Environment(\.galleryKeys) private var keys
-    #else
-    @Environment(\.dynamicTypeSize) private var typeSize
-    #endif
-
-    /// The iPhone's cells differ in height (`CardCell`'s price under a long finish).
-    private static var alignment: Alignment? {
-        #if os(iOS)
-        .top
-        #else
-        nil
-        #endif
-    }
-
-    private var width: CGFloat {
-        #if os(iOS)
-        typeSize.isAccessibilitySize ? Theme.largeTextCellMinWidth : minimum
-        #else
-        minimum
-        #endif
-    }
-
-    var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: width), spacing: Theme.columnGap, alignment: alignment ?? Self.alignment)],
-                  spacing: Theme.rowGap) {
-            cells
-        }
-        .scrollTargetLayout()
-        #if os(macOS)
-        .onGeometryChange(for: Int.self) {
-            GridMove.columns(width: $0.size.width, minimum: width, gap: Theme.columnGap)
-        } action: { keys?.columns = $0 }
-        #endif
-        .padding(padded ? Theme.margin : 0)
     }
 }
 
@@ -273,6 +232,18 @@ struct LoadingGallery: View {
     }
 }
 
+extension View {
+    /// A pending cell cannot be selected: on the Mac no press and no hover reach it. On the iPhone it has no button, and its
+    /// long press must stay: that menu is the only way to its count (`contextMenu` needs the cell's hit shape).
+    func takesNoPress() -> some View {
+        #if os(iOS)
+        contentShape(Rectangle())
+        #else
+        allowsHitTesting(false)
+        #endif
+    }
+}
+
 /// A list's cell of one printing (`CardCell`): a press selects it. A pending one (`selection` nil) cannot be selected and
 /// takes no hover. The caller gives it its identifier.
 struct PrintingCell: View {
@@ -286,13 +257,13 @@ struct PrintingCell: View {
     var body: some View {
         let isSelected = isPicked ?? (selection != nil && selection?.id == selected?.id)
         let cell = CardCell(content: CellContent(product: entry.product, name: entry.name, left: entry.countText,
-                                                 price: entry.price), selected: isSelected)
+                                                 price: entry.price, isCount: true), selected: isSelected)
         if let selection {
             SelectableCell(selection: selection, selected: $selected, pick: pick, isPicked: isPicked) { cell }
                 .accessibilityLabel(entry.accessibilityText)
         } else {
             cell
-                .allowsHitTesting(false)
+                .takesNoPress()
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(entry.accessibilityText)
         }
@@ -316,11 +287,10 @@ extension CollectionContent {
     }
 }
 
-/// "Make PDF…" in a list's toolbar, left of Sort (`doc.richtext`; the name is its label and help text): makes the PDF of
-/// the screen's whole list (`job`), then the system's save panel opens (`pdfSaving`); when no PDF could be drawn the
-/// status line says "The PDF could not be made.". While the export runs, its label is the progress ("Making PDF… 12 /
-/// 40") and a click cancels it; a second export cannot start meanwhile. Off until the screen has read its list
-/// (`enabled`).
+#if os(iOS)
+/// "Make PDF…" in "…": makes the PDF of the screen's whole list (`job`), then the share sheet opens (`pdfSaving`). While the
+/// export runs, its label is the progress ("Making PDF… 12 / 40") and a press cancels it. Off until the screen has read its
+/// list (`enabled`). The Mac's: `PDFMenuItem`, `PDFProgressButton`.
 struct PDFButton: View {
     let export: PDFExport
     let identifier: String
@@ -347,6 +317,7 @@ struct PDFButton: View {
         }
     }
 }
+#endif
 
 extension View {
     /// `-exportPDF`, on a list screen's root: once `ready` (`PDFExport.launchReady`: the list is read by a join on a settled
@@ -366,12 +337,8 @@ extension View {
     /// page pushed on the stack does not. A made PDF dropped that way is said once: "The PDF was not saved: you left the
     /// list." (`PDFExport.leave`).
     ///
-    /// On the iPhone (A51) the made PDF opens the system's share sheet instead (`PDFSharing`), with the job's file name.
-    #if os(iOS)
-    func pdfSaving(_ export: PDFExport, model: AppModel) -> some View {
-        modifier(PDFSharing(export: export, model: model))
-    }
-    #else
+    /// On the iPhone (A51) the made PDF opens the system's share sheet instead (`PhonePDF.swift`), with the job's file name.
+    #if os(macOS)
     func pdfSaving(_ export: PDFExport, model: AppModel) -> some View {
         fileExporter(isPresented: Binding(get: { export.made != nil }, set: { if !$0 { export.made = nil } }),
                      document: export.made.map { PDFFile(data: $0.data) }, contentType: .pdf,
@@ -386,150 +353,26 @@ extension View {
     #endif
 }
 
-#if os(iOS)
-/// Where the iPhone's share sheet takes a made PDF from: `<temporary>/pdf-share/<file name>`, the folder emptied first
-/// (one shared PDF at a time; the system copies what it sends). Pure but for the file system. iOS only: the Mac saves
-/// through the save panel.
-nonisolated enum PDFShareFile {
-    static func write(_ made: PDFMade, in temporary: URL = FileManager.default.temporaryDirectory) throws -> URL {
-        let folder = temporary.appending(path: "pdf-share", directoryHint: .isDirectory)
-        try? FileManager.default.removeItem(at: folder)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let file = folder.appending(path: made.fileName)
-        try made.data.write(to: file, options: .atomic)
-        return file
-    }
-}
-
-/// The iPhone's save step of a list's PDF (A51): a made PDF is written to `PDFShareFile` and the system's share sheet
-/// (`UIActivityViewController`, the sheet `ShareLink` opens) offers it; the export's progress and cancel are the Mac's.
-/// A failure of the write or of the chosen activity is said in the status line, as a failed save on the Mac; a cancel is
-/// not. The stack going away drops a PDF not yet shared (`PDFExport.leave`).
-private struct PDFSharing: ViewModifier {
-    let export: PDFExport
-    let model: AppModel
-    @State private var shared: SharedPDF?
-
-    func body(content: Content) -> some View {
-        content
-            .onChange(of: export.made, initial: true) { _, made in
-                guard let made, shared == nil else { return }
-                do {
-                    let file = SharedPDF(url: try PDFShareFile.write(made))
-                    model.afterCardSheet(.made) { shared = file }
-                } catch {
-                    export.made = nil
-                    model.pdfSaveEnded(.failure(error))
-                }
-            }
-            .coversUndo(shared != nil)
-            .sheet(item: $shared, onDismiss: { export.made = nil }) { file in
-                ActivitySheet(url: file.url) { error in
-                    shared = nil
-                    if let error { model.pdfSaveEnded(.failure(error)) }
-                }
-                .presentationDetents([.medium, .large])
-                .ignoresSafeArea()
-            }
-            .onDisappear {
-                if let notice = export.leave() { model.pdfEnded(notice) }
-            }
-    }
-}
-
-private struct SharedPDF: Identifiable {
-    let url: URL
-    var id: URL { url }
-}
-
-/// The system's share sheet on one file.
-private struct ActivitySheet: UIViewControllerRepresentable {
-    let url: URL
-    /// Called once the sheet ends: with the activity's error, nil for a share done or cancelled.
-    let ended: ((any Error)?) -> Void
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-        controller.completionWithItemsHandler = { _, _, _, error in ended(error) }
-        return controller
-    }
-
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
-}
-
-extension View {
-    /// R3: a list root's totals on the iPhone, in place of the Mac's subtitle: one muted line at the top of the content
-    /// (under the Collection tab's switch, whose inset is outside this one), two lines at most, never cut. Nothing while
-    /// `text` is empty.
-    func listTotals(_ text: String, identifier: String) -> some View {
-        safeAreaInset(edge: .top, spacing: 0) {
-            if !text.isEmpty {
-                Text(text)
-                    .font(Theme.lineFont)
-                    .foregroundStyle(Theme.muted)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, Theme.margin)
-                    .padding(.vertical, Theme.lineGap)
-                    .background(Theme.ground)
-                    .accessibilityIdentifier(identifier)
-            }
+extension CollectionSort {
+    var title: String {
+        switch self {
+        case .name: "Name"
+        case .priceHigh: "Price high to low"
+        case .priceLow: "Price low to high"
+        case .count: "Copies"
         }
     }
 }
 
-/// A list screen's "…" menu on the iPhone (A54): the items the screen has in its Mac toolbar, each with its Mac identifier.
-struct MoreMenu<Items: View>: View {
-    let identifier: String
-    @ViewBuilder let items: Items
-
-    var body: some View {
-        Menu {
-            items
-        } label: {
-            Label("More", systemImage: "ellipsis.circle")
-        }
-        .accessibilityIdentifier(identifier)
-    }
-}
-#endif
-
-/// A list screen's Sort menu: Name, Price high to low, Price low to high, Copies.
-struct SortMenu: View {
+/// What a list's Sort menu holds: Name, Price high to low, Price low to high, Copies.
+struct SortPicker: View {
     @Binding var sort: CollectionSort
-    let identifier: String
 
     var body: some View {
-        Menu {
-            Picker("Sort", selection: $sort) {
-                Text("Name").tag(CollectionSort.name)
-                Text("Price high to low").tag(CollectionSort.priceHigh)
-                Text("Price low to high").tag(CollectionSort.priceLow)
-                Text("Copies").tag(CollectionSort.count)
-            }
-            .pickerStyle(.inline)
-            .labelsHidden()
-        } label: {
-            ToolbarMenuLabel(title: "Sort", symbol: "arrow.up.arrow.down")
+        Picker("Sort", selection: $sort) {
+            ForEach(CollectionSort.allCases, id: \.self) { Text($0.title).tag($0) }
         }
-        .menuIndicator(.hidden)
-        .help("Sort")
-        .accessibilityIdentifier(identifier)
-    }
-}
-
-/// The label of a menu that stands in the Mac's toolbar, where it is a symbol, and in the iPhone's "…" menu, where it is
-/// its name.
-struct ToolbarMenuLabel: View {
-    let title: String
-    let symbol: String
-
-    var body: some View {
-        #if os(iOS)
-        Text(title)
-        #else
-        Label(title, systemImage: symbol)
-        #endif
+        .pickerStyle(.inline)
+        .labelsHidden()
     }
 }

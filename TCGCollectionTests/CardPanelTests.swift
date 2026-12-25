@@ -97,17 +97,36 @@ import Testing
         #expect(CardPanel.finishes(gone, prices: try prices, rows: [], sale: []) == ["Foil"])
     }
 
-    @Test func theFactsLeaveOutWhatIsMissing() {
-        #expect(CardPanel.facts(product(number: "21", rarity: "Rare")) == "21 · Rare")
-        #expect(CardPanel.facts(product(number: "21", rarity: "Rare", cardType: "Unit")) == "21 · Rare · Unit")
-        #expect(CardPanel.facts(product()) == "")
-    }
-
     @Test func theCopiesOfACardAreCountedOverItsPrintings() {
         let rows = [(1, "Normal"), (2, "Foil"), (3, "Normal")].map {
             CollectionRow(productID: $0.0, finish: $0.1, count: 2, condition: "", name: "")
         }
         #expect(CardPanel.ownedCopies([old, new], rows: rows) == 4)
+    }
+
+    #if os(macOS)
+    /// As wide as the panel where there is height; else smaller in its shape, and never nothing.
+    @Test func thePictureLeavesRoomInALowPanel() {
+        let ratio = PictureSize.page.aspectRatio
+        #expect(CardPanel.pictureSize(in: CGSize(width: 304, height: 846)).width == 272)
+        let low = CardPanel.pictureSize(in: CGSize(width: 304, height: 396))
+        #expect(abs(low.height - (396 - Theme.panelUnderPicture)) < 0.01 && abs(low.width / low.height - ratio) < 0.001)
+        #expect(CardPanel.pictureSize(in: CGSize(width: 304, height: 100)).height == Theme.panelPictureMinHeight)
+        #expect(CardPanel.pictureSize(in: .zero).width == 0)
+    }
+
+    @Test func theOwnRowsAreNamedByTheirFinish() {
+        #expect(CardPanel.ownTitle("Foil", of: ["Foil"]) == "Own")
+        #expect(CardPanel.ownTitle("Foil", of: ["Normal", "Foil"]) == "Own · Foil")
+    }
+    #endif
+
+    /// Two printings of a Yu-Gi-Oh! card differ only in their rarity.
+    @Test func theRarityIsSaidWhereTheNumberDoesNotTell() {
+        #expect(CardPanel.number(old, among: [new, old]) == "7")
+        let twin = product(id: 4, groupID: 10, name: "Twin (Secret Rare)", number: "7", rarity: "Secret", cardType: "Unit")
+        #expect(CardPanel.number(old, among: [twin, old]) == "7 · Rare")
+        #expect(CardPanel.number(old, among: []) == "7")
     }
 
     /// What VoiceOver reads on a control names the card: the list beside the panel has controls too.

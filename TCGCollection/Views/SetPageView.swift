@@ -65,7 +65,7 @@ nonisolated enum SetPage {
         return SetPageContent(cells: cells, numbers: numbers, owned: owned, hasRows: !rows.isEmpty, prices: prices)
     }
 
-    /// A6: the toolbar's subtitle, `187 of 412`, only while the page has a cell; nothing beside the sentence of a page
+    /// A6: the Mac window's subtitle, `187 of 412`, only while the page has a cell; nothing beside the sentence of a page
     /// without one (no "0 of 0").
     @MainActor static func subtitle(_ phase: ListPhase, numbers: SetNumbers) -> String {
         phase == .list ? SetMaths.pageCount(numbers) : ""
@@ -200,9 +200,9 @@ final class SetPageState {
     }
 }
 
-/// A set's page (A26, F8): the subtitle `187 of 412`, the line `$1,240.50 to complete` above a gallery of its targets
-/// in card-number order where a target the user lacks is faded, each with its owned count control. The toolbar has All /
-/// Missing / Owned and one search field (the product's name). A press on a cell's picture or name selects that printing;
+/// A set's page (A26, F8): what is owned and what is missing with its cost, over a gallery of its targets in card-number
+/// order where a target the user lacks is faded, each with its owned count control. The tools have All / Missing / Owned and
+/// one search field (the product's name). A press on a cell's picture or name selects that printing;
 /// the caller puts the card panel beside the page (`cardInspector`).
 struct SetPageView: View {
     @Environment(AppModel.self) private var model
@@ -233,61 +233,10 @@ struct SetPageView: View {
         let key = SetPageKey.of(game: game, groupID: state.groupID, model: model)
         gallery(phase, shown: shown, content: content, canChange: canChange)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // The set's whole cost, whatever the filter or the search text shows (nothing for a complete set). In the
-            // content, not the toolbar's subtitle: there it was cut at 900 pt.
-            .safeAreaInset(edge: .top, spacing: 0) {
-                CatalogNote(text: phase == .list ? SetMaths.pageCost(numbers) : nil, identifier: "set-cost")
-            }
             .safeAreaInset(edge: .top, spacing: 0) {
                 CatalogNote(text: phase == .unavailable ? nil : note, identifier: "set-note")
             }
-            #if os(iOS)
-            // R3: no subtitle on the iPhone; the count is a line above the cost line.
-            .listTotals(SetPage.subtitle(phase, numbers: numbers), identifier: "set-totals")
-            #endif
-            .background { Theme.ground.ignoresSafeArea() }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("set-screen")
-            .navigationTitle(name)
-            #if os(macOS)
-            .navigationSubtitle(SetPage.subtitle(phase, numbers: numbers))
-            #else
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .searchable(text: $state.text)
-            #if os(iOS)
-            // A54: a pushed page's actions in one "…" menu: All / Missing / Owned, with its Mac identifier.
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    MoreMenu(identifier: "set-more") {
-                        Picker("Show", selection: $state.filter) {
-                            Text("All").tag(SetFilter.all)
-                            Text("Missing").tag(SetFilter.missing)
-                            Text("Owned").tag(SetFilter.owned)
-                        }
-                        .pickerStyle(.inline)
-                        .accessibilityIdentifier("set-filter")
-                    }
-                }
-            }
-            #else
-            .toolbar {
-                ToolbarItemGroup {
-                    Picker("Show", selection: $state.filter) {
-                        Text("All").tag(SetFilter.all)
-                        Text("Missing").tag(SetFilter.missing)
-                        Text("Owned").tag(SetFilter.owned)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    // Not the accent, as the Sets list's scope.
-                    .tint(Theme.faint)
-                    .fixedSize()
-                    .accessibilityIdentifier("set-filter")
-                    InspectorToggle()
-                }
-            }
-            #endif
+            .setPageChrome(state, name: name, phase: phase, numbers: numbers)
             .task(id: key) { await state.read(key, model: model) }
     }
 
@@ -305,38 +254,34 @@ struct SetPageView: View {
                 ScrollView {
                     GalleryGrid {
                         ForEach(shown) { cell in
-                            self.cell(cell, count: content.owned.count(cell.key), price: content.price(cell.key),
-                                      canChange: canChange)
+                            let count = content.owned.count(cell.key)
+                            SetTargetCell(cell: cell, count: count, price: content.price(cell.key), canChange: canChange,
+                                          selected: $state.selected) {
+                                SetPage.step(by: $0, key: cell.key, name: cell.product.name, game: state.gameID, library: model.library)
+                            }
                         }
                     }
                 }
-                .followsSelection(shown, selected: $state.selected) { selection(of: $0) }
+                .followsSelection(shown, selected: $state.selected) { $0.selection }
             }
         }
     }
+}
 
-    private func selection(of cell: SetCell) -> CardSelection {
-        CardSelection(id: "\(cell.product.productID)|\(cell.finish)", product: cell.product, cardKey: cell.product.searchKey,
-                      name: cell.product.name, finish: cell.finish, offersPrintings: false)
+extension SetCell {
+    var selection: CardSelection {
+        CardSelection(id: "\(product.productID)|\(finish)", product: product, cardKey: product.searchKey,
+                      name: product.name, finish: finish, offersPrintings: false)
     }
+}
 
-    /// F8: the cell (faded while missing), 8 pt, then its owned count control, which is never faded.
-    private func cell(_ cell: SetCell, count: Int, price: ShownPrice?, canChange: Bool) -> some View {
-        let product = cell.product, suffix = "\(product.productID)-\(cell.finish)"
-        let content = CellContent(product: product, name: product.name,
-                                  left: SetMaths.leftText(count: count, finish: cell.finish), price: price)
-        let selection = selection(of: cell), isSelected = selection.id == state.selected?.id
-        return VStack(alignment: .leading, spacing: 8) {
-            SelectableCell(selection: selection, selected: $state.selected) {
-                CardCell(content: content, faded: SetPage.isFaded(count: count), selected: isSelected)
-            }
-            .accessibilityLabel(SetPage.label(name: product.name, count: count, finish: cell.finish, price: price))
-            .accessibilityIdentifier("set-cell-\(suffix)")
-            CountControl(count: count, label: "\(product.name), \(cell.finish)", prefix: "set-cell", key: suffix) {
-                SetPage.step(by: $0 - count, key: cell.key, name: product.name, game: state.gameID, library: model.library)
-            }
-            .disabled(!canChange)
-        }
+extension View {
+    /// The set page's ground and identifier, for the chrome of both platforms: the title and the tools stand outside it,
+    /// the iPhone's totals inside.
+    func setScreen() -> some View {
+        background { Theme.ground.ignoresSafeArea() }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("set-screen")
     }
 }
 

@@ -9,7 +9,7 @@ extension View {
     /// `several`: the selected cards when they are more than one (the Mac's Collection).
     @ViewBuilder func cardInspector(_ selected: Binding<CardSelection?>, several: SelectedCards? = nil) -> some View {
         #if os(macOS)
-        modifier(CardInspector(selected: selected, several: several))
+        modifier(CardInspector(selected: { selected.wrappedValue }, select: { selected.wrappedValue = $0 }, several: several))
         #else
         modifier(CardSheetLink(selected: selected))
         #endif
@@ -27,48 +27,55 @@ private struct CoversInspector: ViewModifier {
         content
             .onAppear { model.pagesShown.insert(id) }
             .onDisappear { model.pagesShown.remove(id) }
+            #if os(macOS)
+            // The panel is not in sight.
+            .closesOnEscape { .keeps }
+            #endif
     }
 }
 
 #if os(macOS)
+extension EnvironmentValues {
+    /// The list's page has a header under the title bar (`listPage`). Set outside its `cardInspector`; a deck's page needs
+    /// it not (`deckOnShow`).
+    @Entry var reachesWindowTop = false
+}
+
 private struct CardInspector: ViewModifier {
-    @Binding var selected: CardSelection?
+    /// Not a `Binding`, which counts as changed at every update: while a window opened, this body ran again after each pass of
+    /// its layout and changed the toolbar, which asked for the next pass. On a busy Mac that did not end, and AppKit throws
+    /// after as many passes as the window has views. Read in the body, so a new selection draws the panel and not the list.
+    let selected: () -> CardSelection?
+    let select: (CardSelection?) -> Void
     let several: SelectedCards?
     @Environment(AppModel.self) private var model
+    @Environment(\.deckOnShow) private var deckOnShow
+    @Environment(\.reachesWindowTop) private var reachesWindowTop
     @State private var id = UUID()
 
     func body(content: Content) -> some View {
+        let reachesTop = reachesWindowTop || deckOnShow != nil
         content.inspector(isPresented: Bindable(model).inspectorOpen) {
             VStack(spacing: 0) {
-                Picker("Panel", selection: Binding(get: { model.inspectorTab }, set: { tab in
-                    model.inspectorTab = tab
-                    if tab == .quickAdd { model.quickAddAsked += 1 }
-                })) {
-                    Text("Card").tag(InspectorTab.card)
-                    Text("Quick Add").tag(InspectorTab.quickAdd)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .buttonSizing(.flexible)
-                .tint(Theme.faint)
-                .padding(.horizontal, Theme.margin)
-                .padding(.vertical, Theme.lineGap * 2)
-                .accessibilityIdentifier("inspector-tab")
+                InspectorTabs(reachesTop: reachesTop)
                 if model.inspectorTab == .quickAdd {
                     QuickAddPanel()
                 } else if let several {
                     SeveralCardsPanel(cards: several)
-                } else if let selected {
-                    CardPanel(selection: selected) { self.selected = $0 }
+                } else if let selected = selected() {
+                    CardPanel(selection: selected, choose: select)
                         // Another card starts at the panel's top.
                         .id("\(selected.gameID)|\(selected.id)")
                 } else {
                     EmptyMessage(sentence: "Select a card to see and change its counts.", identifier: "card-panel-empty") { EmptyView() }
                 }
             }
+            // Beside a page with a header under the title bar the panel begins at the window's top, as the header does.
+            .ignoresSafeArea(.container, edges: reachesTop ? .top : [])
             .background { Theme.surface.ignoresSafeArea() }
             .inspectorColumnWidth(min: Theme.inspectorMinWidth, ideal: Theme.inspectorWidth, max: Theme.inspectorMaxWidth)
         }
+        .background { CardPanelEvents(model: model).accessibilityHidden(true) }
         // Card opens where a person selects (`SelectableCell`, `ListKeys`, `CollectionTable`), not at every change of the
         // selection: a card added again, an undo or a filter changes it too, while someone types in Quick Add.
         .onAppear { model.inspectorsShown.insert(id) }
@@ -76,14 +83,86 @@ private struct CardInspector: ViewModifier {
     }
 }
 
-/// The last item of a list's toolbar.
-struct InspectorToggle: View {
+/// Card and Quick Add, then "esc" and the X that closes the panel.
+private struct InspectorTabs: View {
+    /// It stands where a title bar would.
+    let reachesTop: Bool
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Button("Card Panel", systemImage: "sidebar.trailing") { model.inspectorOpen.toggle() }
-            .help("Show or Hide the Card Panel")
-            .accessibilityIdentifier("inspector-toggle")
+        HStack(spacing: 0) {
+            HStack(spacing: 0) {
+                tab("Card", .card, identifier: "inspector-tab-card")
+                tab("Quick Add", .quickAdd, identifier: "inspector-tab-quick-add")
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("inspector-tab")
+            Spacer(minLength: Theme.lineGap)
+            EscapeButton(help: "Close the Card Panel (Esc)", label: "Close the card panel") { model.closePanel() }
+                .accessibilityIdentifier("inspector-close")
+        }
+        .padding(.horizontal, Theme.panelMargin)
+        .frame(height: reachesTop ? Theme.panelTopTabsHeight : Theme.panelTabsHeight)
+        .contentShape(Rectangle())
+        .gesture(WindowDragGesture(), isEnabled: reachesTop)
+    }
+
+    private func tab(_ title: String, _ tab: InspectorTab, identifier: String) -> some View {
+        let isOn = model.inspectorTab == tab
+        return Button {
+            model.inspectorTab = tab
+            if tab == .quickAdd { model.quickAddAsked += 1 }
+        } label: {
+            Text(title)
+                .font(isOn ? Theme.sectionFont : Theme.panelFont)
+                .lineLimit(1)
+                .padding(.horizontal, Theme.panelTabPadding)
+                .frame(height: Theme.panelTabHeight)
+        }
+        .buttonStyle(PanelTabStyle(isOn: isOn))
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+/// "esc" and the X that does the same.
+struct EscapeButton: View {
+    let help: String
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: Theme.tableRowSpacing) {
+            Text("esc")
+                .font(Theme.labelFont)
+                .foregroundStyle(Theme.muted)
+                .accessibilityHidden(true)
+            Button(action: action) {
+                Image(systemName: "xmark")
+                    .font(Theme.sectionFont)
+                    .frame(width: Theme.panelTabHeight, height: Theme.panelTabHeight)
+            }
+            .buttonStyle(PanelTabStyle(isOn: true))
+            .help(help)
+            .accessibilityLabel(label)
+        }
+        .fixedSize()
+    }
+}
+
+/// On a `raised` field, or only its label, which lights up under the pointer.
+private struct PanelTabStyle: ButtonStyle {
+    let isOn: Bool
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.pictureRadius)
+        configuration.label
+            .foregroundStyle(isOn || hovering ? Theme.text : Theme.muted)
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .background(isOn ? Theme.raised : .clear, in: shape)
+            .contentShape(shape)
+            .onHover { hovering = $0 }
     }
 }
 

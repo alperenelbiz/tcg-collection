@@ -1,3 +1,6 @@
+#if os(macOS)
+import AppKit
+#endif
 import Foundation
 
 /// The sync state the sidebar shows at its bottom.
@@ -191,7 +194,11 @@ final class AppModel {
     var screen: Screen {
         didSet {
             defaults.set(screen.storedValue, forKey: Self.screenKey)
-            if screen != oldValue, cardSheet != nil { cardSheet = nil }
+            guard screen != oldValue else { return }
+            if cardSheet != nil { cardSheet = nil }
+            panelOpener = nil
+            // A deck always opens without its card search.
+            deckSearch.hide()
         }
     }
     /// Screens that a switch made by code opened (`showRoot(of:)`) and whose pages have not changed since: they show their
@@ -504,6 +511,14 @@ final class AppModel {
         didSet { defaults.set(deckViewMode.rawValue, forKey: DeckViewMode.key) }
     }
 
+    /// The deck page's headings and order, as `deckViewMode` is kept.
+    var deckGrouping: DeckGrouping = .type {
+        didSet { defaults.set(deckGrouping.rawValue, forKey: DeckGrouping.key) }
+    }
+    var deckSort: DeckSort = .name {
+        didSet { defaults.set(deckSort.rawValue, forKey: DeckSort.key) }
+    }
+
     /// The Collection's view, as `deckViewMode` is kept.
     var collectionViewMode: CollectionViewMode = .gallery {
         didSet { defaults.set(collectionViewMode.rawValue, forKey: CollectionViewMode.key) }
@@ -517,9 +532,18 @@ final class AppModel {
     var inspectorOpen = true {
         didSet {
             defaults.set(inspectorOpen, forKey: Self.inspectorOpenKey)
-            if !inspectorOpen { quickAddClosed() }
+            if !inspectorOpen {
+                panelOpener = nil
+                quickAddClosed()
+            }
         }
     }
+    /// The card whose press opened the panel, until the panel closes or another screen shows.
+    @ObservationIgnored var panelOpener: CardSelection?
+    #if os(macOS)
+    /// What a second click there would do, until the next first click (`CardPanelEvents`).
+    @ObservationIgnored var secondClick: ((NSEvent.ModifierFlags) -> Void)?
+    #endif
 
     // MARK: Quick Add (`AppModel+QuickAdd.swift`)
 
@@ -674,6 +698,8 @@ final class AppModel {
         backfillOptedIn = defaults.bool(forKey: Self.priceDaysDownloadKey)
         deckSearch = DeckSearchSetting(defaults)
         deckViewMode = DeckViewMode(stored: defaults.string(forKey: DeckViewMode.key))
+        deckGrouping = DeckGrouping(stored: defaults.string(forKey: DeckGrouping.key))
+        deckSort = DeckSort(stored: defaults.string(forKey: DeckSort.key))
         collectionViewMode = CollectionViewMode(stored: defaults.string(forKey: CollectionViewMode.key))
         inspectorOpen = options.launchInspector(isDebugBuild: Self.isDebugBuild)
             ?? (defaults.object(forKey: Self.inspectorOpenKey) as? Bool) ?? true

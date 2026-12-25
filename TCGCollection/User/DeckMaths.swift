@@ -177,7 +177,7 @@ nonisolated enum DeckMaths {
                         missing: missing, price: price(printings), shownPrice: shown.flatMap { price([$0]) })
     }
 
-    /// A18: the printing a deck cell shows, of the card's `printings` (the catalog's order, newest set first):
+    /// A18: the printing a deck cell shows, of the card's `printings` (the catalog's order, `PlainPrinting`):
     /// 1. the card's stored printing (`DeckCard.productID`), when it is one of them (one that left the catalog falls
     ///    through, and stays in the file);
     /// 2. else the printing owned most (`ownedByPrinting`: copies over its finishes); on a tie the cheaper
@@ -196,13 +196,16 @@ nonisolated enum DeckMaths {
         return CollectionRules.cheapestPrinting(printings, price: price)
     }
 
-    /// Name, then card key, both ignoring case, then the deck's order.
+    /// By name, then the deck's order.
     private static func byName(_ a: (Int, DeckLine), _ b: (Int, DeckLine)) -> Bool {
-        for (x, y) in [(a.1.name, b.1.name), (a.1.card.cardKey, b.1.card.cardKey)] {
-            let order = x.caseInsensitiveCompare(y)
-            if order != .orderedSame { return order == .orderedAscending }
-        }
-        return a.0 < b.0
+        let order = nameOrder(a.1, b.1)
+        return order == .orderedSame ? a.0 < b.0 : order == .orderedAscending
+    }
+
+    /// Name, then card key, both ignoring case.
+    static func nameOrder(_ a: DeckLine, _ b: DeckLine) -> ComparisonResult {
+        let names = a.name.caseInsensitiveCompare(b.name)
+        return names == .orderedSame ? a.card.cardKey.caseInsensitiveCompare(b.card.cardKey) : names
     }
 
     /// The deck's missing copies (D6): per card with a printing that is not basic, `max(0, use − owned)`.

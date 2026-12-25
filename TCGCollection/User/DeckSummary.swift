@@ -1,25 +1,11 @@
 import Foundation
 
-/// What a button of the deck summary looks at: the other cards of the deck are then faded.
+/// What the deck's header looks at: the other cards of the deck are then faded.
 nonisolated enum DeckFocus: Hashable, Sendable {
     case missing
-    /// The cards of one type (`CardKind.group`) in the format's main section.
-    case type(String)
-    /// Every card of another section.
-    case section(String)
-
-    /// The end of the button's identifier: `deck-focus-<this>`.
-    var id: String {
-        switch self {
-        case .missing: "missing"
-        case .type(let name): "type-\(name)"
-        case .section(let id): "section-\(id)"
-        }
-    }
 }
 
-/// The deck summary of both platforms: how full the deck is, what it costs, what is missing, and the buttons that look at a
-/// part of it. Made from the deck page's sections (all of them, not the searched ones), whose missing copies already follow
+/// The deck summary of both platforms: how full the deck is, what it costs and what is missing. Made from the deck page's sections (all of them, not the searched ones), whose missing copies already follow
 /// the shared copies (`DeckNeeds`). Pure.
 nonisolated struct DeckSummary: Equatable, Sendable {
     /// A section's count against its size: "Runes", 13, "of 12 · 1 too many".
@@ -30,19 +16,12 @@ nonisolated struct DeckSummary: Equatable, Sendable {
         let text: String
     }
 
-    struct FocusButton: Equatable, Sendable, Identifiable {
-        let focus: DeckFocus
-        let name: String
-        let count: Int
-        var id: DeckFocus { focus }
-    }
-
-    /// The large number, and what follows it. A format with one size to reach (Commander, Constructed, Yu-Gi-Oh!'s Main
+    /// The sentence's first number, and what follows it. A format with one size to reach (Commander, Constructed, Yu-Gi-Oh!'s Main
     /// Deck) says that one; a format with several (Riftbound, Cyberpunk) counts all cards: "49", "cards · 7 to go".
     let count: Int
     let text: String
-    /// How much of the needed cards is there, 0 to 1. A section beyond its size fills no other one.
-    let progress: Double
+    /// Every card of the deck, whatever its section.
+    let cards: Int
     /// Section by section: every size of a format with several, and the sections nobody has to fill (Side Deck) once they
     /// hold a card.
     let parts: [Goal]
@@ -51,21 +30,16 @@ nonisolated struct DeckSummary: Equatable, Sendable {
     /// "+ 2 without a price", beside `price`.
     let priceNote: String?
     let missing: Int
-    /// "3 missing · $36.10"; nil when nothing is missing. Always said by the "Missing" button.
+    /// "$36.10"; nil when no missing card has a price.
+    let missingCost: String?
+    /// "3 missing · $36.10"; nil when nothing is missing.
     let missingText: String?
-    /// One per card type of the main section and one per other section, in the format's order, only with cards. Every card
-    /// of the deck is in exactly one, so the counts add up to the deck.
-    let buttons: [FocusButton]
     /// The rule warnings of the sections, each with its section's name. The deck page has them beside its section titles.
     let warnings: [String]
-    /// Those of too many copies: the sizes are the counts' ("of 40 · 2 too many").
-    let copyWarnings: [String]
     /// All of it as one sentence, for VoiceOver.
     let sentence: String
-    private let mainSection: String
 
-    init(sections: [DeckSectionView], format: DeckFormat, game: GameDefinition, showsWorth: Bool = true) {
-        let main = game.defaultSection(format: format, kind: CardKind(group: CardKind.other, flags: []))
+    init(sections: [DeckSectionView], format: DeckFormat, showsWorth: Bool = true) {
         let numbers = DeckMaths.numbers(sections)
         let sizes = Self.sizes(sections, format: format)
         let needed = sizes.filter { !$0.isOptional && !$0.isInner }
@@ -82,55 +56,31 @@ nonisolated struct DeckSummary: Equatable, Sendable {
                     excess > 0 ? "\(excess) too many" : nil].compactMap { $0 }.joined(separator: " · ")
             parts = sizes.filter { !$0.isOptional || $0.count > 0 }.map(\.goal)
         }
-        let goal = needed.reduce(0) { $0 + $1.minimum }
-        progress = goal == 0 ? 1 : 1 - Double(toGo) / Double(goal)
 
+        cards = numbers.cards
         price = showsWorth ? numbers.worth.map(Self.money) : nil
         priceNote = price == nil || numbers.unpriced == 0 ? nil : "+ \(numbers.unpriced) without a price"
         missing = numbers.missing
+        missingCost = numbers.missingCost.map(Self.money)
         missingText = numbers.missing == 0 ? nil
-            : (["\(numbers.missing) missing"] + (numbers.missingCost.map { [Self.money($0)] } ?? [])).joined(separator: " · ")
+            : (["\(numbers.missing) missing"] + (missingCost.map { [$0] } ?? [])).joined(separator: " · ")
 
-        buttons = sections.flatMap { section -> [FocusButton] in
-            guard section.section.id == main else {
-                return section.count == 0 ? []
-                    : [FocusButton(focus: .section(section.section.id), name: section.section.name, count: section.count)]
-            }
-            return section.groups.map { group in
-                FocusButton(focus: .type(group.name), name: group.name, count: group.lines.reduce(0) { $0 + $1.card.count })
-            }
-        }
         warnings = numbers.cards == 0 ? [] : sections.compactMap { section in
             // A total's warning brings its own name: "Commander deck: needs 100 cards".
             section.warning.map { text in
                 format.totals.contains { text.hasPrefix("\($0.name): ") } ? text : "\(section.section.name): \(text)"
             }
         }
-        // The last part of a section's warning (`DeckMaths.warnings`).
-        copyWarnings = sections.compactMap { section in
-            section.warning.flatMap { text in text.range(of: "more than ").map { String(text[$0.lowerBound...]) } }
-        }
         let spokenParts = parts.map { "\($0.name) \($0.count) \($0.text)" }
         let said = ["\(count) \(text)"] + spokenParts + [price.map { "\($0) total" }, priceNote.map { String($0.dropFirst(2)) },
                                                          missingText.map { numbers.missingCost == nil ? $0 : "\($0) to complete" }].compactMap { $0 }
         sentence = said.map { $0.replacingOccurrences(of: " · ", with: ", ") }.joined(separator: ", ")
-        mainSection = main
     }
 
-    /// The focus as long as it still has a button: the last missing copy bought ends "Missing", so no page stays faded.
-    func valid(_ focus: DeckFocus?) -> DeckFocus? {
-        guard let focus else { return nil }
-        return focus == .missing ? (missing > 0 ? focus : nil) : buttons.contains { $0.focus == focus } ? focus : nil
-    }
+    /// The focus as long as there is something to look at: the last missing copy bought ends it, so no page stays faded.
+    func valid(_ focus: DeckFocus?) -> DeckFocus? { missing > 0 ? focus : nil }
 
-    func fades(_ line: DeckLine, focus: DeckFocus?) -> Bool {
-        switch valid(focus) {
-        case nil: false
-        case .missing: line.missing == 0
-        case .type(let name): line.card.section != mainSection || (line.kind?.group ?? CardKind.other) != name
-        case .section(let id): line.card.section != id
-        }
-    }
+    func fades(_ line: DeckLine, focus: DeckFocus?) -> Bool { valid(focus) == .missing && line.missing == 0 }
 
     // MARK: The sizes
 
@@ -150,7 +100,6 @@ nonisolated struct DeckSummary: Equatable, Sendable {
         var toGo = 0
         var excess = 0
 
-        var minimum: Int { min ?? 0 }
         var isBroken: Bool { toGo > 0 || excess > 0 }
 
         /// "of 100 · 51 to go". A part leaves the second half out: five of them share a few lines.
@@ -207,7 +156,7 @@ nonisolated struct DeckSummary: Equatable, Sendable {
 nonisolated extension DeckPage {
     /// The page's summary, from all its sections. The price waits as the totals line's does.
     static func summary(_ content: DeckContent, deck: Deck, game: GameDefinition) -> DeckSummary {
-        DeckSummary(sections: content.sections, format: game.format(deck.format), game: game,
+        DeckSummary(sections: content.sections, format: game.format(deck.format),
                     showsWorth: content.note != CollectionList.catalogDownloading)
     }
 }

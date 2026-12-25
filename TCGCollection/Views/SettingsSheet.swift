@@ -2,9 +2,9 @@
 import SwiftUI
 
 /// Phase 6A (A54): the iPhone's Settings, a sheet the gear opens (the Mac has its Settings window and its Catalog menu).
-/// One scrolling column on the dark ground, four sections ruled apart: "Games" (the Mac pane's rows and binding), "Collection
-/// folder" (the folder's path and "Choose a folder…"), "Catalog" (the Mac's Catalog menu, with its rules) and "Status"
-/// (the full status line). "Done" closes it.
+/// One scrolling column in the look of a sheet, four sections under their headings: "Games" (the Mac pane's rows and
+/// binding), "Collection folder" (the folder's path and "Choose a folder…"), "Catalog" (the Mac's Catalog menu, with its
+/// rules) and "Status" (the full status line). "Done" closes it.
 struct SettingsSheet: View {
     @Environment(AppModel.self) private var model
     @State private var confirmRebuild = false
@@ -13,19 +13,16 @@ struct SettingsSheet: View {
         @Bindable var model = model
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: Theme.pageGroupGap) {
                     games
-                    RuleLine()
                     folder
-                    RuleLine()
                     catalog
-                    RuleLine()
                     status
                 }
                 .padding(Theme.margin)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .background(Theme.ground)
+            .background(Theme.surface)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -36,7 +33,7 @@ struct SettingsSheet: View {
             }
         }
         .presentationDetents([.large])
-        .presentationBackground(Theme.ground)
+        .presentationBackground(Theme.surface)
         // The root's dialogs cannot show over this sheet: Settings holds its own two (the Mac's Catalog menu's).
         .confirmationDialog(RootSheets.rebuildQuestion, isPresented: $confirmRebuild, titleVisibility: .visible) {
             Button("Rebuild catalog") { Task { await model.refresh(rebuild: true) } }
@@ -51,12 +48,10 @@ struct SettingsSheet: View {
         .accessibilityIdentifier("settings-sheet")
     }
 
-    /// A section's heading: as the card page's "Other printings".
+    /// A section's heading, on a hairline.
     private func heading(_ title: String) -> some View {
         Text(title)
-            .font(Theme.labelFont)
-            .foregroundStyle(Theme.muted)
-            .padding(.bottom, Theme.lineGap * 2)
+            .sheetHeading()
     }
 
     /// The games and roles: `GamesSettingsPane`'s rows and binding, its note under them.
@@ -67,7 +62,7 @@ struct SettingsSheet: View {
                                                                  rendered: GamesSettingsPane.profiles(model.library)),
                              rows: GamesSettingsPane.rows(model))
             Text(ProfileRows.settingsNote(onboarding: model.onboardingDue))
-                .font(Theme.lineFont)
+                .font(Theme.panelLineFont)
                 .foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, Theme.ruleSpacing)
@@ -81,24 +76,23 @@ struct SettingsSheet: View {
     /// first, then the folder sheet opens).
     private var folder: some View {
         let library = model.library
-        return VStack(alignment: .leading, spacing: Theme.lineGap * 2) {
+        return VStack(alignment: .leading, spacing: Theme.sheetSpacing) {
             heading("Collection folder")
             Text(library.folder?.path ?? "No collection folder is chosen.")
-                .font(Theme.lineFont)
+                .font(Theme.panelLineFont)
                 .foregroundStyle(Theme.muted)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("settings-folder-path")
             if let problem = library.problem {
                 Text(problem)
-                    .font(Theme.bodyFont)
+                    .font(Theme.panelFont)
                     .foregroundStyle(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("settings-problem")
             }
             Button("Choose a folder…") { model.askForFolder() }
-                .buttonStyle(FieldButtonStyle())
-                .padding(.top, Theme.lineGap)
+                .buttonStyle(.sheet)
                 .accessibilityIdentifier("settings-choose-folder")
         }
     }
@@ -107,9 +101,9 @@ struct SettingsSheet: View {
     /// `canAskBackfill`.
     private var catalog: some View {
         let catalogOff = model.options.offline || model.status.isSyncing || model.storeFailure != nil
-        return VStack(alignment: .leading, spacing: Theme.lineGap * 2) {
+        return VStack(alignment: .leading, spacing: Theme.sheetSpacing) {
             heading("Catalog")
-            HStack(spacing: Theme.lineGap * 2) {
+            SheetButtons {
                 Button("Refresh") { Task { await model.refresh(rebuild: false) } }
                     .accessibilityIdentifier("settings-refresh")
                 Button("Rebuild catalog…") { confirmRebuild = true }
@@ -120,15 +114,15 @@ struct SettingsSheet: View {
                 .disabled(catalogOff || !model.canAskBackfill)
                 .accessibilityIdentifier("catalog-download-history")
         }
-        .buttonStyle(FieldButtonStyle())
+        .buttonStyle(.sheet)
     }
 
     /// The full status line (the line above the tab bar shows only while there is something to say).
     private var status: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: Theme.sheetSpacing) {
             heading("Status")
             Text(model.statusLineText)
-                .font(Theme.lineFont)
+                .font(Theme.panelLineFont)
                 .foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("status-line")

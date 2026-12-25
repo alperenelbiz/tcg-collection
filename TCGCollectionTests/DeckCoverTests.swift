@@ -1,0 +1,88 @@
+import CoreGraphics
+import Testing
+@testable import TCGCollection2
+
+@MainActor
+struct DeckCoverTests {
+    private struct Entry {
+        var name: String
+        var section: String
+        var price: Double?
+        var isKnown = true
+    }
+
+    private func cover(_ entries: [Entry], _ gameID: String, _ formatID: String = "standard") -> String? {
+        let game = Games.game(gameID)!, format = game.format(formatID)
+        let deck = Deck(id: "d", name: "Deck", format: format.id, active: true,
+                        cards: entries.map { DeckCard(cardKey: $0.name, name: $0.name, section: $0.section, count: 1) })
+        var printings: [String: [ProductRecord]] = [:], prices: [Int: Double] = [:]
+        for (id, entry) in entries.enumerated() where entry.isKnown {
+            printings[entry.name] = [product(id: id, game: gameID, name: entry.name)]
+            prices[id] = entry.price
+        }
+        let sections = DeckMaths.sections(deck, format: format, game: game, printings: printings, ownedByCard: [:],
+                                          ownedByPrinting: [:], isBasic: { _ in false }, kindOf: { _ in nil },
+                                          price: { $0.first.flatMap { prices[$0.productID] }.map { ShownPrice(amount: $0, isLow: false) } })
+        return DeckCover.product(sections)?.name
+    }
+
+    @Test func theCommanderBeforeADearerCard() {
+        #expect(cover([Entry(name: "Ring", section: "deck", price: 90), Entry(name: "Atraxa", section: "commander", price: 1)],
+                      "magic-the-gathering", "commander") == "Atraxa")
+    }
+
+    @Test func theLegendBeforeTheChampion() {
+        let champion = Entry(name: "Ahri", section: "champion", price: 30), unit = Entry(name: "Yordle", section: "main", price: 50)
+        #expect(cover([champion, Entry(name: "Jinx", section: "legend"), unit], "riftbound") == "Jinx")
+        #expect(cover([unit, champion], "riftbound") == "Ahri")
+    }
+
+    @Test func theFirstOfTheLegends() {
+        #expect(cover([Entry(name: "Royce", section: "legends", price: 9), Entry(name: "Adam", section: "legends", price: 1),
+                       Entry(name: "Minotaur", section: "main", price: 20)], "cyberpunk") == "Adam")
+    }
+
+    @Test func theDearestCardWithoutASectionOfItsOwn() {
+        #expect(cover([Entry(name: "Ash", section: "main", price: 3), Entry(name: "Knight", section: "extra", price: 25),
+                       Entry(name: "Veiler", section: "side")], "yu-gi-oh") == "Knight")
+        // Nothing has a price: still a card of the deck.
+        #expect(cover([Entry(name: "Ash", section: "main"), Entry(name: "Knight", section: "extra")], "yu-gi-oh") == "Ash")
+    }
+
+    @Test func aCommanderWithoutAPrintingIsNoCover() {
+        #expect(cover([Entry(name: "Gone", section: "commander", isKnown: false), Entry(name: "Forest", section: "deck", price: 1),
+                       Entry(name: "Ring", section: "deck", price: 90)], "magic-the-gathering", "commander") == "Ring")
+    }
+
+    @Test func noCardNoCover() {
+        #expect(cover([], "yu-gi-oh") == nil)
+        #expect(cover([Entry(name: "Gone", section: "main", isKnown: false)], "yu-gi-oh") == nil)
+    }
+
+    @Test func theArtIsAPartOfEveryGamesCard() {
+        for game in Games.all {
+            let art = DeckCover.art(game: game.id)
+            #expect(art.minX >= 0 && art.minY >= 0 && art.maxX <= 1 && art.maxY <= 1 && art.width > 0.5)
+        }
+    }
+
+    @Test func theCoverHasItsGamesCardShape() {
+        for game in Games.all {
+            let card = DeckCover.card(game: game.id, band: CGSize(width: 570, height: 92))
+            #expect(abs(card.width / card.height - game.cardShape) < 0.0001, "\(game.id)")
+        }
+    }
+
+    /// The band is as wide as asked, and lies inside the art also where that is lower than the band.
+    @Test func theBandLiesInTheArt() {
+        for game in Games.all {
+            for width in [300.0, 570, 1400] {
+                let art = DeckCover.art(game: game.id), card = DeckCover.card(game: game.id, band: CGSize(width: width, height: 92))
+                #expect(card.minX + art.minX * card.width <= 0.01)
+                #expect(card.minX + art.maxX * card.width >= width - 0.01)
+                #expect(card.minY + art.minY * card.height <= 0.01)
+                #expect(card.minY + art.maxY * card.height >= 91.99)
+            }
+        }
+    }
+}

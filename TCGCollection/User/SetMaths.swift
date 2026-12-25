@@ -16,6 +16,7 @@ nonisolated struct SetNumbers: Sendable, Equatable {
     var missingSum: Double?
     var missingUnpriced: Int
     var isComplete: Bool { owned >= total }
+    var missing: Int { max(total - owned, 0) }
 }
 
 /// One row of the Sets list: a set and its numbers. Its id is the set's group id.
@@ -183,8 +184,23 @@ nonisolated enum SetMaths {
         }.map(\.row)
     }
 
-    /// `187 / 412`.
-    static func countText(_ n: SetNumbers) -> String { "\(n.owned) / \(n.total)" }
+    /// `1,187 owned`.
+    static func ownedText(_ n: SetNumbers) -> String { "\(ListFacts.grouped(n.owned)) owned" }
+
+    /// `225 missing`; a complete set says `Complete`.
+    static func missingText(_ n: SetNumbers) -> String {
+        n.isComplete ? "Complete" : "\(ListFacts.grouped(n.missing)) missing"
+    }
+
+    /// What VoiceOver reads of a set in the Mac's list: `Radiance, 1 owned, 3 missing, $10.50 + 1 without a price`.
+    static func label(name: String, _ n: SetNumbers) -> String {
+        [name, ownedText(n), missingText(n), costText(n)].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// The tooltip of a set in the Mac's list: its name, which a narrow window cuts, and the whole cost.
+    static func tooltip(name: String, _ n: SetNumbers) -> String {
+        [name, costText(n)].compactMap { $0 }.joined(separator: "\n")
+    }
 
     /// The price of the missing targets (`CollectionList.priceTail`): `$1,240.50`, `$310.00 + 3 without a price`,
     /// `12 without a price`; nil for a complete set.
@@ -199,25 +215,8 @@ nonisolated enum SetMaths {
         return searching ? "\(shown) of \(all) \(sets(all))" : "\(shown) \(sets(shown))"
     }
 
-    /// `187 of 412 · $1,240.50 to complete`, `187 of 412 · $310.00 to complete + 3 without a price`, `187 of 412 · 12
-    /// without a price`; `412 of 412` for a complete set (the deck page's form of the tail).
-    static func pageSubtitle(_ n: SetNumbers) -> String {
-        let head = pageCount(n)
-        return pageCost(n).map { "\(head) · \($0)" } ?? head
-    }
-
     /// A set page's toolbar subtitle: `187 of 412` (also for a complete set).
     static func pageCount(_ n: SetNumbers) -> String { "\(n.owned) of \(n.total)" }
-
-    /// A set page's cost line: `$1,240.50 to complete`, `$310.00 to complete + 3 without a price`, `12 without a price`;
-    /// nil for a complete set.
-    static func pageCost(_ n: SetNumbers) -> String? {
-        guard !n.isComplete else { return nil }
-        let money = CollectionList.priceTail(sum: n.missingSum, unpriced: 0).map { "\($0) to complete" }
-        let tail = [money, CollectionList.priceTail(sum: nil, unpriced: n.missingUnpriced)].compactMap { $0 }
-            .joined(separator: " + ")
-        return tail.isEmpty ? nil : tail
-    }
 
     private static let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
                                  "October", "November", "December"]
@@ -242,10 +241,10 @@ nonisolated enum SetMaths {
         }
     }
 
-    /// A set cell's left text: owned `×2`, `×2 · Foil`; missing `Foil`, nothing for Normal.
+    /// A set cell's left text: owned `2`, `2 · Foil`; missing `Foil`, nothing for Normal.
     static func leftText(count: Int, finish: String) -> String {
         let isNormal = finish == "Normal"
         guard count >= 1 else { return isNormal ? "" : finish }
-        return isNormal ? "×\(count)" : "×\(count) · \(finish)"
+        return isNormal ? "\(count)" : "\(count) · \(finish)"
     }
 }

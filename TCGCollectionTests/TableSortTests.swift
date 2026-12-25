@@ -80,4 +80,21 @@ struct TableSortTests {
             #expect(sorter.reads == 3)
         }
     }
+
+    @Test func aNarrowTableLeavesTypeOutFirst() {
+        func hidden(_ width: Double) -> [TableSort.Column] { TableSort.Column.allCases.filter { !TableColumns(width: width).shows($0) } }
+        #expect(hidden(654).isEmpty)
+        #expect(hidden(550) == [.type])
+        #expect(Set(hidden(450)) == [.type, .number])
+        #expect(Set(hidden(350)) == [.type, .number, .set])
+    }
+
+    /// A new table fits its width, whatever that is.
+    @Test func theFirstWidthsFit() {
+        for width in stride(from: 350.0, through: 1200, by: 1) {
+            let columns = TableColumns(width: width), shown = TableSort.Column.allCases.filter(columns.shows)
+            let all = shown.reduce(15.0) { $0 + Double(columns.start($1)) + 17 }
+            #expect(all <= width && shown.allSatisfy { columns.start($0) >= TableColumns.least($0) }, "\(width): \(all)")
+        }
+    }
 }

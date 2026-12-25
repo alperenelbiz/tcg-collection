@@ -17,6 +17,8 @@ struct CountControl: View {
     /// What VoiceOver reads for `−` and `+`; nil: "Remove one <label>", "Add one <label>".
     let spoken: (remove: String, add: String)?
     let font: Font
+    /// The card panel: `−` and `+` apart, each on its own field, the number between them on the ground.
+    let isApart: Bool
     let set: (Int) -> Void
 
     /// The field's height; a text button beside it (`FieldButtonStyle`) has the same. The iPhone: 44 pt, a touch target
@@ -34,9 +36,11 @@ struct CountControl: View {
     #endif
     /// The width of the number, so the field keeps its size from 0 to 99.
     private static let numberWidth: CGFloat = 28
+    /// Of the whole field, up to 99.
+    static let width = stepWidth * 2 + numberWidth
 
     init(count: Int?, label: String, maximum: Int? = nil, prefix: String = "count", key: String? = nil,
-         spoken: (remove: String, add: String)? = nil, font: Font = Theme.bodyFont, set: @escaping (Int) -> Void) {
+         spoken: (remove: String, add: String)? = nil, font: Font = Theme.bodyFont, isApart: Bool = false, set: @escaping (Int) -> Void) {
         self.count = count
         self.label = label
         self.maximum = maximum
@@ -44,6 +48,7 @@ struct CountControl: View {
         self.key = key ?? label
         self.spoken = spoken
         self.font = font
+        self.isApart = isApart
         self.set = set
     }
 
@@ -54,6 +59,7 @@ struct CountControl: View {
                 .disabled((count ?? 0) == 0)
             Text(count.map(String.init) ?? "—")
                 .foregroundStyle(Theme.text)
+                .fontWeight(isApart ? .semibold : nil)
                 .frame(minWidth: Self.numberWidth)
                 .accessibilityIdentifier("\(prefix)-value\(suffix)")
             step("+", name: spoken?.add ?? "Add one \(label)", identifier: "\(prefix)-plus\(suffix)", to: (count ?? 0) + 1)
@@ -61,16 +67,34 @@ struct CountControl: View {
         }
         .font(font)
         .monospacedDigit()
-        .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.pictureRadius))
+        .background(isApart ? .clear : Theme.raised, in: RoundedRectangle(cornerRadius: Theme.pictureRadius))
         .fixedSize()
     }
 
     private func step(_ symbol: String, name: String, identifier: String, to value: Int) -> some View {
+        Group {
+            #if os(macOS)
+            if isApart {
+                Button { set(value) } label: { Text(symbol).frame(width: Theme.quickAddStepWidth) }
+                    .buttonStyle(FieldButtonStyle.quickAdd(padding: 0, height: Theme.quickAddStepHeight))
+            } else {
+                joined(symbol, to: value)
+            }
+            #else
+            Button { set(value) } label: { Text(symbol) }
+                .buttonStyle(StepStyle(isApart: isApart))
+            #endif
+        }
+        .accessibilityLabel(name)
+        .accessibilityIdentifier(identifier)
+    }
+
+    #if os(macOS)
+    private func joined(_ symbol: String, to value: Int) -> some View {
         Button { set(value) } label: { Text(symbol) }
             .buttonStyle(StepStyle())
-            .accessibilityLabel(name)
-            .accessibilityIdentifier(identifier)
     }
+    #endif
 }
 
 #if os(iOS)
@@ -82,8 +106,11 @@ extension EnvironmentValues {
 #endif
 
 /// A `−` or `+` of `CountControl`: the symbol in `text` on the field, `faint` when disabled, dimmed while pressed. No fill
-/// of its own and no accent: the field is the control.
+/// of its own and no accent: the field is the control. The iPhone's card sheet (`isApart`): a field in each touch target.
 private struct StepStyle: ButtonStyle {
+    #if os(iOS)
+    var isApart = false
+    #endif
     @Environment(\.isEnabled) private var isEnabled
     #if os(iOS)
     @Environment(\.touchTarget) private var target
@@ -95,6 +122,13 @@ private struct StepStyle: ButtonStyle {
             .opacity(configuration.isPressed ? 0.6 : 1)
             #if os(iOS)
             .frame(width: target, height: target)
+            .background {
+                if isApart {
+                    RoundedRectangle(cornerRadius: Theme.sheetButtonRadius)
+                        .fill(Theme.raised)
+                        .frame(width: Theme.sheetStepWidth, height: Theme.sheetStepHeight)
+                }
+            }
             #else
             .frame(width: CountControl.stepWidth, height: CountControl.height)
             #endif
@@ -108,6 +142,11 @@ struct FieldButtonStyle: ButtonStyle {
     var font = Theme.bodyFont
     /// The field takes the width it is given (the card panel's two buttons share a row).
     var fills = false
+    var fill = Theme.raised
+    var radius = Theme.pictureRadius
+    var padding: CGFloat = 10
+    /// The Mac's height; the iPhone's is the touch target.
+    var height = CountControl.height
     @Environment(\.isEnabled) private var isEnabled
     #if os(iOS)
     @Environment(\.touchTarget) private var target
@@ -118,15 +157,15 @@ struct FieldButtonStyle: ButtonStyle {
             .font(font)
             .foregroundStyle(isEnabled ? Theme.text : Theme.faint)
             .opacity(configuration.isPressed ? 0.6 : 1)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, padding)
             .frame(maxWidth: fills ? .infinity : nil)
             #if os(iOS)
             // At least a touch target; a label that wraps makes it taller.
             .frame(minHeight: target)
             #else
-            .frame(height: CountControl.height)
+            .frame(height: height)
             #endif
-            .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.pictureRadius))
-            .contentShape(RoundedRectangle(cornerRadius: Theme.pictureRadius))
+            .background(fill, in: RoundedRectangle(cornerRadius: radius))
+            .contentShape(RoundedRectangle(cornerRadius: radius))
     }
 }

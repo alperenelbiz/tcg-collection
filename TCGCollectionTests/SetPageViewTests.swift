@@ -62,7 +62,6 @@ struct SetPageViewTests {
         let listed = SetsScreenState.rows(sets: [set], index: SetIndex(sets: [7: [1, 2, 3]]),
                                           rows: [row(1, "Normal", 2), row(3, "Foil", 0), row(2, "Normal", 1)], prices: prices)
         #expect(listed.first?.numbers == numbers)
-        #expect(SetMaths.pageSubtitle(numbers) == "2 of 5 · $6.50 to complete")
     }
 
     // MARK: A cell
@@ -74,7 +73,7 @@ struct SetPageViewTests {
         #expect(SetPage.label(name: "Alpha", count: 1, finish: "Foil", price: shown) == "Alpha, ×1, Foil, $4.00")
         #expect(SetPage.label(name: "Alpha", count: 0, finish: "Foil", price: shown) == "Alpha, missing, Foil, $4.00")
         #expect(SetPage.label(name: "Beta Rune", count: 0, finish: "Normal", price: nil) == "Beta Rune, missing, no price")
-        #expect(SetMaths.leftText(count: 2, finish: "Foil") == "×2 · Foil")
+        #expect(SetMaths.leftText(count: 2, finish: "Foil") == "2 · Foil")
         #expect(SetMaths.leftText(count: 0, finish: "Foil") == "Foil")
         #expect(SetMaths.leftText(count: 0, finish: "Normal") == "")
         #expect(SetPage.isFaded(count: 0) && !SetPage.isFaded(count: 1))
@@ -88,6 +87,11 @@ struct SetPageViewTests {
     }
 
     // MARK: Filters and the search
+
+    @Test func aTextTooLongForTheCellGetsShorter() {
+        #expect(CardCell.short("4 printings") == "4 prints")
+        #expect(CardCell.short("1 · Foil") == "1 · Foil")
+    }
 
     @Test func theThreeFiltersAndTheSearch() {
         let owned = SetOwned(rows: [row(1, "Foil", 1)])

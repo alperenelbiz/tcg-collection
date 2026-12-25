@@ -41,13 +41,13 @@ struct OnboardingSheet: View {
         // Phase 6A: on the iPhone a large sheet that scrolls (four games of two rows each, the problem line, Continue).
         ScrollView { content }
             .presentationDetents([.large])
-            .presentationBackground(Theme.ground)
+            .presentationBackground(Theme.surface)
             .interactiveDismissDisabled(true)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("onboarding-sheet")
         #else
         content
-            .presentationBackground(Theme.ground)
+            .presentationBackground(Theme.surface)
             .interactiveDismissDisabled(true)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("onboarding-sheet")
@@ -58,11 +58,11 @@ struct OnboardingSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("What do you collect?")
-                    .font(Theme.onboardingTitleFont)
+                    .font(Theme.panelTitleFont)
                     .foregroundStyle(Theme.text)
                     .accessibilityIdentifier("onboarding-title")
                 Text("Tick the games you follow. You can change this later in Settings.")
-                    .font(Theme.bodyFont)
+                    .font(Theme.panelFont)
                     .foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -72,14 +72,14 @@ struct OnboardingSheet: View {
             // stays open and "Continue" can be clicked again.
             if let problem = model.onboardingProblem {
                 Text(problem)
-                    .font(Theme.lineFont)
+                    .font(Theme.panelLineFont)
                     .foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Theme.lineGap)
                     .accessibilityIdentifier("onboarding-problem")
             }
             HStack {
-                Spacer()
+                Spacer(minLength: 0)
                 Button("Continue") {
                     let chosen = draft
                     Task { await model.finishOnboarding(chosen) }

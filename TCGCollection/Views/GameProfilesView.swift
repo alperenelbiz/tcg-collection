@@ -95,21 +95,26 @@ struct GameProfilesView: View {
     let rows: [ProfileRow]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.tableRowSpacing) {
-            ForEach(rows) { row($0) }
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(rows) { row($0).sheetRow() }
         }
         .accessibilityElement(children: .contain)
     }
 
+    #if os(iOS)
+    private static let lineGap: CGFloat = 0
+    #else
+    private static let lineGap = Theme.lineGap
+    #endif
+
     private func row(_ row: ProfileRow) -> some View {
-        VStack(alignment: .leading, spacing: Theme.lineGap) {
+        VStack(alignment: .leading, spacing: Self.lineGap) {
             #if os(iOS)
-            // Phase 6A: the iPhone's row is two rows of switches: the game; then "Player" and "Collector" side by side.
+            // The game; then "Player" and "Collector", side by side where they fit.
             checkbox(row.name, isOn: row.profile.followed, enabled: row.canFollow, member: .followed, game: row.gameID)
-            HStack(spacing: Theme.columnGap) {
-                checkbox("Player", isOn: row.profile.player, enabled: row.canChooseRoles, member: .player, game: row.gameID)
-                checkbox("Collector", isOn: row.profile.collector, enabled: row.canChooseRoles, member: .collector,
-                         game: row.gameID)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.columnGap) { roles(row) }
+                VStack(spacing: 0) { roles(row) }
             }
             .padding(.leading, Theme.margin)
             #else
@@ -125,13 +130,20 @@ struct GameProfilesView: View {
             #endif
             if let problem = row.problem {
                 Text(problem)
-                    .font(Theme.lineFont)
+                    .font(Theme.panelLineFont)
                     .foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("profile-problem-\(row.gameID)")
             }
         }
     }
+
+    #if os(iOS)
+    @ViewBuilder private func roles(_ row: ProfileRow) -> some View {
+        checkbox("Player", isOn: row.profile.player, enabled: row.canChooseRoles, member: .player, game: row.gameID)
+        checkbox("Collector", isOn: row.profile.collector, enabled: row.canChooseRoles, member: .collector, game: row.gameID)
+    }
+    #endif
 
     private func checkbox(_ title: String, isOn: Bool, enabled: Bool, member: ProfileRows.Member,
                           game: String) -> some View {
@@ -145,16 +157,19 @@ struct GameProfilesView: View {
             .toggleStyle(.checkbox)
             #endif
             #if os(iOS)
-            // A switch's tint is its "on" track: `raised` would read as off on the dark ground. `faint`, as the
-            // segmented controls (not the accent).
-            .tint(Theme.faint)
+            .tint(Theme.switchOn)
+            // Its edge on the hairlines' end; its row a touch target.
+            .padding(.trailing, Theme.switchOverhang)
+            .frame(minHeight: CountControl.height)
             #else
-            // Not the accent (the sidebar row and the default button only): as the import sheet's "Remove".
+            // Not the accent: as the import sheet's "Remove".
             .tint(Theme.raised)
             #endif
-            .font(Theme.bodyFont)
-            .foregroundStyle(Theme.text)
+            .font(Theme.panelFont)
+            .foregroundStyle(member == .followed ? Theme.text : Theme.body)
+            #if os(macOS)
             .lineLimit(1)
+            #endif
             .disabled(!enabled)
             .accessibilityIdentifier("profile-\(Self.identifier(member))-\(game)")
     }
@@ -181,7 +196,7 @@ struct GamesSettingsPane: View {
         VStack(alignment: .leading, spacing: Theme.ruleSpacing) {
             GameProfilesView(profiles: Self.binding(model: model, rendered: profiles), rows: Self.rows(model))
             Text(ProfileRows.settingsNote(onboarding: onboarding))
-                .font(Theme.lineFont)
+                .font(Theme.panelLineFont)
                 .foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("settings-note")

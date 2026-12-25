@@ -246,7 +246,7 @@ final class RealCollectionTests: UITestCase {
             openPage(cell)
             let salePlus = element(app, "sale-plus-\(finish)")
             XCTAssertTrue(salePlus.waitForExistence(timeout: 10), "no For sale control of \(finish) on the page of \(key)")
-            let title = text(app.staticTexts["card-title"])
+            let title = text(element(app, "card-title"))
             if toMark.contains(key) {
                 XCTAssertEqual(text(element(app, "sale-value-\(finish)")), "0")
                 XCTAssertTrue(waitUntil { salePlus.isHittable }, "the For sale control of \(finish) is not on screen")
@@ -323,7 +323,7 @@ final class RealCollectionTests: UITestCase {
         let soldName = try XCTUnwrap(forSale.first { (try? entryKey($0)) == sold }?["name"] as? String)
         let soldButton = element(app, "for-sale-sold-\(sold)")
         XCTAssertTrue(waitUntil { soldButton.isEnabled }, "Sold is off")
-        soldButton.click()
+        pressInCell(soldButton)
         let one = app.sheets.buttons["Sold 1"].firstMatch
         XCTAssertTrue(one.waitForExistence(timeout: 5), app.sheets.firstMatch.debugDescription)
         XCTAssertEqual(app.sheets.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sold all'")).count, 0,
@@ -1076,7 +1076,7 @@ final class RealCollectionTests: UITestCase {
     /// Sets on a real Riftbound collection, offline (A26, A27, F1, F2, F8). Skipped unless `TCG_REAL_STORE` is set and its
     /// root has `user/riftbound.json`. One launch on `-screen sets` (the copy has no set index file: the app makes it at
     /// launch, in the background):
-    /// 1. The list opens on "My sets" with at least one row. The first row's `owned / total` equals the count the test makes
+    /// 1. The list opens on "My sets" with at least one row. The first row's owned count equals the count the test makes
     ///    from the file and from the set index the app wrote (`support/sets-riftbound.json`): an owned target is a row of
     ///    the set's products with a count of 1 or more (F2; F1 makes every owned row a target). The total is checked only
     ///    on a root without price files (`support/prices-riftbound.json` absent): then it is one Normal target per product
@@ -1113,7 +1113,7 @@ final class RealCollectionTests: UITestCase {
         let before = try storedCollection(game: "riftbound")
         XCTAssertTrue(waitUntil(timeout: 60) { !self.setRows(app).isEmpty }, "no set row")
         times.append("launch -> the first Sets row (the index made at launch): \(seconds(launched))")
-        XCTAssertEqual(setsSegment(app, "My sets", in: "sets-scope").value as? Int, 1, "the list does not open on My sets")
+        XCTAssertEqual(toolValue(app, "sets-scope"), "My sets", "the list does not open on My sets")
         let rows = setRows(app)
         let first = try XCTUnwrap(Int(try XCTUnwrap(rows.first).dropFirst("sets-row-".count)))
         let indexFile = root.appending(path: "support/sets-riftbound.json")
@@ -1122,9 +1122,9 @@ final class RealCollectionTests: UITestCase {
         let expected = try XCTUnwrap(setNumbers(groupID: first, index: index, rows: before), "the first row's set is not in the index")
         let count = element(app, "sets-count-\(first)")
         XCTAssertTrue(count.waitForExistence(timeout: 30), "no count on the row of \(first): \(app.buttons["sets-row-\(first)"].label)")
-        XCTAssertTrue(waitUntil { self.text(count).hasPrefix("\(expected.owned) / ") }, "\(text(count)), not \(expected.owned) owned")
+        XCTAssertTrue(waitUntil { self.setRowNumbers(app, first).owned == expected.owned }, "\(text(count)), not \(expected.owned) owned")
         XCTAssertGreaterThan(expected.owned, 0, "My sets lists a set with nothing owned")
-        let shownTotal = try XCTUnwrap(Int(text(count).split(separator: "/").last?.trimmingCharacters(in: .whitespaces) ?? ""), text(count))
+        let shownTotal = expected.owned + setRowNumbers(app, first).missing
         if unpriced { XCTAssertEqual(shownTotal, expected.total, "the total of \(first) is not one Normal target per product + the other owned finishes") }
         let subtitle = "\(expected.owned) of \(shownTotal)"
         shot("real-sets-1-my-sets")
@@ -1137,23 +1137,20 @@ final class RealCollectionTests: UITestCase {
         XCTAssertTrue(waitUntil(timeout: 30) { !self.setCellIDs(app).isEmpty }, "no cell on the set's page")
         times.append("row click -> the page's cells (\(index[first]?.count ?? 0) products): \(seconds(clicked))")
         shot("real-sets-2-set-page")
-        setsSegment(app, "Owned", in: "set-filter").click()
+        showCells(app, "owned")
         let owned = collectSetCells(app)
         XCTAssertEqual(owned, Set(expected.ownedKeys.map { "set-cell-\($0)" }), "the Owned cells are not the owned targets of the file")
         app.toolbars.buttons["Back"].firstMatch.click()
 
         // 3. One `+` on a missing target of the first set that is not complete.
         let shownIDs = setRows(app).compactMap { Int($0.dropFirst("sets-row-".count)) }
-        let open = try XCTUnwrap(shownIDs.first { id in
-            let parts = text(element(app, "sets-count-\(id)")).split(separator: "/").map { $0.trimmingCharacters(in: .whitespaces) }
-            return parts.count == 2 && parts[0] != parts[1]
-        }, "every set shown is complete")
-        let openBefore = text(element(app, "sets-count-\(open)"))
-        let parts = openBefore.split(separator: "/").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+        let open = try XCTUnwrap(shownIDs.first { setRowNumbers(app, $0).missing > 0 }, "every set shown is complete")
+        let openBefore = setRowNumbers(app, open)
+        let parts = [openBefore.owned, openBefore.owned + openBefore.missing]
         app.buttons["sets-row-\(open)"].click()
         XCTAssertTrue(waitUntil(timeout: 30) { app.windows.firstMatch.title.hasSuffix(" – \(parts[0]) of \(parts[1])") },
                       app.windows.firstMatch.title)
-        setsSegment(app, "Missing", in: "set-filter").click()
+        showCells(app, "missing")
         XCTAssertTrue(waitUntil(timeout: 30) { !self.setCellIDs(app).isEmpty }, "no missing cell")
         let missing = try XCTUnwrap(setCellIDs(app).first)
         let suffix = String(missing.dropFirst("set-cell-".count))
@@ -1180,8 +1177,8 @@ final class RealCollectionTests: UITestCase {
         try assertOtherListsEqual(initial)
         shot("real-sets-3-after-plus")
         app.toolbars.buttons["Back"].firstMatch.click()
-        let openCount = element(app, "sets-count-\(open)")
-        XCTAssertTrue(waitUntil { self.text(openCount) == "\(parts[0] + 1) / \(parts[1])" }, text(openCount))
+        XCTAssertTrue(waitUntil { self.setRowNumbers(app, open) == (openBefore.owned + 1, openBefore.missing - 1) },
+                      "\(setRowNumbers(app, open))")
 
         // 4. `−` on it again: the collection as before.
         app.buttons["sets-row-\(open)"].click()
@@ -1190,7 +1187,7 @@ final class RealCollectionTests: UITestCase {
         XCTAssertTrue(waitUntil { app.windows.firstMatch.title.hasSuffix(" – \(parts[0]) of \(parts[1])") },
                       app.windows.firstMatch.title)
         app.toolbars.buttons["Back"].firstMatch.click()
-        XCTAssertTrue(waitUntil { self.text(openCount) == openBefore }, text(openCount))
+        XCTAssertTrue(waitUntil { self.setRowNumbers(app, open) == openBefore }, "\(setRowNumbers(app, open))")
         quit(app)
 
         let final = try XCTUnwrap(storedUserFile(game: "riftbound"))
@@ -1216,10 +1213,12 @@ final class RealCollectionTests: UITestCase {
             + "BEGINSWITH 'set-cell-minus-' AND NOT identifier BEGINSWITH 'set-cell-plus-'"))
     }
 
-    /// A segment of a segmented picker (`sets-scope`, `set-filter`).
-    private func setsSegment(_ app: XCUIApplication, _ title: String, in picker: String) -> XCUIElement {
-        let radio = app.radioButtons[title].firstMatch
-        return radio.exists ? radio : element(app, picker).buttons[title].firstMatch
+    /// What a row says is owned and missing ("1,234 owned", "56 missing"; "Complete": 0).
+    private func setRowNumbers(_ app: XCUIApplication, _ id: Int) -> (owned: Int, missing: Int) {
+        func number(_ identifier: String) -> Int {
+            Int(text(element(app, identifier)).filter(\.isNumber)) ?? 0
+        }
+        return (number("sets-count-\(id)"), number("sets-missing-\(id)"))
     }
 
     /// Every cell of the set page on screen, scrolled through from the top (a lazy grid makes a cell near the window only).
@@ -1237,19 +1236,20 @@ final class RealCollectionTests: UITestCase {
         return found
     }
 
-    /// A set cell's control, scrolled whole into the window and at rest.
+    /// A set cell's control, scrolled whole into the window, at rest and with the pointer on it, which shows it.
     private func revealSetControl(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
         let target = element(app, identifier), page = element(app, "set-screen"), window = app.windows.firstMatch
         XCTAssertTrue(target.waitForExistence(timeout: 10), "no \(identifier)")
         for _ in 0..<15 where !window.frame.insetBy(dx: 0, dy: 8).contains(target.frame) {
             page.scroll(byDeltaX: 0, deltaY: -60)
         }
-        return settled(target)
+        settled(target).hover()
+        return target
     }
 
     /// On a set's page: Owned, `name` in the search field, `−` on the cell `suffix` until the file has no row of it.
     private func takeOff(_ app: XCUIApplication, suffix: String, name: String) throws {
-        setsSegment(app, "Owned", in: "set-filter").click()
+        showCells(app, "owned")
         let field = searchField(app)
         XCTAssertTrue(field.waitForExistence(timeout: 5), "no search field")
         field.click()
@@ -1429,10 +1429,10 @@ final class RealCollectionTests: UITestCase {
         app = launch(storeRoot: root, game: "riftbound", extra: ["-screen", "deck:\(deckID)"])
         let stored = cards(of: storedDecks())
         let target = try XCTUnwrap(stored.first)
-        let sectionTitle = element(app, "deck-section-\(target.section)")
-        XCTAssertTrue(waitUntil(timeout: 60) { sectionTitle.exists && self.element(app, "deck-summary").label.hasPrefix("60 cards, ") },
+        let heading = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'deck-heading-'")).firstMatch
+        XCTAssertTrue(waitUntil(timeout: 60) { heading.exists && self.element(app, "deck-summary").label.hasPrefix("60 cards, ") },
                       element(app, "deck-summary").label)
-        times.append("launch -> the deck page's section title and summary (60 cards, \(stored.count) lines): \(seconds(launched))")
+        times.append("launch -> the deck page's first heading and summary (60 cards, \(stored.count) lines): \(seconds(launched))")
         let suffix = "\(target.key)-\(target.section)"
         // A group's cells are in a lazy grid: the cell exists once it is scrolled near the window.
         let cell = reveal(app, "deck-cell-\(suffix)")
@@ -1563,7 +1563,8 @@ final class RealCollectionTests: UITestCase {
         let pending = element(app, "wanted-pending-\(key)")
         XCTAssertTrue(pending.waitForExistence(timeout: 10), "no pending row")
         XCTAssertEqual(text(pending), "Decision pending")
-        XCTAssertEqual(element(app, "wanted-decisions").label, "Decisions (1)…")
+        XCTAssertEqual(moreItem(app, "wanted-decisions", of: "wanted").title, "Decisions (1)…")
+        app.typeKey(.escape, modifierFlags: [])
         XCTAssertEqual(text(element(app, "sidebar-deck-missing-\(deckIDs[1])")), "\(card.owned)")
         XCTAssertFalse(text(app.staticTexts["status-line"]).contains("sharing decision"), "the launch said the pending card")
         let share = settled(reveal(app, "wanted-share-\(key)", in: "wanted-screen"))
@@ -1574,7 +1575,7 @@ final class RealCollectionTests: UITestCase {
         times.append("Share click -> the cell gone: \(seconds(clicked))")
         XCTAssertTrue(waitUntil { self.storedSharing() == [key: true] }, "\(storedSharing())")
         XCTAssertTrue(waitUntil { !self.element(app, "sidebar-deck-missing-\(deckIDs[1])").exists }, "the second deck still misses copies")
-        XCTAssertFalse(element(app, "wanted-decisions").exists, "Decisions stays with nothing pending")
+        assertNoDecisions(app)
         shot("real-sharing-3-wanted-after-share")
 
         // Both decks not active again (a later test of this class on the same root).
@@ -1605,7 +1606,7 @@ final class RealCollectionTests: UITestCase {
         for _ in 0..<3 {
             app.activate()
             guard app.wait(for: .runningForeground, timeout: 5) else { continue }
-            element(app, "deck-menu").click()
+            element(app, "deck-more").click()
             let item = app.menuItems["Active"].firstMatch
             if item.waitForExistence(timeout: 3), item.isHittable {
                 item.click()
@@ -1788,8 +1789,8 @@ final class RealCollectionTests: UITestCase {
         return key
     }
 
-    /// The deck page's summary and section titles against the file: `<n> cards` and `<Section> · <n>` per section the
-    /// deck uses.
+    /// The deck page's facts and the headings of its sections against the file: `<n> cards`, and `<Section>, <n> cards` per
+    /// section the deck uses; the main section is divided by type, so its headings are not compared.
     private func assertDeckPage(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) throws {
         let stored = cards(of: storedDecks())
         let total = stored.reduce(0) { $0 + $1.count }
@@ -1798,10 +1799,9 @@ final class RealCollectionTests: UITestCase {
                       file: file, line: line)
         var bySection: [String: Int] = [:]
         for card in stored { bySection[card.section, default: 0] += card.count }
-        for (section, count) in bySection {
-            let name = Self.riftboundSections[section] ?? section
-            let title = element(app, "deck-section-\(section)")
-            XCTAssertTrue(waitUntil { self.text(title) == "\(name) · \(count)" }, "\(self.text(title)), not \(name) · \(count)",
+        for (section, count) in bySection where section != "main" {
+            let expected = "\(Self.riftboundSections[section] ?? section), \(count) \(count == 1 ? "card" : "cards")"
+            XCTAssertTrue(waitUntil { self.deckHeading(app, section) == expected }, "\(deckHeading(app, section)), not \(expected)",
                           file: file, line: line)
         }
     }

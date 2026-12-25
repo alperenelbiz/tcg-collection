@@ -5,10 +5,8 @@ import SwiftUI
 /// widths and what yields in a narrow page are `DeckLayout`'s; the search's state is `AppModel.deckSearch`.
 struct DeckWorkspace<DeckPane: View>: View {
     @Bindable var state: DeckScreenState
-    /// Always in sight: above the deck, and its header above a search that lies over the deck. Nil until the deck is read.
-    let summary: DeckSummary?
-    /// The deck's own filter in the toolbar has the keys.
-    let filters: Bool
+    /// `DeckSummary.warnings`.
+    let warnings: [String]
     /// The deck, for the rows' layout in the width it has.
     @ViewBuilder let deck: (DeckLayout.Deck) -> DeckPane
 
@@ -26,27 +24,19 @@ struct DeckWorkspace<DeckPane: View>: View {
             let deckWidth = isOver ? width : panes == .deck ? width : width - search - DeckLayout.dividerWidth
             HStack(spacing: 0) {
                 if panes != .deck {
-                    VStack(spacing: 0) {
-                        if isOver, let summary {
-                            CoveredDeckSummary(summary: summary)
-                                .padding([.horizontal, .top], Theme.margin)
-                        }
-                        DeckSearchPane(deckID: state.deckID, state: state.search, entry: state.entry, selected: $state.selected,
-                                       typing: $typing)
-                    }
-                    .frame(width: search)
+                    DeckSearchPane(deckID: state.deckID, state: state.search, entry: state.entry, warnings: isOver ? warnings : [],
+                                   selected: $state.selected)
+                        .frame(width: search)
                 }
                 if !isOver, panes != .deck {
                     divider(at: search, in: width)
                 }
                 // Under the search it keeps its place, out of sight and reach.
                 VStack(spacing: 0) {
-                    if let summary {
-                        DeckSummaryView(summary: summary, focus: $state.focus)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding([.horizontal, .top], Theme.margin)
-                    }
-                    deck(DeckLayout.deck(width: deckWidth - 2 * Theme.margin, searchHidden: panes == .deck))
+                    DeckTools(state: state, showsField: panes == .deck)
+                    // Over a covered deck they stand in the search.
+                    if !isOver { DeckWarnings(warnings: warnings) }
+                    deck(DeckLayout.deck(width: deckWidth - 2 * Theme.deckMargin))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                     .frame(width: deckWidth)
@@ -56,29 +46,58 @@ struct DeckWorkspace<DeckPane: View>: View {
             }
             .frame(width: width, alignment: .leading)
             .clipped()
+            // One field for both places: when the first letter opens the search it only moves, with the keys and the caret.
+            .overlayPreferenceValue(DeckFieldPlace.Key.self) { anchor in
+                GeometryReader { geometry in
+                    let place = anchor.map { geometry[$0] } ?? .zero
+                    DeckSearchField(deckID: state.deckID, state: state.search, entry: state.entry, selected: $state.selected,
+                                    typing: $typing)
+                        .frame(width: place.width, height: place.height)
+                        .offset(x: place.minX, y: place.minY)
+                }
+                // It stands first in both places; drawn over the page, VoiceOver would read it last.
+                .accessibilitySortPriority(1)
+            }
+            .accessibilityElement(children: .contain)
             .coordinateSpace(.named(Self.space))
-            .environment(\.typesBesideGallery, typing || filters)
+            .environment(\.typesBesideGallery, typing)
             // Under a card's page there is no card panel, and more room than there will be.
             .onChange(of: Measured(hasRoom: DeckLayout.hasRoomForBoth(width), isOnShow: isOnShow), initial: true) { _, now in
-                if now.isOnShow { setting.measured(hasRoom: now.hasRoom) }
+                guard now.isOnShow else { return }
+                // A press on a result opened the card panel: the results stay in sight, over the deck.
+                let keeps = model.panelOpener.map { $0.id == $0.cardKey && $0.id == state.selected?.id } == true
+                setting.measured(hasRoom: now.hasRoom, keepsSearch: keeps)
             }
         }
         .onKeyPress(phases: [.down, .repeat], action: countKey)
-        .background {
-            // Command-F: the search's field, also while it is hidden behind the deck's own.
-            if setting.isShown {
-                Button("Find a Card to Add") { setting.show() }
-                    .keyboardShortcut("f")
-                    .opacity(0)
-                    .accessibilityHidden(true)
-            }
+        .closesOnEscape {
+            guard isOnShow, setting.isShown else { return .passes }
+            // The keys may be in the results.
+            if state.search.text.isEmpty { setting.hide() } else { state.search.text = "" }
+            return .closed
         }
-        // Another deck does not open behind the search of this one. (A card's page keeps it.)
-        .onAppear { setting.shows(deck: "\(state.gameID)|\(state.deckID)") }
+        .background {
+            // Command-F: the search, with the keys in its field.
+            Button("Find a Card to Add") { setting.show() }
+                .keyboardShortcut("f")
+                // Under a card's page the field would take the typing, and Return would add a card.
+                .disabled(!isOnShow)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
+        // Closed by whatever way: the field is empty and has not the keys. (Left with its text, the deck opens again here.)
+        .onChange(of: setting.isWanted, initial: true) { _, wanted in
+            guard !wanted else { return }
+            if !state.search.text.isEmpty { state.search.text = "" }
+            typing = false
+        }
+        // The first name typed does not wait for all of the game's names.
+        .task(id: model.catalogVersion) {
+            if model.catalogSettled(game: state.gameID) { model.quickAdd.names.warm(game: state.gameID, version: model.catalogVersion) }
+        }
         .onChange(of: isOnShow, initial: true) { _, onShow in setting.isOnShow = onShow }
         .onDisappear {
             guard model.screen != .deck(state.deckID) else { return }
-            setting.closeOver()
             if case .deck = model.screen { return }          // the next deck's page has said that it is on show
             setting.isOnShow = false
         }
@@ -130,92 +149,13 @@ struct DeckWorkspace<DeckPane: View>: View {
     /// `+` and `-` on the selected card change its copies in this deck: a row's in its section, a result's as its `+` does.
     /// The owned copies are the card panel's.
     private func countKey(_ press: KeyPress) -> KeyPress.Result {
-        guard !typing, !filters, press.modifiers.isDisjoint(with: [.command, .control, .option]), state.selected != nil else { return .ignored }
+        guard !typing, press.modifiers.isDisjoint(with: [.command, .control, .option]), state.selected != nil else { return .ignored }
         switch press.typed {
         case "+": state.changeSelected(by: 1, model: model)
         case "-": state.changeSelected(by: -1, model: model)
         default: return .ignored
         }
         return .handled
-    }
-}
-
-/// The summary where the search hides the deck and its warnings. Without the buttons, which look at the hidden cards, and
-/// without the warnings that only say a count again.
-private struct CoveredDeckSummary: View {
-    let summary: DeckSummary
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.lineGap) {
-            DeckSummaryHeader(summary: summary)
-            Group {
-                if let missing = summary.missingText {
-                    Text(missing)
-                        .foregroundStyle(Theme.riskText)
-                        .monospacedDigit()
-                        .accessibilityIdentifier("deck-summary-missing")
-                }
-                if !summary.copyWarnings.isEmpty {
-                    let warnings = summary.copyWarnings.joined(separator: " · ")
-                    Text(warnings)
-                        .foregroundStyle(Theme.muted)
-                        .lineLimit(2)
-                        .help(warnings)
-                        .accessibilityIdentifier("deck-summary-warning")
-                }
-            }
-            .font(Theme.panelLineFont)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-extension DeckScreenState {
-    /// One copy more or less of the selected card in this deck: a row's in its section, a result's as its `+` does. A row
-    /// that is gone (taken off, moved elsewhere) comes back in its section with `+`.
-    func changeSelected(by delta: Int, model: AppModel) {
-        let library = model.library
-        guard let selected, library.canChange(game: gameID), let game = Games.game(gameID) else { return }
-        if let line = selectedCard(library) { return model.stepDeckCard(line, by: delta, game: gameID, deck: deckID) }
-        if selected.id != selected.cardKey, selected.id.hasPrefix(selected.cardKey + "|") {
-            guard delta > 0 else { return }
-            let section = String(selected.id.dropFirst(selected.cardKey.count + 1))
-            return library.changeDeck(game: gameID, id: deckID) {
-                DeckRules.addingOne($0, cardKey: selected.cardKey, name: selected.name, section: section)
-            }
-        }
-        func change(_ printings: [ProductRecord]) {
-            let card = DeckCardToAdd(cardKey: selected.cardKey, name: selected.name, kind: model.deckKind(game: game, printings: printings))
-            library.changeDeck(game: gameID, id: deckID) {
-                delta > 0 ? DeckPage.addingOne($0, card, game: game) : DeckPage.takingOne($0, card, game: game)
-            }
-        }
-        if let printings = search.deckPrintings[selected.cardKey] { return change(printings) }
-        // The list has moved on to another text.
-        Task {
-            guard let printings = try? await model.reader.printings(game: gameID, cardKey: selected.cardKey), !printings.isEmpty,
-                  library.canChange(game: gameID) else { return }
-            change(printings)
-        }
-    }
-}
-
-/// "Card search" in a deck's toolbar.
-struct DeckSearchToggle: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        let setting = model.deckSearch
-        // Not the plain glass: without the card search the deck's own filter stands beside it with that one.
-        let toggle = Toggle("Card Search", systemImage: "plus.magnifyingglass",
-                            isOn: Binding(get: { setting.isShown }, set: { _ in setting.toggle() }))
-        // Its name too, where the page is wide enough for both panes.
-        Group {
-            if setting.hasRoom { toggle.labelStyle(.titleAndIcon) } else { toggle.labelStyle(.iconOnly) }
-        }
-            .tint(Theme.faint)
-            .help(setting.isShown ? "Hide the Card Search" : "Show the Card Search")
-            .accessibilityIdentifier("deck-search-toggle")
     }
 }
 #endif

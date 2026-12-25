@@ -200,13 +200,112 @@ class UITestCase: XCTestCase {
     /// Opens the page of a list's card: a double-click (one click selects the card).
     func openPage(_ cell: XCUIElement) { cell.doubleClick() }
 
-    /// The `.searchable` field: SwiftUI gives it no identifier of ours on macOS, so it is found by type.
+    /// The field of the list on show: in the page (`<list>-field`), or the toolbar's, which has no identifier of ours.
     func searchField(_ app: XCUIApplication) -> XCUIElement {
-        app.searchFields.firstMatch
+        let field = app.textFields.matching(NSPredicate(format: "identifier IN %@", Self.listFields)).firstMatch
+        return field.exists ? field : app.searchFields.firstMatch
     }
 
-    /// The field of the card search beside a deck: a field of the page, not the toolbar's.
-    func deckSearchField(_ app: XCUIApplication) -> XCUIElement { app.textFields["deck-search-field"] }
+    private static let listFields = ["collection", "wanted", "for-sale", "sets", "set", "catalog"].map { "\($0)-field" }
+
+    /// Opens a menu of a list's tools: its own, or in a narrow page the submenu of "…" (`<list>-more`).
+    func openTool(_ app: XCUIApplication, _ identifier: String, of list: String) {
+        let menu = element(app, identifier)
+        if menu.exists, menu.isHittable { return menu.click() }
+        let sub = moreItem(app, identifier, of: list)
+        sub.hover()
+    }
+
+    /// An item of a list's "…", which is then open.
+    func moreItem(_ app: XCUIApplication, _ identifier: String, of list: String) -> XCUIElement {
+        element(app, "\(list)-more").click()
+        let item = app.menuItems.matching(identifier: identifier).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "no \(identifier) in the menu")
+        return item
+    }
+
+    /// Wanted's "…" without "Decisions (n)…": nothing is pending.
+    func assertNoDecisions(_ app: XCUIApplication) {
+        _ = moreItem(app, "wanted-pdf", of: "wanted")
+        XCTAssertFalse(app.menuItems.matching(identifier: "wanted-decisions").firstMatch.exists, "Decisions stays with nothing pending")
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
+    /// A control at a cell's foot is seen, and takes a press, only with the pointer on the cell.
+    /// A gallery cell is taller than the page of the 450 pt window, and without the pointer on it XCUITest calls its control not
+    /// hittable and does not scroll to it: the scroll and the pointer are given here.
+    func pressInCell(_ control: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        guard let app else { return XCTFail("pressInCell before launch()", file: file, line: line) }
+        let window = app.windows.firstMatch
+        let page = window.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.7))
+        for _ in 0..<6 where control.frame.maxY > window.frame.maxY - 8 {
+            page.scroll(byDeltaX: 0, deltaY: -(control.frame.maxY - window.frame.maxY + 24))
+            RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        }
+        control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).hover()
+        XCTAssertTrue(waitUntil(timeout: 3) { control.isHittable }, "\(control) does not show under the pointer", file: file, line: line)
+        control.click()
+    }
+
+    /// One of All cards' filters: its own menu, or in a narrow page the submenu of "Filter".
+    func openFilter(_ app: XCUIApplication, _ identifier: String) {
+        let menu = element(app, identifier)
+        if menu.exists, menu.isHittable { return menu.click() }
+        element(app, "catalog-filter").click()
+        let item = app.menuItems.matching(identifier: identifier).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "no \(identifier) in the Filter menu")
+        item.hover()
+    }
+
+    /// The Collection's View menu.
+    func showCollection(_ app: XCUIApplication, as view: String) {
+        openTool(app, "collection-view", of: "collection")
+        // The submenu of "…" has no identifiers of its own.
+        let item = app.menuItems.matching(NSPredicate(format: "identifier == %@ OR title == %@", "collection-view-\(view)", view.capitalized))
+            .firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "no \(view) in the View menu")
+        item.click()
+    }
+
+    // MARK: The deck page
+
+    /// The one field of the deck page for cards to add: "Add a card" above the deck, or over the open card search.
+    func deckSearchField(_ app: XCUIApplication) -> XCUIElement {
+        app.textFields.matching(NSPredicate(format: "identifier IN {'deck-add-field', 'deck-search-field'}")).firstMatch
+    }
+
+    /// Opens the card search as a person does: a press in the field, then `text`; the first letter opens it.
+    func searchInDeck(_ app: XCUIApplication, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        let field = deckSearchField(app)
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "no field for cards to add", file: file, line: line)
+        field.click()
+        field.typeText(text)
+        XCTAssertTrue(element(app, "deck-add-screen").waitForExistence(timeout: 10), "no card search", file: file, line: line)
+        XCTAssertTrue(waitUntil { self.deckSearchField(app).value as? String == text },
+                      "the field holds \(String(describing: deckSearchField(app).value))", file: file, line: line)
+    }
+
+    /// Opens a menu of the deck's tools and gives its item `item` by title.
+    func deckMenuItem(_ app: XCUIApplication, _ item: String, in menu: String = "deck-more", file: StaticString = #filePath,
+                      line: UInt = #line) -> XCUIElement {
+        let button = element(app, menu)
+        XCTAssertTrue(waitUntil { button.exists && button.isEnabled && button.isHittable }, "\(menu) cannot be pressed", file: file, line: line)
+        button.click()
+        let found = button.menuItems[item].firstMatch
+        XCTAssertTrue(found.waitForExistence(timeout: 5), "no \(item) in \(menu)", file: file, line: line)
+        return found
+    }
+
+    /// Shows the deck as "List" or "Gallery".
+    func showDeck(as view: String, _ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        deckMenuItem(app, view, in: "deck-tools-view", file: file, line: line).click()
+    }
+
+    /// "Units, 2 cards": a heading of the rows with its count; "" without that heading.
+    func deckHeading(_ app: XCUIApplication, _ id: String) -> String {
+        let heading = element(app, "deck-heading-\(id)")
+        return heading.exists ? heading.label.components(separatedBy: ", ").prefix(2).joined(separator: ", ") : ""
+    }
 
     /// The copies a result's badge says the deck has; "0" without a badge.
     func deckCopies(_ app: XCUIApplication, _ cardKey: String) -> String {
@@ -390,25 +489,27 @@ class UITestCase: XCTestCase {
     /// (`.textSelection(.enabled)`) is a wrapper that keeps its first value, around a static text that follows the
     /// view: the inner one is read.
     func text(_ element: XCUIElement) -> String {
+        // An empty field's label is its prompt.
+        if element.elementType == .textField || element.elementType == .searchField { return element.value as? String ?? "" }
         let inner = element.staticTexts.firstMatch
         let shown = inner.exists ? inner : element
         let value = shown.value as? String ?? ""
         return value.isEmpty ? shown.label : value
     }
 
-    /// Fails unless the sidebar row `identifier` is drawn on the accent fill (#F2B33D): the window's pixel 180 pt from its
-    /// left edge, in the row's middle, right of the row's title. The system's own selection there is grey without focus
-    /// and blue with a system accent of its own. Polls for 3 s, so a selection animation can end.
-    func assertAccentFill(_ app: XCUIApplication, row identifier: String, file: StaticString = #filePath, line: UInt = #line) {
+    /// Fails unless the sidebar row `identifier` is drawn on the selection's fill (`Theme.raised`, #3A3A3D): the window's
+    /// pixel 180 pt from its left edge, in the row's middle, right of the row's title. Polls for 3 s, so a selection
+    /// animation can end.
+    func assertSelectedFill(_ app: XCUIApplication, row identifier: String, file: StaticString = #filePath, line: UInt = #line) {
         let window = app.windows.firstMatch
         let row = element(app, identifier)
         var seen: (red: Double, green: Double, blue: Double)?
-        let amber = waitUntil(timeout: 3) {
+        let filled = waitUntil(timeout: 3) {
             seen = pixel(of: window, at: CGPoint(x: window.frame.minX + 180, y: row.frame.midY))
             guard let c = seen else { return false }
-            return c.red > 0.75 && c.green > 0.5 && c.green < 0.8 && c.blue < 0.35
+            return abs(c.red - 0x3A / 255.0) < 0.025 && abs(c.green - 0x3A / 255.0) < 0.025 && abs(c.blue - 0x3D / 255.0) < 0.025
         }
-        XCTAssertTrue(amber, "\(identifier) is not on the accent fill: \(seen.map { "\($0)" } ?? "no pixel")", file: file, line: line)
+        XCTAssertTrue(filled, "\(identifier) is not on the selection's fill: \(seen.map { "\($0)" } ?? "no pixel")", file: file, line: line)
     }
 
     /// The colour of one point (screen coordinates, as `XCUIElement.frame`) of a window picture, in sRGB.
