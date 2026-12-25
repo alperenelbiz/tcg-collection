@@ -186,6 +186,19 @@ final class DeckPanelPhoneTests: PhoneUITestCase {
         remove.tap()
         XCTAssertTrue(waitUntil(timeout: 10) { self.storedCounts()["kai sa rebel|main"] == 1 }, "\(storedCounts())")
         XCTAssertTrue(waitUntil(timeout: 5) { self.text(self.element(app, "deck-add-value-kai sa rebel")) == "1" })
+
+        // `−` in the card sheet takes the last one off; the sheet stays, and `+` brings it back.
+        cells[2].tap()
+        let count = app.staticTexts["deck-line-count-value"].firstMatch
+        XCTAssertTrue(count.waitForExistence(timeout: 10), "no copies in this deck in the sheet")
+        XCTAssertEqual(text(count), "1")
+        app.buttons["deck-line-count-minus"].firstMatch.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedCounts()["kai sa rebel|main"] == nil }, "\(storedCounts())")
+        XCTAssertEqual(text(count), "0")
+        XCTAssertTrue(waitUntil(timeout: 5) { !self.element(app, "deck-add-value-kai sa rebel").exists }, "a badge without a copy")
+        shot("deck-add-02-sheet")
+        app.buttons["deck-line-count-plus"].firstMatch.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedCounts()["kai sa rebel|main"] == 1 }, "\(storedCounts())")
     }
 
     /// The open panel: what the rules still want, and the deck page's headings, which fold in both together. A copy added under

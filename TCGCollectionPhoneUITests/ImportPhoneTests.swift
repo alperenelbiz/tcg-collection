@@ -73,7 +73,7 @@ final class ImportPhoneTests: PhoneUITestCase {
         XCTAssertTrue(waitUntil(timeout: 10) { !sheet.exists }, "the sheet stayed open")
         let totals = app.staticTexts["collection-totals"].firstMatch
         XCTAssertTrue(totals.waitForExistence(timeout: 20), "no collection-totals")
-        XCTAssertTrue(waitUntil(timeout: 20) { self.text(totals) == "12 copies · 4 printings" }, text(totals))
+        XCTAssertTrue(waitUntil(timeout: 20) { self.text(totals) == "12 cards · 4 printings" }, text(totals))
         shot("import-03-collection")
     }
 }
