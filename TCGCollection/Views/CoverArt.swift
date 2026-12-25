@@ -25,10 +25,12 @@ struct CoverPicture: View {
     let product: ProductRecord
     let band: CGSize
     @Environment(AppModel.self) private var model
-    @State private var picture: CGImage?
+    @State private var loaded: (url: URL, picture: CGImage)?
 
     var body: some View {
         let url = CardImage.url(for: product, model: model), card = DeckCover.card(game: product.gameID, band: band)
+        // From memory in the first frame: scrolled back into sight it is a new view.
+        let picture = url.flatMap { loaded?.url == $0 ? loaded?.picture : CardImage.cached(at: $0, size: .page) }
         ZStack(alignment: .topLeading) {
             if let picture {
                 Image(decorative: picture, scale: 1)
@@ -45,9 +47,8 @@ struct CoverPicture: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .task(id: url) {
-            picture = nil
-            guard let url, let loaded = await CardImage.picture(at: url, size: .page, model: model), !Task.isCancelled else { return }
-            picture = loaded
+            guard let url, let picture = await CardImage.picture(at: url, size: .page, model: model), !Task.isCancelled else { return }
+            loaded = (url, picture)
         }
     }
 }

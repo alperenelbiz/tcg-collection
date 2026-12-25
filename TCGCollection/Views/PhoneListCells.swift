@@ -19,14 +19,10 @@ struct WantedListCell: View {
             WantedCell(card: card, left: listed.countText(for: card), label: listed.accessibilityText(for: card),
                        selection: listed.selection(of: card, game: game), selected: $selected)
                 .accessibilityIdentifier("wanted-cell-\(card.id)")
-                .contextMenu {
-                    Button("Want One More") { step(1) }
-                        .disabled(!canChange)
-                    Button("Want One Fewer") { step(-1) }
-                        .disabled(!canChange || card.entry.count == 0)
-                }
+                .countSteps(more: "Want One More", fewer: "Want One Fewer", canAdd: canChange,
+                            canTake: canChange && card.entry.count > 0, step: step)
             if card.pending {
-                PendingAnswers(gameID: game, cardKey: card.id)
+                PendingAnswers(gameID: game, cardKey: card.id, name: card.name)
                     .disabled(!canChange)
             }
         }
@@ -39,6 +35,7 @@ struct WantedListCell: View {
 private struct PendingAnswers: View {
     let gameID: String
     let cardKey: String
+    let name: String
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -64,6 +61,7 @@ private struct PendingAnswers: View {
     private func answer(_ title: String, shared: Bool, identifier: String) -> some View {
         Button(title) { model.library.setShared([cardKey: shared], game: gameID) }
             .buttonStyle(FieldButtonStyle(font: Theme.panelFont, fills: true))
+            .accessibilityLabel("\(title) \(name)")
             .accessibilityIdentifier(identifier)
     }
 }
@@ -90,12 +88,8 @@ struct SaleListCell: View {
         VStack(alignment: .leading, spacing: 8) {
             PrintingCell(entry: entry, selection: selection, selected: $selected)
                 .accessibilityIdentifier("for-sale-cell-\(suffix)")
-                .contextMenu {
-                    Button("Mark One More for Sale") { step(1) }
-                        .disabled(!canChange || entry.row.count >= owned)
-                    Button("Mark One Fewer") { step(-1) }
-                        .disabled(!canChange)
-                }
+                .countSteps(more: "Mark One More for Sale", fewer: "Mark One Fewer", canAdd: canChange && entry.row.count < owned,
+                            canTake: canChange, step: step)
             // The card sheet closes before the dialog opens.
             Button("Sold") { model.afterCardSheet { sold() } }
                 .buttonStyle(FieldButtonStyle(font: Theme.panelFont, fills: true))
@@ -129,7 +123,7 @@ struct SetTargetCell: View {
         }
         .accessibilityLabel(SetPage.label(name: product.name, count: count, finish: cell.finish, price: price))
         .accessibilityIdentifier("set-cell-\(suffix)")
-        .contextMenu { OwnedStepItems(count: count, canChange: canChange, step: step) }
+        .countSteps(canAdd: canChange, canTake: canChange && count > 0, step: step)
         .overlay(alignment: .top) {
             // The count stands under the name already.
             PictureAddButton(label: "\(product.name), \(cell.finish)", identifier: "set-cell-plus-\(suffix)") { step(1) }
@@ -138,17 +132,20 @@ struct SetTargetCell: View {
     }
 }
 
-/// What a long press on an owned card offers.
-struct OwnedStepItems: View {
-    let count: Int
-    let canChange: Bool
-    let step: (Int) -> Void
-
-    var body: some View {
-        Button("Add One") { step(1) }
-            .disabled(!canChange)
-        Button("Remove One") { step(-1) }
-            .disabled(!canChange || count == 0)
+extension View {
+    /// What changes a card's count from its cell: a long press, and for VoiceOver the cell's own actions.
+    func countSteps(more: String = "Add One", fewer: String = "Remove One", canAdd: Bool, canTake: Bool,
+                    step: @escaping (Int) -> Void) -> some View {
+        contextMenu {
+            Button(more) { step(1) }
+                .disabled(!canAdd)
+            Button(fewer) { step(-1) }
+                .disabled(!canTake)
+        }
+        .accessibilityActions {
+            if canAdd { Button(more) { step(1) } }
+            if canTake { Button(fewer) { step(-1) } }
+        }
     }
 }
 
@@ -257,15 +254,8 @@ struct DeckAddCell<Cell: View>: View {
         let usable = count != nil && library.canChange(game: gameID)
         let isFull = count.map { $0.copies >= $0.plusLimit } ?? true
         cell
-            .contextMenu {
-                Button("Add One") { change(adding, DeckPage.addingOne) }
-                    .disabled(!usable || isFull)
-                Button("Remove One") { change(adding, DeckPage.takingOne) }
-                    .disabled(!usable || count?.copies == 0)
-            }
-            .accessibilityActions {
-                if usable, !isFull { Button("Add One") { change(adding, DeckPage.addingOne) } }
-                if usable, count?.copies != 0 { Button("Remove One") { change(adding, DeckPage.takingOne) } }
+            .countSteps(canAdd: usable && !isFull, canTake: usable && count?.copies != 0) { delta in
+                if delta > 0 { change(adding, DeckPage.addingOne) } else { change(adding, DeckPage.takingOne) }
             }
             .overlay(alignment: .top) {
                 PictureAddButton(count: usable ? count?.copies : nil, label: card.name, identifier: "deck-add-plus-\(card.id)") { change(adding, DeckPage.addingOne) }

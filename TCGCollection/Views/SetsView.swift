@@ -262,10 +262,10 @@ private struct LoadingSetRows: View {
                             block(width: 96, height: 11)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        block(width: 64, height: 13)
-                            .frame(width: Theme.setCountWidth, alignment: .trailing)
-                        block(width: 72, height: 11)
-                            .frame(width: Theme.setCostWidth, alignment: .trailing)
+                        VStack(alignment: .trailing, spacing: 4) {
+                            block(width: 64, height: 13)
+                            block(width: 110, height: 11)
+                        }
                     }
                     .padding(.vertical, 6)
                     #endif

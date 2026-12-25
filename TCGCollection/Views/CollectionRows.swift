@@ -4,7 +4,7 @@ import SwiftUI
 extension CollectionView {
     /// The iPhone's gallery or list of the shown printings; the Mac's is in `CollectionView`.
     func rows(_ shown: [CollectionEntry], listed: CollectionContent, picked: [CollectionEntry]?) -> some View {
-        let isList = model.collectionViewMode == .rows
+        let isList = model.collectionViewMode == .rows, canChange = model.library.canChange(game: state.gameID)
         return ScrollView {
             if isList {
                 CollectionRows(entries: shown, listed: listed, state: state)
@@ -13,10 +13,8 @@ extension CollectionView {
                     ForEach(shown) { entry in
                         PrintingCell(entry: entry, selection: listed.selection(of: entry, game: state.gameID), selected: $state.selected)
                             .accessibilityIdentifier("collection-cell-\(entry.row.productID)-\(entry.row.finish)")
-                            .contextMenu {
-                                OwnedStepItems(count: entry.row.count, canChange: model.library.canChange(game: state.gameID)) {
-                                    model.library.addCopies($0, game: state.gameID, key: entry.id, name: entry.product?.name ?? entry.row.name)
-                                }
+                            .countSteps(canAdd: canChange, canTake: canChange && entry.row.count > 0) {
+                                model.library.addCopies($0, game: state.gameID, key: entry.id, name: entry.product?.name ?? entry.row.name)
                             }
                     }
                 }

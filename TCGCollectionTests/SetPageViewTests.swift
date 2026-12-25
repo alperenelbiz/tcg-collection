@@ -62,7 +62,6 @@ struct SetPageViewTests {
         let listed = SetsScreenState.rows(sets: [set], index: SetIndex(sets: [7: [1, 2, 3]]),
                                           rows: [row(1, "Normal", 2), row(3, "Foil", 0), row(2, "Normal", 1)], prices: prices)
         #expect(listed.first?.numbers == numbers)
-        #expect(SetMaths.pageSubtitle(numbers) == "2 of 5 · $6.50 to complete")
     }
 
     // MARK: A cell

@@ -181,6 +181,19 @@ final class DeckPanelPhoneTests: PhoneUITestCase {
         XCTAssertFalse(clear.exists, "Clear stays")
     }
 
+    /// Two fast taps on "Add a card" open one search: one Back is the deck page again.
+    func testTwoFastTapsOpenOneSearch() {
+        let app = launchDeck()
+        let add = app.buttons["deck-add-cards"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 30), "no Add cards")
+        XCTAssertTrue(waitUntil(timeout: 20) { add.isEnabled && add.isHittable })
+        add.doubleTap()
+        XCTAssertTrue(element(app, "deck-add-screen").waitForExistence(timeout: 10), "no deck search")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(waitUntil(timeout: 5) { !self.element(app, "deck-add-screen").exists && add.isHittable }, "a second search under the first")
+    }
+
     /// The search: three columns, "own n", a `+` on each picture and the deck's copies as its badge, the filters in the page. An
     /// add moves nothing; a long press takes a copy off.
     func testThePicturesOfTheSearch() {

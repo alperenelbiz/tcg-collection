@@ -40,15 +40,9 @@ private struct DeckPanel: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The height of the panel's top, which is all of it while closed.
     @State private var closedHeight: CGFloat = 0
-    /// How far a finger has pulled it up; nil without one, also after a drag the system cancelled.
-    @GestureState(reset: { _, transaction in transaction.animation = Self.motion }) private var pull: CGFloat? = nil
     @State private var typing = false
     /// The search is on show: a page pushed over it keeps its views alive.
     @State private var isShown = false
-
-    private static let motion = Animation.snappy(duration: 0.3)
-
-    private static let radius: CGFloat = 16
 
     func body(content: Content) -> some View {
         let game = Games.game(state.gameID) ?? Games.all[0]
@@ -60,6 +54,7 @@ private struct DeckPanel: ViewModifier {
             listed.map { DeckArrange.headings($0.sections, game: game, format: game.format(deck.format), grouping: model.deckGrouping,
                                               sort: model.deckSort) }
         } ?? []
+        let summary = deck.flatMap { deck in listed.map { DeckPage.summary($0, deck: deck, game: game) } }
         let cover = Cover(height: shows ? closedHeight : 0, open: open)
         // The deck page's join does not run while its page is covered.
         let key = DeckJoin.deckKey(game: state.gameID, model: model)
@@ -69,10 +64,14 @@ private struct DeckPanel: ViewModifier {
                 Color.clear.frame(height: shows ? closedHeight : 0)
             }
             .overlay {
-                if shows, let deck, let listed {
+                if shows, let listed, let summary {
                     GeometryReader { area in
-                        panel(deck, listed: listed, headings: headings, game: game, open: open,
-                              room: max(closedHeight, area.size.height))
+                        DeckPanelFrame(summary: summary,
+                                       cards: DeckPanelCards(state: state, headings: headings,
+                                                             showsWorth: listed.note != CollectionList.catalogDownloading, game: game,
+                                                             summary: summary),
+                                       open: open, room: max(closedHeight, area.size.height), closedHeight: $closedHeight,
+                                       move: { move(open: $0) })
                             .frame(maxHeight: .infinity, alignment: .bottom)
                     }
                 }
@@ -113,16 +112,36 @@ private struct DeckPanel: ViewModifier {
 
     private func listed(_ deck: Deck, game: GameDefinition) -> DeckContent? { state.content(deck, game: game, model: model) }
 
-    private func panel(_ deck: Deck, listed: DeckContent, headings: [DeckHeading], game: GameDefinition, open: Bool,
-                       room: CGFloat) -> some View {
-        let summary = DeckPage.summary(listed, deck: deck, game: game)
+    private func move(open: Bool) {
+        if open { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+        withAnimation(reduceMotion ? nil : DeckPanelFrame.motion) { state.panelOpen = open }
+    }
+}
+
+/// The panel at its height, under the finger while it is pulled. It takes the finished deck: a drag draws this view and not the
+/// deck again.
+private struct DeckPanelFrame: View {
+    let summary: DeckSummary
+    let cards: DeckPanelCards
+    let open: Bool
+    let room: CGFloat
+    /// The height of the panel's top, which is all of it while closed.
+    @Binding var closedHeight: CGFloat
+    let move: (_ open: Bool) -> Void
+    /// How far a finger has pulled it up; nil without one, also after a drag the system cancelled.
+    @GestureState(reset: { _, transaction in transaction.animation = Self.motion }) private var pull: CGFloat? = nil
+
+    static let motion = Animation.snappy(duration: 0.3)
+
+    private static let radius: CGFloat = 16
+
+    var body: some View {
         let height = min(room, max(closedHeight, (open ? room : closedHeight) + (pull ?? 0)))
-        return VStack(alignment: .leading, spacing: 0) {
-            top(summary, open: open, room: room)
+        VStack(alignment: .leading, spacing: 0) {
+            top
                 .fixedSize(horizontal: false, vertical: true)
             if open || pull != nil {
-                DeckPanelCards(state: state, headings: headings, showsWorth: listed.note != CollectionList.catalogDownloading, game: game,
-                               summary: summary)
+                cards
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -140,7 +159,7 @@ private struct DeckPanel: ViewModifier {
     }
 
     /// The part that opens and closes the panel. One element for VoiceOver, with the summary's sentence.
-    private func top(_ summary: DeckSummary, open: Bool, room: CGFloat) -> some View {
+    private var top: some View {
         VStack(alignment: .leading, spacing: 8) {
             Capsule()
                 .fill(Theme.faint)
@@ -157,24 +176,19 @@ private struct DeckPanel: ViewModifier {
             if !open, pull == nil { closedHeight = height }
         }
         .contentShape(Rectangle())
-        .onTapGesture { move(open: !open) }
+        .onTapGesture { move(!open) }
         .gesture(DragGesture(minimumDistance: 6, coordinateSpace: .global)
             .updating($pull) { drag, pull, _ in pull = -drag.translation.height }
             .onEnded { drag in
                 let end = (open ? room : closedHeight) - drag.predictedEndTranslation.height
-                move(open: end > (room + closedHeight) / 2)
+                move(end > (room + closedHeight) / 2)
             })
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(summary.sentence)
         .accessibilityHint(open ? "Closes the deck" : "Opens the deck")
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { move(open: !open) }
+        .accessibilityAction { move(!open) }
         .accessibilityIdentifier("deck-panel-top")
-    }
-
-    private func move(open: Bool) {
-        if open { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
-        withAnimation(reduceMotion ? nil : Self.motion) { state.panelOpen = open }
     }
 }
 

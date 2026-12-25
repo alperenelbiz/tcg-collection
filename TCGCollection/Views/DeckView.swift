@@ -622,7 +622,8 @@ struct DeckView: View {
         #else
         state.panelOpen = false
         let path = $state.path.kept(on: .deck(state.deckID), in: model)
-        path.wrappedValue.append(DeckSearch(deckID: state.deckID))
+        // Two fast taps open it once.
+        if path.wrappedValue.isEmpty { path.wrappedValue.append(DeckSearch(deckID: state.deckID)) }
         #endif
     }
 

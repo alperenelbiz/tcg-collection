@@ -260,10 +260,6 @@ struct SetMathsTests {
         #expect(SetMaths.tooltip(name: "Radiance", numbers(owned: 4, total: 4, sum: nil, unpriced: 0)) == "Radiance")
     }
 
-    @Test func countText() {
-        #expect(SetMaths.countText(numbers(owned: 187, total: 412, sum: 1240.5, unpriced: 0)) == "187 / 412")
-    }
-
     @Test func costTexts() {
         #expect(SetMaths.costText(numbers(owned: 187, total: 412, sum: 1240.5, unpriced: 0)) == "$1,240.50")
         #expect(SetMaths.costText(numbers(owned: 187, total: 412, sum: 310, unpriced: 3)) == "$310.00 + 3 without a price")
@@ -277,24 +273,10 @@ struct SetMathsTests {
         #expect(SetMaths.subtitle(shown: 3, of: 12, searching: true) == "3 of 12 sets")
     }
 
-    @Test func pageSubtitles() {
-        #expect(SetMaths.pageSubtitle(numbers(owned: 187, total: 412, sum: 1240.5, unpriced: 0))
-                == "187 of 412 · $1,240.50 to complete")
-        #expect(SetMaths.pageSubtitle(numbers(owned: 187, total: 412, sum: 310, unpriced: 3))
-                == "187 of 412 · $310.00 to complete + 3 without a price")
-        #expect(SetMaths.pageSubtitle(numbers(owned: 187, total: 412, sum: nil, unpriced: 12)) == "187 of 412 · 12 without a price")
-        #expect(SetMaths.pageSubtitle(numbers(owned: 412, total: 412, sum: nil, unpriced: 0)) == "412 of 412")
-    }
-
-    /// Fix round 1: the toolbar's subtitle is the count alone; the cost is a line of the page's content.
-    @Test func pageCountAndCost() {
+    /// The window's subtitle is the count alone.
+    @Test func pageCounts() {
         #expect(SetMaths.pageCount(numbers(owned: 187, total: 412, sum: 1240.5, unpriced: 0)) == "187 of 412")
         #expect(SetMaths.pageCount(numbers(owned: 412, total: 412, sum: nil, unpriced: 0)) == "412 of 412")
-        #expect(SetMaths.pageCost(numbers(owned: 187, total: 412, sum: 1240.5, unpriced: 0)) == "$1,240.50 to complete")
-        #expect(SetMaths.pageCost(numbers(owned: 187, total: 412, sum: 310, unpriced: 3))
-                == "$310.00 to complete + 3 without a price")
-        #expect(SetMaths.pageCost(numbers(owned: 187, total: 412, sum: nil, unpriced: 12)) == "12 without a price")
-        #expect(SetMaths.pageCost(numbers(owned: 412, total: 412, sum: nil, unpriced: 0)) == nil)
     }
 
     @Test func releaseTextIsEnglishMonthAndYearInUTC() {

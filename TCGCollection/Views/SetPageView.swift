@@ -65,7 +65,7 @@ nonisolated enum SetPage {
         return SetPageContent(cells: cells, numbers: numbers, owned: owned, hasRows: !rows.isEmpty, prices: prices)
     }
 
-    /// A6: the window's subtitle and the iPhone's totals, `187 of 412`, only while the page has a cell; nothing beside the sentence of a page
+    /// A6: the Mac window's subtitle, `187 of 412`, only while the page has a cell; nothing beside the sentence of a page
     /// without one (no "0 of 0").
     @MainActor static func subtitle(_ phase: ListPhase, numbers: SetNumbers) -> String {
         phase == .list ? SetMaths.pageCount(numbers) : ""

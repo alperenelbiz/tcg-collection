@@ -307,21 +307,6 @@ extension CatalogScreenState {
     }
 }
 
-#if os(iOS)
-/// The Set, Rarity and Type menus of "…".
-struct CatalogFilterMenus: View {
-    @Environment(AppModel.self) private var model
-    @Bindable var state: CatalogScreenState
-    let sets: [SetRecord]
-
-    var body: some View {
-        FilterMenu(title: "Set", selection: $state.filter.groupID, choices: sets.map { ($0.groupID, $0.name) })
-        FilterMenu(title: "Rarity", selection: $state.filter.rarity, choices: (model.facets(game: model.gameID)?.rarities ?? []).map { ($0, $0) })
-        FilterMenu(title: "Type", selection: $state.filter.typeFacet, choices: (model.facets(game: model.gameID)?.types ?? []).map { ($0, $0) })
-    }
-}
-#endif
-
 /// The copies owned of each result, counted once per search and state of the library, not at every selection. Not observed.
 final class OwnedOfResults {
     private var key: (version: Int, printings: [String: [ProductRecord]])?
@@ -371,24 +356,6 @@ struct ClearFiltersButton: View {
             .accessibilityIdentifier(identifier)
     }
 }
-
-#if os(iOS)
-/// A toolbar menu that holds a picker with "All" and the choices. Its label is the title, or the choice made.
-struct FilterMenu<Value: Hashable>: View {
-    let title: String
-    @Binding var selection: Value?
-    let choices: [(value: Value, name: String)]
-
-    var body: some View {
-        Menu {
-            FilterPicker(title: title, none: "All", selection: $selection, choices: choices)
-        } label: {
-            Text(choices.first { $0.value == selection }?.name ?? title)
-        }
-        .accessibilityIdentifier("filter-\(title.lowercased())")
-    }
-}
-#endif
 
 /// The items of a filter's menu: `none` for no filter, then the choices.
 struct FilterPicker<Value: Hashable>: View {
