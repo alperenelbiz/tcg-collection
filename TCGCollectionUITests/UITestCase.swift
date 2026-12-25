@@ -205,8 +205,45 @@ class UITestCase: XCTestCase {
         app.searchFields.firstMatch
     }
 
-    /// The field of the card search beside a deck: a field of the page, not the toolbar's.
-    func deckSearchField(_ app: XCUIApplication) -> XCUIElement { app.textFields["deck-search-field"] }
+    // MARK: The deck page
+
+    /// The one field of the deck page for cards to add: "Add a card" above the deck, or over the open card search.
+    func deckSearchField(_ app: XCUIApplication) -> XCUIElement {
+        app.textFields.matching(NSPredicate(format: "identifier IN {'deck-add-field', 'deck-search-field'}")).firstMatch
+    }
+
+    /// Opens the card search as a person does: a press in the field, then `text`; the first letter opens it.
+    func searchInDeck(_ app: XCUIApplication, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        let field = deckSearchField(app)
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "no field for cards to add", file: file, line: line)
+        field.click()
+        field.typeText(text)
+        XCTAssertTrue(element(app, "deck-add-screen").waitForExistence(timeout: 10), "no card search", file: file, line: line)
+        XCTAssertTrue(waitUntil { self.deckSearchField(app).value as? String == text },
+                      "the field holds \(String(describing: deckSearchField(app).value))", file: file, line: line)
+    }
+
+    /// Opens a menu of the deck's tools and gives its item `item` by title.
+    func deckMenuItem(_ app: XCUIApplication, _ item: String, in menu: String = "deck-more", file: StaticString = #filePath,
+                      line: UInt = #line) -> XCUIElement {
+        let button = element(app, menu)
+        XCTAssertTrue(waitUntil { button.exists && button.isEnabled && button.isHittable }, "\(menu) cannot be pressed", file: file, line: line)
+        button.click()
+        let found = button.menuItems[item].firstMatch
+        XCTAssertTrue(found.waitForExistence(timeout: 5), "no \(item) in \(menu)", file: file, line: line)
+        return found
+    }
+
+    /// Shows the deck as "List" or "Gallery".
+    func showDeck(as view: String, _ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        deckMenuItem(app, view, in: "deck-tools-view", file: file, line: line).click()
+    }
+
+    /// "Units, 2 cards": a heading of the rows with its count; "" without that heading.
+    func deckHeading(_ app: XCUIApplication, _ id: String) -> String {
+        let heading = element(app, "deck-heading-\(id)")
+        return heading.exists ? heading.label.components(separatedBy: ", ").prefix(2).joined(separator: ", ") : ""
+    }
 
     /// The copies a result's badge says the deck has; "0" without a badge.
     func deckCopies(_ app: XCUIApplication, _ cardKey: String) -> String {
