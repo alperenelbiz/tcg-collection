@@ -89,6 +89,11 @@ struct SetPageViewTests {
 
     // MARK: Filters and the search
 
+    @Test func aTextTooLongForTheCellGetsShorter() {
+        #expect(CardCell.short("4 printings") == "4 prints")
+        #expect(CardCell.short("1 · Foil") == "1 · Foil")
+    }
+
     @Test func theThreeFiltersAndTheSearch() {
         let owned = SetOwned(rows: [row(1, "Foil", 1)])
         let cells = SetPage.cells(products: [1, 2, 3], read: read, owned: owned, priced: priced)

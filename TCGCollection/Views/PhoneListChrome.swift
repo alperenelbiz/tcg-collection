@@ -207,16 +207,15 @@ private struct CatalogChrome: ViewModifier {
 
     func body(content: Content) -> some View {
         let facets = model.facets(game: model.gameID)
+        let clear = state.filtersOn > 0 ? PhoneClearButton(identifier: "catalog-clear-filters") { state.clearFilters() } : nil
         framed(content
             .phoneListHeader(facts: ListFacts.catalog(state.cards?.count ?? 0, hasMore: state.hasMore), identifier: "catalog-totals",
-                             keepsTools: deckID == nil) {
+                             keepsTools: deckID == nil, clear: clear) {
                 PhoneFilterTool(title: "Set", selection: $state.filter.groupID, choices: sets.map { ($0.groupID, $0.name) },
                                 short: sets.first { $0.groupID == state.filter.groupID }?.abbreviation)
                 PhoneFilterTool(title: "Type", selection: $state.filter.typeFacet, choices: (facets?.types ?? []).map { ($0, $0) })
                 PhoneFilterTool(title: "Rarity", selection: $state.filter.rarity, choices: (facets?.rarities ?? []).map { ($0, $0) })
-                if state.filtersOn > 0 {
-                    PhoneClearButton(identifier: "catalog-clear-filters") { state.clearFilters() }
-                }
+                clear
             })
             // All cards: the search tab's field (`PhoneRootView`); a deck's search has its own.
             .modifier(DeckSearchField(text: $state.text, applies: deckID != nil))
@@ -227,7 +226,7 @@ private struct CatalogChrome: ViewModifier {
             }
     }
 
-    /// All cards: the game's name as the title, and the pages its cells open. A deck's search: "Add to <deck name>" and the
+    /// All cards: its title (the game's name stands beside it, in the game menu), and the pages its cells open. A deck's search: "Add to <deck name>" and the
     /// identifier `deck-add-screen`; its cells open card pages through the deck's stack, which has their destination
     /// (`listScreen`).
     @ViewBuilder private func framed(_ view: some View) -> some View {
@@ -238,7 +237,7 @@ private struct CatalogChrome: ViewModifier {
                 .accessibilityIdentifier("deck-add-screen")
         } else {
             view
-                .navigationTitle(model.game.name)
+                .navigationTitle("All cards")
         }
     }
 }
