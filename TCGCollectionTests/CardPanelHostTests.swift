@@ -577,6 +577,22 @@ import Testing
         #expect(host.window.frame.width == 900)
     }
 
+    // MARK: The panel's redraws
+
+    /// While a window opens the panel is not drawn again for each pass of the layout: each drawing changed the toolbar, which
+    /// asked for the next pass, and on a busy Mac AppKit threw ("more Update Constraints in Window passes than there are views").
+    @Test func aLayoutDoesNotDrawThePanelAgain() async throws {
+        let model = try await model("riftbound", category: 89, screen: "collection", user: Self.user)
+        var reads = 0
+        let selected = Binding<CardSelection?> { reads += 1; return nil } set: { _ in }
+        let host = Host(stack(.constant(NavigationPath()), on: .collection) {
+            Color.clear.toolbar { InspectorToggle() }.cardInspector(selected)
+        }, model: model)
+        defer { host.window.close() }
+        try await Task.sleep(for: .seconds(1))
+        #expect(reads < 8)
+    }
+
     // MARK: The window's width
 
     @Test(arguments: ["collection", "wanted", "for-sale", "all-cards", "deck:d"]) func aSmallWindowKeepsItsWidth(screen: String) async throws {
