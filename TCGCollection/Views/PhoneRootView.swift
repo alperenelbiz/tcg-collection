@@ -90,7 +90,7 @@ struct PhoneRootView: View {
         // E8: the count of pending cards of the game on screen, from the root's join (the Mac's sidebar does the same).
         .background { PendingWatcher(activeDecks: activeDecks) }
         .activeDecksJoin(activeDecks, model: model)
-        .cardSheet { open($0) }
+        .cardSheet(deck: deckOnShow) { open($0) }
         .quickAddSheet()
         // A54: Settings, a sheet of this window like the others: it opens only while no other sheet is open or due
         // (`openSettings`), and the folder sheet or the first-run question it hands over to opens once it has gone
@@ -102,6 +102,10 @@ struct PhoneRootView: View {
                 .onAppear { model.settingsOnScreen = true }
         }
         .rootSheets(confirmRebuild: $confirmRebuild)
+    }
+
+    private var deckOnShow: DeckScreenState? {
+        if case .deck(let id) = model.screen { decks.state(game: model.gameID, deck: id) } else { nil }
     }
 
     /// Opens a card's page on the stack of the screen shown, from its sheet.
