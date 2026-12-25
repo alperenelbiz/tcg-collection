@@ -49,8 +49,6 @@ private struct DeckPanel: ViewModifier {
     private static let motion = Animation.snappy(duration: 0.3)
 
     private static let radius: CGFloat = 16
-    /// What the open panel leaves free under the search field.
-    private static let gapAbove: CGFloat = 8
 
     func body(content: Content) -> some View {
         let game = Games.game(state.gameID) ?? Games.all[0]
@@ -74,7 +72,7 @@ private struct DeckPanel: ViewModifier {
                 if shows, let deck, let listed {
                     GeometryReader { area in
                         panel(deck, listed: listed, headings: headings, game: game, open: open,
-                              room: max(closedHeight, area.size.height - Self.gapAbove))
+                              room: max(closedHeight, area.size.height))
                             .frame(maxHeight: .infinity, alignment: .bottom)
                     }
                 }
@@ -192,6 +190,8 @@ private struct DeckPanelFacts: View {
         }
         .font(Theme.panelFont)
         .monospacedDigit()
+        // As the deck page's header: the cards need the room.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     @ViewBuilder private var facts: some View {

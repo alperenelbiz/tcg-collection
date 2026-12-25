@@ -168,7 +168,7 @@ struct PhoneDeckRow: View {
 
     private var stepper: some View {
         CountControl(count: line.card.count, label: "\(line.name), \(edits.sectionName)", maximum: DeckRules.maxCount, prefix: "deck-cell",
-                     key: "\(line.card.cardKey)-\(line.card.section)", font: Theme.panelFont) { edits.step($0 - line.card.count) }
+                     key: "\(line.card.cardKey)-\(line.card.section)", font: Theme.panelFont, isApart: true) { edits.step($0 - line.card.count) }
             .disabled(!edits.canChange)
     }
 
@@ -228,8 +228,8 @@ struct PhoneDeckRow: View {
 
     private var name: some View {
         ZStack(alignment: .leading) {
-            // Selected or not, a row keeps its marks.
-            Text(line.name).fontWeight(.semibold).hidden()
+            // Selected or not, a row keeps its marks. On a line of its own the name has no marks beside it.
+            if !typeSize.isAccessibilitySize { Text(line.name).fontWeight(.semibold).hidden() }
             Text(line.name)
                 .fontWeight(isSelected ? .semibold : nil)
                 .foregroundStyle(missing != nil ? Theme.riskText : isSelected ? Theme.text : Theme.body)

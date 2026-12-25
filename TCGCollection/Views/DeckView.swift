@@ -737,8 +737,8 @@ struct DeckView: View {
 }
 
 #if os(iOS)
-/// The card sheet for the page's selected card. A tap does not lay the list out
-/// again: only this and its rows read the selection. The gallery reads it itself, for the ring.
+/// The card sheet for the page's selected card. A tap does not lay the list out again: only this and its
+/// rows read the selection. The gallery reads it itself, for the ring.
 private struct PhoneDeckSelection: ViewModifier {
     @Bindable var state: DeckScreenState
     let headings: [DeckHeading]

@@ -12,11 +12,11 @@ final class DeckPanelPhoneTests: PhoneUITestCase {
     private static let largest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
     private static let smallest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXS"]
 
-    private func launchDeck(extra: [String] = []) -> XCUIApplication {
+    private func launchDeck(extra: [String] = [], user content: String = deck) -> XCUIApplication {
         let app = launch(extra: ["-screen", "deck:rb1"] + extra, prepare: { root in
             let user = root.appending(path: "user", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: user, withIntermediateDirectories: true)
-            try Data(Self.deck.utf8).write(to: user.appending(path: "riftbound.json"))
+            try Data(content.utf8).write(to: user.appending(path: "riftbound.json"))
         })
         XCTAssertTrue(element(app, "deck-screen").waitForExistence(timeout: 30), "no deck page")
         return app
@@ -156,6 +156,36 @@ final class DeckPanelPhoneTests: PhoneUITestCase {
         }
         tapWhenReady(app, "deck-add-plus-dockside lock up")
         assertPanel(app, "4 cards, 52 to go")
+    }
+
+    /// The search: three columns, "own n", a `+` on each picture and the deck's copies as its badge, the filters in the page. An
+    /// add moves nothing; a long press takes a copy off.
+    func testThePicturesOfTheSearch() {
+        let app = launchDeck(user: Self.deck.replacingOccurrences(of: #""collection": []"#, with: """
+            "collection": [{"productID": 721334, "finish": "Normal", "count": 1, "name": "Dockside Lock-Up", "condition": "Near Mint"}]
+            """))
+        openSearch(app)
+        let cells = ["calm rune", "dockside lock up", "kai sa rebel"].map { app.buttons["card-cell-\($0)"].firstMatch }
+        XCTAssertEqual(Set(cells.map { Int($0.frame.minY.rounded()) }).count, 1, "not three in a row: \(cells.map(\.frame))")
+        for name in ["set", "type", "rarity"] { XCTAssertTrue(element(app, "filter-\(name)").firstMatch.isHittable, "no \(name)") }
+        XCTAssertTrue(waitUntil(timeout: 10) { cells[1].label.hasPrefix("Dockside Lock-Up, own 1, ") }, cells[1].label)
+        XCTAssertTrue(cells[2].label.hasPrefix("Kai'Sa, Rebel, 2 in the deck, own 0"), cells[2].label)
+        XCTAssertEqual(text(element(app, "deck-add-value-kai sa rebel")), "2")
+        XCTAssertFalse(element(app, "deck-add-value-dockside lock up").exists, "a badge without a copy")
+        XCTAssertFalse(app.buttons["deck-add-minus-kai sa rebel"].exists)
+
+        let before = cells.map(\.frame)
+        tapWhenReady(app, "deck-add-plus-dockside lock up")
+        XCTAssertTrue(waitUntil(timeout: 10) { self.text(self.element(app, "deck-add-value-dockside lock up")) == "1" })
+        XCTAssertEqual(cells.map(\.frame), before, "an add moves the list")
+        shot("deck-add-01-badges")
+        XCTAssertTrue(waitUntil(timeout: 12) { !self.element(app, "change-message").exists })
+        cells[2].press(forDuration: 1.2)
+        let remove = app.buttons["Remove One"].firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 5), "no menu")
+        remove.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedCounts()["kai sa rebel|main"] == 1 }, "\(storedCounts())")
+        XCTAssertTrue(waitUntil(timeout: 5) { self.text(self.element(app, "deck-add-value-kai sa rebel")) == "1" })
     }
 
     /// The open panel: what the rules still want, and the deck page's headings, which fold in both together. A copy added under
