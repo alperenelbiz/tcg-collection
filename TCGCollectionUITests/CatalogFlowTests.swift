@@ -12,7 +12,7 @@ final class CatalogFlowTests: UITestCase {
         shot("01-gallery-hover")
         openPage(cell)
         XCTAssertTrue(app.descendants(matching: .any)["card-page"].waitForExistence(timeout: 10))
-        XCTAssertEqual(text(app.staticTexts["card-title"]), "Kerry Eurodyne - The Last Rockerboy"); shot("02-card-page")
+        XCTAssertEqual(text(element(app, "card-title")), "Kerry Eurodyne - The Last Rockerboy"); shot("02-card-page")
     }
 
     func testSearchTyping() {
@@ -161,7 +161,7 @@ final class CatalogFlowTests: UITestCase {
         gallery.scroll(byDeltaX: 0, deltaY: -120)
         openPage(last)                                            // at once, no wait after the scroll
         XCTAssertTrue(element(app, "card-page").waitForExistence(timeout: 10))
-        XCTAssertTrue(name.hasPrefix(text(app.staticTexts["card-title"])), "opened \(text(app.staticTexts["card-title"])), clicked \(name)")
+        XCTAssertTrue(name.hasPrefix(text(element(app, "card-title"))), "opened \(text(element(app, "card-title"))), clicked \(name)")
         shot("12-card-after-scroll")
     }
 

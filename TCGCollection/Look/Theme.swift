@@ -287,6 +287,27 @@ nonisolated enum Theme {
     static let quickAddCardPadding: CGFloat = 10
     static let quickAddRowPadding: CGFloat = 5
     #endif
+    /// The card page: its sides, its top, between two groups, a heading, a row with a count control, under a heading or beside a
+    /// label, a row of "Printings" and how far its fill goes past its texts.
+    #if os(iOS)
+    static let pageMargin: CGFloat = margin
+    static let pageHeadingHeight: CGFloat = 36
+    static let pageRowHeight: CGFloat = 52
+    static let pagePrintingHeight: CGFloat = 52
+    /// How much of the link's touch target lies over the space around it.
+    static let pageLinkOverlap: CGFloat = 10
+    #else
+    static let pageMargin: CGFloat = 24
+    static let pageHeadingHeight: CGFloat = 30
+    static let pageRowHeight: CGFloat = 40
+    static let pagePrintingHeight: CGFloat = 30
+    #endif
+    static let pageTop: CGFloat = 12
+    static let pageGroupGap: CGFloat = 24
+    static let pageHeadingGap: CGFloat = 8
+    static let pageRowInset: CGFloat = 8
+    static let pageTextLineSpacing: CGFloat = 3
+    static let pageDetailsMaxWidth: CGFloat = 640
     static let chartLineWidth: CGFloat = 2
     static let chartDot: CGFloat = 6
 
@@ -295,16 +316,19 @@ nonisolated enum Theme {
     // `labelFont` are larger there (`sectionFont` and `bodyFont` 2 pt, `lineFont` and `labelFont` 1 pt); nothing is under
     // 12 pt. The other fonts are the same.
 
-    /// The card page's title.
+    /// A card's name on its page.
+    #if os(iOS)
+    static let pageNameFont = pageTitleFont
+    #else
+    static let pageNameFont = deckTitleFont
+    #endif
     static let pageTitleFont = Font.system(size: 22, weight: .semibold)
     /// A sheet's title.
     static let sheetTitleFont = Font.system(size: 17, weight: .semibold)
-    /// The onboarding sheet's title ("What do you collect?", phase 4B).
-    static let onboardingTitleFont = Font.system(size: 15, weight: .semibold)
-    /// A section's title on a deck page ("Main Deck").
+    /// A section's title on a deck page ("Main Deck"); a game's name over its groups in the import sheet.
     static let deckSectionFont = Font.system(size: 15, weight: .semibold)
     #if os(iOS)
-    /// A section of a sheet (a game in the import sheet).
+    /// A heading over a table's rows; a sheet's button.
     static let sectionFont = Font.system(size: 15, weight: .semibold)
     /// A card name in the gallery, values, sentences.
     static let bodyFont = Font.system(size: 15)
@@ -321,7 +345,7 @@ nonisolated enum Theme {
     static let deckLabelFont = Font.system(size: 12, weight: .semibold)
     /// The deck's name in its page's header.
     static let deckTitleFont = Font.system(size: 25, weight: .bold)
-    /// A section of a sheet (a game in the import sheet).
+    /// A heading over a table's rows; a sheet's button.
     static let sectionFont = Font.system(size: 13, weight: .semibold)
     /// A card name in the gallery, values, sentences.
     static let bodyFont = Font.system(size: bodySize)
@@ -375,16 +399,17 @@ extension View {
     }
 }
 
-/// The system push button's size (24 pt high, 13 pt label, 12 pt sides, 6 pt corners), flat: `text` fill, `ground`
-/// label. Only for the default button of a sheet (`sheetDefaultButton`).
+/// A sheet's button (`ButtonStyle.sheet`) in white: `text` fill, `ground` label. Only for the default button of a sheet
+/// (`sheetDefaultButton`) and the first button of an empty screen (`EmptyMessage`).
 private struct DefaultButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         DefaultButton(label: configuration.label, isPressed: configuration.isPressed)
     }
 }
 
-/// The states of `DefaultButtonStyle`: hovered 0.9 and pressed 0.8 opacity of the fill; in an inactive window `raised` with
-/// a `muted` label, as a system default button loses its colour there; disabled at 0.4.
+/// The states of `DefaultButtonStyle`: hovered 0.9 and pressed 0.8 opacity of the fill; in an inactive window it looks as
+/// `ButtonStyle.sheet`, as a system default button loses its colour there; disabled it is `raised` with a `faint` label, as
+/// `FieldButtonStyle`.
 private struct DefaultButton: View {
     let label: ButtonStyleConfiguration.Label
     let isPressed: Bool
@@ -394,7 +419,7 @@ private struct DefaultButton: View {
     #endif
     @State private var hovering = false
 
-    private static let shape = RoundedRectangle(cornerRadius: 6)
+    private static let shape = RoundedRectangle(cornerRadius: Theme.controlRadius)
 
     private var windowIsActive: Bool {
         #if os(macOS)
@@ -406,13 +431,12 @@ private struct DefaultButton: View {
 
     var body: some View {
         label
-            .font(Theme.bodyFont)
-            .foregroundStyle(windowIsActive ? Theme.ground : Theme.muted)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 24)
-            .background((windowIsActive ? Theme.text : Theme.raised).opacity(isPressed ? 0.8 : hovering ? 0.9 : 1),
+            .font(Theme.sectionFont)
+            .foregroundStyle(!isEnabled ? Theme.faint : windowIsActive ? Theme.ground : Theme.text)
+            .padding(.horizontal, Theme.controlPadding)
+            .frame(minHeight: Theme.controlHeight)
+            .background((isEnabled && windowIsActive ? Theme.text : Theme.raised).opacity(isPressed ? 0.8 : hovering && isEnabled ? 0.9 : 1),
                         in: Self.shape)
-            .opacity(isEnabled ? 1 : 0.4)
             // Clicks, hover and the keyboard focus ring follow the rounded fill, not a rectangle around it.
             .contentShape(Self.shape)
             .onHover { hovering = $0 }
@@ -430,7 +454,8 @@ struct RuleLine: View {
 }
 
 /// An empty or failed screen: the title and toolbar stay; in the middle one sentence in `muted` and at most two
-/// buttons (`actions`). No picture, no icon in a circle.
+/// buttons (`actions`), the first one white, the second in `.sheet`; a third action stands under them, a `.messageLink`.
+/// No picture, no icon in a circle.
 /// `identifier` goes on the sentence: a screen's own container (`listScreen`) takes the identifier of a container around
 /// the message, so the sentence is what a UI test can find.
 struct EmptyMessage<Actions: View>: View {
@@ -444,13 +469,38 @@ struct EmptyMessage<Actions: View>: View {
                 .font(Theme.bodyFont)
                 .foregroundStyle(Theme.muted)
                 .accessibilityIdentifier(identifier ?? "", isEnabled: identifier != nil)
-            actions
+            // The style stands around the buttons: one put on a subview does not reach the button in it.
+            Group(subviews: actions.buttonStyle(DefaultButtonStyle())) { actions in
+                if !actions.isEmpty {
+                    HStack(spacing: Theme.controlGap) { ForEach(actions.prefix(2)) { $0 } }
+                    ForEach(actions.dropFirst(2)) { $0 }
+                }
+            }
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: 420)
         .padding(Theme.margin)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+}
+
+/// A text link under an empty screen's buttons.
+struct MessageLinkStyle: ButtonStyle {
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(Theme.bodyFont)
+            .foregroundStyle(hovering ? Theme.text : Theme.muted)
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .frame(minHeight: Theme.controlHeight)
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+    }
+}
+
+extension ButtonStyle where Self == MessageLinkStyle {
+    static var messageLink: MessageLinkStyle { MessageLinkStyle() }
 }
 
 extension EmptyMessage where Actions == EmptyView {

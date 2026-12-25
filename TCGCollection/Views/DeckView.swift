@@ -724,6 +724,7 @@ struct DeckView: View {
                 Button("Add cards") { openSearch() }
                     .accessibilityIdentifier("deck-empty-add-cards")
                 Button("Paste…") { model.pasteDeck(into: state.deckID) }
+                    .buttonStyle(.sheet)
                     .accessibilityIdentifier("deck-empty-paste")
             }
         case .list:

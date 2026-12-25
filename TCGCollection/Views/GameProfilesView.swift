@@ -95,8 +95,8 @@ struct GameProfilesView: View {
     let rows: [ProfileRow]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.tableRowSpacing) {
-            ForEach(rows) { row($0) }
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(rows) { row($0).sheetRow() }
         }
         .accessibilityElement(children: .contain)
     }
@@ -151,7 +151,7 @@ struct GameProfilesView: View {
             .tint(Theme.raised)
             #endif
             .font(Theme.bodyFont)
-            .foregroundStyle(Theme.text)
+            .foregroundStyle(member == .followed ? Theme.text : Theme.body)
             .lineLimit(1)
             .disabled(!enabled)
             .accessibilityIdentifier("profile-\(Self.identifier(member))-\(game)")

@@ -61,6 +61,7 @@ final class ImportPhoneTests: PhoneUITestCase {
         XCTAssertGreaterThanOrEqual(remove.frame.height, 24, "Remove is too small to tap: \(remove.frame)")
         shot("import-01")
 
+        XCTAssertGreaterThanOrEqual(app.buttons["import-skipped"].firstMatch.frame.height, 43.9, "a small target")
         element(app, "import-skipped").tap()
         XCTAssertTrue(element(app, "import-skipped-line-5").waitForExistence(timeout: 5), "Not imported did not open")
         XCTAssertTrue(screen.contains(element(app, "import-skipped-line-6").frame), "line 6 is not inside the screen")
