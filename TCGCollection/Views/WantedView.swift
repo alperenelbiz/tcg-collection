@@ -249,7 +249,7 @@ struct WantedCell: View {
 
     var body: some View {
         let isSelected = selection != nil && selection?.id == selected?.id
-        let cell = CardCell(content: CellContent(product: card.shown, name: card.name, left: left, price: card.price),
+        let cell = CardCell(content: CellContent(product: card.shown, name: card.name, left: left, price: card.price, isCount: true),
                             selected: isSelected)
         if let selection {
             SelectableCell(selection: selection, selected: $selected) { cell }

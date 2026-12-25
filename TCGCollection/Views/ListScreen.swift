@@ -156,6 +156,11 @@ enum ListPhase {
     }
 }
 
+extension EnvironmentValues {
+    /// The side margin of a list's lines and cells: a page with a header has the header's (`listPage`).
+    @Entry var pageMargin = Theme.margin
+}
+
 extension View {
     /// The frame of a list screen: the catalog's line (`note`, identifier `<name>-catalog-note`) and the library's lines
     /// above the content, the ground, and the identifier `<name>-screen`. The library's lines are on the screen and on the
@@ -193,6 +198,7 @@ struct CatalogNote: View {
     let text: String?
     let identifier: String
     @Environment(AppModel.self) private var model
+    @Environment(\.pageMargin) private var margin
 
     /// B7 (final fix): while nothing can download (the catalog's gate is closed: no folder chosen, the first-run question
     /// open) "The catalog is still downloading…" is not said: nothing. Any other note is said.
@@ -206,7 +212,7 @@ struct CatalogNote: View {
                 .font(Theme.lineFont)
                 .foregroundStyle(Theme.muted)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Theme.margin)
+                .padding(.horizontal, margin)
                 .padding(.top, Theme.ruleSpacing)
                 .accessibilityIdentifier(identifier)
         }
@@ -239,7 +245,7 @@ struct PrintingCell: View {
     var body: some View {
         let isSelected = isPicked ?? (selection != nil && selection?.id == selected?.id)
         let cell = CardCell(content: CellContent(product: entry.product, name: entry.name, left: entry.countText,
-                                                 price: entry.price), selected: isSelected)
+                                                 price: entry.price, isCount: true), selected: isSelected)
         if let selection {
             SelectableCell(selection: selection, selected: $selected, pick: pick, isPicked: isPicked) { cell }
                 .accessibilityLabel(entry.accessibilityText)
@@ -335,16 +341,24 @@ extension View {
     #endif
 }
 
+extension CollectionSort {
+    var title: String {
+        switch self {
+        case .name: "Name"
+        case .priceHigh: "Price high to low"
+        case .priceLow: "Price low to high"
+        case .count: "Copies"
+        }
+    }
+}
+
 /// What a list's Sort menu holds: Name, Price high to low, Price low to high, Copies.
 struct SortPicker: View {
     @Binding var sort: CollectionSort
 
     var body: some View {
         Picker("Sort", selection: $sort) {
-            Text("Name").tag(CollectionSort.name)
-            Text("Price high to low").tag(CollectionSort.priceHigh)
-            Text("Price low to high").tag(CollectionSort.priceLow)
-            Text("Copies").tag(CollectionSort.count)
+            ForEach(CollectionSort.allCases, id: \.self) { Text($0.title).tag($0) }
         }
         .pickerStyle(.inline)
         .labelsHidden()

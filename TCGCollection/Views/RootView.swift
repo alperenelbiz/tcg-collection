@@ -237,8 +237,7 @@ private struct Sidebar: View {
             Section {
                 row(.collection, title: "Collection")
                     .accessibilityIdentifier("sidebar-collection")
-                row(.wanted, title: "Wanted")
-                    .accessibilityIdentifier("sidebar-wanted")
+                wantedRow
                 row(.forSale, title: "For Sale")
                     .accessibilityIdentifier("sidebar-for-sale")
                 // G8: only with the collector role; a hidden row leaves no gap.
@@ -274,6 +273,20 @@ private struct Sidebar: View {
         .onChange(of: model.screen) { _, new in selection = new }
     }
 
+    /// "Wanted" with the copies on it, as a deck's row.
+    private var wantedRow: some View {
+        let selected = selection == .wanted
+        return HStack(spacing: 6) {
+            SidebarRow(title: "Wanted", selected: selected)
+            Spacer(minLength: 4)
+            WantedCount(activeDecks: activeDecks)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("sidebar-wanted")
+        .tag(Screen.wanted)
+        .selectionFill(selected)
+    }
+
     /// A row of the list's selection. The selected one draws its own fill over the system's (`selectionFill`), so it
     /// is the same grey in every state; it stays the list's real selection for the arrow keys and VoiceOver.
     private func row(_ screen: Screen, title: String) -> some View {
@@ -281,6 +294,33 @@ private struct Sidebar: View {
         return SidebarRow(title: title, selected: selected)
             .tag(screen)
             .selectionFill(selected)
+    }
+}
+
+/// The copies on Wanted, yours and the active decks' (`WantedList.copies`), from the sidebar's join of those decks: none
+/// while they are not known, or 0. A view of its own, so a changed count does not compute the whole list again.
+private struct WantedCount: View {
+    @Environment(AppModel.self) private var model
+    let activeDecks: DeckJoin
+
+    var body: some View {
+        if let copies, copies > 0 {
+            Text(verbatim: "\(copies)")
+                .monospacedDigit()
+                .foregroundStyle(Theme.muted)
+                .accessibilityIdentifier("sidebar-wanted-count")
+        }
+    }
+
+    private var copies: Int? {
+        let library = model.library, game = model.gameID
+        guard library.isLoaded else { return nil }
+        let decks = model.decksInPlay(game: game), read = activeDecks.read(game: game)
+        guard read != nil || !decks.contains(where: \.active) else { return nil }
+        // As on Wanted itself, a card without a printing has no decks' part (`WantedList.needs`).
+        let needs = DeckPage.needs(decks: decks, sharing: library.sharing(game: game), read: read)
+            .filter { read?.printings[$0.key]?.isEmpty == false }
+        return WantedList.copies(wanted: library.wanted(game: game), needs: needs)
     }
 }
 
@@ -462,6 +502,7 @@ struct LibraryLines: View {
     /// games, in a screen's look.
     var allGames = false
     @Environment(AppModel.self) private var model
+    @Environment(\.pageMargin) private var margin
 
     var body: some View {
         let library = model.library
@@ -489,7 +530,7 @@ struct LibraryLines: View {
             }
             .font(inSidebar ? Theme.labelFont : Theme.bodyFont)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, inSidebar ? 16 : Theme.margin)
+            .padding(.horizontal, inSidebar ? 16 : margin)
             .padding(.top, inSidebar ? 10 : Theme.ruleSpacing)
             .padding(.bottom, inSidebar ? 0 : Theme.ruleSpacing)
             .background(alignment: .bottom) {

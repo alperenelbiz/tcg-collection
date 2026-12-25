@@ -24,6 +24,7 @@ struct CollectionTable: View {
                     // Given again: on macOS 27 the cell of a row that goes away draws once more without the table's
                     // environment, and a picture without the model stops the app.
                     CardColumnCell(entry: entry, state: state, keys: keys).environment(model)
+                        .listRowSeparatorTint(Theme.rule)
                 }
                     .width(min: 90, ideal: 190)
                 TableColumn("Set", sortUsing: ColumnOrder(.set)) { entry in
@@ -40,12 +41,16 @@ struct CollectionTable: View {
                 TableColumn("Owned", sortUsing: ColumnOrder(.owned)) { value(String($0.row.count)) }
                     .width(min: 40, ideal: 60)
                     .alignment(.trailing)
-                TableColumn("Price", sortUsing: ColumnOrder(.price)) { value(CardFacts.priceText($0.price)) }
+                TableColumn("Price", sortUsing: ColumnOrder(.price)) { text(CardFacts.priceText($0.price), Theme.faint).monospacedDigit() }
                     .width(min: 44, ideal: 64)
                     .alignment(.trailing)
             }
             .tableStyle(.inset(alternatesRowBackgrounds: false))
             .scrollContentBackground(.hidden)
+            .environment(\.defaultMinListRowHeight, Theme.tableRowHeight)
+            // The first column stands under the page's title.
+            .padding(.horizontal, Theme.tableMargin)
+            .padding(.top, Theme.deckListTop)
             .contextMenu(forSelectionType: PrintingKey.self) { keys in
                 BulkMenu(model: model, cards: SelectedCards(gameID: state.gameID, entries: rows.filter {
                     keys.contains($0.id) && listed.link(for: $0) != .none
@@ -143,8 +148,8 @@ struct CollectionTable: View {
         Binding { [ColumnOrder(state.tableSort)] } set: { if let first = $0.first { state.tableSort = first.sort } }
     }
 
-    private func text(_ text: String) -> some View {
-        Text(text).foregroundStyle(Theme.muted).lineLimit(1)
+    private func text(_ text: String, _ color: Color = Theme.muted) -> some View {
+        Text(text).foregroundStyle(color).lineLimit(1)
     }
 
     private func value(_ text: String) -> some View {
@@ -246,10 +251,12 @@ private struct CardColumnCell: View {
             CardImage(product: entry.product, size: .row)
                 .frame(width: Theme.tablePictureHeight * PictureSize.row.aspectRatio, height: Theme.tablePictureHeight)
             Text(entry.name)
-                .foregroundStyle(Theme.text)
+                .foregroundStyle(Theme.body)
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // The table puts 4 pt above and below its tallest cell.
+        .frame(height: Theme.tableRowHeight - 8)
         .background { RowFill(isSelected: isSelected, keys: keys) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(entry.name)
@@ -285,6 +292,8 @@ private struct RowFill: NSViewRepresentable {
             if let table = row.superview as? NSTableView {
                 table.selectionHighlightStyle = .none
                 keys?.table = table
+                // Not now: the table is laying out its rows.
+                Task { table.quieted() }
             }
             fill.isHidden = !isSelected
             fill.frame = row.bounds.insetBy(dx: Theme.tableRowInset, dy: 0)
@@ -303,6 +312,68 @@ private struct RowFill: NSViewRepresentable {
 
         required init?(coder: NSCoder) { fatalError("not from a nib") }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}
+
+private extension NSTableView {
+    /// The headings of the look; SwiftUI's table has no words for them. Not `gridColor`: SwiftUI's rows raise an exception for
+    /// another one when a row comes in.
+    func quieted() {
+        guard tableColumns.contains(where: { !($0.headerCell is QuietHeading) }) else { return }
+        for column in tableColumns {
+            let heading = QuietHeading(textCell: column.title)
+            heading.alignment = column.headerCell.alignment
+            column.headerCell = heading
+        }
+        guard let headerView, let strip = headerView.superview else { return }
+        headerView.needsDisplay = true
+        let id = NSUserInterfaceItemIdentifier("headings-ground")
+        guard !strip.subviews.contains(where: { $0.identifier == id }) else { return }
+        // The system draws the headings as light on a lighter strip: the page's ground goes between the two.
+        let ground = NSView(frame: headerView.frame)
+        ground.identifier = id
+        ground.wantsLayer = true
+        ground.layer?.backgroundColor = NSColor(Theme.ground).cgColor
+        ground.autoresizingMask = [.width, .height]
+        strip.addSubview(ground, positioned: .below, relativeTo: headerView)
+    }
+}
+
+/// A column's heading: `muted` on the page's ground, a line under it, and an arrow beside the one that sorts.
+private final class QuietHeading: NSTableHeaderCell {
+    private static let gap: CGFloat = 4, arrowWidth: CGFloat = 9
+    /// Where the cells of a column begin and end.
+    private static let inset: CGFloat = 8
+
+    override func draw(withFrame frame: NSRect, in view: NSView) {
+        NSColor(Theme.ruleStrong).setFill()
+        NSRect(x: frame.minX, y: frame.maxY - 1, width: frame.width, height: 1).fill()
+        drawInterior(withFrame: frame, in: view)
+    }
+
+    override func highlight(_ flag: Bool, withFrame frame: NSRect, in view: NSView) { draw(withFrame: frame, in: view) }
+
+    override func drawInterior(withFrame frame: NSRect, in view: NSView) {
+        let table = (view as? NSTableHeaderView)?.tableView
+        let sort = table?.sortDescriptors.first
+        let column = table?.tableColumns.first { $0.headerCell === self }
+        let isSorted = sort != nil && column?.sortDescriptorPrototype?.key == sort?.key
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingTail
+        let title = NSAttributedString(string: stringValue, attributes: [
+            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor(isSorted ? Theme.text : Theme.muted), .paragraphStyle: style])
+        let arrow = isSorted ? Self.gap + Self.arrowWidth : 0
+        let room = frame.insetBy(dx: Self.inset, dy: 0), size = title.size()
+        let width = min(ceil(size.width), max(room.width - arrow, 0))
+        let x = alignment == .right ? room.maxX - width - arrow : room.minX
+        title.draw(with: NSRect(x: x, y: frame.midY - size.height / 2, width: width, height: size.height), options: .usesLineFragmentOrigin)
+        guard isSorted, let sort else { return }
+        let symbol = NSImage(systemSymbolName: sort.ascending ? "chevron.up" : "chevron.down", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 8, weight: .semibold).applying(.init(paletteColors: [NSColor(Theme.text)])))
+        if let symbol {
+            symbol.draw(in: NSRect(x: x + width + Self.gap, y: frame.midY - symbol.size.height / 2, width: symbol.size.width, height: symbol.size.height),
+                        from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
     }
 }
 #endif

@@ -207,13 +207,13 @@ import Testing
         try await Task.sleep(for: .seconds(1))
         model.openQuickAdd()
         #expect(await soon { host.isTyping })
-        await host.click(320, 200)
+        await host.click(320, 260)
         #expect(model.inspectorTab == .card)
         host.picture("mac-4-card")
         model.openQuickAdd()
         #expect(await soon { host.isTyping }, "a selected card keeps the keys")
         // The same card again.
-        await host.click(320, 200)
+        await host.click(320, 260)
         #expect(model.inspectorTab == .card)
         model.screen = .forSale
         try await Task.sleep(for: .milliseconds(700))

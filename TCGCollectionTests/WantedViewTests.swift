@@ -23,7 +23,7 @@ struct WantedViewTests {
                     WantedEntry(cardKey: "gone card", name: "Gone Card", count: 1, pinProductID: nil, pinFinish: nil)]
         let during = try #require(state.join.content(wanted: live, decks: [], sharing: [:], price: none))
         #expect(during.cards.map(\.shown?.productID) == [2, nil] && during.cards.map(\.entry.count) == [3, 1])
-        #expect(during.countText(for: during.cards[0]) == "×3 · Set B")
+        #expect(during.countText(for: during.cards[0]) == "3 · Set B")
         #expect(!during.settled && during.note == CollectionList.catalogDownloading)
         #expect(during.cards.map { during.link(for: $0) } == [.card, .none])
 
@@ -98,7 +98,7 @@ struct WantedViewTests {
         #expect(WantedList.joinKeys(wanted: wanted, decks: model.decksInPlay(game: "riftbound")) == ["twin"])
         let off = listed()
         #expect(off.cards.map(\.id) == ["twin"])
-        #expect(off.cards.map { off.countText(for: $0) } == ["×1"])
+        #expect(off.cards.map { off.countText(for: $0) } == ["1"])
         #expect(off.cards.filter(\.pending).isEmpty)
 
         model.library.setProfile(.all, game: "riftbound")

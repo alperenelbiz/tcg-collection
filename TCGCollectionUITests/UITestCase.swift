@@ -200,9 +200,36 @@ class UITestCase: XCTestCase {
     /// Opens the page of a list's card: a double-click (one click selects the card).
     func openPage(_ cell: XCUIElement) { cell.doubleClick() }
 
-    /// The `.searchable` field: SwiftUI gives it no identifier of ours on macOS, so it is found by type.
+    /// The field of the list on show: in the page (`<list>-field`), or the toolbar's, which has no identifier of ours.
     func searchField(_ app: XCUIApplication) -> XCUIElement {
-        app.searchFields.firstMatch
+        let field = app.textFields.matching(NSPredicate(format: "identifier IN %@", Self.listFields)).firstMatch
+        return field.exists ? field : app.searchFields.firstMatch
+    }
+
+    private static let listFields = ["collection", "wanted", "for-sale", "sets", "set", "catalog"].map { "\($0)-field" }
+
+    /// Opens a menu of a list's tools: its own, or in a narrow page the submenu of "…" (`<list>-more`).
+    func openTool(_ app: XCUIApplication, _ identifier: String, of list: String) {
+        let menu = element(app, identifier)
+        if menu.exists, menu.isHittable { return menu.click() }
+        let sub = moreItem(app, identifier, of: list)
+        sub.hover()
+    }
+
+    /// An item of a list's "…", which is then open.
+    func moreItem(_ app: XCUIApplication, _ identifier: String, of list: String) -> XCUIElement {
+        element(app, "\(list)-more").click()
+        let item = app.menuItems.matching(identifier: identifier).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "no \(identifier) in the menu")
+        return item
+    }
+
+    /// The Collection's View menu.
+    func showCollection(_ app: XCUIApplication, as view: String) {
+        openTool(app, "collection-view", of: "collection")
+        let item = app.menuItems.matching(identifier: "collection-view-\(view)").firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "no \(view) in the View menu")
+        item.click()
     }
 
     // MARK: The deck page

@@ -65,7 +65,7 @@ nonisolated enum SetPage {
         return SetPageContent(cells: cells, numbers: numbers, owned: owned, hasRows: !rows.isEmpty, prices: prices)
     }
 
-    /// A6: the toolbar's subtitle, `187 of 412`, only while the page has a cell; nothing beside the sentence of a page
+    /// A6: the window's subtitle and the iPhone's totals, `187 of 412`, only while the page has a cell; nothing beside the sentence of a page
     /// without one (no "0 of 0").
     @MainActor static func subtitle(_ phase: ListPhase, numbers: SetNumbers) -> String {
         phase == .list ? SetMaths.pageCount(numbers) : ""
@@ -200,9 +200,9 @@ final class SetPageState {
     }
 }
 
-/// A set's page (A26, F8): the subtitle `187 of 412`, the line `$1,240.50 to complete` above a gallery of its targets
-/// in card-number order where a target the user lacks is faded, each with its owned count control. The toolbar has All /
-/// Missing / Owned and one search field (the product's name). A press on a cell's picture or name selects that printing;
+/// A set's page (A26, F8): what is owned and what is missing with its cost, over a gallery of its targets in card-number
+/// order where a target the user lacks is faded, each with its owned count control. The tools have All / Missing / Owned and
+/// one search field (the product's name). A press on a cell's picture or name selects that printing;
 /// the caller puts the card panel beside the page (`cardInspector`).
 struct SetPageView: View {
     @Environment(AppModel.self) private var model
@@ -233,11 +233,13 @@ struct SetPageView: View {
         let key = SetPageKey.of(game: game, groupID: state.groupID, model: model)
         gallery(phase, shown: shown, content: content, canChange: canChange)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // The set's whole cost, whatever the filter or the search text shows (nothing for a complete set). In the
-            // content, not the toolbar's subtitle: there it was cut at 900 pt.
+            #if os(iOS)
+            // The set's whole cost, whatever the filter or the search text shows (nothing for a complete set). The Mac's
+            // stands in the header.
             .safeAreaInset(edge: .top, spacing: 0) {
                 CatalogNote(text: phase == .list ? SetMaths.pageCost(numbers) : nil, identifier: "set-cost")
             }
+            #endif
             .safeAreaInset(edge: .top, spacing: 0) {
                 CatalogNote(text: phase == .unavailable ? nil : note, identifier: "set-note")
             }

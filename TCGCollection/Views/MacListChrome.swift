@@ -1,13 +1,15 @@
 #if os(macOS)
 import SwiftUI
 
-// What stands around each list on the Mac: title, subtitle, search field and toolbar. `PhoneListChrome.swift` has a modifier
+// What stands around each list on the Mac: the Collection's header and tools; the other lists' title, subtitle, search field
+// and toolbar. `PhoneListChrome.swift` has a modifier
 // of the same name and parameters for each.
 
 extension View {
     func collectionChrome(_ state: CollectionScreenState, phase: ListPhase, all: [CollectionEntry],
                           shown: [CollectionEntry]) -> some View {
-        modifier(CollectionChrome(state: state, totals: state.totals(phase, all: all, shown: shown)))
+        modifier(CollectionChrome(state: state, facts: phase == .list ? ListFacts.collection(shown, found: state.filtersOn > 0 || state.searching) : [],
+                                  totals: state.totals(phase, all: all, shown: shown)))
     }
 
     func wantedChrome(_ state: WantedScreenState, phase: ListPhase, all: [WantedCard], shown: [WantedCard], pdfReady: Bool,
@@ -23,12 +25,13 @@ extension View {
 
     /// `scope`: the one in effect (A27), not the one asked for. `all`: the sets of the scope without the search text.
     func setsChrome(_ state: SetsScreenState, phase: ListPhase, scope: SetScope, shown: Int, all: Int) -> some View {
-        modifier(SetsChrome(state: state, scope: scope,
+        modifier(SetsChrome(state: state, scope: scope, facts: phase == .list ? ListFacts.sets(shown, found: state.searching) : [],
                             totals: phase == .list ? SetMaths.subtitle(shown: shown, of: all, searching: state.searching) : ""))
     }
 
     func setPageChrome(_ state: SetPageState, name: String, phase: ListPhase, numbers: SetNumbers) -> some View {
-        modifier(SetPageChrome(state: state, name: name, totals: SetPage.subtitle(phase, numbers: numbers)))
+        modifier(SetPageChrome(state: state, name: name, facts: phase == .list ? ListFacts.set(numbers) : [],
+                               totals: SetPage.subtitle(phase, numbers: numbers)))
     }
 
     /// `deckID` is the iPhone's: the Mac searches for a deck's cards in `DeckSearchPane`.
@@ -40,52 +43,72 @@ extension View {
 private struct CollectionChrome: ViewModifier {
     @Environment(AppModel.self) private var model
     @Bindable var state: CollectionScreenState
+    let facts: [ListFact]
     let totals: String
 
     func body(content: Content) -> some View {
+        // The table sorts by its headings.
+        let sorts = model.collectionViewMode != .rows
         content
-            .navigationTitle("Collection")
-            .navigationSubtitle(totals)
-            .searchable(text: $state.text)
-            .toolbar {
-                ToolbarItemGroup {
-                    // What has no room (a search with a filter on, at 900 pt) goes into the overflow from the end: "Clear"
-                    // stands before what is used less.
-                    CollectionViewSwitch()
-                    filterMenu
-                    if state.filtersOn > 0 {
-                        ClearFiltersButton(identifier: "collection-clear-filters") { state.clearFilters() }
+            .listTools(ListField(text: $state.text, prompt: "Find in the collection", identifier: "collection-field"),
+                       isOnShow: model.showsRoot(.collection) || state.path.isEmpty, moreID: "collection-more") { room in
+                filter(room)
+                if state.filtersOn > 0 {
+                    ToolButton(title: "Clear", help: "Clear filters", id: "collection-clear-filters") { state.clearFilters() }
+                }
+                if room != .least {
+                    ToolMenu(name: "View", value: model.collectionViewMode.title, showsName: room == .words, id: "collection-view") {
+                        CollectionViewItems(model: model)
                     }
-                    // The table sorts by its headings.
-                    if model.collectionViewMode != .rows { SortMenu(sort: $state.sort, identifier: "collection-sort") }
-                    importButton
-                    QuickAddButton()
-                    InspectorToggle()
+                    if sorts {
+                        ToolMenu(name: "Sort", value: state.sort.title, showsName: room == .words, id: "collection-sort") {
+                            SortPicker(sort: $state.sort)
+                        }
+                    }
+                }
+            } more: { room in
+                Button("Quick Add") { model.openQuickAdd() }
+                    .accessibilityIdentifier("quick-add-open")
+                Button("Import CSV…") { model.chooseCSVFile() }
+                    .accessibilityIdentifier("collection-import")
+                if room == .least {
+                    Divider()
+                    Menu("View") { CollectionViewItems(model: model) }
+                        .accessibilityIdentifier("collection-view")
+                    if sorts {
+                        Menu("Sort") { SortPicker(sort: $state.sort) }
+                            .accessibilityIdentifier("collection-sort")
+                    }
                 }
             }
+            .listPage(ListHeader(name: "Collection", facts: facts))
+            // The window's title: Mission Control, the Window menu.
+            .navigationTitle("Collection")
+            .navigationSubtitle(totals)
     }
 
-    /// "Import CSV…" as an icon (its name is the help text and the accessibility label), so the toolbar keeps room for
-    /// the two menus and the search field.
-    private var importButton: some View {
-        Button { model.chooseCSVFile() } label: {
-            Label("Import CSV…", systemImage: "square.and.arrow.down")
-        }
-        .help("Import CSV…")
-        .accessibilityIdentifier("collection-import")
-    }
-
-    /// One menu for the four filters, each a submenu: five menus and a search field do not fit the toolbar.
-    private var filterMenu: some View {
-        Menu {
+    /// One menu for the four filters, each a submenu. Without its grey name "None" would say nothing.
+    private func filter(_ room: ListToolsRoom) -> some View {
+        let on = state.filtersOn
+        return ToolMenu(name: "Filter", value: on > 0 ? "\(on)" : room == .words ? "None" : "Filter", showsName: on > 0 || room == .words,
+                        id: "collection-filter") {
             CollectionFilterItems(state: state, playset: model.game.playset)
-        } label: {
-            ToolbarMenuLabel(title: state.filterTitle, symbol: state.filtersOn == 0 ? "line.3.horizontal.decrease"
-                                                                                   : "line.3.horizontal.decrease.circle.fill")
         }
-        .menuIndicator(.hidden)
-        .help(state.filterTitle)
-        .accessibilityIdentifier("collection-filter")
+    }
+}
+
+private extension CollectionViewMode {
+    var title: String { self == .gallery ? "Gallery" : "Table" }
+}
+
+private struct CollectionViewItems: View {
+    let model: AppModel
+
+    var body: some View {
+        ForEach(CollectionViewMode.allCases, id: \.self) { mode in
+            Toggle(mode.title, isOn: Binding(get: { model.collectionViewMode == mode }, set: { if $0 { model.collectionViewMode = mode } }))
+                .accessibilityIdentifier("collection-view-\(mode == .gallery ? "gallery" : "table")")
+        }
     }
 }
 
@@ -141,89 +164,82 @@ private struct ForSaleChrome: ViewModifier {
 }
 
 private struct SetsChrome: ViewModifier {
+    @Environment(AppModel.self) private var model
     @Bindable var state: SetsScreenState
     let scope: SetScope
+    let facts: [ListFact]
     let totals: String
 
     func body(content: Content) -> some View {
         content
+            .listTools(ListField(text: $state.text, prompt: "Find a set", identifier: "sets-field"),
+                       isOnShow: model.showsRoot(.sets) || state.path.isEmpty, moreID: "sets-more", hasMore: false, hasPanel: false) { room in
+                ToolMenu(name: "Show", value: scope.title, showsName: room == .words, id: "sets-scope") {
+                    ForEach([SetScope.mine, .all], id: \.self) { choice in
+                        Toggle(choice.title, isOn: Binding(get: { scope == choice }, set: { if $0 { state.scope = choice } }))
+                            .accessibilityIdentifier("sets-scope-\(choice.rawValue)")
+                    }
+                }
+                if room != .least {
+                    ToolMenu(name: "Sort", value: state.sort.title, showsName: room == .words, id: "sets-sort") {
+                        SetSortPicker(sort: $state.sort)
+                    }
+                }
+            } more: { _ in
+                Menu("Sort") { SetSortPicker(sort: $state.sort) }
+                    .accessibilityIdentifier("sets-sort")
+            }
+            .listPage(ListHeader(name: "Sets", facts: facts))
             .navigationTitle("Sets")
             .navigationSubtitle(totals)
-            .searchable(text: $state.text)
-            .toolbar {
-                ToolbarItemGroup {
-                    Picker("Sets", selection: Binding(get: { scope }, set: { state.scope = $0 })) {
-                        Text("My sets").tag(SetScope.mine)
-                        Text("All sets").tag(SetScope.all)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    // Not the accent, as the sharing sheet's choice.
-                    .tint(Theme.faint)
-                    .fixedSize()
-                    .accessibilityIdentifier("sets-scope")
-                    Menu {
-                        SetSortPicker(sort: $state.sort)
-                    } label: {
-                        ToolbarMenuLabel(title: "Sort", symbol: "arrow.up.arrow.down")
-                    }
-                    .menuIndicator(.hidden)
-                    .help("Sort")
-                    .accessibilityIdentifier("sets-sort")
-                }
-            }
     }
+}
+
+private extension SetScope {
+    var title: String { self == .mine ? "My sets" : "All sets" }
 }
 
 private struct SetPageChrome: ViewModifier {
+    @Environment(AppModel.self) private var model
     @Bindable var state: SetPageState
     let name: String
+    let facts: [ListFact]
     let totals: String
 
     func body(content: Content) -> some View {
         content
+            // Under the header and the tools; the iPhone's stand over the page (`SetsView`).
+            .safeAreaInset(edge: .top, spacing: 0) { LibraryLines(inSidebar: false) }
             .setScreen()
+            .listTools(ListField(text: $state.text, prompt: "Find in this set", identifier: "set-field"),
+                       // A card's page over the set.
+                       isOnShow: model.pagesShown.isEmpty, moreID: "set-more", hasMore: false) { room in
+                if room != .least {
+                    ToolMenu(name: "Show", value: state.filter.title, showsName: true, id: "set-filter") { SetFilterItems(state: state) }
+                }
+            } more: { _ in
+                Menu("Show") { SetFilterItems(state: state) }
+                    .accessibilityIdentifier("set-filter")
+            }
+            .listPage(ListHeader(name: name, facts: facts, showsMissing: state.filter == .missing,
+                                 onMissing: { state.filter = state.filter == .missing ? .all : .missing }, isPushed: true))
             .navigationTitle(name)
             .navigationSubtitle(totals)
-            .searchable(text: $state.text)
-            .toolbar {
-                ToolbarItemGroup {
-                    Picker("Show", selection: $state.filter) {
-                        Text("All").tag(SetFilter.all)
-                        Text("Missing").tag(SetFilter.missing)
-                        Text("Owned").tag(SetFilter.owned)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    // Not the accent, as the Sets list's scope.
-                    .tint(Theme.faint)
-                    .fixedSize()
-                    .accessibilityIdentifier("set-filter")
-                    InspectorToggle()
-                }
-            }
     }
 }
 
-/// The Collection's two views side by side.
-private struct CollectionViewSwitch: View {
-    @Environment(AppModel.self) private var model
+private extension SetFilter {
+    var title: String { rawValue.capitalized }
+}
+
+private struct SetFilterItems: View {
+    let state: SetPageState
 
     var body: some View {
-        Picker("View", selection: Bindable(model).collectionViewMode) {
-            Label("Gallery", systemImage: "square.grid.2x2")
-                .help("Gallery")
-                .accessibilityIdentifier("collection-view-gallery")
-                .tag(CollectionViewMode.gallery)
-            Label("Table", systemImage: "list.bullet")
-                .help("Table")
-                .accessibilityIdentifier("collection-view-table")
-                .tag(CollectionViewMode.rows)
+        ForEach(SetFilter.allCases, id: \.self) { filter in
+            Toggle(filter.title, isOn: Binding(get: { state.filter == filter }, set: { if $0 { state.filter = filter } }))
+                .accessibilityIdentifier("set-filter-\(filter.rawValue)")
         }
-        .pickerStyle(.segmented)
-        .labelStyle(.iconOnly)
-        .tint(Theme.faint)
-        .accessibilityIdentifier("collection-view")
     }
 }
 
@@ -275,26 +291,7 @@ private struct CatalogMenu: View {
     }
 }
 
-/// The Collection's main button.
-private struct QuickAddButton: View {
-    @Environment(AppModel.self) private var model
-    /// In a window without the focus the system takes the accent away: a dark symbol could not be seen.
-    @Environment(\.appearsActive) private var isActive
-
-    var body: some View {
-        Button { model.openQuickAdd() } label: {
-            Label("Quick Add", systemImage: "plus")
-                .fontWeight(.semibold)
-                .foregroundStyle(isActive ? Theme.ground : Theme.text)
-        }
-        .buttonStyle(.glassProminent)
-        .tint(Theme.text)
-        .help("Quick Add")
-        .accessibilityIdentifier("quick-add-open")
-    }
-}
-
-/// The Sort menu of the Collection, Wanted and For Sale.
+/// The Sort menu of Wanted and For Sale.
 private struct SortMenu: View {
     @Binding var sort: CollectionSort
     let identifier: String

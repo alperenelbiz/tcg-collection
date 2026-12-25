@@ -31,9 +31,9 @@ struct CollectionListTests {
         #expect(e.map(\.name) == ["Calm Rune (R02a)", "Calm Rune (R02a)", "Calm Rune (R02b)", "Dockside Lock-Up",
                                   "Dockside Lock-Up (Alternate Art)", "Gone Card"])
         #expect(entry(7, count: 1).name == "Product 7")
-        #expect(e.map(\.countText) == ["×1", "×2 · Foil", "×1", "×1", "×1 · Foil", "×5"])
-        #expect(entry(7, count: 3, finish: "1st Edition").countText == "×3 · 1st Edition")
-        #expect(entry(7, count: 3, finish: "normal").countText == "×3")
+        #expect(e.map(\.countText) == ["1", "2 · Foil", "1", "1", "1 · Foil", "5"])
+        #expect(entry(7, count: 3, finish: "1st Edition").countText == "3 · 1st Edition")
+        #expect(entry(7, count: 3, finish: "normal").countText == "3")
         #expect(e[0].accessibilityText == "Calm Rune (R02a), ×1, Normal, Alpha, $0.50")
         #expect(e[4].accessibilityText == "Dockside Lock-Up (Alternate Art), ×1, Foil, Beta, ~$0.50")
         #expect(e[5].accessibilityText == "Gone Card, ×5, Normal, no price")

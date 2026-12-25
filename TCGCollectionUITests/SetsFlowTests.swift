@@ -61,18 +61,6 @@ final class SetsFlowTests: UITestCase {
 
     private func row(_ app: XCUIApplication, _ groupID: Int) -> XCUIElement { app.buttons["sets-row-\(groupID)"] }
 
-    /// A segment of "My sets" / "All sets".
-    private func scope(_ app: XCUIApplication, _ title: String) -> XCUIElement {
-        let radio = app.radioButtons[title].firstMatch
-        return radio.exists ? radio : element(app, "sets-scope").buttons[title].firstMatch
-    }
-
-    /// A segment of the set page's All / Missing / Owned.
-    private func filter(_ app: XCUIApplication, _ title: String) -> XCUIElement {
-        let radio = app.radioButtons[title].firstMatch
-        return radio.exists ? radio : element(app, "set-filter").buttons[title].firstMatch
-    }
-
     /// A set page's cell (the link over the picture and the texts).
     private func cell(_ app: XCUIApplication, _ productID: Int, _ finish: String = "Normal") -> XCUIElement {
         app.buttons["set-cell-\(productID)-\(finish)"]
@@ -86,15 +74,14 @@ final class SetsFlowTests: UITestCase {
 
     private static let kaisa = 721337, docksideID = 721334, calmRune = 722282, originsCard = 799001
 
-    /// The set page's cost line says `expected`, whole: its frame inside the window (the 900 pt test window).
-    private func costIsWhole(_ app: XCUIApplication, _ expected: String) -> Bool {
-        let cost = element(app, "set-cost")
-        guard cost.exists, text(cost) == expected else { return false }
-        return app.windows.firstMatch.frame.contains(cost.frame) && cost.frame.width > 0
+    /// The header's coral fact (`3 missing $10.50`), whole: its frame inside the window (the 900 pt test window).
+    private func missingIsWhole(_ app: XCUIApplication, _ expected: String) -> Bool {
+        let missing = element(app, "set-missing")
+        guard missing.exists, missing.label == expected else { return false }
+        return app.windows.firstMatch.frame.contains(missing.frame) && missing.frame.width > 0
     }
 
-    /// A set cell's control, scrolled whole into the 450 pt window (the cost line puts the first row's controls at its
-    /// bottom edge) and at rest, so a click lands on it.
+    /// A set cell's control, scrolled whole into the 450 pt window at rest and with the pointer on it, which shows it.
     private func revealControl(_ app: XCUIApplication, _ identifier: String, file: StaticString = #filePath,
                                line: UInt = #line) -> XCUIElement {
         // The page's container: XCUITest does not find the scroll view itself.
@@ -108,6 +95,7 @@ final class SetsFlowTests: UITestCase {
             defer { last = target.frame }
             return target.frame == last
         }, "\(identifier) keeps moving", file: file, line: line)
+        target.hover()
         XCTAssertTrue(window.frame.contains(target.frame) && target.isHittable, "\(identifier) is not in the window",
                       file: file, line: line)
         return target
@@ -128,7 +116,7 @@ final class SetsFlowTests: UITestCase {
         identifiersInOrder(app, ElementMatch(.button, "identifier BEGINSWITH 'sets-row-'"))
     }
 
-    /// A27: one owned printing → "My sets" lists its set alone with `1 / 4` and the missing targets' cost; "All sets" lists
+    /// A27: one owned printing → "My sets" lists its set alone with `1 owned`, `3 missing` and their cost; "All sets" lists
     /// Origins too; the subtitle follows; every text whole and the numbers in one right-aligned column. Then, with an
     /// empty collection, the list opens on all sets.
     func testTheSetsListShowsMySetsThenAll() throws {
@@ -136,24 +124,26 @@ final class SetsFlowTests: UITestCase {
         let radiance = row(app, Self.radiance)
         XCTAssertTrue(radiance.waitForExistence(timeout: 30))
         XCTAssertTrue(waitUntilSynced(app))
-        XCTAssertTrue(waitUntil { radiance.label == "Radiance, 1 of 4, $10.50 + 1 without a price" }, radiance.label)
+        XCTAssertTrue(waitUntil { radiance.label == "Radiance, 1 owned, 3 missing, $10.50 + 1 without a price" }, radiance.label)
         XCTAssertFalse(row(app, Self.origins).exists, "My sets lists a set with nothing owned")
         XCTAssertTrue(waitUntil { self.title.hasSuffix("1 set") }, title)
         XCTAssertFalse(element(app, "sets-note").exists, "a note on a settled catalog with its index")
-        XCTAssertEqual(text(element(app, "sets-count-\(Self.radiance)")), "1 / 4")
-        XCTAssertEqual(text(element(app, "sets-cost-\(Self.radiance)")), "$10.50 + 1 without a price")
+        XCTAssertEqual(text(element(app, "sets-count-\(Self.radiance)")), "1 owned")
+        XCTAssertEqual(text(element(app, "sets-missing-\(Self.radiance)")), "3 missing")
+        XCTAssertEqual(text(element(app, "sets-cost-\(Self.radiance)")), "$10.50")
         XCTAssertEqual(text(element(app, "sets-date-\(Self.radiance)")), "October 2026")
-        XCTAssertEqual(scope(app, "My sets").value as? Int, 1, "the picker does not show My sets")
+        XCTAssertEqual(toolValue(app, "sets-scope"), "My sets", "the menu does not show My sets")
         shot("sets-01-my-sets")
 
-        scope(app, "All sets").click()
+        showSets(app, "all")
         let origins = row(app, Self.origins)
         XCTAssertTrue(origins.waitForExistence(timeout: 10))
-        XCTAssertEqual(origins.label, "Origins, 0 of 1, 1 without a price")
+        XCTAssertEqual(origins.label, "Origins, 0 owned, 1 missing, 1 without a price")
         XCTAssertTrue(waitUntil { self.title.hasSuffix("2 sets") }, title)
         XCTAssertEqual(rowOrder(app), ["sets-row-\(Self.radiance)", "sets-row-\(Self.origins)"])     // Newest first
-        XCTAssertEqual(text(element(app, "sets-count-\(Self.origins)")), "0 / 1")
-        XCTAssertEqual(text(element(app, "sets-cost-\(Self.origins)")), "1 without a price")
+        XCTAssertEqual(text(element(app, "sets-count-\(Self.origins)")), "0 owned")
+        XCTAssertEqual(text(element(app, "sets-missing-\(Self.origins)")), "1 missing")
+        XCTAssertEqual(text(element(app, "sets-cost-\(Self.origins)")), "—")
         XCTAssertEqual(text(element(app, "sets-date-\(Self.origins)")), "October 2025")
         // One column each: the counts end at one x, and so do the costs; both inside the window.
         let counts = [Self.radiance, Self.origins].map { element(app, "sets-count-\($0)").frame }
@@ -176,9 +166,9 @@ final class SetsFlowTests: UITestCase {
         }
         XCTAssertTrue(row(again, Self.origins).waitForExistence(timeout: 20))
         XCTAssertTrue(row(again, Self.radiance).exists)
-        XCTAssertEqual(row(again, Self.radiance).label, "Radiance, 0 of 4, $15.62 + 1 without a price")
+        XCTAssertEqual(row(again, Self.radiance).label, "Radiance, 0 owned, 4 missing, $15.62 + 1 without a price")
         XCTAssertTrue(waitUntil { self.title.hasSuffix("2 sets") }, title)
-        XCTAssertEqual(scope(again, "All sets").value as? Int, 1, "the picker does not show All sets")
+        XCTAssertEqual(toolValue(again, "sets-scope"), "All sets", "the menu does not show All sets")
         shot("sets-03-nothing-owned")
     }
 
@@ -187,7 +177,7 @@ final class SetsFlowTests: UITestCase {
     func testSetsSortAndSearch() throws {
         let app = try launchSets(owning: [Self.dockside])
         XCTAssertTrue(row(app, Self.radiance).waitForExistence(timeout: 30))
-        scope(app, "All sets").click()
+        showSets(app, "all")
         XCTAssertTrue(row(app, Self.origins).waitForExistence(timeout: 10))
         XCTAssertEqual(rowOrder(app), ["sets-row-\(Self.radiance)", "sets-row-\(Self.origins)"])
         element(app, "sets-sort").click()
@@ -220,7 +210,7 @@ final class SetsFlowTests: UITestCase {
     func testTheSetsScreenIsKeptAcrossASidebarSwitch() throws {
         let app = try launchSets(owning: [Self.dockside])
         XCTAssertTrue(row(app, Self.radiance).waitForExistence(timeout: 30))
-        scope(app, "All sets").click()
+        showSets(app, "all")
         XCTAssertTrue(row(app, Self.origins).waitForExistence(timeout: 10))
         element(app, "sets-sort").click()
         app.menuItems["Name"].firstMatch.click()
@@ -230,7 +220,7 @@ final class SetsFlowTests: UITestCase {
         XCTAssertTrue(page.waitForExistence(timeout: 10))
         XCTAssertTrue(waitUntil { self.title.hasPrefix("Radiance") }, title)
         XCTAssertTrue(cell(app, Self.kaisa).waitForExistence(timeout: 10))
-        filter(app, "Missing").click()
+        showCells(app, "missing")
         XCTAssertTrue(waitUntil { !self.cell(app, Self.docksideID).exists }, "Missing still shows the owned printing")
 
         element(app, "sidebar-collection").click()
@@ -238,7 +228,7 @@ final class SetsFlowTests: UITestCase {
         element(app, "sidebar-sets").click()
         XCTAssertTrue(page.waitForExistence(timeout: 10), "the set's page was not kept")
         XCTAssertTrue(waitUntil { self.title.hasPrefix("Radiance") }, title)
-        XCTAssertEqual(filter(app, "Missing").value as? Int, 1, "the page's filter was not kept")
+        XCTAssertEqual(toolValue(app, "set-filter"), "Missing", "the page's filter was not kept")
         XCTAssertTrue(cell(app, Self.kaisa).exists)
         XCTAssertFalse(cell(app, Self.docksideID).exists)
         shot("sets-07-page-kept")
@@ -246,26 +236,26 @@ final class SetsFlowTests: UITestCase {
         app.toolbars.buttons["Back"].click()
         XCTAssertTrue(row(app, Self.origins).waitForExistence(timeout: 10), "All sets was not kept")
         XCTAssertEqual(rowOrder(app), ["sets-row-\(Self.origins)", "sets-row-\(Self.radiance)"], "the Name sort was not kept")
-        XCTAssertEqual(scope(app, "All sets").value as? Int, 1)
+        XCTAssertEqual(toolValue(app, "sets-scope"), "All sets")
 
         // Final fix A5: the set opened again from the list starts on "All" with no search text.
         row(app, Self.radiance).click()
         XCTAssertTrue(page.waitForExistence(timeout: 10))
         XCTAssertTrue(cell(app, Self.docksideID).waitForExistence(timeout: 10), "the set did not start on All")
-        XCTAssertEqual(filter(app, "All").value as? Int, 1, "the set did not start on All")
+        XCTAssertEqual(toolValue(app, "set-filter"), "All", "the set did not start on All")
         shot("sets-07b-reopened-on-all")
     }
 
     /// A26, F8: Radiance's targets in card-number order (Kai'Sa 063, Dockside Lock-Up 136 Normal and Foil side by side,
     /// Calm Rune R02a); the owned one says `×1`, the missing ones `missing` (faded); the subtitle counts targets, the
-    /// cost line (`set-cost`, whole at 900 pt) prices the missing ones. `+` on a missing cell makes it owned at once
+    /// header (whole at 900 pt) says how many are missing and their price. `+` on a missing cell makes it owned at once
     /// (label, subtitle, cost), the file has the row, and the list behind the page shows the new count after Back.
     func testASetPageFadesWhatIsMissing() throws {
         let app = try launchSets(owning: [Self.dockside])
         openRadiance(app)
         XCTAssertTrue(waitUntil { self.title == "Radiance – 1 of 4" }, title)
-        XCTAssertTrue(waitUntil { self.costIsWhole(app, "$10.50 to complete + 1 without a price") },
-                      "\(text(element(app, "set-cost"))) \(element(app, "set-cost").frame)")
+        XCTAssertTrue(waitUntil { self.missingIsWhole(app, "3 missing $10.50") },
+                      "\(element(app, "set-missing").label) \(element(app, "set-missing").frame)")
         XCTAssertEqual(cellOrder(app), ["set-cell-\(Self.kaisa)-Normal", "set-cell-\(Self.docksideID)-Normal",
                                         "set-cell-\(Self.docksideID)-Foil", "set-cell-\(Self.calmRune)-Normal"])
         XCTAssertEqual(cell(app, Self.docksideID).label, "Dockside Lock-Up, ×1, $5.12")
@@ -275,7 +265,7 @@ final class SetsFlowTests: UITestCase {
         XCTAssertEqual(text(element(app, "set-cell-value-\(Self.docksideID)-Normal")), "1")
         XCTAssertEqual(text(element(app, "set-cell-value-\(Self.docksideID)-Foil")), "0")
         XCTAssertFalse(element(app, "set-note").exists, "a note on a settled catalog")
-        XCTAssertEqual(filter(app, "All").value as? Int, 1)
+        XCTAssertEqual(toolValue(app, "set-filter"), "All")
         XCTAssertEqual(app.windows.firstMatch.frame.width, 900, accuracy: 0.5)
         shot("sets-08-set-page")
 
@@ -283,8 +273,8 @@ final class SetsFlowTests: UITestCase {
         let foil = cell(app, Self.docksideID, "Foil")
         XCTAssertTrue(waitUntil { foil.label == "Dockside Lock-Up, ×1, Foil, $9.50" }, foil.label)
         XCTAssertTrue(waitUntil { self.title == "Radiance – 2 of 4" }, title)
-        XCTAssertTrue(waitUntil { self.costIsWhole(app, "$1.00 to complete + 1 without a price") },
-                      text(element(app, "set-cost")))
+        XCTAssertTrue(waitUntil { self.missingIsWhole(app, "2 missing $1.00") },
+                      element(app, "set-missing").label)
         XCTAssertEqual(text(element(app, "set-cell-value-\(Self.docksideID)-Foil")), "1")
         let added = StoredRow(productID: Self.docksideID, finish: "Foil", count: 1, name: "Dockside Lock-Up")
         XCTAssertTrue(waitUntil { (try? self.storedCollection(game: "riftbound"))?.contains(added) == true },
@@ -294,8 +284,8 @@ final class SetsFlowTests: UITestCase {
         app.toolbars.buttons["Back"].click()
         let radiance = row(app, Self.radiance)
         XCTAssertTrue(radiance.waitForExistence(timeout: 10))
-        XCTAssertTrue(waitUntil { radiance.label == "Radiance, 2 of 4, $1.00 + 1 without a price" }, radiance.label)
-        XCTAssertEqual(text(element(app, "sets-count-\(Self.radiance)")), "2 / 4")
+        XCTAssertTrue(waitUntil { radiance.label == "Radiance, 2 owned, 2 missing, $1.00 + 1 without a price" }, radiance.label)
+        XCTAssertEqual(text(element(app, "sets-count-\(Self.radiance)")), "2 owned")
     }
 
     /// All / Missing / Owned and the search (the product's name), with their sentences: `No card matches "<text>".`; on
@@ -304,17 +294,17 @@ final class SetsFlowTests: UITestCase {
     func testASetPagesFilterAndSearch() throws {
         let app = try launchSets(owning: [Self.dockside])
         openRadiance(app)
-        filter(app, "Missing").click()
+        showCells(app, "missing")
         XCTAssertTrue(waitUntil {
             self.cellOrder(app) == ["set-cell-\(Self.kaisa)-Normal", "set-cell-\(Self.docksideID)-Foil",
                                     "set-cell-\(Self.calmRune)-Normal"]
         }, "\(cellOrder(app))")
         shot("sets-10-missing")
-        filter(app, "Owned").click()
+        showCells(app, "owned")
         XCTAssertTrue(waitUntil { self.cellOrder(app) == ["set-cell-\(Self.docksideID)-Normal"] }, "\(cellOrder(app))")
-        // The subtitle and the cost line are the set's, whatever the filter.
+        // The subtitle and the header are the set's, whatever the filter.
         XCTAssertTrue(title.hasSuffix("1 of 4"), title)
-        XCTAssertTrue(costIsWhole(app, "$10.50 to complete + 1 without a price"), text(element(app, "set-cost")))
+        XCTAssertTrue(missingIsWhole(app, "3 missing $10.50"), element(app, "set-missing").label)
 
         let search = searchField(app)
         search.click()
@@ -323,11 +313,10 @@ final class SetsFlowTests: UITestCase {
         XCTAssertTrue(empty.waitForExistence(timeout: 10))
         XCTAssertEqual(text(empty), "No card matches \"calm\".")
         XCTAssertTrue(cellOrder(app).isEmpty)
-        // With the search field active, the cost line is still whole, and still the set's.
-        XCTAssertTrue(costIsWhole(app, "$10.50 to complete + 1 without a price"),
-                      "\(text(element(app, "set-cost"))) \(element(app, "set-cost").frame)")
+        // While something is typed, the header is still whole, and still the set's.
+        XCTAssertTrue(missingIsWhole(app, "3 missing $10.50"),
+                      "\(element(app, "set-missing").label) \(element(app, "set-missing").frame)")
         shot("sets-11-no-match")
-        // While the search field is active the picker is in the toolbar's overflow (900 pt): the text changes instead.
         search.typeKey("a", modifierFlags: .command)
         search.typeText("lock")
         XCTAssertTrue(waitUntil { self.cellOrder(app) == ["set-cell-\(Self.docksideID)-Normal"] }, "\(cellOrder(app))")
@@ -336,23 +325,24 @@ final class SetsFlowTests: UITestCase {
 
         // Origins: nothing owned.
         app.toolbars.buttons["Back"].click()
-        scope(app, "All sets").click()
+        showSets(app, "all")
         let origins = row(app, Self.origins)
         XCTAssertTrue(origins.waitForExistence(timeout: 10))
         origins.click()
         XCTAssertTrue(cell(app, Self.originsCard).waitForExistence(timeout: 10))
         XCTAssertTrue(waitUntil { self.title == "Origins – 0 of 1" }, title)
-        XCTAssertTrue(waitUntil { self.costIsWhole(app, "1 without a price") }, text(element(app, "set-cost")))
-        filter(app, "Owned").click()
+        XCTAssertTrue(waitUntil { self.missingIsWhole(app, "1 missing") }, element(app, "set-missing").label)
+        showCells(app, "owned")
         XCTAssertTrue(empty.waitForExistence(timeout: 10))
         XCTAssertEqual(text(empty), "No card of this set in your collection yet.")
         shot("sets-12-nothing-owned")
-        filter(app, "All").click()
+        showCells(app, "all")
         let plus = revealControl(app, "set-cell-plus-\(Self.originsCard)-Normal")
         plus.click()
         XCTAssertTrue(waitUntil { self.title == "Origins – 1 of 1" }, title)
-        XCTAssertFalse(element(app, "set-cost").exists, "a cost line on a complete set")
-        filter(app, "Missing").click()
+        XCTAssertFalse(element(app, "set-missing").exists, "missing cards on a complete set")
+        XCTAssertEqual(text(element(app, "list-header-facts")), "1 owned · Complete")
+        showCells(app, "missing")
         XCTAssertTrue(empty.waitForExistence(timeout: 10))
         XCTAssertEqual(text(empty), "This set is complete.")
         shot("sets-13-complete")
@@ -381,7 +371,7 @@ final class SetsFlowTests: UITestCase {
     func testASetCellOpensItsCardPage() throws {
         let app = try launchSets(owning: [Self.dockside])
         openRadiance(app)
-        filter(app, "Missing").click()
+        showCells(app, "missing")
         let foil = cell(app, Self.docksideID, "Foil")
         XCTAssertTrue(waitUntil { !self.cell(app, Self.docksideID).exists })
         openPage(foil)
@@ -395,7 +385,27 @@ final class SetsFlowTests: UITestCase {
 
         app.toolbars.buttons["Back"].click()
         XCTAssertTrue(foil.waitForExistence(timeout: 10))
-        XCTAssertEqual(filter(app, "Missing").value as? Int, 1, "the page's filter was not kept")
+        XCTAssertEqual(toolValue(app, "set-filter"), "Missing", "the page's filter was not kept")
         XCTAssertFalse(cell(app, Self.docksideID).exists)
     }
+}
+
+extension UITestCase {
+    /// The Sets list's "Show" menu: `mine` or `all`.
+    func showSets(_ app: XCUIApplication, _ scope: String) { choose(app, "sets-scope", scope, of: "sets") }
+
+    /// A set page's "Show" menu: `all`, `missing` or `owned`.
+    func showCells(_ app: XCUIApplication, _ filter: String) { choose(app, "set-filter", filter, of: "set") }
+
+    private func choose(_ app: XCUIApplication, _ menu: String, _ item: String, of list: String) {
+        openTool(app, menu, of: list)
+        let item = app.menuItems.matching(identifier: "\(menu)-\(item)").firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "no such item in \(menu)")
+        item.click()
+        // A click on another menu while this one closes opens none.
+        XCTAssertTrue(waitUntil { !item.exists })
+    }
+
+    /// The choice a menu of the tools shows.
+    func toolValue(_ app: XCUIApplication, _ identifier: String) -> String? { element(app, identifier).value as? String }
 }

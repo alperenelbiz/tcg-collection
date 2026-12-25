@@ -26,9 +26,9 @@ nonisolated struct CollectionEntry: Sendable, Identifiable, Equatable {
         return row.name.isEmpty ? "Product \(row.productID)" : row.name
     }
 
-    /// The cell's count line: `×3`, or `×3 · Foil` for any finish other than Normal, as written.
+    /// The cell's count line: `3`, or `3 · Foil` for any finish other than Normal, as written.
     var countText: String {
-        let count = "×\(row.count)"
+        let count = "\(row.count)"
         return row.finish.caseInsensitiveCompare("Normal") == .orderedSame ? count : "\(count) · \(row.finish)"
     }
 

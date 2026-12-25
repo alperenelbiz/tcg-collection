@@ -70,7 +70,7 @@ struct SaleListCell: View {
     }
 }
 
-/// F8: a target of a set's page (faded while missing), 8 pt, then its owned count control, which is never faded.
+/// F8: a target of a set's page (faded while missing), with its owned count control under the pointer, which is never faded.
 struct SetTargetCell: View {
     let cell: SetCell
     let count: Int
@@ -83,101 +83,106 @@ struct SetTargetCell: View {
     var body: some View {
         let product = cell.product, suffix = "\(product.productID)-\(cell.finish)"
         let content = CellContent(product: product, name: product.name,
-                                  left: SetMaths.leftText(count: count, finish: cell.finish), price: price)
+                                  left: SetMaths.leftText(count: count, finish: cell.finish), price: price, isCount: count > 0)
         let selection = cell.selection, isSelected = selection.id == selected?.id
-        VStack(alignment: .leading, spacing: 8) {
+        PointerControl(canChange: canChange) {
             SelectableCell(selection: selection, selected: $selected) {
                 CardCell(content: content, faded: SetPage.isFaded(count: count), selected: isSelected)
             }
             .accessibilityLabel(SetPage.label(name: product.name, count: count, finish: cell.finish, price: price))
             .accessibilityIdentifier("set-cell-\(suffix)")
+        } control: {
             CountControl(count: count, label: "\(product.name), \(cell.finish)", prefix: "set-cell", key: suffix) { step($0 - count) }
-                .disabled(!canChange)
         }
     }
 }
 
-/// One set of the list: its name (13 pt, truncates) and under it its release month (12 pt `muted`, nothing when
-/// unknown); right-aligned in fixed columns, so the numbers of every row stand in one column: `187 / 412` (13 pt,
-/// tabular; `text` only for a complete set, else `muted`), then the price of the missing targets (12 pt `muted`,
-/// nothing for a complete set). Hover puts `surface` behind the row; a click opens the set.
+/// One set of the list: its name and release month; right of them, in fixed columns, what is owned, what is missing (or
+/// "Complete") and the price of the missing ones. A press opens the set. The missing cards without a price are in the tooltip.
 struct SetListRow: View {
     let row: SetRow
     @State private var hovering = false
 
-    /// The hover background reaches this far past the row's texts.
-    private static let hoverPadding: CGFloat = 6
-
     var body: some View {
-        let numbers = row.numbers, id = row.id
-        let cost = SetMaths.costText(numbers), date = SetMaths.releaseText(row.set.publishedOn)
-        texts(numbers: numbers, cost: cost, date: date)
-        .padding(Self.hoverPadding)
+        let numbers = row.numbers
+        // Not by their texts: all rows of a list take the same of the two.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Theme.columnGap) {
+                name
+                owned(numbers)
+                missing(numbers).frame(width: Theme.setMissingWidth, alignment: .trailing)
+                price(numbers).frame(width: Theme.setPriceWidth, alignment: .trailing)
+            }
+            .frame(minWidth: Theme.setRowWideWidth, idealWidth: Theme.setRowWideWidth, maxWidth: .infinity)
+            HStack(spacing: Theme.columnGap) {
+                name
+                owned(numbers)
+                VStack(alignment: .trailing, spacing: 2) {
+                    missing(numbers)
+                    price(numbers)
+                }
+                .frame(width: Theme.setMissingWidth, alignment: .trailing)
+            }
+        }
+        .monospacedDigit()
+        .lineLimit(1)
+        .frame(height: Theme.setRowHeight)
+        .background(alignment: .bottom) { Theme.rule.frame(height: 1) }
+        .padding(.horizontal, Theme.deckRowInset)
         .background { if hovering { RoundedRectangle(cornerRadius: Theme.pictureRadius).fill(Theme.surface) } }
         // The link lies over the texts, so the texts keep their own identifiers for the tests.
         .overlay {
-            NavigationLink(value: SetPageTarget(groupID: id)) {
+            NavigationLink(value: SetPageTarget(groupID: row.id)) {
                 Color.clear.contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel([row.set.name, "\(numbers.owned) of \(numbers.total)", cost].compactMap { $0 }.joined(separator: ", "))
-            .accessibilityIdentifier("sets-row-\(id)")
+            .help(numbers.missingUnpriced > 0 ? SetMaths.costText(numbers) ?? "" : "")
+            .accessibilityLabel(SetMaths.label(name: row.set.name, numbers))
+            .accessibilityIdentifier("sets-row-\(row.id)")
         }
         .onHover { hovering = $0 }
-        .padding(.horizontal, -Self.hoverPadding)
+        .padding(.horizontal, -Theme.deckRowInset)
     }
 
     private var name: some View {
-        Text(row.set.name)
-            .font(Theme.bodyFont)
-            .foregroundStyle(Theme.text)
-            .lineLimit(1)
-            .truncationMode(.tail)
+        let date = SetMaths.releaseText(row.set.publishedOn)
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(row.set.name)
+                .font(Theme.bodyFont)
+                .foregroundStyle(Theme.body)
+                .truncationMode(.tail)
+            if !date.isEmpty {
+                Text(date)
+                    .font(Theme.lineFont)
+                    .foregroundStyle(Theme.faint)
+                    .accessibilityIdentifier("sets-date-\(row.id)")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func count(_ numbers: SetNumbers) -> some View {
-        Text(SetMaths.countText(numbers))
+    private func owned(_ numbers: SetNumbers) -> some View {
+        Text(SetMaths.ownedText(numbers))
             .font(Theme.bodyFont)
-            .monospacedDigit()
+            .foregroundStyle(Theme.muted)
+            .frame(width: Theme.setOwnedWidth, alignment: .trailing)
+            .accessibilityIdentifier("sets-count-\(row.id)")
+    }
+
+    private func missing(_ numbers: SetNumbers) -> some View {
+        Text(SetMaths.missingText(numbers))
+            .font(Theme.bodyFont)
             .foregroundStyle(numbers.isComplete ? Theme.text : Theme.muted)
-            .lineLimit(1)
+            .accessibilityIdentifier("sets-missing-\(row.id)")
     }
 
-    private func costText(_ cost: String) -> some View {
-        Text(cost)
-            .font(Theme.lineFont)
-            .monospacedDigit()
-            .foregroundStyle(Theme.muted)
-            .lineLimit(1)
-            .accessibilityIdentifier("sets-cost-\(row.id)")
-    }
-
-    private func dateText(_ date: String) -> some View {
-        Text(date)
-            .font(Theme.lineFont)
-            .foregroundStyle(Theme.muted)
-            .lineLimit(1)
-            .accessibilityIdentifier("sets-date-\(row.id)")
-    }
-
-    private func texts(numbers: SetNumbers, cost: String?, date: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Theme.columnGap) {
-            VStack(alignment: .leading, spacing: 2) {
-                name
-                if !date.isEmpty { dateText(date) }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            count(numbers)
-                .frame(width: Theme.setCountWidth, alignment: .trailing)
-                .accessibilityIdentifier("sets-count-\(row.id)")
-            Group {
-                if let cost {
-                    costText(cost)
-                } else {
-                    Color.clear.frame(height: 1)
-                }
-            }
-            .frame(width: Theme.setCostWidth, alignment: .trailing)
+    /// A dash for missing cards without any price, as a card has it.
+    @ViewBuilder private func price(_ numbers: SetNumbers) -> some View {
+        if !numbers.isComplete {
+            Text(CollectionList.priceTail(sum: numbers.missingSum, unpriced: 0) ?? CardFacts.priceText(nil))
+                .font(Theme.bodyFont)
+                .foregroundStyle(Theme.faint)
+                .accessibilityIdentifier("sets-cost-\(row.id)")
         }
     }
 }
@@ -192,6 +197,7 @@ struct GalleryGrid<Cells: View>: View {
     var minimum = Theme.cellMinWidth
     @ViewBuilder let cells: Cells
     @Environment(\.galleryKeys) private var keys
+    @Environment(\.pageMargin) private var margin
 
     /// The iPhone's cells differ in height (`CardCell`'s price under a long finish).
     private static var alignment: Alignment? {
@@ -211,7 +217,8 @@ struct GalleryGrid<Cells: View>: View {
         .onGeometryChange(for: Int.self) {
             GridMove.columns(width: $0.size.width, minimum: width, gap: Theme.columnGap)
         } action: { keys?.columns = $0 }
-        .padding(padded ? Theme.margin : 0)
+        .padding(.horizontal, padded ? margin : 0)
+        .padding(.vertical, padded ? Theme.margin : 0)
     }
 }
 #endif

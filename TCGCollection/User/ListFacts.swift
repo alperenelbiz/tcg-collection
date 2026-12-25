@@ -37,7 +37,7 @@ nonisolated enum ListFacts {
         guard numbers.total > 0 else { return [] }
         let owned = ListFact(number: grouped(numbers.owned), word: "owned")
         guard !numbers.isComplete else { return [owned, ListFact(number: "", word: "Complete")] }
-        return [owned, ListFact(number: grouped(numbers.total - numbers.owned), word: "missing", isMissing: true,
+        return [owned, ListFact(number: grouped(numbers.missing), word: "missing", isMissing: true,
                                 cost: CollectionList.priceTail(sum: numbers.missingSum, unpriced: 0),
                                 note: without(numbers.missingUnpriced))]
     }
@@ -73,5 +73,5 @@ nonisolated enum ListFacts {
 
     private static func without(_ unpriced: Int) -> String? { CollectionList.priceTail(sum: nil, unpriced: unpriced) }
 
-    private static func grouped(_ number: Int) -> String { number.formatted(.number.locale(Locale(identifier: "en_US"))) }
+    static func grouped(_ number: Int) -> String { number.formatted(.number.locale(Locale(identifier: "en_US"))) }
 }
