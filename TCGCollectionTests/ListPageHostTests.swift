@@ -273,14 +273,6 @@ import Testing
 }
 
 extension Host {
-    /// An element's place from the window's top left.
-    func frame(_ identifier: String) -> CGRect? {
-        guard let element = accessible(identifier), element.responds(to: Selector(("accessibilityFrame"))),
-              let screen = (element.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue else { return nil }
-        let frame = window.convertFromScreen(screen)
-        return CGRect(x: frame.minX, y: window.frame.height - frame.maxY, width: frame.width, height: frame.height)
-    }
-
     /// What VoiceOver reads of a text: its value, else its label.
     func text(_ identifier: String) -> String? {
         guard let element = accessible(identifier) else { return nil }
