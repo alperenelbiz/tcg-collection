@@ -288,6 +288,36 @@ final class SetsFlowTests: UITestCase {
         XCTAssertEqual(text(element(app, "sets-count-\(Self.radiance)")), "2 owned")
     }
 
+    /// A press on the header's "3 missing" shows the missing cells alone, a second one all of them; the page's field takes
+    /// Command-F and Escape; beside the panel "Show" stands in "…".
+    func testAPressOnMissingAndTheSetsField() throws {
+        let app = try launchSets(owning: [Self.dockside])
+        openRadiance(app)
+        element(app, "set-missing").click()
+        XCTAssertTrue(waitUntil { self.toolValue(app, "set-filter") == "Missing" }, toolValue(app, "set-filter") ?? "none")
+        XCTAssertTrue(waitUntil { !self.cellOrder(app).contains("set-cell-\(Self.docksideID)-Normal") }, "\(cellOrder(app))")
+        XCTAssertEqual(cellOrder(app).count, 3)
+        shot("sets-20-missing-pressed")
+        element(app, "set-missing").click()
+        XCTAssertTrue(waitUntil { self.cellOrder(app).count == 4 }, "\(cellOrder(app))")
+
+        let field = app.textFields["set-field"].firstMatch
+        app.typeKey("f", modifierFlags: .command)
+        app.typeText("calm")
+        XCTAssertTrue(waitUntil { self.cellOrder(app) == ["set-cell-\(Self.calmRune)-Normal"] }, "\(cellOrder(app))")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(waitUntil { (field.value as? String ?? "").isEmpty && self.cellOrder(app).count == 4 }, "Escape left the text")
+        XCTAssertTrue(element(app, "set-screen").exists, "Escape left the page")
+
+        app.typeKey("i", modifierFlags: [.command, .control])
+        XCTAssertTrue(element(app, "set-more").waitForExistence(timeout: 5), "no … beside the panel")
+        XCTAssertTrue(moreItem(app, "set-filter", of: "set").isEnabled)
+        app.typeKey(.escape, modifierFlags: [])
+        shot("sets-21-beside-the-panel")
+        // The app keeps it.
+        app.typeKey("i", modifierFlags: [.command, .control])
+    }
+
     /// All / Missing / Owned and the search (the product's name), with their sentences: `No card matches "<text>".`; on
     /// Origins (nothing owned) "No card of this set in your collection yet.", and once its one card is added, "This set
     /// is complete.".
