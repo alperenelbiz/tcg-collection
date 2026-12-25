@@ -59,6 +59,14 @@ nonisolated struct LaunchOptions: Sendable {
         isDebugBuild && storeRoot != nil ? inspector : nil
     }
 
+    /// `-phoneWidth <points>` (DEBUG, with `-store`; iPhone): the app's screens are this narrow, as on a smaller iPhone than the
+    /// simulators there are. Whole points; any other value is nil. Read it through `launchPhoneWidth`.
+    var phoneWidth: Int?
+
+    func launchPhoneWidth(isDebugBuild: Bool) -> CGFloat? {
+        isDebugBuild && storeRoot != nil ? phoneWidth.map { CGFloat($0) } : nil
+    }
+
     /// The file of `-importCSV` when this run may open it: a Debug build with `-store`. Otherwise nil: the flag is ignored
     /// (fails closed, as `-fixtures` does), so it never imports into the real collection.
     func launchImport(isDebugBuild: Bool) -> URL? {
@@ -111,6 +119,7 @@ nonisolated struct LaunchOptions: Sendable {
         pasteDeck = value("-pasteDeck").map { URL(fileURLWithPath: $0) }
         pictureDelay = value("-pictureDelay").flatMap { Int($0) }
         inspector = ["YES": true, "NO": false][value("-inspector") ?? ""]
+        phoneWidth = value("-phoneWidth").flatMap { Int($0) }.flatMap { (1...10_000).contains($0) ? $0 : nil }
         windowSize = value("-windowSize").flatMap { text in
             let parts = text.split(separator: "x", omittingEmptySubsequences: false).map { Int($0) }
             guard parts.count == 2, let width = parts[0], let height = parts[1],

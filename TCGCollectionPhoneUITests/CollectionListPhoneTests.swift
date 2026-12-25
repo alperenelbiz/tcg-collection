@@ -29,8 +29,18 @@ final class CollectionListPhoneTests: PhoneUITestCase {
 
     private func showList(_ app: XCUIApplication) {
         XCTAssertTrue(cell(app, Self.rune).waitForExistence(timeout: 30))
-        app.buttons["collection-view"].firstMatch.tap()
+        chooseView(app, "List")
         XCTAssertTrue(app.buttons["collection-cell-plus-\(Self.rune)"].firstMatch.waitForExistence(timeout: 5), "no list")
+    }
+
+    private func chooseView(_ app: XCUIApplication, _ title: String) {
+        let view = app.buttons["collection-view"].firstMatch
+        XCTAssertTrue(view.waitForExistence(timeout: 10), "no View in the page")
+        // By its place: over a scrolled list XCUITest takes the cell under the header for the one a tap would hit.
+        view.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let item = app.buttons["collection-view-\(title == "List" ? "table" : "gallery")"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "no \(title) in View")
+        item.tap()
     }
 
     func testThreeColumns() {
@@ -41,14 +51,21 @@ final class CollectionListPhoneTests: PhoneUITestCase {
         XCTAssertGreaterThan(cell(app, Self.kaisa).frame.minY, row[0].maxY)
         XCTAssertLessThanOrEqual(row[2].maxX, screen.maxX - 16 + 0.5)
         shot("list-01-three-columns")
-        app.segmentedControls.firstMatch.buttons["For Sale"].tap()
+        // A long press changes a count.
+        cell(app, Self.rune).press(forDuration: 1.2)
+        let add = app.buttons["Add One"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 5), "a long press has no Add One")
+        XCTAssertTrue(app.buttons["Remove One"].firstMatch.exists)
+        add.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { self.cell(app, Self.rune).label.contains("×4") }, cell(app, Self.rune).label)
+        element(app, "collection-switch").buttons["For sale"].tap()
         XCTAssertTrue(cell(app, Self.foil, "for-sale-cell").waitForExistence(timeout: 10))
         let sale = [Self.rune, Self.foil, Self.normal].map { cell(app, $0, "for-sale-cell").frame }
         XCTAssertTrue(sale.allSatisfy { abs($0.minY - sale[0].minY) < 1 }, "\(sale)")
         for key in [Self.rune, Self.foil, Self.normal] {
-            let plus = app.buttons["for-sale-plus-\(key)"].firstMatch.frame, minus = app.buttons["for-sale-minus-\(key)"].firstMatch.frame
-            XCTAssertGreaterThanOrEqual(min(plus.width, plus.height), 44 - 0.5)
-            XCTAssertLessThanOrEqual(plus.maxX - minus.minX, sale[0].width + 0.5, "the control is wider than its cell")
+            let sold = app.buttons["for-sale-sold-\(key)"].firstMatch.frame
+            XCTAssertGreaterThanOrEqual(min(sold.width, sold.height), 44 - 0.5)
+            XCTAssertLessThanOrEqual(sold.width, sale[0].width + 0.5, "Sold is wider than its cell")
         }
         shot("list-02-for-sale")
     }
@@ -76,8 +93,8 @@ final class CollectionListPhoneTests: PhoneUITestCase {
         shot("list-04-selected")
         app.buttons["card-panel-close"].firstMatch.tap()
         XCTAssertTrue(waitUntil(timeout: 10) { !self.element(app, "card-panel").exists })
-        app.buttons["collection-view"].firstMatch.tap()
-        XCTAssertTrue(waitUntil(timeout: 10) { !plus.exists }, "the button did not show the gallery")
+        chooseView(app, "Gallery")
+        XCTAssertTrue(waitUntil(timeout: 10) { !plus.exists }, "View did not show the gallery")
     }
 
     func testAtTheLargestTextSize() {

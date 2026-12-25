@@ -28,12 +28,16 @@ nonisolated struct CardSelection: Hashable, Sendable {
     let page: CardPage
     /// The printing was chosen in the panel's menu; it is not the cell's.
     let isPicked: Bool
+    /// The printing a deck's row was given (A18), not only shows: a row that is taken to 0 gets it back with `+`.
+    let deckPrinting: Int?
 
     /// A cell of a printing or a card that the catalog has.
-    init(id: String, product: ProductRecord, cardKey: String, name: String, finish: String?, offersPrintings: Bool) {
+    init(id: String, product: ProductRecord, cardKey: String, name: String, finish: String?, offersPrintings: Bool,
+         deckPrinting: Int? = nil) {
         self.init(id: id, gameID: product.gameID, cardKey: cardKey, name: name, productID: product.productID, product: product,
                   finish: finish, offersPrintings: offersPrintings,
-                  page: .card(CardTarget(gameID: product.gameID, cardKey: cardKey, startProductID: product.productID)))
+                  page: .card(CardTarget(gameID: product.gameID, cardKey: cardKey, startProductID: product.productID)),
+                  deckPrinting: deckPrinting)
     }
 
     init(id: String, unknownPrinting printing: UnknownPrinting) {
@@ -47,7 +51,7 @@ nonisolated struct CardSelection: Hashable, Sendable {
     }
 
     private init(id: String, gameID: String, cardKey: String, name: String, productID: Int?, product: ProductRecord?,
-                 finish: String?, offersPrintings: Bool, page: CardPage, isPicked: Bool = false) {
+                 finish: String?, offersPrintings: Bool, page: CardPage, isPicked: Bool = false, deckPrinting: Int? = nil) {
         self.id = id
         self.gameID = gameID
         self.cardKey = cardKey
@@ -58,6 +62,7 @@ nonisolated struct CardSelection: Hashable, Sendable {
         self.offersPrintings = offersPrintings
         self.page = page
         self.isPicked = isPicked
+        self.deckPrinting = deckPrinting
     }
 
     /// What a new row in the user's file is named: the printing's own name, with its bracket.

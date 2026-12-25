@@ -405,7 +405,7 @@ final class SetsFlowTests: UITestCase {
         let foil = cell(app, Self.docksideID, "Foil")
         XCTAssertTrue(waitUntil { !self.cell(app, Self.docksideID).exists })
         openPage(foil)
-        let cardTitle = app.staticTexts["card-title"]
+        let cardTitle = element(app, "card-title")
         XCTAssertTrue(cardTitle.waitForExistence(timeout: 10))
         XCTAssertEqual(text(cardTitle), "Dockside Lock-Up")
         let facts = app.staticTexts["card-facts-line"]

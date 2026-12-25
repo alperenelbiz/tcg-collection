@@ -1,5 +1,4 @@
-import AppKit
-import SwiftUI
+import Foundation
 import Testing
 @testable import TCGCollection2
 
@@ -37,7 +36,7 @@ struct DeckSummaryTests {
     }
 
     private func summary(_ entries: [Entry], _ format: String, _ game: GameDefinition, showsWorth: Bool = true) -> DeckSummary {
-        DeckSummary(sections: sections(entries, format, game), format: game.format(format), game: game, showsWorth: showsWorth)
+        DeckSummary(sections: sections(entries, format, game), format: game.format(format), showsWorth: showsWorth)
     }
 
     private func summary(_ entries: [Entry], _ game: GameDefinition) -> DeckSummary { summary(entries, "standard", game) }
@@ -50,18 +49,13 @@ struct DeckSummaryTests {
     @Test func commanderCountsBothSectionsToAHundred() {
         let part = summary([Entry(key: "a", section: "commander", count: 1), Entry(key: "b", section: "deck", count: 48)], "commander", magic)
         #expect(headline(part) == "49 of 100 · 51 to go")
-        #expect(abs(part.progress - 0.49) < 0.0001)
         #expect(part.parts.isEmpty)
         let full = summary([Entry(key: "a", section: "commander", count: 1), Entry(key: "b", section: "deck", count: 99)], "commander", magic)
         #expect(headline(full) == "100 of 100")
-        #expect(full.progress == 1)
         let over = summary([Entry(key: "a", section: "commander", count: 1), Entry(key: "b", section: "deck", count: 102)], "commander", magic)
         #expect(headline(over) == "103 of 100 · 3 too many")
-        #expect(over.progress == 1)
         let empty = summary([], "commander", magic)
         #expect(headline(empty) == "0 of 100 · 100 to go")
-        #expect(empty.progress == 0)
-        #expect(empty.buttons.isEmpty)
         #expect(empty.price == nil)
         #expect(empty.warnings.isEmpty)
     }
@@ -71,7 +65,6 @@ struct DeckSummaryTests {
         let none = summary([Entry(key: "b", section: "deck", count: 100)], "commander", magic)
         #expect(headline(none) == "100 of 100 · 1 to go")
         #expect(parts(none) == ["Commander 0 of 1–2"])
-        #expect(none.progress < 1)
         #expect(none.sentence.hasPrefix("100 of 100, 1 to go, Commander 0 of 1–2"))
         let three = summary([Entry(key: "a", section: "commander", count: 3), Entry(key: "b", section: "deck", count: 97)], "commander", magic)
         #expect(headline(three) == "100 of 100 · 1 too many")
@@ -83,11 +76,9 @@ struct DeckSummaryTests {
     @Test func constructedHasOnlyAMinimum() {
         let part = summary([Entry(key: "a", section: "deck", count: 49), Entry(key: "b", section: "sideboard", count: 3)], "constructed", magic)
         #expect(headline(part) == "49 of at least 60")
-        #expect(abs(part.progress - 49.0 / 60) < 0.0001)
         #expect(parts(part) == ["Sideboard 3 of at most 15"])
         let more = summary([Entry(key: "a", section: "deck", count: 75), Entry(key: "b", section: "sideboard", count: 16)], "constructed", magic)
         #expect(headline(more) == "75 of at least 60")
-        #expect(more.progress == 1)
         #expect(parts(more) == ["Sideboard 16 of at most 15 · 1 too many"])
     }
 
@@ -104,15 +95,12 @@ struct DeckSummaryTests {
                             Entry(key: "r", section: "runes", count: 13)], riftbound)
         // 10 of the Main Deck and 3 Battlefields; the 13th rune fills nothing.
         #expect(headline(part) == "44 cards · 13 to go · 1 too many")
-        #expect(abs(part.progress - 43.0 / 56) < 0.0001)
         #expect(parts(part) == ["Legend 1 of 1", "Champion 0 of 1", "Main Deck with its Champion 30 of 40",
                                 "Runes 13 of 12 · 1 too many", "Battlefields 0 of 3"])
         let full = summary([Entry(key: "l", section: "legend", count: 1), Entry(key: "c", section: "champion", count: 1),
                             Entry(key: "u", section: "main", count: 39), Entry(key: "r", section: "runes", count: 12),
                             Entry(key: "b", section: "battlefields", count: 3)], riftbound)
         #expect(headline(full) == "56 cards")
-        #expect(full.progress == 1)
-        #expect(summary([], riftbound).progress == 0)
         #expect(headline(summary([], riftbound)) == "0 cards · 56 to go")
     }
 
@@ -121,7 +109,6 @@ struct DeckSummaryTests {
         let one = summary([Entry(key: "l", section: "legend", count: 1), Entry(key: "u", section: "main", count: 40),
                            Entry(key: "r", section: "runes", count: 12), Entry(key: "b", section: "battlefields", count: 3)], riftbound)
         #expect(headline(one) == "56 cards · 1 to go")
-        #expect(one.progress < 1)
     }
 
     @Test func cyberpunkCountsSectionBySection() {
@@ -138,7 +125,6 @@ struct DeckSummaryTests {
     @Test func aSectionTheFormatLacksIsNamedAndCounted() {
         let odd = summary([Entry(key: "a", section: "main", count: 40), Entry(key: "b", section: "attic", count: 2)], yugioh)
         #expect(parts(odd) == ["attic 2 cards"])
-        #expect(odd.buttons.map(\.focus) == [.type("Units"), .section("attic")])
     }
 
     /// No format of any game is forgotten: an empty deck of each wants cards, and says how many.
@@ -146,7 +132,6 @@ struct DeckSummaryTests {
         for game in Games.all {
             for format in game.formats {
                 let empty = summary([], format.id, game)
-                #expect(empty.progress == 0, "\(game.id) \(format.id)")
                 #expect(empty.count == 0)
                 #expect(empty.text.contains("to go") || empty.text.contains("at least"), "\(game.id) \(format.id)")
             }
@@ -185,16 +170,6 @@ struct DeckSummaryTests {
                 == ["Commander deck: needs 100 cards"])
     }
 
-    // MARK: The buttons
-
-    @Test func everyCardIsInOneButton() {
-        let deck = summary([Entry(key: "s", section: "extra", count: 1, group: "Monsters"), Entry(key: "m", section: "main", count: 3, group: "Monsters"),
-                            Entry(key: "t", section: "main", count: 2, group: "Traps"), Entry(key: "p", section: "main", count: 1, group: "Spells"),
-                            Entry(key: "x", section: "main", count: 1, isKnown: false), Entry(key: "m", section: "side", count: 1, group: "Monsters")], yugioh)
-        #expect(deck.buttons.map { "\($0.name) \($0.count)" } == ["Monsters 3", "Spells 1", "Traps 2", "Other 1", "Extra Deck 1", "Side Deck 1"])
-        #expect(deck.buttons.reduce(0) { $0 + $1.count } == 9)
-    }
-
     @Test func aFocusFadesTheOtherCards() {
         let entries = [Entry(key: "s", section: "extra", count: 1, group: "Monsters", owned: 1), Entry(key: "m", section: "main", count: 3, group: "Monsters"),
                        Entry(key: "t", section: "main", count: 2, group: "Traps", owned: 2)]
@@ -202,37 +177,9 @@ struct DeckSummaryTests {
         let lines = sections(entries, "standard", yugioh).flatMap { $0.groups.flatMap(\.lines) }
         func bright(_ focus: DeckFocus?) -> [String] { lines.filter { !shown.fades($0, focus: focus) }.map(\.name).sorted() }
         #expect(bright(nil) == ["m", "s", "t"])
-        #expect(bright(.type("Monsters")) == ["m"])
-        #expect(bright(.section("extra")) == ["s"])
         #expect(bright(.missing) == ["m"])
-        // A focus whose button is gone fades nothing.
-        #expect(bright(.type("Spells")) == ["m", "s", "t"])
-        #expect(shown.valid(.type("Spells")) == nil)
         #expect(shown.valid(.missing) == .missing)
+        // The last missing copy bought ends it.
         #expect(summary([Entry(key: "t", section: "main", count: 1, owned: 1)], yugioh).valid(.missing) == nil)
-    }
-
-    // MARK: The view
-
-    /// Also writes the pictures when `TCG_SUMMARY_LOOK_DIR` names a folder.
-    @Test func theSummaryKeepsItsWidth() throws {
-        let decks = [("commander", summary([Entry(key: "a", section: "commander", count: 1, group: "Creatures", owned: 1), Entry(key: "b", section: "deck", count: 27, group: "Creatures"),
-                                            Entry(key: "c", section: "deck", count: 21, group: "Lands", owned: 21), Entry(key: "d", section: "deck", count: 5, group: "Enchantments", owned: 5, price: nil)], "commander", magic)),
-                     ("riftbound", summary([Entry(key: "l", section: "legend", count: 1, group: "Legends", owned: 1), Entry(key: "u", section: "main", count: 30, owned: 12),
-                                            Entry(key: "r", section: "runes", count: 12, group: "Runes", owned: 12)], riftbound))]
-        for (name, summary) in decks {
-            for width in [260.0, 420.0] {
-                let view = DeckSummaryView(summary: summary, focus: .constant(.missing), showsWarnings: true)
-                    .frame(width: width).padding(16).background(Theme.ground).environment(\.colorScheme, .dark)
-                let renderer = ImageRenderer(content: view)
-                renderer.scale = 2
-                let image = try #require(renderer.cgImage)
-                #expect(image.width == Int(width + 32) * 2)
-                if let dir = ProcessInfo.processInfo.environment["TCG_SUMMARY_LOOK_DIR"] {
-                    let rep = NSBitmapImageRep(cgImage: image)
-                    try rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: dir).appending(path: "\(name)-\(Int(width)).png"))
-                }
-            }
-        }
     }
 }

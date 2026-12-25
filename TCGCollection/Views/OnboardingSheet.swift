@@ -41,13 +41,13 @@ struct OnboardingSheet: View {
         // Phase 6A: on the iPhone a large sheet that scrolls (four games of two rows each, the problem line, Continue).
         ScrollView { content }
             .presentationDetents([.large])
-            .presentationBackground(Theme.ground)
+            .presentationBackground(Theme.surface)
             .interactiveDismissDisabled(true)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("onboarding-sheet")
         #else
         content
-            .presentationBackground(Theme.ground)
+            .presentationBackground(Theme.surface)
             .interactiveDismissDisabled(true)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("onboarding-sheet")
@@ -58,7 +58,7 @@ struct OnboardingSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("What do you collect?")
-                    .font(Theme.onboardingTitleFont)
+                    .font(Theme.sheetTitleFont)
                     .foregroundStyle(Theme.text)
                     .accessibilityIdentifier("onboarding-title")
                 Text("Tick the games you follow. You can change this later in Settings.")

@@ -87,8 +87,18 @@ private struct QuickAddSheet: View {
     }
 
     @ViewBuilder private var choices: some View {
-        QuickAddSetButton(quickAdd: model.quickAdd) { choosesSet = true }
-        QuickAddFinishPicker(quickAdd: model.quickAdd)
+        let set = QuickAddSetButton(quickAdd: model.quickAdd) { choosesSet = true }
+        let finish = QuickAddFinishPicker(quickAdd: model.quickAdd)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Theme.controlGap) {
+                set.frame(minWidth: Theme.quickAddSetMinWidth, idealWidth: Theme.quickAddSetMinWidth, maxWidth: .infinity)
+                finish.fixedSize(horizontal: true, vertical: false)
+            }
+            VStack(spacing: Theme.controlGap) {
+                set
+                finish
+            }
+        }
     }
 
     // MARK: The pad
@@ -97,13 +107,15 @@ private struct QuickAddSheet: View {
         let quickAdd = model.quickAdd, typed = quickAdd.text
         return VStack(spacing: Theme.lineGap * 2) {
             Text(typed.isEmpty ? "Number" : typed.replacing("x", with: "×"))
-                .font(typed.isEmpty ? Theme.panelTitleFont : .title.weight(.semibold))
+                .font(typed.isEmpty ? Theme.panelTitleFont : Theme.quickAddNumberFont)
                 .foregroundStyle(typed.isEmpty ? Theme.muted : Theme.text)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
-                .frame(minHeight: CountControl.height)
                 .accessibilityIdentifier("quick-add-typed")
+                .padding(.horizontal, Theme.controlPadding)
+                .frame(maxWidth: .infinity, minHeight: Theme.quickAddNumberHeight, alignment: .leading)
+                .textBox()
             Grid(horizontalSpacing: Theme.lineGap * 2, verticalSpacing: Theme.lineGap * 2) {
                 GridRow {
                     digit(1)
@@ -168,7 +180,7 @@ private struct QuickAddSheet: View {
         @Bindable var quickAdd = model.quickAdd
         return HStack(spacing: Theme.lineGap * 2) {
             Button("123") { letters = false }
-                .buttonStyle(FieldButtonStyle(font: Theme.panelFont))
+                .buttonStyle(FieldButtonStyle.quickAdd())
                 .accessibilityLabel("Number pad")
                 .accessibilityIdentifier("quick-add-key-123")
             TextField("Number or name", text: $quickAdd.text)
@@ -181,9 +193,9 @@ private struct QuickAddSheet: View {
                     // Return would send the keyboard away.
                     focused = true
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, Theme.controlPadding)
                 .frame(minHeight: CountControl.height)
-                .background(Theme.ground, in: RoundedRectangle(cornerRadius: Theme.pictureRadius))
+                .textBox(focused: focused) { focused = true }
                 .accessibilityIdentifier("quick-add-field")
             add.frame(width: 84).disabled(off)
         }

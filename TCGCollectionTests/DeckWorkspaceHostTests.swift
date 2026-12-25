@@ -187,15 +187,15 @@ import Testing
         defer { page.host.window.close() }
         await type("dock\r", page.host)
         #expect(await soon { cards(page.model).count == 2 })
-        page.state.focus = .type("Units")
+        page.state.focus = .missing
         try await Task.sleep(for: .milliseconds(600))
-        page.host.look("focus-units")
+        page.host.look("focus-missing")
         page.model.deckViewMode = .gallery
         try await Task.sleep(for: .milliseconds(600))
-        page.host.look("focus-units-gallery")
+        page.host.look("focus-missing-gallery")
         await type("calm\r", page.host)
         #expect(await soon { cards(page.model).count == 3 })
-        #expect(page.state.focus == .type("Units"))
+        #expect(page.state.focus == .missing)
     }
 
     /// A card's page opened from the search over the deck: Back is the search again. Another deck does not open behind it.

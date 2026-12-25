@@ -404,7 +404,7 @@ final class CollectionFlowTests: UITestCase {
         shot("collection-18-unknown-product")
 
         openPage(gone)
-        let title = app.staticTexts["card-title"]
+        let title = element(app, "card-title")
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         XCTAssertEqual(text(title), "Gone Card")
         let sentence = NSPredicate(format: "label == %@ OR value == %@", "This printing is not in the catalog any more.",
@@ -519,7 +519,7 @@ final class CollectionFlowTests: UITestCase {
         XCTAssertFalse(app.buttons["collection-cell-721334-Foil"].exists, "a cell is a link without a catalog")
         shot("collection-25-empty-catalog")
         openPage(element(app, "collection-cell-721334-Foil"))
-        XCTAssertFalse(app.staticTexts["card-title"].waitForExistence(timeout: 2), "a cell opened a page")
+        XCTAssertFalse(element(app, "card-title").waitForExistence(timeout: 2), "a cell opened a page")
         XCTAssertEqual(app.staticTexts.matching(gone).count, 0)
     }
 

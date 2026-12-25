@@ -54,16 +54,16 @@ struct DeckViewTests {
         #expect(totals(CollectionList.catalogDownloading) == "2 cards")
     }
 
-    /// A57, D13 (phase 6A feedback 1, F2): a list row's price column: the shown printing's price, "No price" for a printing
-    /// without one, and nothing for a card without a printing (its label still says "no price").
-    @Test func aListRowsPriceColumn() {
-        var priced = line(count: 1, missing: 0)
-        priced.shownPrice = ShownPrice(amount: 5.12, isLow: false)
-        #expect(DeckPage.rowPriceText(priced) == "$5.12")
-        #expect(DeckPage.rowPriceText(line(count: 1, missing: 0)) == "No price")
+    /// A result's label; nothing about the owned copies while they are not known.
+    @Test func aResultsLabel() {
+        #expect(DeckPage.searchText(name: "Anger", copies: 1, owned: 2, price: nil) == "Anger, 1 in the deck, own 2, no price")
+        #expect(DeckPage.searchText(name: "Anger", copies: 0, owned: nil, price: nil) == "Anger, no price")
+    }
+
+    /// A card without a printing: its label still says "no price" (D13).
+    @Test func aCardWithoutAPrintingSaysNoPrice() {
         let gone = DeckLine(card: card("vanished", "main", 1, name: "Vanished"), shown: nil, kind: nil, isBasic: false,
                             owned: 0, missing: 0, price: nil)
-        #expect(DeckPage.rowPriceText(gone) == nil)
         #expect(DeckPage.accessibilityText(gone) == "Vanished, ×1, no price")
     }
 
@@ -160,17 +160,6 @@ struct DeckViewTests {
         #expect(DeckPage.countText(line(count: 12, missing: 12, isBasic: true)) == "×12")
     }
 
-    /// An empty deck is not a wall of warnings: a section's warning shows only once the deck has a card; then every unmet
-    /// bound shows.
-    @Test func aWarningShowsOnlyOnADeckWithCards() {
-        let format = riftbound.format("standard")
-        let legend = DeckSectionView(section: format.sections[0], count: 0, groups: [], warning: "needs 1 card")
-        #expect(DeckPage.warning(legend, deckHasCards: false) == nil)
-        #expect(DeckPage.warning(legend, deckHasCards: true) == "needs 1 card")
-        let fine = DeckSectionView(section: format.sections[0], count: 1, groups: [], warning: nil)
-        #expect(DeckPage.warning(fine, deckHasCards: true) == nil)
-    }
-
     /// The page lays the live deck on its last join, as Wanted does: sections in the format's order with their groups, a
     /// card added since the join is pending (no picture, `×n`, no "missing"), the catalog's line while it downloads; on a
     /// settled catalog a card the join looked up and did not find is "not in the catalog" (D13) and not missing.
@@ -236,18 +225,6 @@ struct DeckViewTests {
         let fallback = DeckPage.read(game: yugioh, printings: ["swiftwind panther warrior": [untyped, typed]],
                                      keys: ["swiftwind panther warrior"], rows: [], ygoType: { _ in nil })
         #expect(fallback.kinds["swiftwind panther warrior"] == CardKind(group: "Monsters", flags: []))
-    }
-
-    /// The search filters the cells: only matching lines, sections and groups without a match are left out.
-    @Test func theSearchFiltersTheCells() {
-        let live = deck([card("kai sa rebel", "main", 2), card("dockside lock up", "main", 2), card("calm rune", "runes", 12)])
-        let content = DeckPage.content(live, game: riftbound, read: read(["kai sa rebel", "dockside lock up", "calm rune"]),
-                                       available: [:], joinFailed: false, catalogHasProducts: true, catalogSettled: true, price: none)
-        #expect(DeckPage.filtered(content.sections, text: "") == content.sections)
-        let rune = DeckPage.filtered(content.sections, text: "Rune")
-        #expect(rune.map(\.id) == ["runes"] && rune[0].groups.flatMap(\.lines).map(\.card.cardKey) == ["calm rune"])
-        #expect(DeckPage.filtered(content.sections, text: "kaisa").isEmpty)
-        #expect(DeckPage.filtered(content.sections, text: "kai sa").flatMap { $0.groups.flatMap(\.lines) }.count == 1)
     }
 
     /// D12: a format change keeps every card; a card in a section the new format lacks goes to its kind's default section

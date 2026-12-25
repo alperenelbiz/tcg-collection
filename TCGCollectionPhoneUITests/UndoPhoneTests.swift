@@ -110,12 +110,13 @@ final class UndoPhoneTests: PhoneUITestCase {
         })
         XCTAssertTrue(element(app, "sidebar-deck-rb1").waitForExistence(timeout: 20), "no deck row")
         element(app, "sidebar-deck-rb1").tap()
-        let plus = app.buttons["deck-cell-plus-vanished long-main"].firstMatch
-        XCTAssertTrue(plus.waitForExistence(timeout: 30), "no cell control")
-        for _ in 0..<4 where !plus.isHittable { element(app, "deck-screen").swipeUp(velocity: .slow) }
-        XCTAssertTrue(waitUntil(timeout: 20) { plus.isEnabled && plus.isHittable }, "+ is off")
+        let row = element(app, "deck-cell-vanished long-main").firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30), "no row")
+        row.press(forDuration: 1.2)
+        let add = app.buttons["Add one copy"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 5), "no Add one copy")
         let screen = app.windows.firstMatch.frame
-        plus.tap()
+        add.tap()
         let frames = try frames(app)
         shot("undo-phone-03-long-name")
         let message = try XCTUnwrap(frames.message), undo = try XCTUnwrap(frames.undo, "no Undo")

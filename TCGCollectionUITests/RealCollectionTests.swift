@@ -246,7 +246,7 @@ final class RealCollectionTests: UITestCase {
             openPage(cell)
             let salePlus = element(app, "sale-plus-\(finish)")
             XCTAssertTrue(salePlus.waitForExistence(timeout: 10), "no For sale control of \(finish) on the page of \(key)")
-            let title = text(app.staticTexts["card-title"])
+            let title = text(element(app, "card-title"))
             if toMark.contains(key) {
                 XCTAssertEqual(text(element(app, "sale-value-\(finish)")), "0")
                 XCTAssertTrue(waitUntil { salePlus.isHittable }, "the For sale control of \(finish) is not on screen")

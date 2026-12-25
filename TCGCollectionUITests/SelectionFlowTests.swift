@@ -442,7 +442,7 @@ final class SelectionFlowTests: UITestCase {
             let button = app.buttons[cell]
             XCTAssertTrue(button.waitForExistence(timeout: 10), "no \(cell)", line: line)
             openPage(button)
-            let shown = app.staticTexts["card-title"]
+            let shown = element(app, "card-title")
             XCTAssertTrue(shown.waitForExistence(timeout: 5), "no page from \(cell)", line: line)
             XCTAssertTrue(waitUntil { self.text(shown) == title }, "\(cell) opened \(text(shown))", line: line)
             goBack(app)

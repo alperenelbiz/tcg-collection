@@ -1,13 +1,13 @@
 import XCTest
 
-/// Phase 6A task 7: the Sets tab (the list's two-line rows, `sets-more` with the scope and Sort, a set's page with
-/// `set-more` and All / Missing / Owned, R3's totals lines) and the search tab (the tab's search field, the Set / Rarity /
-/// Type menus in `catalog-more`, "Clear" in the bar while a filter is on).
+/// Phase 6A task 7: the Sets tab (the list's two-line rows, the scope and Sort as tools, a set's page with its facts and
+/// All / Missing / Owned) and the search tab (the tab's search field, the Set / Type / Rarity tools, "Clear" while a filter
+/// is on).
 ///
 /// As the Mac's `SetsFlowTests`, the Sets tests serve a copy of the fixtures with one more Riftbound card, in Origins
 /// (24344), from `<root>/fixtures`, and their own price files (day 2099-12-31: the price step downloads nothing): Riftbound
 /// Dockside Lock-Up Normal $5.12 and Foil $9.50, Kai'Sa Normal $1.00. With Calm Rune owned, Radiance's targets are Kai'Sa
-/// Normal, Dockside Normal and Foil, Calm Rune Normal (owned): `1 / 4`.
+/// Normal, Dockside Normal and Foil, Calm Rune Normal (owned): 1 owned, 3 missing.
 final class SetsAndSearchPhoneTests: PhoneUITestCase {
     private static let radiance = 24819, origins = 24344
     private static let kaisa = 721337, calmRune = 722282
@@ -55,7 +55,7 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
         let none = #"{"day": "2099-12-31", "finishes": [], "rows": {}}"#
         let riftbound = """
         {"day": "2099-12-31", "finishes": ["Normal", "Foil"],
-         "rows": {"721334": {"0": {"market": 5.12}, "1": {"market": 9.5}}, "721337": {"0": {"market": 1}}}}
+         "rows": {"721334": {"0": {"market": 5.12}, "1": {"market": 9.5}}, "721337": {"0": {"market": 1}}, "799001": {"0": {"market": 2}}}}
         """
         for game in ["magic-the-gathering", "yu-gi-oh", "riftbound", "cyberpunk"] {
             try Data((game == "riftbound" ? riftbound : none).utf8).write(to: support.appending(path: "prices-\(game).json"))
@@ -63,8 +63,8 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
     }
 
     /// Launches Riftbound on the copied fixtures with `rows`.
-    private func launchSets(owning rows: [[String: Any]], originsName: String? = nil) -> XCUIApplication {
-        launch(game: "riftbound", fixtures: { $0.appending(path: "fixtures") }) { root in
+    private func launchSets(owning rows: [[String: Any]], originsName: String? = nil, extra: [String] = []) -> XCUIApplication {
+        launch(game: "riftbound", extra: extra, fixtures: { $0.appending(path: "fixtures") }) { root in
             try self.prepareSets(in: root, originsName: originsName)
             if !rows.isEmpty { try self.writeCollection(rows, game: "riftbound") }
         }
@@ -73,8 +73,8 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
     private static let calmRuneRow: [String: Any] = ["productID": calmRune, "finish": "Normal", "count": 1,
                                                      "condition": "", "name": "Calm Rune (R02a)"]
 
-    /// Opens a screen's "…" menu.
-    private func openMore(_ app: XCUIApplication, _ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
+    /// Opens a tool of the page.
+    private func openTool(_ app: XCUIApplication, _ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
         let more = element(app, identifier)
         XCTAssertTrue(more.waitForExistence(timeout: 20), "no \(identifier)", file: file, line: line)
         XCTAssertTrue(waitUntil(timeout: 10) { more.isHittable }, "\(identifier) is not hittable", file: file, line: line)
@@ -96,8 +96,8 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
         }
     }
 
-    /// Sets → "My sets" (Radiance alone, `1 / 4`, its date and cost under the name) → Radiance's page (`1 of 4` above the
-    /// cost line) → `set-more` → Missing → `+` on Kai'Sa's faded cell → `2 of 4`, and the list says `2 / 4`.
+    /// Sets → "My sets" (Radiance alone, 1 owned, 3 missing under its name) → Radiance's page → "3 missing" → `+` on Kai'Sa's
+    /// faded cell → 2 missing, and the list says so too.
     func testTheSetsTab() {
         let app = launchSets(owning: [Self.calmRuneRow])
         let sets = tab(app, "Sets")
@@ -109,23 +109,26 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
         let totals = element(app, "sets-totals")
         XCTAssertTrue(waitUntil(timeout: 20) { totals.exists && self.text(totals) == "1 set" }, text(totals))
         let count = element(app, "sets-count-\(Self.radiance)")
-        XCTAssertTrue(waitUntil(timeout: 20) { count.exists && self.text(count) == "1 / 4" }, text(count))
-        // Two lines: the name and the count on line 1, the date and the cost on line 2.
+        XCTAssertTrue(waitUntil(timeout: 20) { count.exists && self.text(count) == "1 owned" }, text(count))
+        // Two lines: the name and the cost on line 1, the date and the counts on line 2.
         let date = element(app, "sets-date-\(Self.radiance)"), cost = element(app, "sets-cost-\(Self.radiance)")
-        XCTAssertTrue(date.exists && cost.exists, "no date or cost")
-        XCTAssertGreaterThanOrEqual(date.frame.minY, count.frame.maxY - 0.5, "the date is not under the count line")
-        XCTAssertGreaterThanOrEqual(cost.frame.minY, count.frame.maxY - 0.5, "the cost is not under the count line")
+        let missing = element(app, "sets-missing-\(Self.radiance)")
+        XCTAssertTrue(date.exists && cost.exists && missing.exists, "no date, cost or missing count")
+        XCTAssertEqual(text(missing), "3 missing")
+        XCTAssertEqual(text(cost), "$15.62")
+        XCTAssertGreaterThanOrEqual(date.frame.minY, cost.frame.maxY - 0.5, "the date is not under the name's line")
+        XCTAssertGreaterThanOrEqual(count.frame.minY, cost.frame.maxY - 0.5, "the counts are not under the cost")
+        XCTAssertGreaterThanOrEqual(row.frame.height, 43.5)
         let screen = app.windows.firstMatch.frame
         XCTAssertTrue(screen.contains(row.frame), "the row leaves the screen: \(row.frame)")
         XCTAssertTrue(screen.contains(cost.frame), "the cost leaves the screen: \(cost.frame)")
-        // The scope and Sort are in the "…" menu.
-        openMore(app, "sets-more")
-        XCTAssertTrue(app.buttons["All sets"].firstMatch.waitForExistence(timeout: 5), "no All sets in the menu")
-        XCTAssertTrue(element(app, "sets-sort").exists, "no Sort in the menu")
+        XCTAssertTrue(app.buttons["sets-sort"].firstMatch.exists, "no Sort in the page")
+        XCTAssertFalse(element(app, "sets-more").exists, "a … menu with nothing in it")
+        openTool(app, "sets-scope")
         choose(app, "All sets")
         XCTAssertTrue(app.buttons["sets-row-\(Self.origins)"].firstMatch.waitForExistence(timeout: 10), "All sets lacks Origins")
         XCTAssertTrue(waitUntil(timeout: 10) { self.text(totals) == "2 sets" }, text(totals))
-        openMore(app, "sets-more")
+        openTool(app, "sets-scope")
         choose(app, "My sets")
         XCTAssertTrue(waitUntil(timeout: 10) { !app.buttons["sets-row-\(Self.origins)"].exists }, "My sets lists Origins")
         shot("sets-01-list")
@@ -133,14 +136,21 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
         row.tap()
         XCTAssertTrue(element(app, "set-screen").waitForExistence(timeout: 10), "no set page")
         let pageTotals = element(app, "set-totals")
-        XCTAssertTrue(waitUntil(timeout: 20) { pageTotals.exists && self.text(pageTotals) == "1 of 4" }, text(pageTotals))
-        let pageCost = element(app, "set-cost")
-        XCTAssertTrue(waitUntil(timeout: 10) { pageCost.exists && self.text(pageCost) == "$15.62 to complete" },
-                      text(pageCost))
-        XCTAssertLessThanOrEqual(pageTotals.frame.maxY, pageCost.frame.minY + 0.5, "the totals are not above the cost line")
-        openMore(app, "set-more")
-        choose(app, "Missing")
+        XCTAssertTrue(waitUntil(timeout: 20) { pageTotals.exists && self.text(pageTotals) == "1 owned · 3 missing $15.62" }, text(pageTotals))
+        let filter = app.buttons["set-filter"].firstMatch, onlyMissing = app.buttons["set-missing"].firstMatch
+        XCTAssertEqual(filter.value as? String, "All")
+        XCTAssertGreaterThanOrEqual(onlyMissing.frame.height, 43.5, "3 missing is no touch target")
+        shot("sets-05-page-all")
         let calm = app.buttons["set-cell-\(Self.calmRune)-Normal"]
+        XCTAssertTrue(calm.waitForExistence(timeout: 10), "All shows no owned cell")
+        onlyMissing.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { !calm.exists }, "Missing shows an owned cell")
+        XCTAssertEqual(filter.value as? String, "Missing")
+        XCTAssertTrue(onlyMissing.isSelected)
+        onlyMissing.tap()
+        XCTAssertTrue(calm.waitForExistence(timeout: 10), "a second tap does not show all cards")
+        openTool(app, "set-filter")
+        choose(app, "Missing")
         XCTAssertTrue(waitUntil(timeout: 10) { !calm.exists }, "Missing shows an owned cell")
         let kaisa = app.buttons["set-cell-\(Self.kaisa)-Normal"].firstMatch
         XCTAssertTrue(kaisa.waitForExistence(timeout: 10), "no Kai'Sa cell")
@@ -148,20 +158,23 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
         let plus = app.buttons["set-cell-plus-\(Self.kaisa)-Normal"].firstMatch
         XCTAssertTrue(plus.waitForExistence(timeout: 10), "no + on Kai'Sa")
         reveal(app, plus, in: element(app, "set-screen"))
-        XCTAssertGreaterThanOrEqual(plus.frame.height, 43.5, "the + is not a 44 pt target: \(plus.frame)")
+        XCTAssertGreaterThanOrEqual(min(plus.frame.width, plus.frame.height), 43.5, "the + is not a 44 pt target: \(plus.frame)")
+        XCTAssertTrue(kaisa.frame.contains(plus.frame), "the + leaves its card")
+        XCTAssertFalse(app.buttons["set-cell-minus-\(Self.kaisa)-Normal"].exists, "a stepper under the picture")
         shot("sets-02-page")
         plus.tap()
-        XCTAssertTrue(waitUntil(timeout: 10) { self.text(pageTotals) == "2 of 4" }, text(pageTotals))
+        XCTAssertTrue(waitUntil(timeout: 10) { self.text(pageTotals) == "2 owned · 2 missing $14.62" }, text(pageTotals))
         XCTAssertTrue(waitUntil(timeout: 10) { !app.buttons["set-cell-\(Self.kaisa)-Normal"].exists },
                       "Kai'Sa stays under Missing")
         shot("sets-03-page-after-plus")
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(waitUntil(timeout: 10) { self.text(count) == "2 / 4" }, text(count))
+        XCTAssertTrue(waitUntil(timeout: 10) { self.text(count) == "2 owned" }, text(count))
+        XCTAssertEqual(text(missing), "2 missing")
     }
 
-    /// The search tab: type "rune" → Calm Rune's cell → its card page → back: the text is kept. `catalog-more` → Rarity →
-    /// Epic: no card matches; "Clear" in the bar brings Calm Rune back.
+    /// The search tab: type "rune" → Calm Rune's cell → its card page → back: the text is kept. Rarity → Epic, while
+    /// it searches: no card matches; "Clear" brings Calm Rune back.
     func testTheSearchTab() {
         let app = launch(game: "riftbound")
         let search = tab(app, "Search")
@@ -177,6 +190,7 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
         XCTAssertTrue(calm.waitForExistence(timeout: 10), "no Calm Rune")
         let totals = element(app, "catalog-totals")
         XCTAssertTrue(waitUntil(timeout: 10) { totals.exists && self.text(totals) == "1 card" }, text(totals))
+        XCTAssertTrue(app.buttons["filter-rarity"].firstMatch.isHittable, "no tools while it searches")
         shot("search-01")
         // The keyboard can cover the cell: dismiss it first. With a hardware keyboard connected it is there, below the screen.
         let key = app.keyboards.buttons["Search"].firstMatch
@@ -191,13 +205,11 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
         XCTAssertFalse(app.buttons["card-cell-dockside lock up"].exists, "the search is not applied after Back")
 
         XCTAssertFalse(element(app, "catalog-clear-filters").exists, "Clear without a filter")
-        // The "…" menu stays in the bar while the search is presented (`searchPresentationToolbarBehavior`).
-        openMore(app, "catalog-more")
-        let rarity = app.buttons["filter-rarity"].firstMatch
-        XCTAssertTrue(rarity.waitForExistence(timeout: 5), "no Rarity in the menu")
-        XCTAssertTrue(app.buttons["filter-set"].firstMatch.exists, "no Set in the menu")
-        XCTAssertTrue(app.buttons["filter-type"].firstMatch.exists, "no Type in the menu")
-        rarity.tap()
+        for tool in ["filter-set", "filter-type", "filter-rarity"] {
+            XCTAssertEqual(app.buttons[tool].firstMatch.value as? String, "Any", tool)
+        }
+        XCTAssertFalse(element(app, "catalog-more").exists, "a … menu with nothing in it")
+        openTool(app, "filter-rarity")
         choose(app, "Epic")
         let empty = element(app, "empty-state")
         XCTAssertTrue(empty.waitForExistence(timeout: 10), "Epic did not filter")
@@ -210,8 +222,8 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
         XCTAssertFalse(element(app, "catalog-clear-filters").exists, "Clear stays")
     }
 
-    /// A 68-character set name: the name is cut before the count (its frame ends left of `sets-count-<id>`), and the row,
-    /// its count and its cost stay inside the screen.
+    /// A 68-character set name: the name is cut before the cost (its frame ends left of `sets-cost-<id>`), and the row,
+    /// its counts and its cost stay inside the screen.
     func testALongSetNameTruncates() {
         let app = launchSets(owning: [], originsName: Self.longName)
         XCTAssertGreaterThanOrEqual(Self.longName.count, 60)
@@ -220,16 +232,33 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 30), "no long-named row")
         XCTAssertTrue(row.label.hasPrefix(Self.longName), row.label)
         let count = element(app, "sets-count-\(Self.origins)"), cost = element(app, "sets-cost-\(Self.origins)")
-        XCTAssertTrue(waitUntil(timeout: 20) { count.exists && self.text(count) == "0 / 1" }, text(count))
+        XCTAssertTrue(waitUntil(timeout: 20) { count.exists && self.text(count) == "0 owned" }, text(count))
         let name = element(app, "sets-name-\(Self.origins)")
         XCTAssertTrue(name.exists, "no set name")
         let screen = app.windows.firstMatch.frame
-        XCTAssertLessThanOrEqual(name.frame.maxX, count.frame.minX,
-                                 "the name \(name.frame) runs into the count \(count.frame)")
+        XCTAssertLessThanOrEqual(name.frame.maxX, cost.frame.minX,
+                                 "the name \(name.frame) runs into the cost \(cost.frame)")
+        XCTAssertEqual(text(element(app, "sets-missing-\(Self.origins)")), "1 missing")
         XCTAssertTrue(screen.contains(name.frame), "the name leaves the screen: \(name.frame) in \(screen)")
         XCTAssertTrue(screen.contains(row.frame), "the row leaves the screen: \(row.frame) in \(screen)")
         XCTAssertTrue(screen.contains(count.frame), "the count leaves the screen: \(count.frame)")
         XCTAssertTrue(cost.exists && screen.contains(cost.frame), "the cost leaves the screen: \(cost.frame)")
         shot("sets-04-long-name")
+    }
+
+    /// At the largest text size nothing of a row leaves the screen.
+    func testTheSetsAtTheLargestTextSize() {
+        let app = launchSets(owning: [Self.calmRuneRow],
+                             extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        tab(app, "Sets").tap()
+        XCTAssertTrue(app.buttons["sets-row-\(Self.radiance)"].firstMatch.waitForExistence(timeout: 30), "no Radiance row")
+        let screen = app.windows.firstMatch.frame
+        let count = element(app, "sets-count-\(Self.radiance)"), missing = element(app, "sets-missing-\(Self.radiance)")
+        XCTAssertTrue(waitUntil(timeout: 20) { count.exists && self.text(count) == "1 owned" && missing.exists }, text(count))
+        for part in [count, missing] {
+            XCTAssertTrue(part.frame.minX >= screen.minX + 15 && part.frame.maxX <= screen.maxX - 15, "\(part.frame)")
+        }
+        XCTAssertGreaterThanOrEqual(missing.frame.minY, count.frame.maxY - 1, "owned and missing share a line")
+        shot("sets-06-largest-text")
     }
 }
