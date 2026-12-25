@@ -26,14 +26,16 @@ extension ButtonStyle where Self == FieldButtonStyle {
     }
 }
 
-/// `field` with an edge: `ruleStrong`, the accent while the keys go there.
+/// `field` with an edge: `ruleStrong`, the accent while the keys go there. A press beside the text calls `focus`; it lies
+/// behind the text, which keeps its own presses and drags.
 private struct FieldBox: ViewModifier {
     var focused = false
+    var focus: (() -> Void)?
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.controlRadius)
         content
-            .background(Theme.field, in: shape)
+            .background(shape.fill(Theme.field).onTapGesture { focus?() })
             .overlay(shape.strokeBorder(focused ? Theme.accent : Theme.ruleStrong, lineWidth: focused ? 2 : 1).allowsHitTesting(false))
     }
 }
@@ -49,7 +51,7 @@ private struct PlainField: ViewModifier {
             .focused($focused)
             .padding(.horizontal, Theme.controlPadding)
             .frame(height: Theme.controlHeight)
-            .modifier(FieldBox(focused: focused))
+            .modifier(FieldBox(focused: focused) { focused = true })
     }
 }
 
@@ -60,7 +62,7 @@ private struct EditorBox: ViewModifier {
         content
             .focused($focused)
             .focusEffectDisabled()
-            .modifier(FieldBox(focused: focused))
+            .modifier(FieldBox(focused: focused) { focused = true })
     }
 }
 
@@ -81,13 +83,25 @@ extension View {
             .overlay(alignment: .bottom) { Theme.rule.frame(height: 1).accessibilityHidden(true) }
     }
 
-    /// The heading over a table's rows, on a stronger line.
-    func sheetHeading() -> some View {
-        font(Theme.sectionFont)
+    /// The heading over a table's rows, on a stronger line. `isHeader` false: only a part of it is the heading's text.
+    /// `isButton`: a press on it does something, so on the iPhone it is a touch target.
+    func sheetHeading(isHeader: Bool = true, isButton: Bool = false) -> some View {
+        accessibilityAddTraits(isHeader ? .isHeader : [])
+            .font(Theme.sectionFont)
             .foregroundStyle(Theme.text)
             .padding(.vertical, Theme.sheetRowPadding)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: isButton ? Theme.controlHeight : nil, alignment: .leading)
             .overlay(alignment: .bottom) { Theme.ruleStrong.frame(height: 1).accessibilityHidden(true) }
+    }
+
+    /// Escape for a sheet whose one button is the default one, which has Return.
+    func onEscape(_ action: @escaping () -> Void) -> some View {
+        background {
+            Button("", action: action)
+                .keyboardShortcut(.cancelAction)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
     }
 
     /// The buttons under a sheet that scrolls, on a line over its whole width.

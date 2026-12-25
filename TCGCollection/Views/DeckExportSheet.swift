@@ -48,6 +48,7 @@ struct DeckExportSheet: View {
                 Spacer()
                 Button("Done") { dismiss() }
                     .sheetDefaultButton()
+                    .onEscape { dismiss() }
                     .accessibilityIdentifier("deck-export-done")
             }
         }

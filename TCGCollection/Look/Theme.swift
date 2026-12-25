@@ -392,7 +392,8 @@ private struct DefaultButtonStyle: ButtonStyle {
 }
 
 /// The states of `DefaultButtonStyle`: hovered 0.9 and pressed 0.8 opacity of the fill; in an inactive window it looks as
-/// `ButtonStyle.sheet`, as a system default button loses its colour there; disabled at 0.4.
+/// `ButtonStyle.sheet`, as a system default button loses its colour there; disabled it is `raised` with a `faint` label, as
+/// `FieldButtonStyle`.
 private struct DefaultButton: View {
     let label: ButtonStyleConfiguration.Label
     let isPressed: Bool
@@ -415,12 +416,11 @@ private struct DefaultButton: View {
     var body: some View {
         label
             .font(Theme.sectionFont)
-            .foregroundStyle(windowIsActive ? Theme.ground : Theme.text)
+            .foregroundStyle(!isEnabled ? Theme.faint : windowIsActive ? Theme.ground : Theme.text)
             .padding(.horizontal, Theme.controlPadding)
             .frame(minHeight: Theme.controlHeight)
-            .background((windowIsActive ? Theme.text : Theme.raised).opacity(isPressed ? 0.8 : hovering ? 0.9 : 1),
+            .background((isEnabled && windowIsActive ? Theme.text : Theme.raised).opacity(isPressed ? 0.8 : hovering && isEnabled ? 0.9 : 1),
                         in: Self.shape)
-            .opacity(isEnabled ? 1 : 0.4)
             // Clicks, hover and the keyboard focus ring follow the rounded fill, not a rectangle around it.
             .contentShape(Self.shape)
             .onHover { hovering = $0 }

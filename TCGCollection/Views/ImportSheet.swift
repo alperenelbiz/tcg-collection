@@ -217,11 +217,12 @@ struct ImportSheet: View {
             HStack(alignment: .center) {
                 Text("\(title) · \(count)")
                     .monospacedDigit()
+                    .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier(id)
                 Spacer()
                 control()
             }
-            .sheetHeading()
+            .sheetHeading(isHeader: false)
             .padding(.top, Theme.sheetSpacing)
             LazyVStack(alignment: .leading, spacing: 0) { rows() }
         }
@@ -335,7 +336,7 @@ struct ImportSheet: View {
                         Text("Not imported · \(lines.count)")
                             .monospacedDigit()
                     }
-                    .sheetHeading()
+                    .sheetHeading(isButton: true)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -413,6 +414,7 @@ struct ImportSheet: View {
                 Spacer()
                 Button("Close") { model.importing = nil }
                     .sheetDefaultButton()
+                    .onEscape { model.importing = nil }
                     .accessibilityIdentifier("import-close")
             }
         }

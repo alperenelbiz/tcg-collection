@@ -18,9 +18,12 @@ import Testing
         """
     private static let empty = #"{"version":1,"collection":[]}"#
 
+    @Observable final class Shown { var isShown = true }
+
     private struct Presenter<Content: View>: View {
+        @Bindable var shown: Shown
         @ViewBuilder let content: Content
-        var body: some View { Theme.ground.sheet(isPresented: .constant(true)) { content } }
+        var body: some View { Theme.ground.sheet(isPresented: $shown.isShown) { content } }
     }
 
     private func riftboundModel() async throws -> AppModel {
@@ -28,10 +31,10 @@ import Testing
     }
 
     /// The sheet's window, laid out.
-    private func present(_ name: String, _ model: AppModel, height: CGFloat = 800, @ViewBuilder _ sheet: () -> some View) async throws -> Host {
+    private func present(_ name: String, _ model: AppModel, height: CGFloat = 800, shown: Shown = Shown(), @ViewBuilder _ sheet: () -> some View) async throws -> Host {
         // As in a window in front: the default button is white.
         let content = sheet().environment(model).environment(\.controlActiveState, .key)
-        let host = Host(Presenter { content }, model: model, height: height)
+        let host = Host(Presenter(shown: shown) { content }, model: model, height: height)
         #expect(await soon { host.window.attachedSheet != nil })
         try await Task.sleep(for: .milliseconds(900))
         host.lookAtSheet(name)
@@ -44,17 +47,23 @@ import Testing
         return try #require(element.value(forKey: "accessibilityFrame") as? CGRect)
     }
 
-    /// The colour at a point of the screen, in the sheet.
+    /// The colour at a point of the screen, in the sheet or, without one, the window.
     private func colour(at point: CGPoint, _ host: Host) throws -> NSColor {
-        let sheet = try #require(host.window.attachedSheet), picture = try #require(host.sheetPicture())
-        let scale = CGFloat(picture.pixelsWide) / sheet.frame.width
-        return try #require(picture.colorAt(x: Int((point.x - sheet.frame.minX) * scale), y: Int((sheet.frame.maxY - point.y) * scale))?
+        let place = (host.window.attachedSheet ?? host.window).frame, picture = try #require(host.sheetPicture())
+        let scale = CGFloat(picture.pixelsWide) / place.width
+        return try #require(picture.colorAt(x: Int((point.x - place.minX) * scale), y: Int((place.maxY - point.y) * scale))?
             .usingColorSpace(.sRGB))
     }
 
     private func isColour(_ a: NSColor, _ b: Color) -> Bool {
         guard let b = NSColor(b).usingColorSpace(.sRGB) else { return false }
         return max(abs(a.redComponent - b.redComponent), abs(a.greenComponent - b.greenComponent), abs(a.blueComponent - b.blueComponent)) < 0.03
+    }
+
+    /// A button's fill, left of its label.
+    private func fill(_ button: String, _ host: Host) throws -> NSColor {
+        let frame = try frame(button, host)
+        return try colour(at: CGPoint(x: frame.minX + 5, y: frame.midY), host)
     }
 
     /// The sheet's ground just inside its left edge, and its buttons' height.
@@ -75,12 +84,73 @@ import Testing
         #expect(isColour(fill, Theme.field), "\(identifier) is \(fill)")
     }
 
+    /// The whole field takes a click, and a drag over its text still selects.
+    private func checkClicks(_ identifier: String, _ host: Host) async throws {
+        let sheet = try #require(host.window.attachedSheet), text = try frame(identifier, host)
+        for x in [text.minX - 9, text.maxX + 9] {
+            sheet.makeFirstResponder(nil)
+            #expect(!(sheet.firstResponder is NSTextView))
+            await host.mouse([.leftMouseDown, .leftMouseUp], at: [CGPoint(x: x, y: text.midY)])
+            #expect(await soon { sheet.firstResponder is NSTextView }, "a click at \(x) beside \(text)")
+        }
+        await host.mouse([.leftMouseDown, .leftMouseUp], at: [CGPoint(x: text.maxX - 4, y: text.midY)])
+        await host.mouse([.leftMouseDown, .leftMouseDragged, .leftMouseUp], at: [CGPoint(x: text.minX + 1, y: text.midY),
+                                                                               CGPoint(x: text.minX + 25, y: text.midY)])
+        let selected = (sheet.firstResponder as? NSTextView)?.selectedRange()
+        #expect((selected?.length ?? 0) > 0, "the drag selected nothing")
+    }
+
     @Test func newDeck() async throws {
         let model = try await model("magic-the-gathering", category: 1, screen: "collection", user: Self.empty)
         let host = try await present("new-deck", model) { NewDeckSheet(gameID: "magic-the-gathering", deckNames: []) }
         defer { host.closeSheet() }
         try check(host, buttons: ["new-deck-cancel", "new-deck-create", "new-deck-paste"])
         try checkField("new-deck-name", host)
+        #expect(isColour(try fill("new-deck-create", host), Theme.text))
+        #expect(isColour(try fill("new-deck-cancel", host), Theme.raised))
+        try await checkClicks("new-deck-name", host)
+    }
+
+    @Test(arguments: [true, false]) func newDeckKeys(creates: Bool) async throws {
+        let model = try await riftboundModel(), shown = Shown()
+        let host = try await present("new-deck-keys", model, shown: shown) { NewDeckSheet(gameID: "riftbound", deckNames: []) }
+        defer { host.closeSheet() }
+        if creates { await host.pressInSheet("\r", code: 36) } else { await host.pressInSheet("\u{1b}", code: 53) }
+        #expect(await soon { !shown.isShown }, "the sheet stays")
+        #expect(model.library.decks(game: "riftbound").count == (creates ? 3 : 2))
+    }
+
+    @Test(arguments: [true, false]) func pasteKeys(creates: Bool) async throws {
+        let model = try await riftboundModel()
+        model.pasteDeck(into: nil, name: "Pasted", format: "standard", text: "3 Dockside Lock-Up\n")
+        let paste = try #require(model.pasting)
+        let host = try await present("paste-keys", model) { PasteDeckSheet(paste: paste) }
+        defer { host.closeSheet() }
+        #expect(await soon { paste.canRead })
+        paste.startRead()
+        #expect(await soon { paste.canApply })
+        try await Task.sleep(for: .milliseconds(300))
+        if creates { await host.pressInSheet("\r", code: 36) } else { await host.pressInSheet("\u{1b}", code: 53) }
+        #expect(await soon { model.pasting == nil }, "the sheet stays")
+        #expect(model.library.decks(game: "riftbound").contains { $0.name == "Pasted" } == creates)
+    }
+
+    @Test func escapeClosesASheetOfOneButton() async throws {
+        let model = try await riftboundModel(), shown = Shown()
+        let export = try await present("export-keys", model, shown: shown) { DeckExportSheet(deckName: "Wind", text: "1 Calm Rune") }
+        await export.pressInSheet("\u{1b}", code: 53)
+        #expect(await soon { !shown.isShown }, "Export stays")
+        export.closeSheet()
+        let file = tempRoot().appending(path: "other.txt")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fixture("not-an-export.txt").write(to: file)
+        await model.importCSV(from: file)
+        let importing = try #require(model.importing)
+        let host = try await present("import-close", model) { ImportSheet(importModel: importing) }
+        defer { host.closeSheet() }
+        #expect(await soon { host.accessible("import-close") != nil })
+        await host.pressInSheet("\u{1b}", code: 53)
+        #expect(await soon { model.importing == nil }, "Import stays")
     }
 
     @Test func rename() async throws {
@@ -109,11 +179,26 @@ import Testing
         defer { host.closeSheet() }
         try check(host, buttons: ["paste-cancel", "paste-read"])
         try checkField("paste-name", host)
+        // The editor's edge shows that the keys go there.
+        let editor = try frame("paste-text", host)
+        func edgeIsLit() throws -> Bool {
+            try stride(from: CGFloat(0), through: 14, by: 0.5).contains {
+                isColour(try colour(at: CGPoint(x: editor.minX - $0, y: editor.midY), host), Theme.accent)
+            }
+        }
+        #expect(try !edgeIsLit())
+        await host.mouse([.leftMouseDown, .leftMouseUp], at: [CGPoint(x: editor.midX, y: editor.midY)])
+        try await Task.sleep(for: .milliseconds(300))
+        host.lookAtSheet("paste-text-focused")
+        #expect(try edgeIsLit(), "no edge around the focused editor")
         paste.startRead()
         #expect(await soon { paste.step == .table })
         try await Task.sleep(for: .milliseconds(500))
         host.lookAtSheet("paste-table")
         try check(host, buttons: ["paste-cancel", "paste-back", "paste-apply"])
+        // Off, for a line is not recognised: as a button beside it that is off.
+        let off = try fill("paste-apply", host)
+        #expect(isColour(off, Theme.raised), "\(off)")
     }
 
     @Test func importing() async throws {
@@ -160,21 +245,57 @@ import Testing
         #expect(try frame("settings-games", host).width == Theme.settingsWidth)
     }
 
-    @Test(arguments: ["collection", "wanted", "for-sale", "sets", "deck:e"]) func emptyScreen(screen: String) async throws {
+    /// (Sets has no button on its empty screen.)
+    @Test(arguments: [("collection", ["collection-empty-quick-add", "collection-empty-import"]), ("wanted", ["wanted-search-catalog"]),
+                      ("for-sale", ["for-sale-open-collection"]), ("deck:e", ["deck-empty-add-cards", "deck-empty-paste"])])
+    func emptyScreen(screen: String, buttons: [String]) async throws {
         let user = #"{"version":1,"collection":[],"decks":[{"id":"e","name":"Empty","format":"standard","active":false,"cards":[]}]}"#
         let model = try await model("riftbound", category: 89, screen: screen, user: user)
-        let host = window(model)
+        let host = Host(RootView().environment(\.controlActiveState, .key), model: model, height: 450)
         defer { host.window.close() }
-        try await Task.sleep(for: .milliseconds(1500))
+        #expect(await soon { host.accessible(buttons[0]) != nil })
+        try await Task.sleep(for: .milliseconds(500))
         host.look("empty-\(screen.prefix(4))")
+        for (index, button) in buttons.enumerated() {
+            #expect(abs(try frame(button, host).height - 28) < 0.6, "\(button)")
+            let fill = try fill(button, host)
+            #expect(isColour(fill, index == 0 ? Theme.text : Theme.raised), "\(button): \(fill)")
+        }
         if screen == "collection" {
-            for id in ["collection-empty-quick-add", "collection-empty-import"] { #expect(abs(try frame(id, host).height - 28) < 0.6, "\(id)") }
-            #expect(host.accessible("collection-search-catalog") != nil)
+            let link = try frame("collection-search-catalog", host)
+            #expect(isColour(try colour(at: CGPoint(x: link.minX - 3, y: link.midY), host), Theme.ground), "the link has a fill")
         }
     }
 }
 
 extension Host {
+    /// One mouse gesture in the sheet; the points are on the screen, the last one holds for the events left.
+    func mouse(_ types: [NSEvent.EventType], at points: [CGPoint]) async {
+        guard let sheet = window.attachedSheet else { return }
+        let events = types.enumerated().compactMap { index, type in
+            NSEvent.mouseEvent(with: type, location: sheet.convertPoint(fromScreen: points[min(index, points.count - 1)]), modifierFlags: [],
+                               timestamp: ProcessInfo.processInfo.systemUptime + Double(index) * 0.05, windowNumber: sheet.windowNumber,
+                               context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        }
+        // All at once: a text view reads the rest of a press from the queue itself.
+        for event in events.dropLast() { NSApp.postEvent(event, atStart: false) }
+        if let last = events.last { Self.post(last) }
+        try? await Task.sleep(for: .milliseconds(400))
+    }
+
+    func pressInSheet(_ characters: String, code: UInt16) async {
+        guard let sheet = window.attachedSheet else { return }
+        sheet.makeKey()
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            guard window.attachedSheet === sheet, let event = NSEvent.keyEvent(
+                with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: sheet.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters,
+                isARepeat: false, keyCode: code) else { return }
+            Self.post(event)
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
     /// A window closed under its sheet keeps it: every later test would find a dialog open (`AppModel.dialogIsOpen`).
     func closeSheet() {
         if let sheet = window.attachedSheet { window.endSheet(sheet); sheet.orderOut(nil) }
@@ -182,7 +303,7 @@ extension Host {
     }
 
     func sheetPicture() -> NSBitmapImageRep? {
-        guard let view = window.attachedSheet?.contentView?.superview, let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds)
+        guard let view = (window.attachedSheet ?? window).contentView?.superview, let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds)
         else { return nil }
         view.cacheDisplay(in: view.bounds, to: picture)
         return picture
