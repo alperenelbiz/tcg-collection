@@ -46,7 +46,8 @@ final class DecksFlowTests: UITestCase {
 
     /// The sidebar's deck rows, not their counts (`sidebar-deck-missing-…`) and not `sidebar-decks-unreadable`.
     private static var deckRowMatch: ElementMatch {
-        ElementMatch(.any, "identifier BEGINSWITH 'sidebar-deck-' AND NOT (identifier BEGINSWITH 'sidebar-deck-missing-')")
+        ElementMatch(.any, "identifier BEGINSWITH 'sidebar-deck-' AND NOT (identifier BEGINSWITH 'sidebar-deck-missing-') "
+                     + "AND NOT (identifier BEGINSWITH 'sidebar-deck-inactive-')")
     }
     private static var headingMatch: ElementMatch { ElementMatch(.any, "identifier BEGINSWITH 'deck-heading-'") }
 

@@ -121,7 +121,7 @@ import Testing
         func press() async throws {
             let number = try #require(host.frame(value))
             await host.point(number.midX, number.midY)
-            await host.pressText(number.midX, number.midY)
+            await host.click(number.midX, number.midY)
             #expect(await soon { host.accessible(value + "-field") != nil }, "the number has no field")
             try await Task.sleep(for: .milliseconds(300))
         }

@@ -54,8 +54,7 @@ struct CountControl: View {
     /// Of the whole field, up to 99.
     static let width = stepWidth * 2 + numberWidth
     /// Between the number and a `−` or `+` that has its own field.
-    private static let apartGap: CGFloat = 5
-    static let apartWidth = width + apartGap * 2
+    private static let apartGap: CGFloat = 2
 
     init(count: Int?, label: String, maximum: Int? = nil, prefix: String = "count", key: String? = nil,
          spoken: (remove: String, add: String)? = nil, font: Font = Theme.bodyFont, isApart: Bool = false, set: @escaping (Int) -> Void) {
@@ -76,7 +75,8 @@ struct CountControl: View {
         HStack(spacing: 0) {
             step("−", name: spoken?.remove ?? "Remove one \(label)", identifier: "\(prefix)-minus\(suffix)", by: -1)
                 .disabled((count ?? 0) == 0)
-            CountNumber(count: count, label: label, maximum: maximum, identifier: "\(prefix)-value\(suffix)", width: Self.numberWidth, set: set)
+            CountNumber(count: count, label: label, maximum: maximum, identifier: "\(prefix)-value\(suffix)", width: Self.numberWidth - (isApart ? Self.apartGap * 2 : 0),
+                        set: set)
                 .fontWeight(isApart ? .semibold : nil)
                 .padding(.horizontal, isApart ? Self.apartGap : 0)
             step("+", name: spoken?.add ?? "Add one \(label)", identifier: "\(prefix)-plus\(suffix)", by: 1)

@@ -32,6 +32,38 @@ final class UndoPhoneTests: PhoneUITestCase {
         return app
     }
 
+    /// The message goes after 6 s; the Collection's bar still takes the change back. The number is typed in the card sheet.
+    func testUndoStaysInTheBarOfAList() throws {
+        let app = launch(prepare: { _ in
+            try self.writeCollection([["productID": Self.dockside, "finish": "Normal", "count": 1, "condition": "",
+                                       "name": "Dockside Lock-Up"]], game: "riftbound")
+        })
+        let cell = app.buttons["collection-cell-\(Self.dockside)-Normal"].firstMatch
+        XCTAssertTrue(cell.waitForExistence(timeout: 30), "no Collection cell")
+        let undo = app.buttons["list-undo"].firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 10), "no Undo in the bar")
+        XCTAssertFalse(undo.isEnabled, "there is nothing to take back")
+        shot("undo-list-before")
+        cell.tap()
+        let number = app.staticTexts["count-value-Normal"].firstMatch
+        XCTAssertTrue(number.waitForExistence(timeout: 10), "no number in the sheet")
+        XCTAssertTrue(waitUntil(timeout: 10) { number.isHittable })
+        shot("undo-list-sheet")
+        number.tap()
+        let field = app.alerts.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "a tap on the number asks for none")
+        field.typeText("12")
+        shot("undo-list-typed")
+        app.alerts.buttons["Set"].tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedCount() == 12 }, "\(String(describing: storedCount()))")
+        app.buttons["card-panel-close"].firstMatch.tap()
+        XCTAssertTrue(waitUntil(timeout: 15) { !self.element(app, "change-message").exists }, "the message stays")
+        XCTAssertTrue(waitUntil(timeout: 5) { undo.isEnabled && undo.isHittable }, "no Undo after the message")
+        shot("undo-list-after")
+        undo.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedCount() == 1 }, "\(String(describing: storedCount()))")
+    }
+
     private func storedCount() -> Int? {
         guard let file = root?.appending(path: "user/riftbound.json"), let data = try? Data(contentsOf: file),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],

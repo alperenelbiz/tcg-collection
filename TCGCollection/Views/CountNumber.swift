@@ -105,11 +105,25 @@ struct CountNumber: View {
     private var isOn: Bool { isEnabled && count != nil }
 
     private var text: some View {
+        #if os(macOS)
+        // A button, not a gesture: that lost the press in a window that was not in front.
+        Button(action: begin) { digits }
+            .buttonStyle(.plain)
+            .accessibilityRepresentation { spoken }
+        #else
+        spoken.onTapGesture(perform: begin)
+        #endif
+    }
+
+    private var digits: some View {
         Text(count.map(String.init) ?? "—")
             .foregroundStyle(Theme.text)
             .frame(minWidth: width, minHeight: CountControl.height)
             .contentShape(Rectangle())
-            .onTapGesture(perform: begin)
+    }
+
+    private var spoken: some View {
+        digits
             .accessibilityAction(named: "Type a number", begin)
             .accessibilityIdentifier(identifier)
     }

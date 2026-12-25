@@ -195,7 +195,7 @@ struct SetListRow: View {
                     Text(cost)
                         .font(Theme.panelFont)
                         .foregroundStyle(Theme.muted)
-                        .fixedSize()
+                        .fixedSize(horizontal: !isLarge, vertical: true)
                         .accessibilityIdentifier("sets-cost-\(row.id)")
                 }
             }
