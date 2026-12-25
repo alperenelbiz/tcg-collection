@@ -256,7 +256,7 @@ struct WantedCell: View {
                 .accessibilityLabel(label)
         } else {
             cell
-                .allowsHitTesting(false)
+                .takesNoPress()
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(label)
         }

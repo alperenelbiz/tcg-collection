@@ -208,6 +208,54 @@ final class ListsPhoneTests: PhoneUITestCase {
         XCTAssertEqual(((try storedUserFile(game: "riftbound"))?["sharing"] as? [[String: Any]])?.first?["shared"] as? Bool, false)
     }
 
+    /// While the catalog downloads a card has no sheet yet: the long press is the way to its count. No product is in for the
+    /// first minute.
+    func testAPendingWantedCardChangesItsCount() throws {
+        try pendingCount("wanted-cell-dockside lock up", screen: "wanted", file: Self.wantedFile, item: "Want One More",
+                         list: "wanted", becomes: 4)
+    }
+
+    func testAPendingCardForSaleChangesItsCount() throws {
+        try pendingCount("for-sale-cell-721334-Normal", screen: "for-sale", file: Self.saleFile, item: "Mark One More for Sale",
+                         list: "forSale", becomes: 2)
+    }
+
+    private func pendingCount(_ identifier: String, screen: String, file: String, item: String, list: String, becomes count: Int) throws {
+        let app = launch(extra: ["-screen", screen, "-fixtureDelay", "60000"],
+                         prepare: { root in try self.writeUserFile(file, game: "riftbound", root: root) })
+        let cell = element(app, identifier).firstMatch
+        XCTAssertTrue(cell.waitForExistence(timeout: 30), "no \(identifier)")
+        XCTAssertFalse(app.buttons[identifier].exists, "the cell is not pending")
+        cell.press(forDuration: 1.2)
+        let more = app.buttons[item].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 5), "a long press has no \(item)")
+        more.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) {
+            ((try? self.storedUserFile(game: "riftbound"))?[list] as? [[String: Any]])?.contains { $0["count"] as? Int == count } == true
+        }, "\(String(describing: try? storedUserFile(game: "riftbound")))")
+    }
+
+    /// 375 pt wide, with a filter on and the longest Sort: every tool is whole, inside the screen, and none lies on another.
+    func testTheToolsOnANarrowIPhone() throws {
+        let app = launch(extra: ["-phoneWidth", "375"], prepare: { root in try self.writeUserFile(Self.saleFile, game: "riftbound", root: root) })
+        XCTAssertTrue(waitUntil(timeout: 30) { self.collectionCells(app).count == 2 }, "\(collectionCells(app))")
+        for path in [["collection-filter", "Price", "$5.00 or more"], ["collection-sort", "Price high to low"]] {
+            for step in path {
+                let button = app.buttons[step].firstMatch
+                XCTAssertTrue(button.waitForExistence(timeout: 5), "no \(step)")
+                button.tap()
+            }
+        }
+        XCTAssertTrue(waitUntil(timeout: 10) { app.buttons["collection-sort"].firstMatch.value as? String == "Highest price" })
+        let frames = ["collection-filter", "collection-clear-filters", "collection-view", "collection-sort"].map { app.buttons[$0].firstMatch.frame }
+        let left = (app.windows.firstMatch.frame.width - 375) / 2
+        for (index, frame) in frames.enumerated() {
+            XCTAssertTrue(frame.minX >= left + 15.5 && frame.maxX <= left + 375 - 15.5, "\(frames)")
+            XCTAssertTrue(frames.dropFirst(index + 1).allSatisfy { !$0.intersects(frame) }, "\(frames)")
+        }
+        shot("lists-11-tools-375")
+    }
+
     /// Filter and Sort stand in the page. While the card sheet or the keyboard is up only the facts stay.
     func testTheCollectionsTools() throws {
         let app = launch(prepare: { root in try self.writeUserFile(Self.saleFile, game: "riftbound", root: root) })

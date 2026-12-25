@@ -268,8 +268,7 @@ struct DeckAddCell<Cell: View>: View {
                 if usable, count?.copies != 0 { Button("Remove One") { change(adding, DeckPage.takingOne) } }
             }
             .overlay(alignment: .top) {
-                PictureAddButton(count: usable ? count?.copies : nil, label: card.name, identifier: "deck-add-plus-\(card.id)",
-                                 valueIdentifier: "deck-add-value-\(card.id)") { change(adding, DeckPage.addingOne) }
+                PictureAddButton(count: usable ? count?.copies : nil, label: card.name, identifier: "deck-add-plus-\(card.id)") { change(adding, DeckPage.addingOne) }
                     .disabled(!usable || isFull)
             }
     }
