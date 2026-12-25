@@ -12,7 +12,7 @@ struct PhoneToolMenu<Items: View>: View {
         Menu {
             items
         } label: {
-            Text("\(Text(name).foregroundStyle(Theme.muted)) \(Text(value).fontWeight(.semibold).foregroundStyle(Theme.text))")
+            Text("\(Text(name).foregroundStyle(Theme.muted)) \(Text(value).fontWeight(.semibold).foregroundStyle(Theme.text))\(ToolText.chevron)")
                 .font(Theme.panelFont)
                 .frame(minHeight: Theme.toolHeight)
                 .contentShape(Rectangle())

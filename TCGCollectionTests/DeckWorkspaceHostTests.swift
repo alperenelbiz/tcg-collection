@@ -111,6 +111,51 @@ import Testing
         #expect(cards(page.model) == ["\(Self.kaisa)|main|1", "\(Self.dockside)|main|1"])
     }
 
+    /// A press on a row's number types it: Return takes it as one step of Undo and opens no page, Escape and a text that is no
+    /// number leave it, and the open card panel stays.
+    @Test func aRowsNumberCanBeTyped() async throws {
+        let page = try await page()
+        defer { page.host.window.close() }
+        let host = page.host, value = "deck-cell-value-\(Self.kaisa)-main"
+        await host.wake()
+        func press() async throws {
+            let number = try #require(host.frame(value))
+            await host.point(number.midX, number.midY)
+            await host.pressText(number.midX, number.midY)
+            #expect(await soon { host.accessible(value + "-field") != nil }, "the number has no field")
+            try await Task.sleep(for: .milliseconds(300))
+        }
+        try await press()
+        host.look("typed-count")
+        await type("12\r", host)
+        #expect(cards(page.model) == ["\(Self.kaisa)|main|12"])
+        #expect(page.state.path.isEmpty, "Return opened the card's page")
+        page.model.undo()
+        #expect(cards(page.model) == ["\(Self.kaisa)|main|2"])
+        page.model.inspectorOpen = true
+        try await Task.sleep(for: .milliseconds(600))
+        try await press()
+        await type("7", host)
+        await host.press("\u{1b}", code: 53)
+        #expect(cards(page.model) == ["\(Self.kaisa)|main|2"], "Escape took the number")
+        #expect(page.model.inspectorOpen, "Escape closed the panel")
+        try await press()
+        await type("x\r", host)
+        #expect(cards(page.model) == ["\(Self.kaisa)|main|2"])
+    }
+
+    /// The header says whether the deck is active, and its switch changes it.
+    @Test func theHeaderSetsTheDeckActive() async throws {
+        let page = try await page()
+        defer { page.host.window.close() }
+        func active() -> Bool? { page.model.library.deck(game: "riftbound", id: "d")?.active }
+        let before = try #require(active()), toggle = try #require(page.host.frame("deck-header-active"))
+        page.host.look("header-active")
+        await page.host.click(toggle.maxX - 10, toggle.midY)
+        #expect(await soon { active() == !before })
+        page.host.look("header-active-changed")
+    }
+
     /// The 900 pt window keeps its width in every state of the page, also beside the card panel.
     @Test(arguments: [false, true]) func theWindowKeepsItsWidth(panel: Bool) async throws {
         let model = try await model("riftbound", category: 89, screen: "deck:d", user: Self.deck)

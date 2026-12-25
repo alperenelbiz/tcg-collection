@@ -6,7 +6,8 @@ import SwiftUI
 /// count ± 1); a parent's `.disabled` turns both off too.
 /// Identifiers: `<prefix>-minus-<key>`, `<prefix>-value-<key>`, `<prefix>-plus-<key>`; by default `count-…-<label>` (a
 /// label with spaces, such as `1st Edition`, keeps them); an empty key gives `<prefix>-minus` (the card page's Wanted
-/// control: `wanted-minus`). VoiceOver reads "Remove one <label>" and "Add one <label>", or `spoken` when given (Wanted:
+/// control: `wanted-minus`). `−` and `+` repeat while they are held; a press on the number types it (`CountNumber`).
+/// VoiceOver reads "Remove one <label>" and "Add one <label>", or `spoken` when given (Wanted:
 /// "Want one fewer", "Want one more").
 struct CountControl: View {
     let count: Int?
@@ -20,6 +21,20 @@ struct CountControl: View {
     /// The card panel: `−` and `+` apart, each on its own field, the number between them on the ground.
     let isApart: Bool
     let set: (Int) -> Void
+
+    /// What the control shows now. A held button calls the action it had when it was pressed, over and over: with the count of
+    /// that moment in it, it would set the same number each time.
+    private final class Live {
+        var count: Int?
+        var maximum: Int?
+        var set: (Int) -> Void = { _ in }
+
+        func step(by delta: Int) {
+            guard let count, count + delta >= 0, delta < 0 || count < maximum ?? .max else { return }
+            set(count + delta)
+        }
+    }
+    @State private var live = Live()
 
     /// The field's height; a text button beside it (`FieldButtonStyle`) has the same. The iPhone: 44 pt, a touch target
     /// (its `−` and `+` are 44 × 44 pt there).
@@ -38,6 +53,9 @@ struct CountControl: View {
     private static let numberWidth: CGFloat = 28
     /// Of the whole field, up to 99.
     static let width = stepWidth * 2 + numberWidth
+    /// Between the number and a `−` or `+` that has its own field.
+    private static let apartGap: CGFloat = 5
+    static let apartWidth = width + apartGap * 2
 
     init(count: Int?, label: String, maximum: Int? = nil, prefix: String = "count", key: String? = nil,
          spoken: (remove: String, add: String)? = nil, font: Font = Theme.bodyFont, isApart: Bool = false, set: @escaping (Int) -> Void) {
@@ -53,16 +71,15 @@ struct CountControl: View {
     }
 
     var body: some View {
+        let _ = (live.count = count, live.maximum = maximum, live.set = set)
         let suffix = key.isEmpty ? "" : "-\(key)"
         HStack(spacing: 0) {
-            step("−", name: spoken?.remove ?? "Remove one \(label)", identifier: "\(prefix)-minus\(suffix)", to: (count ?? 0) - 1)
+            step("−", name: spoken?.remove ?? "Remove one \(label)", identifier: "\(prefix)-minus\(suffix)", by: -1)
                 .disabled((count ?? 0) == 0)
-            Text(count.map(String.init) ?? "—")
-                .foregroundStyle(Theme.text)
+            CountNumber(count: count, label: label, maximum: maximum, identifier: "\(prefix)-value\(suffix)", width: Self.numberWidth, set: set)
                 .fontWeight(isApart ? .semibold : nil)
-                .frame(minWidth: Self.numberWidth)
-                .accessibilityIdentifier("\(prefix)-value\(suffix)")
-            step("+", name: spoken?.add ?? "Add one \(label)", identifier: "\(prefix)-plus\(suffix)", to: (count ?? 0) + 1)
+                .padding(.horizontal, isApart ? Self.apartGap : 0)
+            step("+", name: spoken?.add ?? "Add one \(label)", identifier: "\(prefix)-plus\(suffix)", by: 1)
                 .disabled(count == nil || maximum.map { (count ?? 0) >= $0 } == true)
         }
         .font(font)
@@ -71,27 +88,29 @@ struct CountControl: View {
         .fixedSize()
     }
 
-    private func step(_ symbol: String, name: String, identifier: String, to value: Int) -> some View {
+    private func step(_ symbol: String, name: String, identifier: String, by delta: Int) -> some View {
         Group {
             #if os(macOS)
             if isApart {
-                Button { set(value) } label: { Text(symbol).frame(width: Theme.quickAddStepWidth) }
+                Button { live.step(by: delta) } label: { Text(symbol).frame(width: Theme.quickAddStepWidth) }
                     .buttonStyle(FieldButtonStyle.quickAdd(padding: 0, height: Theme.quickAddStepHeight))
             } else {
-                joined(symbol, to: value)
+                joined(symbol, by: delta)
             }
             #else
-            Button { set(value) } label: { Text(symbol) }
+            Button { live.step(by: delta) } label: { Text(symbol) }
                 .buttonStyle(StepStyle(isApart: isApart))
             #endif
         }
+        // Held down it goes on; `disabled` ends it at 0 and at the maximum.
+        .buttonRepeatBehavior(.enabled)
         .accessibilityLabel(name)
         .accessibilityIdentifier(identifier)
     }
 
     #if os(macOS)
-    private func joined(_ symbol: String, to value: Int) -> some View {
-        Button { set(value) } label: { Text(symbol) }
+    private func joined(_ symbol: String, by delta: Int) -> some View {
+        Button { live.step(by: delta) } label: { Text(symbol) }
             .buttonStyle(StepStyle())
     }
     #endif

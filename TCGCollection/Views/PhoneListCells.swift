@@ -191,7 +191,7 @@ struct SetListRow: View {
                     // Before the frame: the identifier's own frame ends where the name is cut.
                     .accessibilityIdentifier("sets-name-\(row.id)")
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if let cost = facts.compactMap(\.cost).first {
+                if let cost = SetMaths.toCompleteText(row.numbers) {
                     Text(cost)
                         .font(Theme.panelFont)
                         .foregroundStyle(Theme.muted)

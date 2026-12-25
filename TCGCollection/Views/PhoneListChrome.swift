@@ -66,6 +66,7 @@ private struct CollectionChrome: ViewModifier {
             }
             .searchable(text: $state.text)
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { UndoButton() }
                 ToolbarItem(placement: .topBarTrailing) { QuickAddButton() }
                 ToolbarItem(placement: .topBarTrailing) {
                     MoreMenu(identifier: "collection-more") {
@@ -96,6 +97,7 @@ private struct WantedChrome: ViewModifier {
             }
             .searchable(text: $state.text)
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { UndoButton() }
                 ToolbarItem(placement: .topBarTrailing) {
                     MoreMenu(identifier: "wanted-more") {
                         // E7: only while a card is pending; the sheet's rows are the pending cards of this moment.
@@ -126,6 +128,7 @@ private struct ForSaleChrome: ViewModifier {
             }
             .searchable(text: $state.text)
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { UndoButton() }
                 ToolbarItem(placement: .topBarTrailing) {
                     MoreMenu(identifier: "for-sale-more") {
                         PDFButton(export: state.export, identifier: "for-sale-pdf", enabled: pdfReady, job: pdf)
@@ -185,6 +188,7 @@ private struct SetPageChrome: ViewModifier {
                 }
             }
             .setScreen()
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { UndoButton() } }
             .navigationTitle(name)
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $state.text)
@@ -221,7 +225,7 @@ private struct CatalogChrome: ViewModifier {
             .modifier(DeckSearchField(text: $state.text, applies: deckID != nil))
             .toolbar {
                 if deckID != nil {
-                    ToolbarItem(placement: .topBarTrailing) { DeckUndoButton() }
+                    ToolbarItem(placement: .topBarTrailing) { UndoButton(identifier: "deck-undo") }
                 }
             }
     }

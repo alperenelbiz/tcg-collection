@@ -67,6 +67,18 @@ import Testing
         #expect(count.presses == 1)
     }
 
+    /// `+` goes on while it is held, `−` ends at 0.
+    @Test func aHeldButtonRepeats() async throws {
+        let (host, count) = try await host()
+        defer { host.window.close() }
+        let plus = try #require(host.frame("test-plus")), minus = try #require(host.frame("test-minus"))
+        await host.point(plus.midX, plus.midY)
+        await host.hold(plus.midX, plus.midY)
+        #expect(count.value > 4, "one step only")
+        await host.hold(minus.midX, minus.midY, for: .seconds(4))
+        #expect(count.value == 0)
+    }
+
     @Test func aGameThatCannotChangeKeepsTheCountAndThePrice() async throws {
         let (host, count) = try await host(canChange: false)
         defer { host.window.close() }
@@ -79,6 +91,15 @@ import Testing
 }
 
 extension Host {
+    func hold(_ x: CGFloat, _ y: CGFloat, for time: Duration = .milliseconds(1500)) async {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            Self.post(NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: window.frame.height - y), modifierFlags: [],
+                                         timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                         context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+            try? await Task.sleep(for: type == .leftMouseDown ? time : .milliseconds(400))
+        }
+    }
+
     /// The pointer goes to `x`, `y` from the window's top left. The window is off the screen, where AppKit's tracking areas say
     /// nothing: its views are told themselves.
     func point(_ x: CGFloat, _ y: CGFloat) async {

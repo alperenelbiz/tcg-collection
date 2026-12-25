@@ -142,7 +142,7 @@ struct SetRowColumns<Name: View, Owned: View, Missing: View, Price: View>: View 
                     missing
                     price
                 }
-                .frame(width: Theme.setMissingWidth, alignment: .trailing)
+                .frame(width: Theme.setPriceWidth, alignment: .trailing)
             }
         }
     }
@@ -211,7 +211,7 @@ struct SetListRow: View {
     /// A dash for missing cards without any price, as a card has it.
     @ViewBuilder private func price(_ numbers: SetNumbers) -> some View {
         if !numbers.isComplete {
-            Text(CollectionList.priceTail(sum: numbers.missingSum, unpriced: 0) ?? CardFacts.priceText(nil))
+            Text(SetMaths.toCompleteText(numbers) ?? CardFacts.priceText(nil))
                 .font(Theme.bodyFont)
                 .foregroundStyle(Theme.faint)
                 .minimumScaleFactor(Theme.setPriceScale)

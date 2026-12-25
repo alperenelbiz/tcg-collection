@@ -9,6 +9,9 @@ struct DeckHeader: View {
     /// Nil until the deck is read.
     let summary: DeckSummary?
     let cover: ProductRecord?
+    let isActive: Bool
+    /// Nil while the deck cannot change.
+    let setActive: ((Bool) -> Void)?
     @Binding var focus: DeckFocus?
 
     @Environment(AppModel.self) private var model
@@ -32,7 +35,7 @@ struct DeckHeader: View {
                     .accessibilityIdentifier("deck-header-name")
                     .frame(maxWidth: max(showsArt ? besideArt : room, 0), alignment: .leading)
                 if let summary {
-                    DeckFacts(format: format, summary: summary, focus: $focus)
+                    DeckFacts(format: format, summary: summary, isActive: isActive, setActive: setActive, focus: $focus)
                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { factsWidth = $0 }
                         // One line or two, about the same middle.
                         .frame(maxWidth: max(room, 0), minHeight: Theme.deckFactsHeight, alignment: .leading)
@@ -63,10 +66,13 @@ struct DeckHeader: View {
     }
 }
 
-/// "Commander   100 cards   $257.65   5 missing $88.63". A press on the missing ones fades the other cards.
+/// "Commander   100 cards   $257.65   5 missing $88.63   Active". A press on the missing ones fades the other cards. The switch
+/// stands here, not only in "…": what an active deck misses is on Wanted.
 private struct DeckFacts: View {
     let format: String
     let summary: DeckSummary
+    let isActive: Bool
+    let setActive: ((Bool) -> Void)?
     @Binding var focus: DeckFocus?
     @Environment(AppModel.self) private var model
 
@@ -99,6 +105,20 @@ private struct DeckFacts: View {
         .accessibilityValue(format)
         .accessibilityIdentifier("deck-summary")
         if summary.missing > 0 { missing }
+        active
+    }
+
+    private var active: some View {
+        Toggle(isOn: Binding(get: { isActive }, set: { setActive?($0) })) {
+            Text("Active").foregroundStyle(isActive ? Theme.text : Theme.muted)
+        }
+        .toggleStyle(.switch)
+        .controlSize(.mini)
+        .tint(Theme.faint)
+        .fixedSize()
+        .disabled(setActive == nil)
+        .help(isActive ? "The cards this deck misses are on Wanted" : "Not active: nothing of this deck is on Wanted")
+        .accessibilityIdentifier("deck-header-active")
     }
 
     @ViewBuilder private var missing: some View {

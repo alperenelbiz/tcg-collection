@@ -29,7 +29,7 @@ struct ToolMenu<Items: View>: View {
         Menu {
             items
         } label: {
-            Text("\(Text(showsName ? "\(name) " : "").foregroundStyle(Theme.muted))\(Text(value).fontWeight(.semibold).foregroundStyle(Theme.text))")
+            Text("\(Text(showsName ? "\(name) " : "").foregroundStyle(Theme.muted))\(Text(value).fontWeight(.semibold).foregroundStyle(Theme.text))\(ToolText.chevron)")
                 .font(Theme.bodyFont)
                 .lineLimit(1)
                 .frame(maxHeight: .infinity)
@@ -41,11 +41,6 @@ struct ToolMenu<Items: View>: View {
         .accessibilityValue(spoken ?? value)
         .accessibilityIdentifier(id)
     }
-}
-
-enum ToolText {
-    /// A set's name can be longer than the page has room for; the menu and VoiceOver have all of it.
-    static func short(_ text: String) -> String { text.count > 20 ? text.prefix(19).trimmingCharacters(in: .whitespaces) + "…" : text }
 }
 
 /// A word that does something, beside the menus: "Clear".

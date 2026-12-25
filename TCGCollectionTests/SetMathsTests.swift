@@ -250,20 +250,23 @@ struct SetMathsTests {
 
     @Test func aRowsLabel() {
         #expect(SetMaths.label(name: "Radiance", numbers(owned: 1, total: 4, sum: 10.5, unpriced: 1))
-                == "Radiance, 1 owned, 3 missing, $10.50 + 1 without a price")
+                == "Radiance, 1 owned, 3 missing, $10.50 to complete + 1 without a price")
         #expect(SetMaths.label(name: "Radiance", numbers(owned: 4, total: 4, sum: nil, unpriced: 0)) == "Radiance, 4 owned, Complete")
     }
 
     @Test func aRowsTooltip() {
         #expect(SetMaths.tooltip(name: "Radiance", numbers(owned: 1, total: 4, sum: 1_234_567.5, unpriced: 1))
-                == "Radiance\n$1,234,567.50 + 1 without a price")
+                == "Radiance\n$1,234,567.50 to complete + 1 without a price")
         #expect(SetMaths.tooltip(name: "Radiance", numbers(owned: 4, total: 4, sum: nil, unpriced: 0)) == "Radiance")
     }
 
     @Test func costTexts() {
-        #expect(SetMaths.costText(numbers(owned: 187, total: 412, sum: 1240.5, unpriced: 0)) == "$1,240.50")
-        #expect(SetMaths.costText(numbers(owned: 187, total: 412, sum: 310, unpriced: 3)) == "$310.00 + 3 without a price")
+        #expect(SetMaths.costText(numbers(owned: 187, total: 412, sum: 1240.5, unpriced: 0)) == "$1,240.50 to complete")
+        #expect(SetMaths.costText(numbers(owned: 187, total: 412, sum: 310, unpriced: 3)) == "$310.00 to complete + 3 without a price")
         #expect(SetMaths.costText(numbers(owned: 187, total: 412, sum: nil, unpriced: 12)) == "12 without a price")
+        #expect(SetMaths.toCompleteText(numbers(owned: 187, total: 412, sum: 310, unpriced: 3)) == "$310.00 to complete")
+        #expect(SetMaths.toCompleteText(numbers(owned: 187, total: 412, sum: nil, unpriced: 12)) == nil)
+        #expect(SetMaths.toCompleteText(numbers(owned: 412, total: 412, sum: nil, unpriced: 0)) == nil)
         #expect(SetMaths.costText(numbers(owned: 412, total: 412, sum: nil, unpriced: 0)) == nil)
     }
 

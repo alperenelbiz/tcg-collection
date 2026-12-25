@@ -192,7 +192,7 @@ nonisolated enum SetMaths {
         n.isComplete ? "Complete" : "\(ListFacts.grouped(n.missing)) missing"
     }
 
-    /// What VoiceOver reads of a set in the Mac's list: `Radiance, 1 owned, 3 missing, $10.50 + 1 without a price`.
+    /// What VoiceOver reads of a set in the Mac's list: `Radiance, 1 owned, 3 missing, $10.50 to complete + 1 without a price`.
     static func label(name: String, _ n: SetNumbers) -> String {
         [name, ownedText(n), missingText(n), costText(n)].compactMap { $0 }.joined(separator: ", ")
     }
@@ -202,11 +202,19 @@ nonisolated enum SetMaths {
         [name, costText(n)].compactMap { $0 }.joined(separator: "\n")
     }
 
-    /// The price of the missing targets (`CollectionList.priceTail`): `$1,240.50`, `$310.00 + 3 without a price`,
-    /// `12 without a price`; nil for a complete set.
+    /// The price of the missing targets (`CollectionList.priceTail`): `$1,240.50 to complete`, `$310.00 to complete + 3 without
+    /// a price`, `12 without a price`; nil for a complete set.
     static func costText(_ n: SetNumbers) -> String? {
         guard !n.isComplete else { return nil }
-        return CollectionList.priceTail(sum: n.missingSum, unpriced: n.missingUnpriced)
+        let rest = n.missingUnpriced > 0 ? CollectionList.priceTail(sum: nil, unpriced: n.missingUnpriced) : nil
+        return [toCompleteText(n), rest].compactMap { $0 }.joined(separator: " + ")
+    }
+
+    /// `$1,240.50 to complete`: beside a set's name a price alone reads as what the set is worth. Nil for a complete set and
+    /// without any price.
+    static func toCompleteText(_ n: SetNumbers) -> String? {
+        guard !n.isComplete else { return nil }
+        return CollectionList.priceTail(sum: n.missingSum, unpriced: 0).map { "\($0) to complete" }
     }
 
     /// `12 sets`, `1 set`; while the search text is on, `3 of 12 sets` (the noun follows the whole).

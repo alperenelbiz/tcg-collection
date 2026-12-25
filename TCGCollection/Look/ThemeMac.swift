@@ -14,12 +14,12 @@ extension Theme {
     static let tableRowHeight: CGFloat = 28
     static let tableMargin: CGFloat = deckMargin - 16
     /// A set in the Sets list, and its columns, right-aligned and fixed, so that the numbers of all rows stand under each other:
-    /// "1,234 owned", "1,234 missing", "$12,345.67". In a list narrower than `setRowWideWidth` the price goes under "missing".
+    /// "1,234 owned", "1,234 missing", "$12,345.67 to complete". In a list narrower than `setRowWideWidth` the price goes under "missing".
     static let setRowHeight: CGFloat = 44
     static let setOwnedWidth: CGFloat = 84
     static let setMissingWidth: CGFloat = 92
-    static let setPriceWidth: CGFloat = 84
-    static let setRowWideWidth: CGFloat = 460
+    static let setPriceWidth: CGFloat = 158
+    static let setRowWideWidth: CGFloat = 534
     /// A price of seven figures is set smaller instead of cut.
     static let setPriceScale: CGFloat = 0.8
     /// What the title of a page pushed on a list leaves for the system's Back.

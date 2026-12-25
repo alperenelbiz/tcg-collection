@@ -333,6 +333,7 @@ nonisolated enum Theme {
     static let lineFont = Font.footnote
     /// Labels over values, the status line. Nothing is smaller.
     static let labelFont = Font.caption
+    static let toolChevronFont = Font.caption2.weight(.semibold)
     /// The card sheet and the other sheets.
     static let panelTitleFont = Font.headline
     static let panelFont = Font.subheadline
@@ -351,6 +352,7 @@ nonisolated enum Theme {
     static let lineFont = Font.system(size: 12)
     /// Labels over values, the status line. Nothing is smaller.
     static let labelFont = Font.system(size: 11)
+    static let toolChevronFont = Font.system(size: 8, weight: .bold)
     /// The inspector.
     static let panelTitleFont = sheetTitleFont
     static let panelFont = bodyFont

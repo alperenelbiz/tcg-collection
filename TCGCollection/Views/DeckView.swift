@@ -551,7 +551,7 @@ struct DeckView: View {
             #if os(iOS)
             // A54: a pushed page's actions in one "…" menu: Paste…, then the Mac's "Deck" menu. Undo is a button beside it.
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { DeckUndoButton() }
+                ToolbarItem(placement: .topBarTrailing) { UndoButton(identifier: "deck-undo") }
                 ToolbarItem(placement: .topBarTrailing) {
                     MoreMenu(identifier: "deck-more") {
                         Group {
@@ -665,7 +665,7 @@ struct DeckView: View {
         switch phase {
         case .loading, .empty, .list:
             if let deck {
-                PhoneDeckPage(name: deck.name, format: game.format(deck.format).name, summary: summary, cover: cover(listed),
+                PhoneDeckPage(name: deck.name, format: game.format(deck.format).name, summary: summary, isActive: deck.active, cover: cover(listed),
                               focus: $state.focus) {
                     if phase == .list {
                         PhoneDeckTools(gameID: state.gameID, warnings: summary?.warnings ?? []) { openSearch() }
@@ -704,7 +704,10 @@ struct DeckView: View {
     private func header(_ phase: DeckPhase, deck: Deck?, listed: DeckContent?, summary: DeckSummary?, game: GameDefinition) -> DeckHeader? {
         guard let deck, phase == .loading || phase == .empty || phase == .list else { return nil }
         return DeckHeader(name: deck.name, format: game.format(deck.format).name, summary: summary,
-                          cover: listed.flatMap { DeckCover.product($0.sections) }, focus: $state.focus)
+                          cover: listed.flatMap { DeckCover.product($0.sections) }, isActive: deck.active,
+                          setActive: model.library.canChange(game: state.gameID)
+                              ? { model.library.setDeckActive($0, game: state.gameID, id: state.deckID) } : nil,
+                          focus: $state.focus)
     }
     #endif
 

@@ -285,7 +285,7 @@ private struct DeckSearchFilter<Value: Hashable>: View {
         Menu {
             FilterPicker(title: title, none: "Any", selection: $selection, choices: choices)
         } label: {
-            Text("\(Text("\(title) ").foregroundStyle(Theme.muted))\(Text(value).fontWeight(.semibold).foregroundStyle(Theme.text))")
+            Text("\(Text("\(title) ").foregroundStyle(Theme.muted))\(Text(value).fontWeight(.semibold).foregroundStyle(Theme.text))\(ToolText.chevron)")
                 .contentShape(Rectangle())
         }
         .menuStyle(.button)

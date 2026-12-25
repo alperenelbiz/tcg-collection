@@ -1,8 +1,10 @@
 #if os(iOS)
 import SwiftUI
 
-/// Undo in a deck screen's bar: the last change made since the deck was opened (`AppModel.deckScreenUndoName`).
-struct DeckUndoButton: View {
+/// Undo in a page's bar, for as long as there is something to take back; the message after a change goes after 6 s. On a deck's
+/// screens the last change made since the deck was opened, on the lists the game's last one (`AppModel.deckScreenUndoName`).
+struct UndoButton: View {
+    var identifier = "list-undo"
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -10,7 +12,7 @@ struct DeckUndoButton: View {
         Button(step.map { "Undo \($0.menu)" } ?? "Undo", systemImage: "arrow.uturn.backward") { model.undo() }
             .labelStyle(.iconOnly)
             .disabled(step == nil)
-            .accessibilityIdentifier("deck-undo")
+            .accessibilityIdentifier(identifier)
     }
 }
 

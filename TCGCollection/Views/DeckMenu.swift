@@ -41,11 +41,7 @@ struct DeckMenuItems: View {
             .accessibilityIdentifier(id("deck-format"))
         }
         Toggle(inMenuBar ? "Active Deck" : "Active", isOn: Binding(get: { deck?.active ?? false }, set: { on in
-            library.changeDeck(game: gameID, id: deckID) { deck in
-                var deck = deck
-                deck.active = on
-                return deck
-            }
+            library.setDeckActive(on, game: gameID, id: deckID)
         }))
         .accessibilityIdentifier(id("deck-active"))
         // E6: one step along the deck order (the sidebar's order, which serves the active decks, E4).
@@ -127,6 +123,16 @@ struct DeckMoveItems: View {
             }
         }
         .disabled(!model.library.canChange(game: state.gameID))
+    }
+}
+
+extension UserLibrary {
+    func setDeckActive(_ active: Bool, game: String, id: String) {
+        changeDeck(game: game, id: id) { deck in
+            var deck = deck
+            deck.active = active
+            return deck
+        }
     }
 }
 

@@ -166,7 +166,7 @@ struct PhoneDeckRow: View {
             HStack(spacing: Theme.deckRowSpacing) {
                 missingWord
                 if isLarge { Spacer(minLength: 0) }
-                Color.clear.frame(width: CountControl.width, height: Theme.phoneRowHeight)
+                Color.clear.frame(width: CountControl.apartWidth, height: Theme.phoneRowHeight)
             }
         }
     }

@@ -124,13 +124,13 @@ final class SetsFlowTests: UITestCase {
         let radiance = row(app, Self.radiance)
         XCTAssertTrue(radiance.waitForExistence(timeout: 30))
         XCTAssertTrue(waitUntilSynced(app))
-        XCTAssertTrue(waitUntil { radiance.label == "Radiance, 1 owned, 3 missing, $10.50 + 1 without a price" }, radiance.label)
+        XCTAssertTrue(waitUntil { radiance.label == "Radiance, 1 owned, 3 missing, $10.50 to complete + 1 without a price" }, radiance.label)
         XCTAssertFalse(row(app, Self.origins).exists, "My sets lists a set with nothing owned")
         XCTAssertTrue(waitUntil { self.title.hasSuffix("1 set") }, title)
         XCTAssertFalse(element(app, "sets-note").exists, "a note on a settled catalog with its index")
         XCTAssertEqual(text(element(app, "sets-count-\(Self.radiance)")), "1 owned")
         XCTAssertEqual(text(element(app, "sets-missing-\(Self.radiance)")), "3 missing")
-        XCTAssertEqual(text(element(app, "sets-cost-\(Self.radiance)")), "$10.50")
+        XCTAssertEqual(text(element(app, "sets-cost-\(Self.radiance)")), "$10.50 to complete")
         XCTAssertEqual(text(element(app, "sets-date-\(Self.radiance)")), "October 2026")
         XCTAssertEqual(toolValue(app, "sets-scope"), "My sets", "the menu does not show My sets")
         shot("sets-01-my-sets")
@@ -166,7 +166,7 @@ final class SetsFlowTests: UITestCase {
         }
         XCTAssertTrue(row(again, Self.origins).waitForExistence(timeout: 20))
         XCTAssertTrue(row(again, Self.radiance).exists)
-        XCTAssertEqual(row(again, Self.radiance).label, "Radiance, 0 owned, 4 missing, $15.62 + 1 without a price")
+        XCTAssertEqual(row(again, Self.radiance).label, "Radiance, 0 owned, 4 missing, $15.62 to complete + 1 without a price")
         XCTAssertTrue(waitUntil { self.title.hasSuffix("2 sets") }, title)
         XCTAssertEqual(toolValue(again, "sets-scope"), "All sets", "the menu does not show All sets")
         shot("sets-03-nothing-owned")
@@ -284,7 +284,7 @@ final class SetsFlowTests: UITestCase {
         app.toolbars.buttons["Back"].click()
         let radiance = row(app, Self.radiance)
         XCTAssertTrue(radiance.waitForExistence(timeout: 10))
-        XCTAssertTrue(waitUntil { radiance.label == "Radiance, 2 owned, 2 missing, $1.00 + 1 without a price" }, radiance.label)
+        XCTAssertTrue(waitUntil { radiance.label == "Radiance, 2 owned, 2 missing, $1.00 to complete + 1 without a price" }, radiance.label)
         XCTAssertEqual(text(element(app, "sets-count-\(Self.radiance)")), "2 owned")
     }
 

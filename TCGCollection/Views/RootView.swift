@@ -426,7 +426,8 @@ private struct SidebarDecks: View {
         }
     }
 
-    /// A deck's row: as a Lists row, with the missing count as plain text at its trailing edge (no capsule, tabular digits).
+    /// A deck's row: as a Lists row, with the missing count, or that the deck is not active, as plain
+    /// text at its trailing edge (no capsule, tabular digits).
     private func deckRow(_ deck: Deck, missing: String?) -> some View {
         let screen = Screen.deck(deck.id), selected = selection == screen
         return HStack(spacing: 6) {
@@ -437,6 +438,12 @@ private struct SidebarDecks: View {
                     .monospacedDigit()
                     .foregroundStyle(Theme.muted)
                     .accessibilityIdentifier("sidebar-deck-missing-\(deck.id)")
+            } else if !deck.active {
+                Text("not active")
+                    .font(Theme.labelFont)
+                    .foregroundStyle(Theme.faint)
+                    .fixedSize()
+                    .accessibilityIdentifier("sidebar-deck-inactive-\(deck.id)")
             }
         }
         .accessibilityElement(children: .contain)

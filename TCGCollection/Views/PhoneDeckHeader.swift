@@ -8,6 +8,7 @@ struct PhoneDeckPage<Content: View>: View {
     let format: String
     /// Nil until the deck is read.
     let summary: DeckSummary?
+    let isActive: Bool
     let cover: ProductRecord?
     @Binding var focus: DeckFocus?
     @ViewBuilder let content: Content
@@ -27,7 +28,7 @@ struct PhoneDeckPage<Content: View>: View {
         ScrollView {
             // A lazy stack: a deck has a hundred rows.
             LazyVStack(alignment: .leading, spacing: 0) {
-                PhoneDeckHeader(name: name, format: format, summary: summary, cover: cover, focus: $focus, artHeight: artHeight,
+                PhoneDeckHeader(name: name, format: format, summary: summary, isActive: isActive, cover: cover, focus: $focus, artHeight: artHeight,
                                 above: scroll.bars + scroll.pulled)
                 content
             }
@@ -76,6 +77,7 @@ private struct PhoneDeckHeader: View {
     let name: String
     let format: String
     let summary: DeckSummary?
+    let isActive: Bool
     let cover: ProductRecord?
     @Binding var focus: DeckFocus?
     let artHeight: CGFloat
@@ -106,7 +108,7 @@ private struct PhoneDeckHeader: View {
     private var texts: some View {
         VStack(alignment: .leading, spacing: 4) {
             DeckName(name: name)
-            if let summary { PhoneDeckFacts(format: format, summary: summary, focus: $focus) }
+            if let summary { PhoneDeckFacts(format: format, summary: summary, isActive: isActive, focus: $focus) }
         }
     }
 
@@ -144,6 +146,7 @@ private struct DeckName: View {
 private struct PhoneDeckFacts: View {
     let format: String
     let summary: DeckSummary
+    let isActive: Bool
     @Binding var focus: DeckFocus?
 
     var body: some View {
@@ -173,6 +176,11 @@ private struct PhoneDeckFacts: View {
                 .accessibilityHidden(true)
         }
         if let text = summary.missingText { missing(text) }
+        if !isActive {
+            Text("not active")
+                .foregroundStyle(Theme.muted)
+                .accessibilityIdentifier("deck-header-inactive")
+        }
     }
 
     private func missing(_ spoken: String) -> some View {
