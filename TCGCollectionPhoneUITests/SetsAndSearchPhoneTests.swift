@@ -140,6 +140,7 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
         let filter = app.buttons["set-filter"].firstMatch, onlyMissing = app.buttons["set-missing"].firstMatch
         XCTAssertEqual(filter.value as? String, "All")
         XCTAssertGreaterThanOrEqual(onlyMissing.frame.height, 43.5, "3 missing is no touch target")
+        XCTAssertFalse(element(app, "set-cost").exists, "the cost stands twice")
         shot("sets-05-page-all")
         let calm = app.buttons["set-cell-\(Self.calmRune)-Normal"]
         XCTAssertTrue(calm.waitForExistence(timeout: 10), "All shows no owned cell")
@@ -181,6 +182,7 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 20), "no search tab")
         search.tap()
         XCTAssertTrue(app.buttons["card-cell-dockside lock up"].firstMatch.waitForExistence(timeout: 30), "no catalog")
+        XCTAssertTrue(app.navigationBars.staticTexts["All cards"].firstMatch.exists, "the title is not All cards")
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "no search field")
         field.tap()
@@ -189,7 +191,7 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
         XCTAssertTrue(waitUntil(timeout: 10) { !app.buttons["card-cell-dockside lock up"].exists }, "rune did not filter")
         XCTAssertTrue(calm.waitForExistence(timeout: 10), "no Calm Rune")
         let totals = element(app, "catalog-totals")
-        XCTAssertTrue(waitUntil(timeout: 10) { totals.exists && self.text(totals) == "1 card" }, text(totals))
+        XCTAssertTrue(waitUntil(timeout: 10) { totals.exists && self.text(totals) == "1 card · found" }, text(totals))
         XCTAssertTrue(app.buttons["filter-rarity"].firstMatch.isHittable, "no tools while it searches")
         shot("search-01")
         // The keyboard can cover the cell: dismiss it first. With a hardware keyboard connected it is there, below the screen.

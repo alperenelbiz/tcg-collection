@@ -76,30 +76,27 @@ struct CardCell: View {
         .onHover { hovering = $0 }
     }
 
-    /// The count and the price. In one of the iPhone's three columns a long finish does not fit beside the price, and cut
-    /// off two finishes look the same: the price then goes under it.
+    /// The count and the price, on one line. In one of the iPhone's three columns a long text gets shorter, then is cut; the
+    /// price stays whole.
     @ViewBuilder private var line: some View {
         #if os(iOS)
         ViewThatFits(in: .horizontal) {
-            oneLine
-            VStack(alignment: .leading, spacing: 1) {
-                left.lineLimit(2)
-                Text(CardFacts.priceText(content.price)).lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-            }
+            oneLine(content.left)
+            oneLine(Self.short(content.left))
         }
         #else
-        oneLine
+        oneLine(content.left)
         #endif
     }
 
-    private var left: some View {
-        Text(content.left).foregroundStyle(content.isCount ? Theme.text : Theme.muted)
+    /// "4 prints" for "4 printings".
+    nonisolated static func short(_ left: String) -> String {
+        left.replacingOccurrences(of: " printings", with: " prints")
     }
 
-    private var oneLine: some View {
+    private func oneLine(_ left: String) -> some View {
         HStack(spacing: 4) {
-            if !content.left.isEmpty { left.lineLimit(1) }
+            if !left.isEmpty { Text(left).foregroundStyle(content.isCount ? Theme.text : Theme.muted).lineLimit(1) }
             Spacer(minLength: 0)
             Text(CardFacts.priceText(content.price))
                 .lineLimit(1)

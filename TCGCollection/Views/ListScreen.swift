@@ -232,6 +232,18 @@ struct LoadingGallery: View {
     }
 }
 
+extension View {
+    /// A pending cell cannot be selected: on the Mac no press and no hover reach it. On the iPhone it has no button, and its
+    /// long press must stay: that menu is the only way to its count (`contextMenu` needs the cell's hit shape).
+    func takesNoPress() -> some View {
+        #if os(iOS)
+        contentShape(Rectangle())
+        #else
+        allowsHitTesting(false)
+        #endif
+    }
+}
+
 /// A list's cell of one printing (`CardCell`): a press selects it. A pending one (`selection` nil) cannot be selected and
 /// takes no hover. The caller gives it its identifier.
 struct PrintingCell: View {
@@ -251,7 +263,7 @@ struct PrintingCell: View {
                 .accessibilityLabel(entry.accessibilityText)
         } else {
             cell
-                .allowsHitTesting(false)
+                .takesNoPress()
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(entry.accessibilityText)
         }
