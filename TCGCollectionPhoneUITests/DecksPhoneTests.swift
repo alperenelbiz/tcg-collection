@@ -249,6 +249,13 @@ final class DecksPhoneTests: PhoneUITestCase {
                        "Main Deck:\n1 Dockside Lock-Up\n2 Kai'Sa, Rebel")
         XCTAssertTrue(element(app, "deck-export-copy").exists)
         shot("decks-export-phone")
+        // The same deck as a picture.
+        app.segmentedControls.buttons["Image"].firstMatch.tap()
+        let share = app.buttons["image-export-share"].firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 5), "no Share…")
+        XCTAssertTrue(waitUntil(timeout: 30) { share.isEnabled }, "the image is not made")
+        XCTAssertFalse(element(app, "deck-export-copy").exists)
+        shot("decks-export-image")
         element(app, "deck-export-done").tap()
         XCTAssertTrue(waitUntil(timeout: 5) { !sheet.exists }, "Done left the sheet open")
     }

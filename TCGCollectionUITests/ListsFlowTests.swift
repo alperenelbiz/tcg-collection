@@ -596,7 +596,7 @@ final class ListsFlowTests: UITestCase {
 
     /// C10, C11: `-exportPDF` writes For Sale's PDF once the screen's list is read on a settled catalog with prices: one
     /// page with the title, the printing with its for-sale count and its price, the total, and the printing's picture in
-    /// the first cell (not the grey block); the test keeps it, and a picture of its page. Then "Make PDF…" (left of Sort)
+    /// the first cell (not the grey block); the test keeps it, and a picture of its page. Then "Export PDF…" (left of Sort)
     /// makes the PDF again and the system's save panel opens; it is cancelled, so nothing is saved (the panel itself is not
     /// driven further).
     func testMakeAPDFOfForSale() throws {
@@ -619,7 +619,7 @@ final class ListsFlowTests: UITestCase {
 
         XCTAssertTrue(element(app, "for-sale-sort").waitForExistence(timeout: 10))
         let button = moreItem(app, "for-sale-pdf", of: "for-sale")
-        XCTAssertTrue(button.isEnabled, "Make PDF… is off on a read list")
+        XCTAssertTrue(button.isEnabled, "Export PDF… is off on a read list")
         shot("pdf-02-for-sale-make-pdf-button")
         button.click()
         // The system's panel (identifiers of AppKit's save panel): "Export As:" with the suggested name, "Export", "Cancel".
@@ -632,7 +632,7 @@ final class ListsFlowTests: UITestCase {
         shot("pdf-03-for-sale-save-panel")
         cancel.click()
         XCTAssertTrue(waitUntil { !app.sheets.firstMatch.exists }, "the save panel stayed open")
-        XCTAssertTrue(moreItem(app, "for-sale-pdf", of: "for-sale").isEnabled, "Make PDF… stayed off after the panel")
+        XCTAssertTrue(moreItem(app, "for-sale-pdf", of: "for-sale").isEnabled, "Export PDF… stayed off after the panel")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertFalse(text(app.staticTexts["status-line"]).hasPrefix("The PDF could not be saved"), "a cancel was said as a failure")
     }

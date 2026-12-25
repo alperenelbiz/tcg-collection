@@ -31,7 +31,7 @@ extension Theme {
 
     /// The deck's gallery: what is seen of a covered card, a touch target; the rest as on the Mac.
     static let deckPileMinStrip: CGFloat = 44
-    static func deckCardRadius(width: CGFloat) -> CGFloat { (width * 0.045).rounded() }
+    nonisolated static func deckCardRadius(width: CGFloat) -> CGFloat { (width * 0.045).rounded() }
     static let missingShade: Double = 0.45
     static let deckLabelRadius: CGFloat = 4
     static let deckLabelPadding = EdgeInsets(top: 1.5, leading: 5, bottom: 1.5, trailing: 5)

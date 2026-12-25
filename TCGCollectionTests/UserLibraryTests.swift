@@ -383,11 +383,12 @@ struct UserLibraryTests {
         lib.cloudDownload = { _ in }
         lib.cloudCheckInterval = .milliseconds(10)
         lib.cloudCheckLimit = .milliseconds(100)
+        // The check begins inside the load, which can outlast it on a busy Mac.
+        let start = ContinuousClock.now
         await lib.load()
         var reads: [String] = []
         lib.beforeRead = { reads.append($0.lastPathComponent) }
         let check = try #require(lib.cloudCheck)
-        let start = ContinuousClock.now
         await check.value
         let took = ContinuousClock.now - start
         #expect(took >= .milliseconds(80)); #expect(took < .seconds(5))

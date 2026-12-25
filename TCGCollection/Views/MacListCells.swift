@@ -13,13 +13,15 @@ struct WantedListCell: View {
     let game: String
     let canChange: Bool
     @Binding var selected: CardSelection?
+    /// Cmd or Shift with a press: cards are picked for an image (the Mac).
+    let pick: (CardPick) -> Void
     @Environment(AppModel.self) private var model
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             PointerControl(canChange: canChange) {
                 WantedCell(card: card, left: listed.countText(for: card), label: listed.accessibilityText(for: card),
-                           selection: listed.selection(of: card, game: game), selected: $selected)
+                           selection: listed.selection(of: card, game: game), selected: $selected, pick: pick)
                     .accessibilityIdentifier("wanted-cell-\(card.id)")
             } control: {
                 CountControl(count: card.entry.count, label: "\(card.name), wanted", prefix: "wanted-cell", key: card.id,
@@ -56,6 +58,8 @@ struct SaleListCell: View {
     let canChange: Bool
     /// A Sold dialog is open: "Sold" is off.
     let isAsking: Bool
+    /// Cmd or Shift with a press: cards are picked for an image (the Mac).
+    let pick: (CardPick) -> Void
     /// One step of the control, +1 or −1.
     let step: (Int) -> Void
     let sold: () -> Void
@@ -63,7 +67,7 @@ struct SaleListCell: View {
     var body: some View {
         let suffix = "\(entry.row.productID)-\(entry.row.finish)"
         PointerControl(canChange: canChange) {
-            PrintingCell(entry: entry, selection: selection, selected: $selected)
+            PrintingCell(entry: entry, selection: selection, selected: $selected, pick: pick)
                 .accessibilityIdentifier("for-sale-cell-\(suffix)")
         } control: {
             HStack(spacing: 8) {

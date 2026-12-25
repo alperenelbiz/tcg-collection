@@ -16,10 +16,12 @@ struct DeckMenuItems: View {
         let deck = library.deck(game: gameID, id: deckID)
         Button(inMenuBar ? "Rename Deck…" : "Rename…") { model.afterCardSheet { state.renaming = true } }
             .accessibilityIdentifier(id("deck-rename"))
-        // A80: the deck as text, taken now.
+        // A80: the deck as text and as a picture, taken now.
         Button(inMenuBar ? "Export Deck…" : "Export…") {
             if let deck {
-                let content = DeckExportContent(deckName: deck.name, text: DeckExport.text(deck, format: game.format(deck.format)))
+                let image = state.content(deck, game: game, model: model).flatMap { DeckImage(deck, content: $0, game: game, ygo: model.ygoIndex) }
+                let content = DeckExportContent(deckName: deck.name, text: DeckExport.text(deck, format: game.format(deck.format)),
+                                                image: image.map { ImageJob($0) })
                 model.afterCardSheet { state.exporting = content }
             }
         }

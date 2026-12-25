@@ -194,7 +194,7 @@ nonisolated enum Theme {
     /// In the card search beside a deck: between the field and its X, around the filters, under the warnings.
     static let deckSearchPadding: CGFloat = 10
     /// The corners of a card there, and how far a missing card sinks into the ground.
-    static func deckCardRadius(width: CGFloat) -> CGFloat { (width * 0.045).rounded() }
+    nonisolated static func deckCardRadius(width: CGFloat) -> CGFloat { (width * 0.045).rounded() }
     static let missingShade: Double = 0.45
     /// "×3" and "missing" on a card: the label's corners, its padding, and its distance from the card's edge.
     static let deckLabelRadius: CGFloat = 4

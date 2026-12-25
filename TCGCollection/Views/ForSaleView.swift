@@ -4,7 +4,7 @@ import SwiftUI
 /// last join of the collection with the catalog. The window keeps it (`ForSaleMemory`), so a visit to another screen loses
 /// none of it.
 @Observable
-final class ForSaleScreenState: GameScreenState {
+final class ForSaleScreenState: GameScreenState, PicksForImage {
     let gameID: String
     var text = ""
     /// The most valuable first.
@@ -16,9 +16,12 @@ final class ForSaleScreenState: GameScreenState {
     @ObservationIgnored let order = OrderKeeper<PrintingKey>()
     /// The game's collection rows joined with the catalog; the for-sale printings are laid on it.
     let join = RowsJoin()
-    /// "Make PDF…" (C10, C11): kept with the screen, so a card page opened on its stack does not stop it; the stack going
+    /// "Export PDF…" (C10, C11): kept with the screen, so a card page opened on its stack does not stop it; the stack going
     /// away cancels it (`pdfSaving`).
     let export = PDFExport()
+    /// "Export Image…": the cards picked so far; nil while none are being picked.
+    var picks: ImagePicks<PrintingKey>?
+    var imageExport: ImageExport?
 
     init(gameID: String) {
         self.gameID = gameID
@@ -84,6 +87,7 @@ struct ForSaleView: View {
         let dialog = sold.dialog
         let live = dialog.map { library.forSaleCount(game: state.gameID, key: $0.key) }
         content(phase, shown: shown, listed: listed)
+            .picksForImage(state, all: all, shown: shown, job: imageJob)
             .listScreen("for-sale", note: phase == .list ? listed?.note : nil)
             .forSaleChrome(state, phase: phase, all: all, shown: shown, pdfReady: pdfReady) { pdfJob(all) }
             .cardInspector($state.selected)
@@ -130,14 +134,20 @@ struct ForSaleView: View {
                 ScrollView {
                     GalleryGrid {
                         ForEach(shown) { entry in
-                            SaleListCell(entry: entry, selection: listed?.selection(of: entry, game: state.gameID),
+                            if let picks = state.picks {
+                                PickCell(isPicked: picks.ids.contains(entry.id), label: entry.accessibilityText,
+                                         identifier: "for-sale-pick-\(entry.row.productID)-\(entry.row.finish)",
+                                         content: CellContent(product: entry.product, name: entry.name, left: entry.countText, price: entry.price,
+                                                              isCount: true)) { state.pick(entry.id, extends: $0, shown: shown) }
+                            } else { SaleListCell(entry: entry, selection: listed?.selection(of: entry, game: state.gameID),
                                          selected: $state.selected, owned: model.library.count(game: state.gameID, key: entry.id),
-                                         canChange: canChange, isAsking: sold.isOpen) {
+                                         canChange: canChange, isAsking: sold.isOpen,
+                                         pick: { state.startPicking($0, entry.id, from: state.selected?.id, shown: shown) { listed?.selection(of: $0, game: state.gameID)?.id } }) {
                                 step(by: $0, entry: entry)
                             } sold: {
                                 sold.ask(key: entry.id, name: entry.name, forSale: entry.row.count,
                                          message: soldMessage(entry, forSale: entry.row.count))
-                            }
+                            } }
                         }
                     }
                 }
@@ -153,6 +163,11 @@ struct ForSaleView: View {
         guard let game = Games.game(state.gameID) else { return nil }
         return PDFJob(list: .forSale, game: game, items: PDFSource.forSale(all, game: game, ygo: model.ygoIndex),
                       date: Date(), timeZone: .current)
+    }
+
+    private func imageJob(_ picked: [CollectionEntry]) -> ImageJob? {
+        guard let game = Games.game(state.gameID) else { return nil }
+        return ImageJob(.forSale(picked, game: game, ygo: model.ygoIndex), list: .forSale, gameID: game.id, date: Date(), timeZone: .current)
     }
 
     /// As on the card page: the step goes onto the library's current count, so two clicks before the next render both

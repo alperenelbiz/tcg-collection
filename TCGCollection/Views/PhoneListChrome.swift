@@ -13,13 +13,13 @@ extension View {
 
     func wantedChrome(_ state: WantedScreenState, phase: ListPhase, all: [WantedCard], shown: [WantedCard], pdfReady: Bool,
                       pdf: @escaping () -> PDFJob?, decide: @escaping () -> Void) -> some View {
-        modifier(WantedChrome(state: state, facts: phase == .list ? ListFacts.wanted(shown, found: state.searching) : [],
+        modifier(WantedChrome(state: state, shown: shown, facts: state.pickedFacts(in: all) ?? (phase == .list ? ListFacts.wanted(shown, found: state.searching) : []),
                               pending: phase == .list ? all.filter(\.pending).count : 0, pdfReady: pdfReady, pdf: pdf, decide: decide))
     }
 
     func forSaleChrome(_ state: ForSaleScreenState, phase: ListPhase, all: [CollectionEntry], shown: [CollectionEntry],
                        pdfReady: Bool, pdf: @escaping () -> PDFJob?) -> some View {
-        modifier(ForSaleChrome(state: state, facts: phase == .list ? ListFacts.sale(shown, found: state.searching) : [],
+        modifier(ForSaleChrome(state: state, shown: shown, facts: state.pickedFacts(in: all) ?? (phase == .list ? ListFacts.sale(shown, found: state.searching) : []),
                                pdfReady: pdfReady, pdf: pdf))
     }
 
@@ -82,6 +82,7 @@ private struct CollectionChrome: ViewModifier {
 private struct WantedChrome: ViewModifier {
     @Environment(AppModel.self) private var model
     @Bindable var state: WantedScreenState
+    let shown: [WantedCard]
     let facts: [ListFact]
     let pending: Int
     let pdfReady: Bool
@@ -95,7 +96,7 @@ private struct WantedChrome: ViewModifier {
                 SortTool(sort: $state.sort, identifier: "wanted-sort")
             }
             .searchable(text: $state.text)
-            .toolbar {
+            .pickingToolbar(state, shown: shown) {
                 ToolbarItem(placement: .topBarTrailing) { UndoButton() }
                 ToolbarItem(placement: .topBarTrailing) {
                     MoreMenu(identifier: "wanted-more") {
@@ -106,6 +107,7 @@ private struct WantedChrome: ViewModifier {
                                 .accessibilityIdentifier("wanted-decisions")
                         }
                         PDFButton(export: state.export, identifier: "wanted-pdf", enabled: pdfReady, job: pdf)
+                        PickForImageButton(state: state, identifier: "wanted-image", enabled: !facts.isEmpty)
                     }
                 }
             }
@@ -114,6 +116,7 @@ private struct WantedChrome: ViewModifier {
 
 private struct ForSaleChrome: ViewModifier {
     @Bindable var state: ForSaleScreenState
+    let shown: [CollectionEntry]
     let facts: [ListFact]
     let pdfReady: Bool
     let pdf: () -> PDFJob?
@@ -122,14 +125,15 @@ private struct ForSaleChrome: ViewModifier {
         content
             .navigationTitle("For Sale")
             .toolbar(removing: .title)
-            .phoneListHeader(facts: facts, identifier: "for-sale-totals", isInCollectionTab: true) {
+            .phoneListHeader(facts: facts, identifier: "for-sale-totals", isInCollectionTab: state.picks == nil) {
                 SortTool(sort: $state.sort, identifier: "for-sale-sort")
             }
             .searchable(text: $state.text)
-            .toolbar {
+            .pickingToolbar(state, shown: shown) {
                 ToolbarItem(placement: .topBarTrailing) {
                     MoreMenu(identifier: "for-sale-more") {
                         PDFButton(export: state.export, identifier: "for-sale-pdf", enabled: pdfReady, job: pdf)
+                        PickForImageButton(state: state, identifier: "for-sale-image", enabled: !facts.isEmpty)
                     }
                 }
             }

@@ -303,7 +303,47 @@ final class ListsPhoneTests: PhoneUITestCase {
         shot("lists-09-keyboard")
     }
 
-    /// C10 on the iPhone: "Make PDF…" in Wanted's "…" menu makes the PDF, then the system's share sheet opens with it.
+    /// "Export Image…": the cards are picked, "Export Image…" shows the picture, Share… opens the share sheet; Done ends it.
+    func testExportPickedCardsAsAnImage() throws {
+        let app = launch(extra: ["-screen", "wanted"],
+                         prepare: { root in try self.writeUserFile(Self.wantedFile, game: "riftbound", root: root) })
+        let cell = app.buttons["wanted-cell-dockside lock up"].firstMatch
+        XCTAssertTrue(cell.waitForExistence(timeout: 30), "no Wanted cell")
+        XCTAssertTrue(waitUntil(timeout: 30) { cell.label.contains("$5.12") }, cell.label)
+        openMore(app, "wanted")
+        let image = app.buttons["wanted-image"].firstMatch
+        XCTAssertTrue(image.waitForExistence(timeout: 5), "no Export Image… in the menu")
+        shot("export-01-menu")
+        image.tap()
+        let pick = app.buttons["wanted-pick-dockside lock up"].firstMatch, export = app.buttons["image-pick-export"].firstMatch
+        XCTAssertTrue(pick.waitForExistence(timeout: 5), "nothing to pick")
+        XCTAssertFalse(export.isEnabled, "an image of no card")
+        XCTAssertFalse(app.tabBars.firstMatch.exists, "the tabs stay")
+        XCTAssertFalse(app.buttons["settings-button"].exists, "Settings stays")
+        pick.tap()
+        XCTAssertTrue(waitUntil(timeout: 5) { export.isEnabled })
+        assertTotals(app, "wanted-totals", "1 selected")
+        shot("export-02-picked")
+        export.tap()
+        let share = app.buttons["image-export-share"].firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 5), "no sheet with the image")
+        XCTAssertTrue(waitUntil(timeout: 30) { share.isEnabled }, "the image is not made")
+        shot("export-03-sheet")
+        share.tap()
+        let sheet = app.otherElements["ActivityListView"].firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 30), "no share sheet")
+        let close = app.buttons["Close"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 10), "no Close on the share sheet")
+        close.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { !sheet.exists }, "the share sheet did not close")
+        app.buttons["image-export-close"].firstMatch.tap()
+        XCTAssertTrue(pick.waitForExistence(timeout: 5), "a cancelled share ended the picking")
+        app.buttons["image-pick-cancel"].firstMatch.tap()
+        XCTAssertTrue(cell.waitForExistence(timeout: 5), "Cancel did not end the picking")
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 5), "the tabs did not come back")
+    }
+
+    /// C10 on the iPhone: "Export PDF…" in Wanted's "…" menu makes the PDF, then the system's share sheet opens with it.
     func testMakeAPDFOpensTheShareSheet() throws {
         let app = launch(extra: ["-screen", "wanted"],
                          prepare: { root in try self.writeUserFile(Self.wantedFile, game: "riftbound", root: root) })
@@ -312,8 +352,8 @@ final class ListsPhoneTests: PhoneUITestCase {
         XCTAssertTrue(waitUntil(timeout: 30) { dockside.label.contains("$5.12") }, dockside.label)
         openMore(app, "wanted")
         let pdf = app.buttons["wanted-pdf"].firstMatch
-        XCTAssertTrue(pdf.waitForExistence(timeout: 5), "no Make PDF… in the menu")
-        XCTAssertTrue(waitUntil(timeout: 10) { pdf.isEnabled }, "Make PDF… is off")
+        XCTAssertTrue(pdf.waitForExistence(timeout: 5), "no Export PDF… in the menu")
+        XCTAssertTrue(waitUntil(timeout: 10) { pdf.isEnabled }, "Export PDF… is off")
         pdf.tap()
         // The system's share sheet on iOS 27: UIActivityViewController's view, `ActivityListView`.
         let share = app.otherElements["ActivityListView"].firstMatch

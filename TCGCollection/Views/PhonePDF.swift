@@ -29,14 +29,14 @@ nonisolated enum PDFShareFile {
 private struct PDFSharing: ViewModifier {
     let export: PDFExport
     let model: AppModel
-    @State private var shared: SharedPDF?
+    @State private var shared: SharedFile?
 
     func body(content: Content) -> some View {
         content
             .onChange(of: export.made, initial: true) { _, made in
                 guard let made, shared == nil else { return }
                 do {
-                    let file = SharedPDF(url: try PDFShareFile.write(made))
+                    let file = SharedFile(url: try PDFShareFile.write(made))
                     model.afterCardSheet(.made) { shared = file }
                 } catch {
                     export.made = nil
@@ -58,20 +58,25 @@ private struct PDFSharing: ViewModifier {
     }
 }
 
-private struct SharedPDF: Identifiable {
+struct SharedFile: Identifiable {
     let url: URL
     var id: URL { url }
 }
 
 /// The system's share sheet on one file.
-private struct ActivitySheet: UIViewControllerRepresentable {
+struct ActivitySheet: UIViewControllerRepresentable {
     let url: URL
     /// Called once the sheet ends: with the activity's error, nil for a share done or cancelled.
     let ended: ((any Error)?) -> Void
+    /// Called before `ended` when something was done with the file, not for a cancel.
+    var done: () -> Void = {}
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
         let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-        controller.completionWithItemsHandler = { _, _, _, error in ended(error) }
+        controller.completionWithItemsHandler = { _, completed, _, error in
+            if completed { done() }
+            ended(error)
+        }
         return controller
     }
 

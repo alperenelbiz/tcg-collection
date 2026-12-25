@@ -268,6 +268,57 @@ import Testing
         #expect(state.text.isEmpty)
     }
 
+    // MARK: Cards picked for an image
+
+    /// A press picks, the header counts, "Select All" and Cancel; the picture holds only what was picked.
+    @Test func cardsArePickedForAnImage() async throws {
+        let (model, state, host) = try await sale(CGSize(width: 366, height: 600))
+        defer { host.window.close() }
+        state.picks = ImagePicks()
+        let rune = "for-sale-pick-722282-Normal"
+        #expect(await soon { host.accessible(rune) != nil })
+        #expect(host.accessible("for-sale-cell-722282-Normal") == nil)
+        #expect(host.text("list-header-facts")?.contains("0 selected") == true, "\(host.text("list-header-facts") ?? "none")")
+        let frame = try #require(host.frame(rune))
+        await host.click(frame.midX, frame.minY + 40)
+        #expect(await soon { state.picks?.ids == [Self.rune] })
+        #expect(await soon { host.text("list-header-facts")?.contains("1 selected") == true })
+        try await Task.sleep(for: .milliseconds(300))
+        host.look("image-pick")
+        for part in ["image-pick-all", "image-pick-cancel", "image-pick-export"] {
+            let frame = try #require(host.frame(part), "no \(part)")
+            #expect(frame.minX >= 0 && frame.maxX <= 366, "\(part): \(frame)")
+        }
+        #expect(host.pressAccessible("image-pick-export"))
+        let export = try #require(state.imageExport)
+        guard case .cards(let image) = export.job.subject else { Issue.record("no cards"); return }
+        #expect(image.cards.map(\.name) == ["Calm Rune (R02a)"])
+        #expect(await soon { export.png(prices: true) != nil })
+        #expect(model.library.forSale(game: "riftbound").count == 2)
+        state.imageExport = nil
+        #expect(await soon { host.window.attachedSheet == nil })
+        #expect(host.pressAccessible("image-pick-all"))
+        #expect(await soon { state.picks?.ids.count == 2 })
+        #expect(host.pressAccessible("image-pick-cancel"))
+        #expect(await soon { state.picks == nil && host.accessible("for-sale-cell-722282-Normal") != nil })
+    }
+
+    /// Cmd-click starts it with the selected card; Shift-click takes the cards between.
+    @Test func aCommandClickStartsPicking() async throws {
+        let (_, state, host) = try await wanted()
+        defer { host.window.close() }
+        let rune = try #require(host.frame("wanted-cell-calm rune")), dock = try #require(host.frame("wanted-cell-dockside lock up"))
+        await host.click(rune.midX, rune.minY + 40)
+        #expect(await soon { state.selected?.id == "calm rune" })
+        #expect(state.picks == nil, "a plain click picks nothing")
+        await host.click(dock.midX, dock.minY + 40, modifiers: .command)
+        #expect(await soon { state.picks?.ids == ["calm rune", "dockside lock up"] }, "\(String(describing: state.picks))")
+        #expect(state.selected == nil)
+        let pick = try #require(host.frame("wanted-pick-calm rune"))
+        await host.click(pick.midX, pick.minY + 40)
+        #expect(await soon { state.picks?.ids == ["dockside lock up"] })
+    }
+
     // MARK: The PDF
 
     @Test func aRunningPDFStandsInTheToolsAndAPressCancelsIt() async throws {

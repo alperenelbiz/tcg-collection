@@ -13,14 +13,14 @@ extension View {
 
     func wantedChrome(_ state: WantedScreenState, phase: ListPhase, all: [WantedCard], shown: [WantedCard], pdfReady: Bool,
                       pdf: @escaping () -> PDFJob?, decide: @escaping () -> Void) -> some View {
-        modifier(WantedChrome(state: state, facts: phase == .list ? ListFacts.wanted(shown, found: state.searching) : [],
+        modifier(WantedChrome(state: state, facts: state.pickedFacts(in: all) ?? (phase == .list ? ListFacts.wanted(shown, found: state.searching) : []),
                               totals: state.totals(phase, all: all, shown: shown),
                               pending: phase == .list ? all.filter(\.pending).count : 0, pdfReady: pdfReady, pdf: pdf, decide: decide))
     }
 
     func forSaleChrome(_ state: ForSaleScreenState, phase: ListPhase, all: [CollectionEntry], shown: [CollectionEntry],
                        pdfReady: Bool, pdf: @escaping () -> PDFJob?) -> some View {
-        modifier(ForSaleChrome(state: state, facts: phase == .list ? ListFacts.sale(shown, found: state.searching) : [],
+        modifier(ForSaleChrome(state: state, facts: state.pickedFacts(in: all) ?? (phase == .list ? ListFacts.sale(shown, found: state.searching) : []),
                                totals: state.totals(phase, all: all, shown: shown), pdfReady: pdfReady, pdf: pdf))
     }
 
@@ -137,6 +137,7 @@ private struct WantedChrome: ViewModifier {
                         .accessibilityIdentifier("wanted-decisions")
                 }
                 PDFMenuItem(export: state.export, identifier: "wanted-pdf", enabled: pdfReady, job: pdf)
+                PickForImageButton(state: state, identifier: "wanted-image", enabled: !facts.isEmpty)
                 SortItems(sort: $state.sort, room: room, identifier: "wanted-sort")
             }
             .listPage(ListHeader(name: "Wanted", facts: facts))
@@ -161,6 +162,7 @@ private struct ForSaleChrome: ViewModifier {
                 SortTool(sort: $state.sort, room: room, identifier: "for-sale-sort")
             } more: { room in
                 PDFMenuItem(export: state.export, identifier: "for-sale-pdf", enabled: pdfReady, job: pdf)
+                PickForImageButton(state: state, identifier: "for-sale-image", enabled: !facts.isEmpty)
                 SortItems(sort: $state.sort, room: room, identifier: "for-sale-sort")
             }
             .listPage(ListHeader(name: "For Sale", facts: facts))
@@ -196,7 +198,7 @@ private struct SortItems: View {
     }
 }
 
-/// "Make PDF…" in "…", until one is being made: then `PDFProgressButton` has its place in the tools.
+/// "Export PDF…" in "…", until one is being made: then `PDFProgressButton` has its place in the tools.
 private struct PDFMenuItem: View {
     let export: PDFExport
     let identifier: String
@@ -206,7 +208,7 @@ private struct PDFMenuItem: View {
 
     var body: some View {
         if export.progress == nil {
-            Button("Make PDF…") {
+            Button("Export PDF…") {
                 if let job = job() { export.start(job, pictures: model.pictures) { model.pdfEnded($0) } }
             }
             .disabled(!enabled)

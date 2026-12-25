@@ -42,6 +42,20 @@ nonisolated enum DeckCover {
         }
     }
 
+    /// The most the picture is enlarged, in pixels of the screen to one of its own: past that it looks coarse. The sources have
+    /// no larger one than about 716 × 1000.
+    static let mostEnlarged: CGFloat = 1.5
+
+    /// How wide the art stands in a band, at its right: the whole band where the picture has the pixels for it, else as much as
+    /// it can fill sharply, but never lower than the band.
+    static func sharpWidth(game: String, picture: CGSize, band: CGSize, displayScale: CGFloat) -> CGFloat {
+        let art = art(game: game).insetBy(dx: sideInset, dy: 0)
+        let sharp = art.width * picture.width * mostEnlarged / max(displayScale, 1)
+        // A little more than the art's height: some frames (Magic's planeswalkers) begin their type line higher.
+        let covering = band.height * 1.13 * art.width * picture.width / (art.height * max(picture.height, 1))
+        return min(band.width, max(sharp, covering).rounded(.up))
+    }
+
     /// The whole card's frame in a band's space, so that the art's width fills the band and its faces are in it.
     static func card(game: String, band: CGSize) -> CGRect {
         let art = art(game: game).insetBy(dx: sideInset, dy: 0), width = band.width / art.width, height = width / CGFloat((Games.game(game) ?? Games.all[0]).cardShape)

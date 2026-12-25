@@ -157,14 +157,14 @@ struct PhoneRootView: View {
         case .forSale:
             let state = forSale.state(game: game)
             ListStack(path: Bindable(state).path.kept(on: .forSale, in: model)) {
-                ForSaleView(state: state).phoneRootToolbar()
+                ForSaleView(state: state).phoneRootToolbar(isPicking: state.picks != nil)
             }
             .pdfSaving(state.export, model: model)
             .id(game)
         case .wanted:
             let state = wanted.state(game: game)
             ListStack(path: Bindable(state).path.kept(on: .wanted, in: model)) {
-                WantedView(state: state).phoneRootToolbar()
+                WantedView(state: state).phoneRootToolbar(isPicking: state.picks != nil)
             }
             .pdfSaving(state.export, model: model)
             .id(game)
@@ -243,27 +243,31 @@ private struct UndoGestureKeeper: View {
 
 extension View {
     /// The top bar of a tab's root (A54): the game menu leading, the gear trailing; the title inline.
-    func phoneRootToolbar() -> some View {
-        modifier(PhoneRootToolbar())
+    /// `isPicking`: cards are being picked for an image, and the bar has "Cancel" and "Select All" instead.
+    func phoneRootToolbar(isPicking: Bool = false) -> some View {
+        modifier(PhoneRootToolbar(isPicking: isPicking))
     }
 }
 
 private struct PhoneRootToolbar: ViewModifier {
+    let isPicking: Bool
     @Environment(AppModel.self) private var model
 
     func body(content: Content) -> some View {
         content
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { GameMenu() }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        model.openSettings()
-                    } label: {
-                        Image(systemName: "gearshape")
+                if !isPicking {
+                    ToolbarItem(placement: .topBarLeading) { GameMenu() }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            model.openSettings()
+                        } label: {
+                            Image(systemName: "gearshape")
+                        }
+                        .accessibilityLabel("Settings")
+                        .accessibilityIdentifier("settings-button")
                     }
-                    .accessibilityLabel("Settings")
-                    .accessibilityIdentifier("settings-button")
                 }
             }
     }

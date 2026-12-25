@@ -53,6 +53,13 @@ nonisolated enum DeckExport {
 
 /// The system pasteboard, plain text.
 enum Pasteboard {
+    #if os(macOS)
+    static func write(png: Data) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setData(png, forType: .png)
+    }
+    #endif
+
     static func write(_ text: String) {
         #if os(macOS)
         NSPasteboard.general.clearContents()

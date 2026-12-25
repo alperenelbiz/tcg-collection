@@ -5,9 +5,11 @@ struct DeckExportContent: Identifiable {
     let id = UUID()
     let deckName: String
     let text: String
+    /// The deck as a picture; nil without cards, or while its cards are still being read.
+    var image: ImageJob?
 }
 
-/// A80: "Export <deck>": the deck as Paste… text (`DeckExport.text`), read-only and selectable, with Copy and Done.
+/// A80: "Export <deck>": the deck as a picture (`ImageExport`) or as Paste… text (`DeckExport.text`), read-only and selectable, with Copy and Done.
 /// An empty deck says so and its Copy is off. It shows the text taken when it opened (`DeckExportContent`).
 struct DeckExportSheet: View {
     let deckName: String
@@ -15,9 +17,13 @@ struct DeckExportSheet: View {
     @State private var copy: DeckExportCopy
     @Environment(\.dismiss) private var dismiss
 
-    init(deckName: String, text: String, copy: DeckExportCopy = DeckExportCopy(write: Pasteboard.write)) {
+    @State private var showsImage = false
+    @State private var export: ImageExport?
+
+    init(deckName: String, text: String, image: ImageJob? = nil, copy: DeckExportCopy = DeckExportCopy(write: Pasteboard.write)) {
         self.deckName = deckName
         self.text = text
+        _export = State(initialValue: image.map { ImageExport($0) })
         _copy = State(initialValue: copy)
     }
 
@@ -27,6 +33,23 @@ struct DeckExportSheet: View {
                 .font(Theme.panelTitleFont)
                 .foregroundStyle(Theme.text)
                 .accessibilityIdentifier("deck-export-title")
+            if let export {
+                Picker("Format", selection: $showsImage) {
+                    Text("Text").tag(false)
+                    Text("Image").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .tint(Theme.faint)
+                .labelsHidden()
+                .accessibilityIdentifier("deck-export-format")
+                if showsImage {
+                    ImageExportPreview(export: export, prices: false)
+                        #if os(macOS)
+                        .frame(height: 420)
+                        #endif
+                }
+            }
+            if !showsImage {
             ScrollView {
                 Text(text.isEmpty ? "This deck has no cards." : text)
                     .font(Theme.panelFont)
@@ -40,11 +63,16 @@ struct DeckExportSheet: View {
             #if os(macOS)
             .frame(minHeight: 240, maxHeight: 420)
             #endif
+            }
             SheetButtons {
-                Button(copy.copied ? "Copied" : "Copy") { copy.copy(text) }
-                    .buttonStyle(.sheet)
-                    .disabled(text.isEmpty)
-                    .accessibilityIdentifier("deck-export-copy")
+                if showsImage, let export {
+                    ImageExportButtons(export: export, prices: false)
+                } else {
+                    Button(copy.copied ? "Copied" : "Copy") { copy.copy(text) }
+                        .buttonStyle(.sheet)
+                        .disabled(text.isEmpty)
+                        .accessibilityIdentifier("deck-export-copy")
+                }
                 SheetSpacer()
                 Button("Done") { dismiss() }
                     .sheetDefaultButton()

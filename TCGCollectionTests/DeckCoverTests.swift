@@ -85,4 +85,23 @@ struct DeckCoverTests {
             }
         }
     }
+
+    /// The art is never enlarged past what looks sharp, unless the band would stay open under it.
+    @Test func theArtIsOnlyAsWideAsItIsSharp() {
+        let picture = CGSize(width: 716, height: 1000)
+        // The Mac's header: a wide, low band.
+        let mac = DeckCover.sharpWidth(game: "magic-the-gathering", picture: picture, band: CGSize(width: 800, height: 92), displayScale: 2)
+        #expect(mac < 450 && mac > 400, "\(mac)")
+        // A small band has the pixels.
+        #expect(DeckCover.sharpWidth(game: "magic-the-gathering", picture: picture, band: CGSize(width: 300, height: 92), displayScale: 2) == 300)
+        for game in Games.all {
+            for band in [CGSize(width: 402, height: 230), CGSize(width: 800, height: 92), CGSize(width: 1700, height: 92)] {
+                let width = DeckCover.sharpWidth(game: game.id, picture: picture, band: band, displayScale: 3)
+                let card = DeckCover.card(game: game.id, band: CGSize(width: width, height: band.height)), art = DeckCover.art(game: game.id)
+                #expect(width <= band.width)
+                // The art covers the band's height.
+                #expect(art.height * card.height >= band.height - 1.5 || width == band.width, "\(game.id) \(band)")
+            }
+        }
+    }
 }

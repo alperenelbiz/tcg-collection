@@ -50,7 +50,7 @@ extension CatalogJoin where Read == WantedRead {
 /// What Wanted shows for one game: the search text, the sort, the gallery's scroll position, the open pages, and the last
 /// join with the catalog. The window keeps it (`WantedMemory`), so a visit to another screen loses none of it.
 @Observable
-final class WantedScreenState: GameScreenState {
+final class WantedScreenState: GameScreenState, PicksForImage {
     let gameID: String
     var text = ""
     var sort: CollectionSort = .name
@@ -60,9 +60,12 @@ final class WantedScreenState: GameScreenState {
     var selected: CardSelection?
     @ObservationIgnored let order = OrderKeeper<String>()
     let join = WantedJoin()
-    /// "Make PDF…" (C10, C11): kept with the screen, so a card page opened on its stack does not stop it; the stack going
+    /// "Export PDF…" (C10, C11): kept with the screen, so a card page opened on its stack does not stop it; the stack going
     /// away cancels it (`pdfSaving`).
     let export = PDFExport()
+    /// "Export Image…": the cards picked so far; nil while none are being picked.
+    var picks: ImagePicks<String>?
+    var imageExport: ImageExport?
     /// The pending cards when "Decisions (n)…" was clicked: the rows of the sheet it opens (`SharingSheet`).
     var sharingNeeds: [CardNeed] = []
 
@@ -120,6 +123,7 @@ struct WantedView: View {
         let launchReady = PDFExport.launchReady(listRead: pdfReady, joined: state.join.joined, offline: model.options.offline)
         let join = WantedJoin.key(game: game, model: model)
         content(phase, shown: shown, listed: listed)
+            .picksForImage(state, all: all, shown: shown, job: imageJob)
             .listScreen("wanted", note: phase == .list ? listed?.note : nil)
             .wantedChrome(state, phase: phase, all: all, shown: shown, pdfReady: pdfReady, pdf: { pdfJob(all) },
                           decide: { openSharing(Set(all.filter(\.pending).map(\.id))) })
@@ -155,6 +159,11 @@ struct WantedView: View {
                       date: Date(), timeZone: .current)
     }
 
+    private func imageJob(_ picked: [WantedCard]) -> ImageJob? {
+        guard let game = Games.game(state.gameID) else { return nil }
+        return ImageJob(.wanted(picked, game: game, ygo: model.ygoIndex), list: .wanted, gameID: game.id, date: Date(), timeZone: .current)
+    }
+
     @ViewBuilder private func content(_ phase: ListPhase, shown: [WantedCard], listed: WantedContent?) -> some View {
         switch phase {
         case .loading:
@@ -174,8 +183,16 @@ struct WantedView: View {
                     // Only a pending cell has the extra row: cells of one grid row align at the top.
                     GalleryGrid(alignment: .top) {
                         ForEach(shown) { card in
-                            WantedListCell(card: card, listed: listed, game: state.gameID, canChange: canChange,
-                                           selected: $state.selected)
+                            if let picks = state.picks {
+                                PickCell(isPicked: picks.ids.contains(card.id), label: listed.accessibilityText(for: card),
+                                         identifier: "wanted-pick-\(card.id)",
+                                         content: CellContent(product: card.shown, name: card.name, left: listed.countText(for: card),
+                                                              price: card.price, isCount: true)) { state.pick(card.id, extends: $0, shown: shown) }
+                            } else {
+                                WantedListCell(card: card, listed: listed, game: state.gameID, canChange: canChange,
+                                               selected: $state.selected,
+                                               pick: { state.startPicking($0, card.id, from: state.selected?.id, shown: shown) { $0.id } })
+                            }
                         }
                     }
                 }
@@ -251,13 +268,14 @@ struct WantedCell: View {
     let label: String
     let selection: CardSelection?
     @Binding var selected: CardSelection?
+    var pick: ((CardPick) -> Void)?
 
     var body: some View {
         let isSelected = selection != nil && selection?.id == selected?.id
         let cell = CardCell(content: CellContent(product: card.shown, name: card.name, left: left, price: card.price, isCount: true),
                             selected: isSelected)
         if let selection {
-            SelectableCell(selection: selection, selected: $selected) { cell }
+            SelectableCell(selection: selection, selected: $selected, pick: pick) { cell }
                 .accessibilityLabel(label)
         } else {
             cell

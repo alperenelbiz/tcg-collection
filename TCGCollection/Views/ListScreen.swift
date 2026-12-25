@@ -288,7 +288,7 @@ extension CollectionContent {
 }
 
 #if os(iOS)
-/// "Make PDF…" in "…": makes the PDF of the screen's whole list (`job`), then the share sheet opens (`pdfSaving`). While the
+/// "Export PDF…" in "…": makes the PDF of the screen's whole list (`job`), then the share sheet opens (`pdfSaving`). While the
 /// export runs, its label is the progress ("Making PDF… 12 / 40") and a press cancels it. Off until the screen has read its
 /// list (`enabled`). The Mac's: `PDFMenuItem`, `PDFProgressButton`.
 struct PDFButton: View {
@@ -309,9 +309,9 @@ struct PDFButton: View {
             Button {
                 if let job = job() { export.start(job, pictures: model.pictures) { model.pdfEnded($0) } }
             } label: {
-                Label("Make PDF…", systemImage: "doc.richtext")
+                Text("Export PDF…")
+                Text("The whole list")
             }
-            .help("Make PDF…")
             .disabled(!enabled)
             .accessibilityIdentifier(identifier)
         }

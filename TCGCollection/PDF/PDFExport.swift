@@ -68,7 +68,7 @@ nonisolated struct PDFMade: Sendable, Equatable {
     let fileName: String
 }
 
-/// The "Make PDF…" export of one list screen (C11). It collects the pictures through `PictureStore` (the disk cache first;
+/// The "Export PDF…" export of one list screen (C11). It collects the pictures through `PictureStore` (the disk cache first;
 /// a missing picture is downloaded once, and `PictureStore` runs at most 4 downloads at a time over the whole app; one
 /// that cannot be had is nil, the grey block), counts `done / total`, can be cancelled, then draws the PDF
 /// (`ListPDF.data`) off the main thread. The PDF goes to the save panel (`made`), or to a file (`-exportPDF`). One export
@@ -176,10 +176,25 @@ final class PDFExport {
         }
         var done = total - itemsOf.values.reduce(0, +)
         if !Task.isCancelled { progress = PDFProgress(done: done, total: total) }
+        let found = await Self.collect(addresses, pictures: pictures) { url in
+            done += itemsOf[url] ?? 0
+            progress = PDFProgress(done: done, total: total)
+        }
+        guard !Task.isCancelled else { return nil }
+        let items = job.items.map { PDFItem(name: $0.name, count: $0.count, price: $0.price, picture: $0.picture.flatMap { found[$0] }) }
+        let data = await Self.draw(title: job.title, items: items)
+        guard !Task.isCancelled else { return nil }
+        progress = nil
+        return data
+    }
+
+    /// The bytes of `addresses` (each once), `picturesAtOnce` at a time; one that cannot be had is left out. `settled` is called
+    /// as each is had or not, never after a cancel.
+    static func collect(_ addresses: [URL], pictures: PictureStore, settled: (URL) -> Void) async -> [URL: Data] {
         var found: [URL: Data] = [:]
         await withTaskGroup(of: (URL, Data?).self) { group in
             var waiting = addresses.makeIterator()
-            for _ in 0..<Self.picturesAtOnce {
+            for _ in 0..<picturesAtOnce {
                 guard let url = waiting.next() else { break }
                 group.addTask { (url, await pictures.data(for: url)) }
             }
@@ -189,19 +204,13 @@ final class PDFExport {
                     return
                 }
                 found[url] = data
-                done += itemsOf[url] ?? 0
-                progress = PDFProgress(done: done, total: total)
+                settled(url)
                 if let next = waiting.next() {
                     group.addTask { (next, await pictures.data(for: next)) }
                 }
             }
         }
-        guard !Task.isCancelled else { return nil }
-        let items = job.items.map { PDFItem(name: $0.name, count: $0.count, price: $0.price, picture: $0.picture.flatMap { found[$0] }) }
-        let data = await Self.draw(title: job.title, items: items)
-        guard !Task.isCancelled else { return nil }
-        progress = nil
-        return data
+        return found
     }
 
     /// Off the main thread: 500 cells take a moment.

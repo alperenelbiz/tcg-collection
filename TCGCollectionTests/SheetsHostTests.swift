@@ -84,6 +84,14 @@ import Testing
         #expect(isColour(fill, Theme.field), "\(identifier) is \(fill)")
     }
 
+    /// The segmented control's own action, as a click on the segment.
+    private func pressSegment(_ index: Int, _ host: Host) throws {
+        func find(_ view: NSView) -> NSSegmentedControl? { view as? NSSegmentedControl ?? view.subviews.lazy.compactMap(find).first }
+        let control = try #require(host.window.attachedSheet?.contentView.flatMap(find), "no segmented control")
+        control.selectedSegment = index
+        control.sendAction(control.action, to: control.target)
+    }
+
     /// A sheet's view in the window itself. The test's process is never the active app: a press must count although it is
     /// the one that would activate the window.
     private func inWindow(_ view: some View, _ model: AppModel) -> Host {
@@ -202,6 +210,44 @@ import Testing
         let host = try await present("export", model) { DeckExportSheet(deckName: "Wind", text: text) }
         defer { host.closeSheet() }
         try check(host, buttons: ["deck-export-copy", "deck-export-done"])
+        #expect(host.accessible("deck-export-format") == nil, "an image without one")
+    }
+
+    /// Text first; "Image" shows the deck's picture with Copy and Save….
+    @Test func exportADeckAsAnImage() async throws {
+        let model = try await riftboundModel()
+        let deck = try #require(model.library.deck(game: "riftbound", id: "a")), game = try #require(Games.game("riftbound"))
+        let state = DeckScreenState(gameID: "riftbound", deckID: "a")
+        await state.join.run(DeckJoin.deckKey(game: "riftbound", model: model), cardKeys: Set(deck.cards.map(\.cardKey)), model: model)
+        let content = try #require(state.content(deck, game: game, model: model))
+        let image = try #require(DeckImage(deck, content: content, game: game, ygo: nil))
+        #expect(image.cards == deck.cards.reduce(0) { $0 + $1.count })
+        #expect(image.headings.flatMap(\.lines).count == deck.cards.count)
+        let host = try await present("export-deck-text", model) { DeckExportSheet(deckName: "Wind", text: "x", image: ImageJob(image)) }
+        defer { host.closeSheet() }
+        #expect(host.accessible("deck-export-text") != nil)
+        let format = try frame("deck-export-format", host)
+        #expect(format.width > 0)
+        try pressSegment(1, host)
+        #expect(await soon { host.accessible("image-export-preview") != nil })
+        try await Task.sleep(for: .milliseconds(500))
+        host.lookAtSheet("export-deck-image")
+        try check(host, buttons: ["image-export-copy", "image-export-save", "deck-export-done"])
+        #expect(host.accessible("deck-export-copy") == nil)
+    }
+
+    @Test func exportPickedCards() async throws {
+        let model = try await riftboundModel()
+        let cards = CardsImage(title: "For Sale", cards: [.init(name: "Calm Rune", detail: "R02a", count: 3, price: ShownPrice(amount: 2, isLow: false), picture: nil),
+                                                          .init(name: "Dockside Lock-Up", detail: "136/167", count: 1, price: nil, picture: nil)])
+        let export = ImageExport(ImageJob(cards, list: .forSale, gameID: "riftbound", date: .now, timeZone: .gmt))
+        let host = try await present("export-cards", model) { ImageExportSheet(export: export) {} }
+        defer { host.closeSheet() }
+        #expect(await soon { host.accessible("image-export-preview") != nil })
+        host.lookAtSheet("export-cards")
+        try check(host, buttons: ["image-export-close", "image-export-copy", "image-export-save"])
+        #expect(host.pressAccessible("image-export-prices"))
+        #expect(await soon { export.png(prices: false) != nil }, "Prices draws no other picture")
     }
 
     @Test func paste() async throws {

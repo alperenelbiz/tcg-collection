@@ -12,12 +12,14 @@ struct WantedListCell: View {
     let game: String
     let canChange: Bool
     @Binding var selected: CardSelection?
+    /// Cmd or Shift with a press: cards are picked for an image (the Mac).
+    let pick: (CardPick) -> Void
     @Environment(AppModel.self) private var model
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             WantedCell(card: card, left: listed.countText(for: card), label: listed.accessibilityText(for: card),
-                       selection: listed.selection(of: card, game: game), selected: $selected)
+                       selection: listed.selection(of: card, game: game), selected: $selected, pick: pick)
                 .accessibilityIdentifier("wanted-cell-\(card.id)")
                 .countSteps(more: "Want One More", fewer: "Want One Fewer", canAdd: canChange,
                             canTake: canChange && card.entry.count > 0, step: step)
@@ -77,6 +79,8 @@ struct SaleListCell: View {
     let canChange: Bool
     /// A Sold dialog is open: "Sold" is off.
     let isAsking: Bool
+    /// Cmd or Shift with a press: cards are picked for an image (the Mac).
+    let pick: (CardPick) -> Void
     /// One step of the count, +1 or −1.
     let step: (Int) -> Void
     let sold: () -> Void
@@ -86,7 +90,7 @@ struct SaleListCell: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            PrintingCell(entry: entry, selection: selection, selected: $selected)
+            PrintingCell(entry: entry, selection: selection, selected: $selected, pick: pick)
                 .accessibilityIdentifier("for-sale-cell-\(suffix)")
                 .countSteps(more: "Mark One More for Sale", fewer: "Mark One Fewer", canAdd: canChange && entry.row.count < owned,
                             canTake: canChange, step: step)

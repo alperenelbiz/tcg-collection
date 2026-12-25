@@ -81,8 +81,8 @@ final class ListPageFlowTests: UITestCase {
 
     /// Every item of every "…", in the wide page and beside the panel, where "…" holds the menus without room too.
     func testEveryItemOfEveryMoreMenu() throws {
-        let items = ["collection": ["quick-add-open", "collection-import"], "wanted": ["wanted-decisions", "wanted-pdf"],
-                     "for-sale": ["for-sale-pdf"]]
+        let items = ["collection": ["quick-add-open", "collection-import"], "wanted": ["wanted-decisions", "wanted-image", "wanted-pdf"],
+                     "for-sale": ["for-sale-image", "for-sale-pdf"]]
         // Wanted's and For Sale's Sort has room beside the panel.
         let narrow = ["collection": ["collection-view", "collection-sort"]]
         for panel in [false, true] {

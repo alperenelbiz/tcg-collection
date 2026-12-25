@@ -591,8 +591,9 @@ struct DeckView: View {
                     .preferredColorScheme(.dark)
             }
             .sheet(item: $state.exporting) { content in
-                DeckExportSheet(deckName: content.deckName, text: content.text)
+                DeckExportSheet(deckName: content.deckName, text: content.text, image: content.image)
                     .launchPhoneWidth(model)
+                    .environment(model)
                     .preferredColorScheme(.dark)
             }
             .coversUndo(state.exporting != nil)
