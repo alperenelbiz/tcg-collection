@@ -61,7 +61,7 @@ final class DeckSearchEntry {
             /// To be corrected or confirmed in the field, unless the next name is being typed there.
             @MainActor func putBack(_ message: String?) -> Bool {
                 // Nor into a search that was closed since: the text would open it again.
-                guard search.text.isEmpty, model.deckSearch.isShown, model.screen == .deck(deckID) else { return false }
+                guard search.text.isEmpty, Self.isOnShow(deckID, model) else { return false }
                 if let message { about = (asked.text, message) }
                 search.text = asked.text
                 return true
@@ -69,19 +69,19 @@ final class DeckSearchEntry {
             do {
                 let found = try await CatalogScreenState.find(asked, game: gameID, forDeck: true, model: model)
                 guard let first = found.first else {
-                    if !putBack(Self.none(asked.text)) { miss(asked.text) }
+                    if !putBack(Self.none(asked.text)) { miss(asked.text, deck: deckID, model: model) }
                     return
                 }
                 guard isSure(first) else {
-                    if putBack(nil) { ask(first, asked, mark: mark) } else { miss(asked.text) }
+                    if putBack(nil) { ask(first, asked, mark: mark) } else { miss(asked.text, deck: deckID, model: model) }
                     return
                 }
                 let printings = try await model.reader.printings(game: gameID, cardKey: first.id)
                 // Since the Enter the file may have been refused, the deck deleted, the game or its decks switched off.
-                guard Self.canAdd(to: deckID, game: gameID, model: model) else { return miss(asked.text) }
+                guard Self.canAdd(to: deckID, game: gameID, model: model) else { return miss(asked.text, deck: deckID, model: model) }
                 add(first, asked, printings: printings, game: game, deck: deckID, to: search, model: model)
             } catch {
-                if !putBack(Self.unread) { miss(asked.text, unread: true) }
+                if !putBack(Self.unread) { miss(asked.text, unread: true, deck: deckID, model: model) }
             }
         }
     }
@@ -119,10 +119,19 @@ final class DeckSearchEntry {
 
     private static func none(_ text: String) -> String { "No card matches \"\(text.trimmingCharacters(in: .whitespaces))\"." }
 
-    private func miss(_ text: String, unread: Bool = false) {
+    private static func isOnShow(_ deck: String, _ model: AppModel) -> Bool { model.deckSearch.isShown && model.screen == .deck(deck) }
+
+    private func miss(_ text: String, unread: Bool = false, deck: String, model: AppModel) {
+        let name = text.trimmingCharacters(in: .whitespaces)
+        // Closed since the Enter, or another deck's now, the search does not show the note: the status line says it.
+        guard Self.isOnShow(deck, model) else { return model.say((unread ? Self.unread + " " : "") + "Not added: \"\(name)\".") }
+        miss(name)
+        if unread { missedUnread = true }
+    }
+
+    private func miss(_ text: String) {
         let name = text.trimmingCharacters(in: .whitespaces)
         if !missed.contains(name) { missed.append(name) }
-        if unread { missedUnread = true }
     }
 
     private func ask(_ card: CardSummary, _ asked: CatalogScreenState.Searched, mark: (CardSelection) -> Void) {

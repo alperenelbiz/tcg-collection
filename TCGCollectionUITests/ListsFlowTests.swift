@@ -20,7 +20,7 @@ final class ListsFlowTests: UITestCase {
         openPage(cell)
         let plus = element(app, "sale-plus-Normal")
         XCTAssertTrue(plus.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Owned"].exists && app.staticTexts["For sale"].exists, "no column titles")
+        XCTAssertTrue(app.staticTexts["Own"].firstMatch.exists && app.staticTexts["For sale"].firstMatch.exists, "the controls have no titles")
         XCTAssertEqual(text(element(app, "sale-value-Normal")), "0")
         XCTAssertEqual(text(element(app, "sale-value-Foil")), "0")
         XCTAssertFalse(element(app, "sale-minus-Normal").isEnabled, "− is on at 0")
@@ -456,7 +456,8 @@ final class ListsFlowTests: UITestCase {
         XCTAssertTrue(pinned.waitForExistence(timeout: 5))
         // Fix round 2: the line names the printing (one set holds both), not only its set.
         XCTAssertEqual(text(pinned), "Pinned to Beyond the Brave · BETB-EN001 · Super Rare")
-        XCTAssertGreaterThan(pinned.frame.height, 20, "the pin line is cut on one line: \(pinned.frame)")   // it wraps
+        let whole = (text(pinned) as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12)]).width
+        XCTAssertTrue(pinned.frame.height > 20 || pinned.frame.width + 1 >= whole, "the pin line is cut: \(pinned.frame)")
         XCTAssertEqual(pin.label, "Want this printing")
         XCTAssertEqual(unpin.label, "Any printing")
         shot("lists-33-card-page-pinned-elsewhere")
@@ -550,7 +551,7 @@ final class ListsFlowTests: UITestCase {
         openPage(cell)
         let sentence = app.staticTexts.matching(Self.showing("This card is not in the catalog any more.")).firstMatch
         XCTAssertTrue(sentence.waitForExistence(timeout: 10))
-        XCTAssertEqual(text(app.staticTexts["card-title"]), "Gone Card")
+        XCTAssertEqual(text(element(app, "card-title")), "Gone Card")
         XCTAssertEqual(text(element(app, "wanted-value")), "1")
         XCTAssertFalse(element(app, "wanted-pin").exists, "a card without a printing has nothing to pin")
         XCTAssertFalse(element(app, "wanted-unpin").exists || element(app, "wanted-pinned").exists, "no pin to name")
@@ -712,7 +713,7 @@ final class ListsFlowTests: UITestCase {
         toggleActive(app)
         XCTAssertTrue(waitUntil { cell.label == "Dockside Lock-Up, ×3, 2 for decks, $5.12" }, cell.label)
 
-        // The card page: the control is the hand-added 1, "+ 2 for decks" beside it; owning 2 takes the decks' part away.
+        // The card page: the control is the hand-added 1, "+ 2 for decks" by it; owning 2 takes the decks' part away.
         openPage(cell)
         let forDecks = element(app, "wanted-for-decks")
         XCTAssertTrue(forDecks.waitForExistence(timeout: 10))
@@ -744,7 +745,7 @@ final class ListsFlowTests: UITestCase {
         element(app, "sidebar-deck-rb1").click()
         XCTAssertTrue(element(app, "deck-cell-dockside lock up-main").waitForExistence(timeout: 10), "the deck page did not open",
                       file: file, line: line)
-        element(app, "deck-menu").click()
+        element(app, "deck-more").click()
         let active = app.menuItems["Active"].firstMatch
         XCTAssertTrue(active.waitForExistence(timeout: 5), "no Active item", file: file, line: line)
         active.click()
@@ -856,7 +857,7 @@ final class ListsFlowTests: UITestCase {
             XCTAssertTrue(cell.waitForExistence(timeout: 10), "\(screen.cell) is not a link")
             openPage(cell)
             XCTAssertTrue(page.waitForExistence(timeout: 10), "no page from \(screen.cell)")
-            XCTAssertTrue(waitUntil { self.text(app.staticTexts["card-title"]) == screen.title }, text(app.staticTexts["card-title"]))
+            XCTAssertTrue(waitUntil { self.text(element(app, "card-title")) == screen.title }, text(element(app, "card-title")))
 
             let next = screens[(index + 1) % screens.count]
             element(app, next.sidebar).click()
@@ -864,7 +865,7 @@ final class ListsFlowTests: UITestCase {
             XCTAssertFalse(page.exists)
             element(app, screen.sidebar).click()
             XCTAssertTrue(page.waitForExistence(timeout: 10), "the page of \(screen.sidebar) was lost on a visit to \(next.sidebar)")
-            XCTAssertTrue(waitUntil { self.text(app.staticTexts["card-title"]) == screen.title }, text(app.staticTexts["card-title"]))
+            XCTAssertTrue(waitUntil { self.text(element(app, "card-title")) == screen.title }, text(element(app, "card-title")))
             XCTAssertFalse(cell.exists)
             if screen.sidebar == "sidebar-collection" { shot("lists-29-page-kept-after-a-switch") }
             goBack(app)
@@ -968,8 +969,8 @@ final class ListsFlowTests: UITestCase {
         shot("lists-36-import-shows-the-collection")
     }
 
-    /// The finish column at 900 pt with a long made-up finish ("1st Edition Holofoil", no price): its name may take two
-    /// lines, the other names stay whole on one line, the window keeps its width, and every control of the row is inside
+    /// The finish column at 900 pt with a long made-up finish ("1st Edition Holofoil", no price): every name
+    /// stands over its controls, the short ones on one line, the window keeps its width, and every control of the row is inside
     /// the window and hittable.
     func testALongFinishNameKeepsTheRowInTheWindow() throws {
         let app = try launch(game: "yu-gi-oh") { root in try self.writePinPrices(in: root, longFinish: true) }
@@ -987,7 +988,8 @@ final class ListsFlowTests: UITestCase {
         // A row wider than the column does not stay inside it: SwiftUI widens the window to the content (seen: 937 pt).
         XCTAssertEqual(window.width, 900, accuracy: 1, "the row widened the window")
         XCTAssertLessThan(name.frame.height, 40, "more than two lines: \(name.frame)")
-        XCTAssertLessThanOrEqual(name.frame.maxX, element(app, "count-minus-\(long)").frame.minX)
+        XCTAssertLessThanOrEqual(name.frame.maxY, element(app, "count-minus-\(long)").frame.minY + 1, "the name lies on its controls")
+        element(app, "card-page").scroll(byDeltaX: 0, deltaY: -120)
         for control in ["count-minus-", "count-plus-", "sale-minus-", "sale-plus-"].map({ $0 + long }) {
             let element = element(app, control)
             XCTAssertTrue(element.isHittable, "\(control) is not hittable")
@@ -998,7 +1000,7 @@ final class ListsFlowTests: UITestCase {
 
     // MARK: Helpers
 
-    /// Shows the printing `productID` on the open card page through "Other printings" (the rows are below the test
+    /// Shows the printing `productID` on the open card page through "Printings" (the rows are below the test
     /// window's edge: scroll down, click on the row's text), waits until the facts line has `rarity`, and scrolls back up
     /// to the Wanted line.
     private func showPrinting(_ app: XCUIApplication, _ productID: Int, facts: XCUIElement, rarity: String,
@@ -1009,12 +1011,13 @@ final class ListsFlowTests: UITestCase {
         row.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.5)).click()
         XCTAssertTrue(waitUntil { self.text(facts).contains(rarity) }, text(facts), file: file, line: line)
         page.scroll(byDeltaX: 0, deltaY: 2000)
+        page.scroll(byDeltaX: 0, deltaY: -120)                    // the buttons under the Wanted line too
         XCTAssertTrue(waitUntil { self.element(app, "wanted-plus").isHittable }, "the Wanted line is not on screen",
                       file: file, line: line)
     }
 
     /// Each finish name of the card page (`card-finish-<finish>`) is on one line and as wide as its whole text at 13 pt
-    /// (not cut to "Unlimit…"), its price is right of it, and its "For sale" control ends inside the window.
+    /// (not cut to "Unlimit…"), its controls stand under it, and its "For sale" control ends inside the window.
     private func assertFinishLines(_ app: XCUIApplication, _ finishes: [String], file: StaticString = #filePath,
                                    line: UInt = #line) {
         let window = app.windows.firstMatch.frame
@@ -1024,7 +1027,8 @@ final class ListsFlowTests: UITestCase {
             let whole = (finish as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13)]).width
             XCTAssertLessThan(name.frame.height, 22, "\(finish) is on more than one line: \(name.frame)", file: file, line: line)
             XCTAssertGreaterThanOrEqual(name.frame.width + 1, whole, "\(finish) is cut: \(name.frame)", file: file, line: line)
-            XCTAssertLessThanOrEqual(name.frame.maxX, element(app, "count-minus-\(finish)").frame.minX, file: file, line: line)
+            XCTAssertLessThanOrEqual(name.frame.maxY, element(app, "count-minus-\(finish)").frame.minY + 1, "\(finish) lies on its controls",
+                                     file: file, line: line)
             XCTAssertLessThanOrEqual(element(app, "sale-plus-\(finish)").frame.maxX, window.maxX, "\(finish): the controls leave the window",
                                      file: file, line: line)
         }

@@ -77,6 +77,27 @@ struct DeckPilesTests {
         #expect(layout.top(of: 2, in: pile) - layout.top(of: 1, in: pile) == layout.strip)
     }
 
+    /// The iPhone: two columns, and of every covered card as much as a finger needs. Its title stays as high as it is.
+    @Test func thePilesOfTheIPhone() {
+        for width in [370, 343] as [CGFloat] {
+            let headings = [heading("Commander", 1), heading("Creatures", 28), heading("Lands", 36)]
+            let layout = DeckPiles.columns(headings, width: width, shape: Self.shape, strip: Self.strip, minStrip: 44)
+            #expect(layout.columns.count == 2)
+            #expect(layout.strip == 44 && layout.title == (layout.card.height * CGFloat(Self.strip)).rounded())
+            let drawn = layout.columns.joined().flatMap { pile in pile.heading.lines[pile.lines].map(\.id) }
+            #expect(drawn.count == 65 && Set(drawn) == Set(headings.flatMap(\.lines).map(\.id)))
+            for column in layout.columns {
+                for pile in column { #expect((1..<max(pile.lines.count, 1)).allSatisfy { layout.top(of: $0, in: pile) - layout.top(of: $0 - 1, in: pile) >= 44 }) }
+                for (above, below) in zip(column, column.dropFirst()) {
+                    #expect(below.top >= layout.top(of: above.lines.count - 1, in: above) + layout.card.height)
+                }
+            }
+        }
+        // Never less than the title.
+        #expect(DeckPiles.columns([heading("a", 2)], width: 2600, shape: Self.shape, strip: 0.5, minStrip: 44).strip > 44)
+        #expect(piles([heading("a", 2)]).strip == piles([heading("a", 2)]).title)
+    }
+
     @Test func theArrowsInThePiles() {
         // a: 0–4 and d: 9 in the left column, b: 5–7 and c: 8 in the right one.
         let layout = piles([heading("a", 5), heading("b", 3), heading("c", 1), heading("d", 1)], width: 300)
@@ -90,6 +111,20 @@ struct DeckPilesTests {
         #expect(layout.next(from: 0, .left) == 0 && layout.next(from: 5, .right) == 5)
         // Nothing in the columns beside it.
         #expect(piles([heading("a", 3)]).next(from: 1, .right) == 1)
+    }
+
+    /// A card without a printing cannot be selected: the nearest one that can, in the same column.
+    @Test func theArrowsPassOverCardsWithoutAPrinting() {
+        let layout = piles([heading("a", 5), heading("b", 3), heading("c", 1), heading("d", 1)], width: 300)
+        #expect(layout.next(from: 0, .right) { $0 != 5 } == 6)
+        #expect(layout.next(from: 1, .right) { $0 < 5 || $0 == 8 } == 8)
+        #expect(layout.next(from: 0, .down) { $0 != 1 } == 2 && layout.next(from: 2, .up) { $0 != 1 } == 0)
+        #expect(layout.next(from: 5, .left) { $0 > 4 } == 9)
+        #expect(layout.next(from: 0, .right) { $0 < 5 } == 0 && layout.next(from: 0, .down) { $0 == 0 } == 0)
+        // A column with none is passed over.
+        let three = piles([heading("a", 2), heading("b", 2), heading("c", 2)])
+        #expect(three.next(from: 0, .right) { !(2...3).contains($0) } == 4)
+        #expect(three.next(from: 4, .left) { !(2...3).contains($0) } == 0)
     }
 
     // MARK: The grid
@@ -117,6 +152,11 @@ struct DeckPilesTests {
         }
     }
 
+    @Test func thePicturesOfTheIPhone() {
+        #expect([18, 36, 60].map { grid([heading("Main", $0)], width: 370).rows[0].count } == [3, 4, 5])
+        for count in 1...80 { #expect(grid([heading("Main", count)], width: 343).card.width >= 60) }
+    }
+
     /// The approved decks (pictures 6, 8 and 10) in a 1,440 pt window with the panel open.
     @Test func theApprovedDecks() {
         #expect(grid([heading("Monsters", 18), heading("Spells", 8), heading("Traps", 4), heading("Extra", 15)]).card.width == 70)
@@ -136,6 +176,10 @@ struct DeckPilesTests {
         #expect(layout.next(from: 4, .down) == 10 && layout.next(from: 10, .up) == 4)
         #expect(layout.next(from: 13, .down) == 16, "the last of a shorter row")
         #expect(layout.next(from: 16, .down) == 19 && layout.next(from: 19, .down) == 19)
+        // Past a card without a printing: the nearest other one of the row, and a row without any.
+        #expect(layout.next(from: 1, .down) { $0 != 6 } == 5 && layout.next(from: 2, .right) { $0 != 3 } == 4)
+        #expect(layout.next(from: 13, .down) { !(14...16).contains($0) } == 20)
+        #expect(layout.next(from: 5, .up) { $0 > 4 } == 5)
     }
 
     @Test func headingsStandBesideEachOtherWhereTheyFit() {

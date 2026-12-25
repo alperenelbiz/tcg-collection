@@ -110,10 +110,8 @@ final class UndoFlowTests: UITestCase {
                       "the typed text went with the card")
 
         element(app, "sidebar-deck-rb1").click()
-        XCTAssertTrue(element(app, "deck-add-screen").waitForExistence(timeout: 10))
+        searchInDeck(app, "dockside")
         let field = deckSearchField(app)
-        field.click()
-        field.typeText("dockside")
         let plus = element(app, "deck-add-plus-\(Self.dockside)")
         XCTAssertTrue(plus.waitForExistence(timeout: 10))
         XCTAssertTrue(waitUntil { plus.isEnabled })
@@ -146,7 +144,7 @@ final class UndoFlowTests: UITestCase {
         element(app, "deck-cell-plus-kai sa rebel-main").click()
         waitForText(app, "deck-cell-value-kai sa rebel-main", "3")
 
-        element(app, "deck-menu").click()
+        element(app, "deck-more").click()
         app.menuItems["Rename…"].firstMatch.click()
         let field = element(app, "deck-rename-field")
         XCTAssertTrue(field.waitForExistence(timeout: 5))
@@ -161,7 +159,7 @@ final class UndoFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { app.sheets.count == 0 })
         waitForText(app, "deck-cell-value-kai sa rebel-main", "3")
 
-        element(app, "deck-menu").click()
+        element(app, "deck-more").click()
         app.menuItems["Delete Deck…"].firstMatch.click()
         let delete = app.sheets.buttons["Delete"].firstMatch
         XCTAssertTrue(delete.waitForExistence(timeout: 5))

@@ -9,7 +9,7 @@ extension View {
     /// `several`: the selected cards when they are more than one (the Mac's Collection).
     @ViewBuilder func cardInspector(_ selected: Binding<CardSelection?>, several: SelectedCards? = nil) -> some View {
         #if os(macOS)
-        modifier(CardInspector(selected: selected, several: several))
+        modifier(CardInspector(selected: { selected.wrappedValue }, select: { selected.wrappedValue = $0 }, several: several))
         #else
         modifier(CardSheetLink(selected: selected))
         #endif
@@ -36,7 +36,11 @@ private struct CoversInspector: ViewModifier {
 
 #if os(macOS)
 private struct CardInspector: ViewModifier {
-    @Binding var selected: CardSelection?
+    /// Not a `Binding`, which counts as changed at every update: while a window opened, this body ran again after each pass of
+    /// its layout and changed the toolbar, which asked for the next pass. On a busy Mac that did not end, and AppKit throws
+    /// after as many passes as the window has views. Read in the body, so a new selection draws the panel and not the list.
+    let selected: () -> CardSelection?
+    let select: (CardSelection?) -> Void
     let several: SelectedCards?
     @Environment(AppModel.self) private var model
     @Environment(\.deckOnShow) private var deckOnShow
@@ -50,8 +54,8 @@ private struct CardInspector: ViewModifier {
                     QuickAddPanel()
                 } else if let several {
                     SeveralCardsPanel(cards: several)
-                } else if let selected {
-                    CardPanel(selection: selected) { self.selected = $0 }
+                } else if let selected = selected() {
+                    CardPanel(selection: selected, choose: select)
                         // Another card starts at the panel's top.
                         .id("\(selected.gameID)|\(selected.id)")
                 } else {

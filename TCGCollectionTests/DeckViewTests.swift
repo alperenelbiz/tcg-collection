@@ -54,16 +54,16 @@ struct DeckViewTests {
         #expect(totals(CollectionList.catalogDownloading) == "2 cards")
     }
 
-    /// A57, D13 (phase 6A feedback 1, F2): a list row's price column: the shown printing's price, "No price" for a printing
-    /// without one, and nothing for a card without a printing (its label still says "no price").
-    @Test func aListRowsPriceColumn() {
-        var priced = line(count: 1, missing: 0)
-        priced.shownPrice = ShownPrice(amount: 5.12, isLow: false)
-        #expect(DeckPage.rowPriceText(priced) == "$5.12")
-        #expect(DeckPage.rowPriceText(line(count: 1, missing: 0)) == "No price")
+    /// A result's label; nothing about the owned copies while they are not known.
+    @Test func aResultsLabel() {
+        #expect(DeckPage.searchText(name: "Anger", copies: 1, owned: 2, price: nil) == "Anger, 1 in the deck, own 2, no price")
+        #expect(DeckPage.searchText(name: "Anger", copies: 0, owned: nil, price: nil) == "Anger, no price")
+    }
+
+    /// A card without a printing: its label still says "no price" (D13).
+    @Test func aCardWithoutAPrintingSaysNoPrice() {
         let gone = DeckLine(card: card("vanished", "main", 1, name: "Vanished"), shown: nil, kind: nil, isBasic: false,
                             owned: 0, missing: 0, price: nil)
-        #expect(DeckPage.rowPriceText(gone) == nil)
         #expect(DeckPage.accessibilityText(gone) == "Vanished, ×1, no price")
     }
 

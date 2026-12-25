@@ -31,11 +31,16 @@ nonisolated enum CardKinds {
 
     // MARK: One kind per card (phase 3A task 6, fix round 1)
 
-    /// The printing that decides a card's kind: the first in `printings` (the catalog's order, `PlainPrinting`) with a
-    /// card type, else the first. Every place that adds or shows a deck card goes through it (`deckKind`, and
+    /// The printing that decides a card's kind: the first in `printings` with the card type most of them have (on a tie the
+    /// type that comes first), else the first. One printing with a wrong type, special or shown, decides nothing. Every place that adds or shows a deck card goes through it (`deckKind`, and
     /// `CatalogStore.cards` for a paste), so a card lands in one section wherever it is added from.
     static func decidingPrinting(_ printings: [ProductRecord]) -> ProductRecord? {
-        printings.first { !$0.cardType.isEmpty } ?? printings.first
+        guard let first = printings.first(where: { !$0.cardType.isEmpty }) else { return printings.first }
+        guard printings.contains(where: { !$0.cardType.isEmpty && $0.cardType != first.cardType }) else { return first }
+        var counts: [String: Int] = [:]
+        for printing in printings where !printing.cardType.isEmpty { counts[printing.cardType, default: 0] += 1 }
+        let most = counts.values.max()
+        return printings.first { counts[$0.cardType] == most }
     }
 
     /// A card's kind for decks (D4) from its printings (`decidingPrinting`); nil without a printing.

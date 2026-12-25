@@ -293,29 +293,11 @@ struct UnknownCardPage: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let locked = model.library.countsLocked(game: card.gameID)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(card.name)
-                    .font(Theme.pageTitleFont)
-                    .foregroundStyle(Theme.text)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("card-title")
-                Text("This card is not in the catalog any more.")
-                    .font(Theme.bodyFont)
-                    .foregroundStyle(Theme.muted)
-                    .padding(.top, 4)
-                RuleLine()
-                VStack(alignment: .leading, spacing: 8) {
-                    WantedLine(gameID: card.gameID, cardKey: card.cardKey, name: card.name, pin: nil, hasPrinting: false)
-                    if let locked { CountsLockedLine(text: locked) }
-                }
+        GoneCardPage(name: card.name, sentence: "This card is not in the catalog any more.") {
+            VStack(alignment: .leading, spacing: Theme.pageHeadingGap) {
+                WantedLine(gameID: card.gameID, cardKey: card.cardKey, name: card.name, pin: nil, hasPrinting: false)
+                if let locked = model.library.countsLocked(game: card.gameID) { CountsLockedLine(text: locked) }
             }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background { Theme.ground.ignoresSafeArea() }
-        .navigationTitle(card.name)
     }
 }

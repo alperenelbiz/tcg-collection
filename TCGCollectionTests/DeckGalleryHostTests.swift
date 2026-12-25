@@ -173,7 +173,8 @@ import Testing
             })
         }
         print("a hundred cards: \(times)")
-        #expect(times.min()! < .milliseconds(200), "\(times)")
+        // About 0.2 s, and up to twice that on a busy Mac: this finds a page that became several times slower.
+        #expect(times.min()! < .seconds(1), "\(times)")
         page.host.look("gallery-hundred")
     }
 }

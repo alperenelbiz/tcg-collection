@@ -95,14 +95,20 @@ struct GameProfilesView: View {
     let rows: [ProfileRow]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.tableRowSpacing) {
-            ForEach(rows) { row($0) }
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(rows) { row($0).sheetRow() }
         }
         .accessibilityElement(children: .contain)
     }
 
+    #if os(iOS)
+    private static let lineGap: CGFloat = 0
+    #else
+    private static let lineGap = Theme.lineGap
+    #endif
+
     private func row(_ row: ProfileRow) -> some View {
-        VStack(alignment: .leading, spacing: Theme.lineGap) {
+        VStack(alignment: .leading, spacing: Self.lineGap) {
             #if os(iOS)
             // Phase 6A: the iPhone's row is two rows of switches: the game; then "Player" and "Collector" side by side.
             checkbox(row.name, isOn: row.profile.followed, enabled: row.canFollow, member: .followed, game: row.gameID)
@@ -146,12 +152,15 @@ struct GameProfilesView: View {
             #endif
             #if os(iOS)
             .tint(Theme.switchOn)
+            // Its edge on the hairlines' end; its row a touch target.
+            .padding(.trailing, Theme.switchOverhang)
+            .frame(minHeight: CountControl.height)
             #else
             // Not the accent: as the import sheet's "Remove".
             .tint(Theme.raised)
             #endif
             .font(Theme.bodyFont)
-            .foregroundStyle(Theme.text)
+            .foregroundStyle(member == .followed ? Theme.text : Theme.body)
             .lineLimit(1)
             .disabled(!enabled)
             .accessibilityIdentifier("profile-\(Self.identifier(member))-\(game)")

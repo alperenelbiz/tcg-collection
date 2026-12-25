@@ -8,6 +8,8 @@ struct DeckSearchPane: View {
     let deckID: String
     let state: CatalogScreenState
     let entry: DeckSearchEntry
+    /// The deck's, while the search covers it.
+    let warnings: [String]
     /// The deck page's one selected card.
     @Binding var selected: CardSelection?
     @Environment(AppModel.self) private var model
@@ -15,7 +17,7 @@ struct DeckSearchPane: View {
     var body: some View {
         // Nothing here reads the text: a key redraws the field, not up to 300 cells.
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: Theme.deckSearchPadding) {
                 DeckFieldPlace()
                 EscapeButton(help: "Close the Card Search (Esc)", label: "Close the card search") { model.deckSearch.hide() }
                     .accessibilityIdentifier("deck-search-close")
@@ -25,7 +27,11 @@ struct DeckSearchPane: View {
                 .padding(.horizontal, Theme.margin)
             DeckSearchFilters(state: state, entry: entry)
                 .padding(.horizontal, Theme.margin)
-                .padding(.vertical, 10)
+                .padding(.vertical, Theme.deckSearchPadding)
+            if !warnings.isEmpty {
+                DeckWarnings(warnings: warnings, margin: Theme.margin)
+                    .padding(.bottom, Theme.deckSearchPadding)
+            }
             DeckSearchResults(deckID: deckID, state: state, entry: entry, selected: $selected)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -129,22 +135,6 @@ private struct DeckSearchResults: View {
     }
 }
 
-/// The copies owned of each result, counted once per search and state of the library, not at every selection. Not observed.
-final class OwnedOfResults {
-    private var key: (version: Int, printings: [String: [ProductRecord]])?
-    private var counted: [String: Int] = [:]
-    private(set) var counts = 0
-
-    func copies(_ printings: [String: [ProductRecord]], library: UserLibrary, game: String) -> [String: Int] {
-        // Equal dictionaries that share their storage compare at once.
-        if let key, key.version == library.version, key.printings == printings { return counted }
-        key = (library.version, printings)
-        counted = WantedList.ownedByCard(rows: library.rows(game: game), printings: printings)
-        counts += 1
-        return counted
-    }
-}
-
 /// "Add a card" in the tools, and the field of the open search: one view that moves, with one text.
 struct DeckSearchField: View {
     let deckID: String
@@ -157,6 +147,7 @@ struct DeckSearchField: View {
     @State private var selection: TextSelection?
 
     private static let shape = RoundedRectangle(cornerRadius: Theme.pictureRadius)
+    private static var isHeldKey: Bool { NSApp.currentEvent.map { $0.type == .keyDown && $0.isARepeat } ?? false }
 
     var body: some View {
         let setting = model.deckSearch, focused = typing.wrappedValue
@@ -168,7 +159,7 @@ struct DeckSearchField: View {
             .focused(typing)
             .onSubmit {
                 // Enter held down must not select a card and add it in one press.
-                if NSApp.currentEvent?.type != .keyDown || NSApp.currentEvent?.isARepeat == false {
+                if !Self.isHeldKey {
                     // The text of a search that lost its room: what Return does is seen.
                     if !state.text.isEmpty, !setting.isShown { setting.show() }
                     entry.enter(state, deck: deckID, model: model) { selected = $0 }
@@ -177,7 +168,11 @@ struct DeckSearchField: View {
                 typing.wrappedValue = true
             }
             // Without a text it is the workspace's (`closesOnEscape`), or ends the typing.
-            .onExitCommand { if state.text.isEmpty { typing.wrappedValue = false } else { state.text = "" } }
+            .onExitCommand {
+                // Held down after it cleared the text, Escape would take the keys and leave the search open.
+                guard !Self.isHeldKey else { return }
+                if state.text.isEmpty { typing.wrappedValue = false } else { state.text = "" }
+            }
             .accessibilityIdentifier(setting.isShown ? "deck-search-field" : "deck-add-field")
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -338,9 +333,10 @@ private struct DeckSearchCell: View {
         let count = deck.flatMap { deck in adding.map { DeckPage.searchCount(deck, $0, game: game) } }
         let copies = deck.map { DeckRules.copies($0, cardKey: card.id) } ?? 0
         let canChange = library.canChange(game: game.id) && count != nil
+        let owned = library.canChange(game: game.id) ? owned : nil
         let price = card.price(model.prices)
         SelectableCell(selection: card.selection, selected: $selected) {
-            CardCell(content: CellContent(product: card.cover, name: card.name, left: library.canChange(game: game.id) ? "own \(owned)" : "",
+            CardCell(content: CellContent(product: card.cover, name: card.name, left: owned.map { "own \($0)" } ?? "",
                                           price: price),
                      selected: selected?.id == card.id, hoverFill: Theme.selectedRow)
         }
@@ -386,14 +382,6 @@ private struct DeckSearchCell: View {
     private func change(_ card: DeckCardToAdd?, _ edit: (Deck, DeckCardToAdd, GameDefinition) -> Deck) {
         guard let card, let deck else { return }
         model.library.changeDeck(game: game.id, id: deck.id) { edit($0, card, game) }
-    }
-}
-
-extension DeckPage {
-    /// What VoiceOver reads for a result: "Anger, 1 in the deck, own 2, $0.41".
-    nonisolated static func searchText(name: String, copies: Int, owned: Int, price: ShownPrice?) -> String {
-        [name, copies > 0 ? "\(copies) in the deck" : nil, "own \(owned)", price.map { CardFacts.priceText($0) } ?? "no price"]
-            .compactMap { $0 }.joined(separator: ", ")
     }
 }
 

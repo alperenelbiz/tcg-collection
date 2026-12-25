@@ -88,8 +88,7 @@ struct DeckMathsTests {
         #expect(DeckMaths.missingCopies(theDeck, printings: printings, ownedByCard: [:], isBasic: isBasic) == 0)
     }
 
-    /// Final fix B6: one basic rule with the kind: the deciding printing (`CardKinds.decidingPrinting`, the first with a
-    /// card type) says whether a card is basic, not the first printing.
+    /// Final fix B6: one basic rule with the kind: the deciding printing (`CardKinds.decidingPrinting`) says whether a card is basic, not the first printing.
     @Test func theDecidingPrintingSaysWhetherACardIsBasic() {
         let untyped = product(id: 10, game: "magic-the-gathering", name: "Plains Promo Sheet")
         let typed = product(id: 11, game: "magic-the-gathering", name: "Plains", cardType: "Basic Land — Plains")
@@ -191,7 +190,7 @@ struct DeckMathsTests {
         #expect(shown(twin, all, owned: [3: 0], prices: [2: ShownPrice(amount: 1, isLow: false)]) == 2)   // 0 is not owned
     }
 
-    /// 3: else the cheapest printing (market first), the newest (the first) when none has a price; nil without printings.
+    /// 3: else the cheapest printing (market first), the first when none has a price; nil without printings.
     @Test func elseTheCheapestPrinting() {
         let twin = card("twin", "main", 1)
         #expect(shown(twin, [older, middle, newer], prices: [2: ShownPrice(amount: 3, isLow: false),

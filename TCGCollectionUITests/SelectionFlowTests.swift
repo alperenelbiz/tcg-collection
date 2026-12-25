@@ -308,9 +308,9 @@ final class SelectionFlowTests: UITestCase {
 
         element(app, "sidebar-deck-rb1").click()
         select("deck-cell-kai sa rebel-main", title: "Kai'Sa, Rebel", screen: "deck-screen", picture: "select-11-deck")
-        app.radioButtons["deck-view-gallery"].click()
+        showDeck(as: "Gallery", app)
         assertSelected(app, "deck-cell-kai sa rebel-main")
-        app.radioButtons["deck-view-list"].click()
+        showDeck(as: "List", app)
         assertSelected(app, "deck-cell-kai sa rebel-main")
         shot("select-12-deck-list")
         // The arrow shows that the keys reach the list.
@@ -324,7 +324,7 @@ final class SelectionFlowTests: UITestCase {
         XCTAssertEqual(ownedCopies(app), "0", "+ on a deck page changed the owned copies")
         waitForText(app, "deck-cell-value-kai sa rebel-main", "2")
         // Beside the panel there is no room for both panes: the search lies over the deck.
-        element(app, "deck-search-toggle").click()
+        app.typeKey("f", modifierFlags: .command)
         XCTAssertTrue(element(app, "deck-add-screen").waitForExistence(timeout: 10))
         select("card-cell-dockside lock up", title: "Dockside Lock-Up", screen: "deck-add-screen", picture: "select-13-add-cards")
 
@@ -352,23 +352,22 @@ final class SelectionFlowTests: UITestCase {
                        "VoiceOver reads the menu more than once")
         XCTAssertEqual(menu.label.isEmpty ? menu.title : menu.label, "Printings")
         let facts = element(app, "card-panel-facts")
-        let starlightFirst = text(facts).contains("Starlight")
-        let other = starlightFirst ? "Super Rare" : "Starlight Rare"
-        XCTAssertEqual(ownedCopies(app), starlightFirst ? "3" : "0")
+        XCTAssertTrue(text(facts).contains("Super Rare"), text(facts))
+        XCTAssertEqual(ownedCopies(app), "0")
         reveal(app, "card-panel-printing")
         menu.click()
-        let item = app.menuItems["Beyond the Brave · BETB-EN001 · \(other) · \(starlightFirst ? "$9.00" : "$3.10")"].firstMatch
-        XCTAssertTrue(item.waitForExistence(timeout: 5), "no \(other) in the menu")
+        let item = app.menuItems["Beyond the Brave · BETB-EN001 · Starlight Rare · $3.10"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "no Starlight Rare in the menu")
         item.click()
-        XCTAssertTrue(waitUntil { self.text(facts).contains(other) }, text(facts))
-        XCTAssertTrue(waitUntil { self.ownedCopies(app) == (starlightFirst ? "0" : "3") }, ownedCopies(app))
+        XCTAssertTrue(waitUntil { self.text(facts).contains("Starlight Rare") }, text(facts))
+        XCTAssertTrue(waitUntil { self.ownedCopies(app) == "3" }, ownedCopies(app))
         XCTAssertTrue(cell.isSelected)
         shot("select-14-another-printing")
         reveal(app, "card-panel-page")
         element(app, "card-panel-page").click()
         let line = app.staticTexts["card-facts-line"]
         XCTAssertTrue(line.waitForExistence(timeout: 5))
-        XCTAssertTrue(waitUntil { self.text(line).contains(other) }, text(line))
+        XCTAssertTrue(waitUntil { self.text(line).contains("Starlight Rare") }, text(line))
     }
 
     /// All cards: a filter that shows another printing in the selected cell. The ring, the panel and Return mean that one.
@@ -442,7 +441,7 @@ final class SelectionFlowTests: UITestCase {
             let button = app.buttons[cell]
             XCTAssertTrue(button.waitForExistence(timeout: 10), "no \(cell)", line: line)
             openPage(button)
-            let shown = app.staticTexts["card-title"]
+            let shown = element(app, "card-title")
             XCTAssertTrue(shown.waitForExistence(timeout: 5), "no page from \(cell)", line: line)
             XCTAssertTrue(waitUntil { self.text(shown) == title }, "\(cell) opened \(text(shown))", line: line)
             goBack(app)
@@ -465,6 +464,7 @@ final class SelectionFlowTests: UITestCase {
         open("deck-cell-kai sa rebel-main", title: "Kai'Sa, Rebel")
         element(app, "sidebar-deck-rb2").click()
         open("deck-cell-dockside lock up-main", title: "Dockside Lock-Up")
+        app.typeKey("f", modifierFlags: .command)
         XCTAssertTrue(element(app, "deck-add-screen").waitForExistence(timeout: 10))
         open("card-cell-calm rune", title: "Calm Rune")
     }

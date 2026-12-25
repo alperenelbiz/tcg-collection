@@ -48,7 +48,7 @@ final class DecksFlowTests: UITestCase {
     private static var deckRowMatch: ElementMatch {
         ElementMatch(.any, "identifier BEGINSWITH 'sidebar-deck-' AND NOT (identifier BEGINSWITH 'sidebar-deck-missing-')")
     }
-    private static var sectionTitleMatch: ElementMatch { ElementMatch(.any, "identifier BEGINSWITH 'deck-section-'") }
+    private static var headingMatch: ElementMatch { ElementMatch(.any, "identifier BEGINSWITH 'deck-heading-'") }
 
     private func deckRows(_ app: XCUIApplication) -> XCUIElementQuery { Self.deckRowMatch.query(app) }
 
@@ -92,7 +92,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(screen.waitForExistence(timeout: 10))
         XCTAssertTrue(screen.descendants(matching: .staticText).matching(NSPredicate(format: "value == %@ OR label == %@",
             "This deck has no cards yet.", "This deck has no cards yet.")).firstMatch.waitForExistence(timeout: 10))
-        XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'deck-warning-'")).count, 0)
+        XCTAssertFalse(element(app, "deck-summary-warning").exists, "a warning on an empty deck")
         XCTAssertTrue(waitUntil { self.title.hasPrefix("Deck") }, title)
         let rows = deckRows(app)
         XCTAssertTrue(waitUntil { rows.count == 1 }, "\(identifiers(app, Self.deckRowMatch))")
@@ -105,9 +105,9 @@ final class DecksFlowTests: UITestCase {
                       "\(String(describing: try? storedDecks(game: "riftbound")))")
     }
 
-    /// A Riftbound deck written into the file: the sections in the format's order, the group headings, `×2 · 1 missing` on
-    /// Kai'Sa (1 owned), `×2` on Dockside Lock-Up (3 owned), `×12` and never "missing" on the basic rune; the subtitle's
-    /// totals; the bounds the deck does not meet, as warnings. The fixture has no Legend: the Legend section is empty.
+    /// A Riftbound deck written into the file: the headings with cards in the format's order (the main deck by type), `×2 · 1
+    /// missing` on Kai'Sa (1 owned), `×2` on Dockside Lock-Up (3 owned), `×12` and never "missing" on the basic rune; the
+    /// header's facts; the bounds the deck does not meet, in one text.
     func testADeckShowsItsSectionsGroupsAndMissing() throws {
         let app = try launch(game: "riftbound", extra: ["-screen", "deck:rb1"]) { _ in
             try self.writeUserFile(game: "riftbound", json: Self.riftboundDeck)
@@ -116,17 +116,16 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(kaisa.waitForExistence(timeout: 20))
         XCTAssertTrue(waitUntilSynced(app))
         XCTAssertTrue(waitUntil { kaisa.label.hasPrefix("Kai'Sa, Rebel, ×2 · 1 missing, ") }, kaisa.label)
-        XCTAssertEqual(identifiersInOrder(app, Self.sectionTitleMatch),
-                       ["deck-section-legend", "deck-section-champion", "deck-section-main", "deck-section-runes",
-                        "deck-section-battlefields", "deck-section-sideboard"])
-        XCTAssertEqual(text(element(app, "deck-section-main")), "Main Deck · 4")
-        XCTAssertEqual(text(element(app, "deck-section-legend")), "Legend · 0")
-        XCTAssertEqual(text(element(app, "deck-warning-legend")), "needs 1 card")
-        XCTAssertEqual(text(element(app, "deck-warning-main")), "Main Deck with its Champion: needs 40 cards")
-        XCTAssertFalse(element(app, "deck-warning-runes").exists, "12 runes meet the bound")
-        for heading in ["Units", "Gear", "Runes"] {
-            XCTAssertTrue(element(app, "deck-screen").staticTexts[heading].exists, "no group heading \(heading)")
+        XCTAssertEqual(identifiersInOrder(app, Self.headingMatch), ["deck-heading-main|Units", "deck-heading-main|Gear", "deck-heading-runes"])
+        XCTAssertEqual(deckHeading(app, "main|Units"), "Units, 2 cards")
+        XCTAssertEqual(deckHeading(app, "main|Gear"), "Gear, 2 cards")
+        XCTAssertEqual(deckHeading(app, "runes"), "Runes, 12 cards")
+        let warnings = text(element(app, "deck-summary-warning"))
+        for warning in ["Legend: needs 1 card", "Main Deck with its Champion: needs 40 cards"] {
+            XCTAssertTrue(warnings.contains(warning), warnings)
         }
+        XCTAssertFalse(warnings.contains("Runes"), "12 runes meet the bound: \(warnings)")
+        XCTAssertEqual(text(element(app, "deck-header-name")), "Kai'Sa")
         let summary = element(app, "deck-summary")
         XCTAssertTrue(waitUntil { summary.label.hasPrefix("16 cards, ") && summary.label.contains(", 1 missing") }, summary.label)
         XCTAssertEqual(text(element(app, "sidebar-decks-unreadable")), "1 deck cannot be read.")
@@ -161,7 +160,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(waitUntilSynced(app))
         let count = element(app, "sidebar-deck-missing-rb1")
         XCTAssertFalse(count.exists)
-        element(app, "deck-menu").click()
+        element(app, "deck-more").click()
         let active = app.menuItems["Active"].firstMatch
         XCTAssertTrue(active.waitForExistence(timeout: 5))
         XCTAssertTrue(app.menuItems["Rename…"].firstMatch.exists && app.menuItems["Delete Deck…"].firstMatch.exists)
@@ -172,7 +171,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertEqual(text(count), "1")
         XCTAssertTrue(waitUntil { (try? self.storedDecks(game: "riftbound"))?.first?.active == true })
         shot("decks-07-active-deck-count")
-        element(app, "deck-menu").click()
+        element(app, "deck-more").click()
         app.menuItems["Active"].firstMatch.click()
         XCTAssertTrue(waitUntil { !count.exists }, "the count stayed after Active off")
         XCTAssertTrue(waitUntil { (try? self.storedDecks(game: "riftbound"))?.first?.active == false })
@@ -209,7 +208,7 @@ final class DecksFlowTests: UITestCase {
         side.click()
         XCTAssertTrue(element(app, "deck-cell-\(kerry)-side").waitForExistence(timeout: 10))
         XCTAssertFalse(element(app, "deck-cell-\(kerry)-main").exists)
-        XCTAssertEqual(text(element(app, "deck-section-side")), "Side Deck · 2")
+        XCTAssertEqual(deckHeading(app, "side"), "Side Deck, 2 cards")
         XCTAssertTrue(waitUntil { (try? self.storedDecks(game: "cyberpunk"))?.first?.cards == ["\(kerry)|side|2"] },
                       "\(String(describing: try? storedDecks(game: "cyberpunk")))")
         shot("decks-10-moved-to-side-deck")
@@ -226,10 +225,10 @@ final class DecksFlowTests: UITestCase {
                                   {"cardKey": "swiftwind panther warrior", "name": "Swiftwind Panther Warrior", "section": "side", "count": 1}]}]}
             """)
         }
-        let warning = element(app, "deck-warning-main")
+        let warning = element(app, "deck-summary-warning")
         XCTAssertTrue(warning.waitForExistence(timeout: 20))
-        XCTAssertTrue(waitUntil { self.text(warning) == "needs 40–60 cards · more than 3 copies: Swiftwind Panther Warrior" }, text(warning))
-        XCTAssertEqual(text(element(app, "deck-section-main")), "Main Deck · 3")
+        XCTAssertTrue(waitUntil { self.text(warning) == "Main Deck: needs 40–60 cards · more than 3 copies: Swiftwind Panther Warrior" }, text(warning))
+        XCTAssertEqual(deckHeading(app, "main|Monsters"), "Monsters, 3 cards")
         shot("decks-11-warnings")
         let plus = reveal(app, "deck-cell-plus-swiftwind panther warrior-main")
         XCTAssertTrue(plus.isEnabled)
@@ -260,7 +259,7 @@ final class DecksFlowTests: UITestCase {
         }
         XCTAssertTrue(element(app, "deck-screen").waitForExistence(timeout: 20))
         let before = try userFileData(game: "yu-gi-oh")
-        element(app, "deck-menu").click()
+        element(app, "deck-more").click()
         let export = app.menuItems["deck-export"].firstMatch
         XCTAssertTrue(export.waitForExistence(timeout: 5), "no Export… in the Deck menu")
         export.click()
@@ -278,7 +277,7 @@ final class DecksFlowTests: UITestCase {
 
         element(app, "sidebar-deck-yg2").click()
         XCTAssertTrue(waitUntil { self.title.hasPrefix("Empty") }, title)
-        element(app, "deck-menu").click()
+        element(app, "deck-more").click()
         XCTAssertTrue(export.waitForExistence(timeout: 5))
         export.click()
         XCTAssertTrue(sheet.waitForExistence(timeout: 5))
@@ -298,7 +297,7 @@ final class DecksFlowTests: UITestCase {
             """)
         }
         XCTAssertTrue(element(app, "deck-screen").waitForExistence(timeout: 20))
-        element(app, "deck-menu").click()
+        element(app, "deck-more").click()
         app.menuItems["deck-export"].firstMatch.click()
         XCTAssertTrue(element(app, "deck-export-sheet").waitForExistence(timeout: 5))
         try changeUserFile(game: "yu-gi-oh", json: #"{"version": 1, "decks": []}"#)
@@ -324,9 +323,10 @@ final class DecksFlowTests: UITestCase {
             """)
         }
         XCTAssertTrue(element(app, "deck-cell-ajani resolute-commander").waitForExistence(timeout: 20))
-        XCTAssertEqual(text(element(app, "deck-warning-deck")), "Commander deck: needs 100 cards")
+        XCTAssertTrue(text(element(app, "deck-summary-warning")).contains("Commander deck: needs 100 cards"),
+                      text(element(app, "deck-summary-warning")))
 
-        element(app, "deck-menu").click()
+        element(app, "deck-more").click()
         app.menuItems["Rename…"].firstMatch.click()
         let field = element(app, "deck-rename-field")
         XCTAssertTrue(field.waitForExistence(timeout: 5))
@@ -340,7 +340,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { self.title.hasPrefix("Lifegain") }, title)
         XCTAssertTrue(waitUntil { (try? self.storedDecks(game: "magic-the-gathering"))?.first?.name == "Lifegain" })
 
-        element(app, "deck-menu").click()
+        element(app, "deck-more").click()
         let format = app.menuItems["Format"].firstMatch
         XCTAssertTrue(format.waitForExistence(timeout: 5))
         format.hover()
@@ -352,14 +352,13 @@ final class DecksFlowTests: UITestCase {
                 == [StoredDeck(id: "mg1", name: "Lifegain", format: "constructed", active: false,
                                cards: ["ajani resolute|deck|1", "bloodline recollector|deck|1"])] },
                       "\(String(describing: try? storedDecks(game: "magic-the-gathering")))")
-        XCTAssertTrue(waitUntil { self.identifiersInOrder(app, Self.sectionTitleMatch) == ["deck-section-deck", "deck-section-sideboard"] },
-                      "\(identifiersInOrder(app, Self.sectionTitleMatch))")
-        XCTAssertEqual(text(element(app, "deck-section-deck")), "Deck · 2")
+        XCTAssertTrue(waitUntil { !self.element(app, "deck-heading-commander").exists }, "the Commander heading stayed")
+        XCTAssertTrue(element(app, "deck-summary").label.hasPrefix("2 cards"), element(app, "deck-summary").label)
         XCTAssertTrue(element(app, "deck-cell-bloodline recollector-deck").waitForExistence(timeout: 10))
         _ = reveal(app, "deck-cell-ajani resolute-deck")
         shot("decks-14-constructed")
 
-        element(app, "deck-menu").click()
+        element(app, "deck-more").click()
         app.menuItems["Delete Deck…"].firstMatch.click()
         let delete = app.sheets.buttons["Delete"].firstMatch
         XCTAssertTrue(delete.waitForExistence(timeout: 5), app.sheets.firstMatch.debugDescription)
@@ -418,11 +417,7 @@ final class DecksFlowTests: UITestCase {
 
     /// Searches `text` in the card search beside the deck: the result `cardKey` with its `+`.
     private func search(_ app: XCUIApplication, text: String, cardKey: String, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(element(app, "deck-add-screen").waitForExistence(timeout: 10), "no search", file: file, line: line)
-        let field = deckSearchField(app)
-        XCTAssertTrue(field.waitForExistence(timeout: 5), file: file, line: line)
-        field.click()
-        field.typeText(text)
+        searchInDeck(app, text, file: file, line: line)
         XCTAssertTrue(element(app, "deck-add-plus-\(cardKey)").waitForExistence(timeout: 10), "no cell \(cardKey)",
                       file: file, line: line)
     }
@@ -480,7 +475,7 @@ final class DecksFlowTests: UITestCase {
         let cell = element(app, "deck-cell-\(key)-main")
         XCTAssertTrue(cell.waitForExistence(timeout: 10), "no row beside the search")
         XCTAssertTrue(waitUntil { cell.label.hasPrefix("Dockside Lock-Up, ×2") }, cell.label)
-        XCTAssertEqual(text(element(app, "deck-section-main")), "Main Deck · 2")
+        XCTAssertEqual(deckHeading(app, "main|Gear"), "Gear, 2 cards")
         shot("decks-21-deck-after-search")
     }
 
@@ -504,8 +499,8 @@ final class DecksFlowTests: UITestCase {
                       "\(String(describing: try? storedDecks(game: "yu-gi-oh")))")
         let cell = reveal(app, "deck-cell-\(key)-extra")
         XCTAssertTrue(cell.label.hasPrefix("Stardust Dragon, ×1"), cell.label)
-        XCTAssertEqual(text(element(app, "deck-section-extra")), "Extra Deck · 1")
-        XCTAssertEqual(text(element(app, "deck-section-main")), "Main Deck · 1")
+        XCTAssertEqual(deckHeading(app, "extra"), "Extra Deck, 1 card")
+        XCTAssertEqual(deckHeading(app, "main|Monsters"), "Monsters, 1 card")
         shot("decks-22-extra-deck")
     }
     /// Fix round 1: "New Deck…" from a card page, Cancel, then the sidebar's "New Deck…" → Create: the new deck is empty
@@ -516,7 +511,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(cell.waitForExistence(timeout: 20))
         openPage(cell)
         revealOnCardPage(app, "card-add-to-deck").click()
-        XCTAssertTrue(element(app, "card-page").staticTexts["Decks"].exists, "no Decks heading in a game without decks")
+        XCTAssertTrue(element(app, "card-page").descendants(matching: .any)["Decks"].firstMatch.exists, "no Decks heading in a game without decks")
         let newDeck = app.menuItems["New Deck…"].firstMatch
         XCTAssertTrue(newDeck.waitForExistence(timeout: 5))
         newDeck.click()
@@ -797,9 +792,9 @@ final class DecksFlowTests: UITestCase {
         create.click()
         XCTAssertTrue(waitUntil { !sheet.exists }, "the sheet stayed open")
         XCTAssertTrue(element(app, "deck-screen").waitForExistence(timeout: 10))
-        XCTAssertTrue(waitUntil { self.text(self.element(app, "deck-section-main")) == "Main Deck · 3" })
-        XCTAssertEqual(text(element(app, "deck-section-extra")), "Extra Deck · 2")
-        XCTAssertEqual(text(element(app, "deck-section-side")), "Side Deck · 1")
+        XCTAssertTrue(waitUntil { self.deckHeading(app, "main|Monsters") == "Monsters, 3 cards" }, deckHeading(app, "main|Monsters"))
+        XCTAssertEqual(deckHeading(app, "extra"), "Extra Deck, 2 cards")
+        XCTAssertEqual(deckHeading(app, "side"), "Side Deck, 1 card")
         shot("paste-03-created-deck")
         var decks: [StoredDeck] = []
         XCTAssertTrue(waitUntil { decks = (try? self.storedDecks(game: "yu-gi-oh")) ?? []; return decks.count == 1 })
@@ -871,8 +866,8 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { !sheet.exists })
     }
 
-    /// "Paste…" in a deck page's toolbar adds counts to the cards already there; a card new to the deck goes to the
-    /// section its kind picks. (The sheet opens by `-pasteDeck` on the deck shown; the toolbar's button is checked after.)
+    /// "Paste…" in a deck page's "…" adds counts to the cards already there; a card new to the deck goes to the
+    /// section its kind picks. (The sheet opens by `-pasteDeck` on the deck shown; the menu's item is checked after.)
     func testPasteAddsToADeck() throws {
         let app = try launch(game: "yu-gi-oh", extra: ["-screen", "deck:yg1"] + pasteDeck("deck-add.txt")) { _ in
             try self.writeUserFile(game: "yu-gi-oh", json: Self.windDeck())
@@ -885,16 +880,16 @@ final class DecksFlowTests: UITestCase {
         shot("paste-08-add-to-deck", of: sheet)
         add.click()
         XCTAssertTrue(waitUntil { !sheet.exists }, "the sheet stayed open")
-        XCTAssertTrue(waitUntil { self.text(self.element(app, "deck-section-main")) == "Main Deck · 3" })
-        XCTAssertEqual(text(element(app, "deck-section-extra")), "Extra Deck · 1")
+        XCTAssertTrue(waitUntil { self.deckHeading(app, "main|Monsters") == "Monsters, 3 cards" }, deckHeading(app, "main|Monsters"))
+        XCTAssertEqual(deckHeading(app, "extra"), "Extra Deck, 1 card")
         XCTAssertTrue(waitUntil { (try? self.storedDecks(game: "yu-gi-oh"))?.first?.cards
                 == ["swiftwind panther warrior|main|3", "stardust dragon|extra|1"] },
                       "\(String(describing: try? storedDecks(game: "yu-gi-oh")))")
-        let paste = element(app, "deck-paste")
-        XCTAssertTrue(waitUntil { paste.isEnabled })
-        shot("paste-09-deck-toolbar")
+        let paste = deckMenuItem(app, "Paste…")
+        XCTAssertTrue(paste.isEnabled)
+        shot("paste-09-deck-menu")
         paste.click()
-        XCTAssertTrue(sheet.waitForExistence(timeout: 10), "the toolbar's Paste… opens no sheet")
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10), "the menu's Paste… opens no sheet")
         XCTAssertEqual(text(element(app, "paste-title")), "Paste into Wind")
     }
 
@@ -915,7 +910,7 @@ final class DecksFlowTests: UITestCase {
         }
     }
 
-    /// Switches the open card page to the printing `productID` (a row of "Other printings", below the window's edge)
+    /// Switches the open card page to the printing `productID` (a row of "Printings", below the window's edge)
     /// and waits until its facts line names `rarity`.
     private func showPrinting(_ app: XCUIApplication, _ productID: Int, rarity: String, file: StaticString = #filePath,
                               line: UInt = #line) {
@@ -984,7 +979,7 @@ final class DecksFlowTests: UITestCase {
         moveMain.click()
         XCTAssertTrue(waitUntil { (try? self.storedDecks(game: "yu-gi-oh"))?.first?.cards == ["\(w)|main|2", "\(w)|side|1"] },
                       "\(String(describing: try? storedDecks(game: "yu-gi-oh")))")
-        XCTAssertTrue(waitUntil { self.text(self.element(app, "deck-section-side")) == "Side Deck · 1" })
+        XCTAssertTrue(waitUntil { self.deckHeading(app, "side") == "Side Deck, 1 card" }, deckHeading(app, "side"))
     }
 
     /// A18: "Add to deck" on a printing's page (719834, Super Rare) saves that printing on the new line; the deck
@@ -1048,14 +1043,14 @@ final class DecksFlowTests: UITestCase {
 
         element(app, "sidebar-deck-yg1").click()
         let windCell = reveal(app, "deck-cell-\(Self.warrior)-main")
-        XCTAssertTrue(waitUntil { windCell.label == "Swiftwind Panther Warrior, ×1 · 1 missing, $9.00" }, windCell.label)
+        XCTAssertTrue(waitUntil { windCell.label.hasPrefix("Swiftwind Panther Warrior, ×1 · 1 missing, $9.00") }, windCell.label)
         shot("decks-41-deck-cell-chosen-printing")
         openPage(windCell)
         assertPageRarity(app, "Super Rare")
 
         element(app, "sidebar-deck-yg2").click()
         let cheapCell = reveal(app, "deck-cell-\(Self.warrior)-main")
-        XCTAssertTrue(waitUntil { cheapCell.label == "Swiftwind Panther Warrior, ×1 · 1 missing, $3.10" }, cheapCell.label)
+        XCTAssertTrue(waitUntil { cheapCell.label.hasPrefix("Swiftwind Panther Warrior, ×1 · 1 missing, $3.10") }, cheapCell.label)
         openPage(cheapCell)
         assertPageRarity(app, "Starlight Rare")
     }
@@ -1074,7 +1069,7 @@ final class DecksFlowTests: UITestCase {
             """)
         }
         let deckCell = reveal(app, "deck-cell-\(Self.warrior)-main")
-        XCTAssertTrue(waitUntil { deckCell.label == "Swiftwind Panther Warrior, ×1, $9.00" }, deckCell.label)
+        XCTAssertTrue(waitUntil { deckCell.label.hasPrefix("Swiftwind Panther Warrior, ×1, $9.00") }, deckCell.label)
         shot("decks-42-deck-cell-owned-printing")
         openPage(deckCell)
         assertPageRarity(app, "Super Rare")
@@ -1090,7 +1085,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertEqual(app.windows.firstMatch.frame.width, 900, accuracy: 1, "the deck line widened the window")
         shot("decks-43-card-page-any-printing")
         app.toolbars.buttons["Back"].click()
-        XCTAssertTrue(waitUntil { deckCell.label == "Swiftwind Panther Warrior, ×1, $3.10" }, deckCell.label)
+        XCTAssertTrue(waitUntil { deckCell.label.hasPrefix("Swiftwind Panther Warrior, ×1, $3.10") }, deckCell.label)
 
         openPage(deckCell)
         assertPageRarity(app, "Starlight Rare")
@@ -1101,7 +1096,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { (try? self.storedPrintings(game: "yu-gi-oh", deck: "yg1")) == ["\(Self.warrior)|main|-"] },
                       "\(String(describing: try? storedPrintings(game: "yu-gi-oh", deck: "yg1")))")
         app.toolbars.buttons["Back"].click()
-        XCTAssertTrue(waitUntil { deckCell.label == "Swiftwind Panther Warrior, ×1, $9.00" }, deckCell.label)
+        XCTAssertTrue(waitUntil { deckCell.label.hasPrefix("Swiftwind Panther Warrior, ×1, $9.00") }, deckCell.label)
     }
 
     // MARK: The deck order (phase 3B task 4: E4, E6)
@@ -1136,7 +1131,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertEqual(identifiersInOrder(app, Self.deckRowMatch), ["sidebar-deck-rb1", "sidebar-deck-rb2"])
         shot("decks-44-second-deck-misses")
 
-        element(app, "deck-menu").click()
+        element(app, "deck-more").click()
         let up = app.menuItems["Move Up"].firstMatch, down = app.menuItems["Move Down"].firstMatch
         XCTAssertTrue(up.waitForExistence(timeout: 5))
         XCTAssertTrue(up.isEnabled, "Move Up is off on the second deck")
@@ -1154,7 +1149,7 @@ final class DecksFlowTests: UITestCase {
                       "\(String(describing: try? storedDecks(game: "riftbound")))")
         shot("decks-46-moved-up-counts-swapped")
 
-        element(app, "deck-menu").click()
+        element(app, "deck-more").click()
         XCTAssertTrue(app.menuItems["Move Up"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.menuItems["Move Up"].firstMatch.isEnabled, "Move Up is on on the first deck")
         XCTAssertTrue(app.menuItems["Move Down"].firstMatch.isEnabled, "Move Down is off on the first deck")
@@ -1418,26 +1413,16 @@ final class DecksFlowTests: UITestCase {
     }
 
     private func isCell(_ element: XCUIElement) -> Bool {
-        element.exists && element.frame.height > 150
-    }
-
-    /// A segment of the toolbar's `deck-view` control ("gallery" or "list"), by its identifier (XCUITest finds the
-    /// segments' identifiers on macOS 27; asserted here, with no fallback by name).
-    private func viewSegment(_ app: XCUIApplication, _ mode: String,
-                             file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
-        let byID = element(app, "deck-view-\(mode)")
-        XCTAssertTrue(byID.waitForExistence(timeout: 5), "no deck-view-\(mode) segment", file: file, line: line)
-        return byID
+        element.exists && element.frame.height > 80
     }
 
     private func userFileData(game: String) throws -> Data {
         try Data(contentsOf: try XCTUnwrap(root).appending(path: "user/\(game).json"))
     }
 
-    /// The first time the deck shows its rows, each with the gallery's label; the toolbar's switch shows the gallery and the
-    /// rows again and writes nothing to the user folder; two fast `+` both count; a row's card page and Back keep the rows;
-    /// the filter's text (with the card search hidden) stays across a switch; another deck and a relaunch show the view
-    /// chosen last.
+    /// The first time the deck shows its rows, each with the gallery's label and its marks; the View menu shows the gallery and
+    /// the rows again and writes nothing to the user folder; two fast `+` both count; a row's card page and Back keep the
+    /// rows; another deck and a relaunch show the view chosen last.
     func testTheDeckListView() throws {
         let app = try launch(game: "riftbound", extra: ["-screen", "deck:rb1"]) { _ in
             try self.writeUserFile(game: "riftbound", json: Self.listDecks)
@@ -1448,8 +1433,11 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(waitUntilSynced(app))
         XCTAssertTrue(waitUntil { kaisa.label.hasPrefix("Kai'Sa, Rebel, ×2 · 1 missing, ") }, kaisa.label)
         XCTAssertTrue(isRow(kaisa), "the first time is not the rows: \(kaisa.frame)")
-        viewSegment(app, "gallery").click()
+        showDeck(as: "Gallery", app)
         XCTAssertTrue(waitUntil { self.isCell(kaisa) }, "no gallery: \(kaisa.frame)")
+        XCTAssertTrue(element(app, "deck-section-main|Units").exists, "no title over the pictures")
+        XCTAssertFalse(element(app, "deck-cell-plus-kai sa rebel-main").exists, "a stepper under a picture")
+        shot("decks-list-00-gallery")
         let galleryLabel = kaisa.label
         let dockside = reveal(app, "deck-cell-dockside lock up-main")
         let docksideLabel = dockside.label
@@ -1457,19 +1445,20 @@ final class DecksFlowTests: UITestCase {
         let runeLabel = rune.label
         let before = try userFileData(game: "riftbound")
 
-        XCTAssertTrue(element(app, "deck-view").exists, "no deck-view control")
-        viewSegment(app, "list").click()
+        showDeck(as: "List", app)
         XCTAssertTrue(waitUntil { self.isRow(kaisa) }, "Kai'Sa is no row: \(kaisa.frame)")
-        XCTAssertEqual(kaisa.label, galleryLabel)
+        XCTAssertTrue(kaisa.label.hasPrefix(galleryLabel), "\(kaisa.label), not \(galleryLabel)")
         XCTAssertTrue(kaisa.label.contains("×2 · 1 missing"), kaisa.label)
-        XCTAssertEqual(reveal(app, "deck-cell-dockside lock up-main").label, docksideLabel)
+        let docksideRow = reveal(app, "deck-cell-dockside lock up-main")
+        XCTAssertTrue(docksideRow.label.hasPrefix(docksideLabel), docksideRow.label)
         let runeRow = reveal(app, "deck-cell-calm rune-runes")
         XCTAssertTrue(isRow(runeRow), "the rune is no row: \(runeRow.frame)")
-        XCTAssertEqual(runeRow.label, runeLabel)                    // basic: never missing
+        XCTAssertTrue(runeRow.label.hasPrefix(runeLabel), runeRow.label)
         XCTAssertFalse(runeRow.label.contains("missing"), runeRow.label)
         XCTAssertEqual(try userFileData(game: "riftbound"), before, "the switch wrote the user folder")
 
         // Review Focus 1: two fast clicks on a row's `+` both count.
+        element(app, "deck-screen").coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.85)).scroll(byDeltaX: 0, deltaY: 1000)
         let plus = reveal(app, "deck-cell-plus-kai sa rebel-main")
         plus.click()
         plus.click()
@@ -1491,23 +1480,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { !page.exists }, "Back left the card page")
         XCTAssertTrue(waitUntil { self.isRow(kaisa) }, "Back left the list: \(kaisa.frame)")
 
-        // The deck's own filter is there without the card search; its text stays across a switch.
-        XCTAssertFalse(app.searchFields.firstMatch.exists, "two search fields")
-        element(app, "deck-search-toggle").click()
-        let search = app.searchFields.firstMatch
-        XCTAssertTrue(search.waitForExistence(timeout: 5), "no filter without the card search")
-        search.click()
-        search.typeText("dock")
-        XCTAssertTrue(waitUntil { !kaisa.exists }, "the search shows Kai'Sa")
-        viewSegment(app, "gallery").click()
-        let docksideCell = element(app, "deck-cell-dockside lock up-main")
-        XCTAssertTrue(waitUntil { self.isCell(docksideCell) }, "no gallery: \(docksideCell.frame)")
-        XCTAssertEqual(search.value as? String, "dock")
-        XCTAssertFalse(kaisa.exists, "the switch dropped the search")
-        viewSegment(app, "list").click()
-        XCTAssertTrue(waitUntil { self.isRow(docksideCell) }, "no list: \(docksideCell.frame)")
-        XCTAssertEqual(search.value as? String, "dock")
-
+        XCTAssertFalse(app.searchFields.firstMatch.exists, "a search field in the deck's toolbar")
         // Review Focus 5: one choice for every deck.
         element(app, "sidebar-deck-rb9").click()
         XCTAssertTrue(waitUntil { self.title.hasPrefix("Second") }, title)
@@ -1545,13 +1518,11 @@ final class DecksFlowTests: UITestCase {
         let row = reveal(app, "deck-cell-vanished long-main")
         XCTAssertTrue(waitUntil { self.isRow(row) }, "no list row: \(row.frame)")
         XCTAssertEqual(row.label, "\(long), ×1, no price")
-        row.hover()                                              // the row makes room for its control
+        row.hover()                                              // the row shows its control
         let plus = reveal(app, "deck-cell-plus-vanished long-main")
         assertInWindow(app, row)
         assertInWindow(app, plus)
         assertInWindow(app, reveal(app, "deck-cell-minus-vanished long-main"))
-        XCTAssertLessThanOrEqual(row.frame.maxX, element(app, "deck-cell-minus-vanished long-main").frame.minX,
-                                 "the row runs under its control")
         XCTAssertEqual(row.frame.height, 26, accuracy: 2)
         let cut = reveal(app, "deck-cell-vanished longer-main"), cutPlus = reveal(app, "deck-cell-plus-vanished longer-main")
         assertInWindow(app, cut)

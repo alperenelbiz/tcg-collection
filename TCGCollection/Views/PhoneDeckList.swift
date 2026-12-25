@@ -1,8 +1,8 @@
 #if os(iOS)
 import SwiftUI
 
-/// The iPhone's deck list: rows under headings that fold. It stands in `PhoneDeckPage`'s lazy stack, which makes the rows one
-/// by one.
+/// The iPhone's deck list: rows under headings that fold. It stands in a lazy stack, `PhoneDeckPage`'s or the deck panel's, which
+/// makes the rows one by one.
 struct PhoneDeckList: View {
     @Bindable var state: DeckScreenState
     let headings: [DeckHeading]
@@ -10,19 +10,23 @@ struct PhoneDeckList: View {
     let showsWorth: Bool
     let game: GameDefinition
     let summary: DeckSummary
+    /// The page's selection; in the panel the search's.
+    @Binding var selected: CardSelection?
+    var showsStepper = false
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let widestPrice = DeckArrange.widestPrice(headings)
+        let widestPrice = DeckArrange.widestPrice(headings, width: PhoneDeckRow.priceWidth)
         ForEach(headings) { heading in
             PhoneDeckHeading(heading: heading, showsWorth: showsWorth, folded: $state.folded)
                 .padding(.top, heading.id == headings.first?.id ? 0 : Theme.phoneHeadingGap)
                 .padding(.horizontal, Theme.margin)
             if !state.folded.contains(heading.id) {
                 ForEach(heading.lines) { line in
-                    PhoneDeckRow(line: line, marks: model.marks(of: line, game: game), widestPrice: widestPrice,
-                                 isFaded: summary.fades(line, focus: state.pageFocus), selected: $state.selected,
-                                 edits: DeckLineEdits(model: model, state: state, card: line.card))
+                    // A row with a stepper has no room for the marks, and the panel no button that fades.
+                    PhoneDeckRow(line: line, marks: showsStepper ? [] : model.marks(of: line, game: game), widestPrice: widestPrice,
+                                 isFaded: !showsStepper && summary.fades(line, focus: state.focus), selected: $selected,
+                                 edits: DeckLineEdits(model: model, state: state, card: line.card), showsStepper: showsStepper)
                         .padding(.horizontal, Theme.margin)
                 }
             }
@@ -85,19 +89,26 @@ private struct PhoneDeckHeading: View {
 }
 
 /// One card of the iPhone's deck list: its count, its name, "missing", the game's marks and its price. A tap selects it; one without
-/// a printing (pending, or not in the catalog) cannot be selected. A long press has `edits`, as VoiceOver's actions do.
+/// a printing (pending, or not in the catalog) cannot be selected. A long press has `edits`, as VoiceOver's actions do. In the
+/// deck panel a stepper takes the place of count, marks and price; it lies over the part that selects.
 struct PhoneDeckRow: View {
     let line: DeckLine
     let marks: [CardMark]
-    /// The longest price of the list, so that the marks of all rows stand in one column.
+    /// The widest price of the list, so that the marks of all rows stand in one column.
     let widestPrice: String
     /// The header looks at other cards.
     let isFaded: Bool
     @Binding var selected: CardSelection?
     let edits: DeckLineEdits
+    var showsStepper = false
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .subheadline) private var countWidth = Theme.deckRowCountWidth
+
+    /// Only compared with others, so at one size whatever the text's is.
+    static func priceWidth(_ text: String) -> Double {
+        (text as NSString).size(withAttributes: [.font: UIFont.monospacedDigitSystemFont(ofSize: UIFont.labelFontSize, weight: .semibold)]).width
+    }
 
     private var isSelected: Bool { line.shown != nil && line.id == selected?.id }
     private var missing: String? { DeckPage.missingText(line) }
@@ -105,6 +116,7 @@ struct PhoneDeckRow: View {
     var body: some View {
         cell
             .accessibilityActions { edits.actions }
+            .overlay(alignment: .bottomTrailing) { if showsStepper { stepper } }
             .overlay(alignment: .bottom) { Theme.rule.frame(height: 1).accessibilityHidden(true) }
             .background {
                 if isSelected {
@@ -131,13 +143,38 @@ struct PhoneDeckRow: View {
 
     private var texts: some View {
         Group {
-            if typeSize.isAccessibilitySize { twoLines } else { oneLine }
+            switch (showsStepper, typeSize.isAccessibilitySize) {
+            case (false, false): oneLine
+            case (false, true): twoLines
+            case (true, let isLarge): besideStepper(isLarge: isLarge)
+            }
         }
         .font(Theme.panelFont)
         .monospacedDigit()
         .opacity(isFaded ? Theme.fadedOpacity : 1)
         .frame(maxWidth: .infinity, minHeight: Theme.phoneRowHeight, alignment: .leading)
         .contentShape([.interaction, .accessibility, .contextMenuPreview], Rectangle())
+    }
+
+    /// At the accessibility text sizes the name stands over the stepper's line.
+    private func besideStepper(isLarge: Bool) -> some View {
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                             : AnyLayout(HStackLayout(spacing: Theme.deckRowSpacing))
+        return layout {
+            name.lineLimit(isLarge ? 2 : 1).frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, isLarge ? 6 : 0)
+            HStack(spacing: Theme.deckRowSpacing) {
+                missingWord
+                if isLarge { Spacer(minLength: 0) }
+                Color.clear.frame(width: CountControl.width, height: Theme.phoneRowHeight)
+            }
+        }
+    }
+
+    private var stepper: some View {
+        CountControl(count: line.card.count, label: "\(line.name), \(edits.sectionName)", maximum: DeckRules.maxCount, prefix: "deck-cell",
+                     key: "\(line.card.cardKey)-\(line.card.section)", font: Theme.panelFont, isApart: true) { edits.step($0 - line.card.count) }
+            .disabled(!edits.canChange)
     }
 
     /// Where the name does not fit, the marks' words go, then the marks; then it is cut.
@@ -196,8 +233,8 @@ struct PhoneDeckRow: View {
 
     private var name: some View {
         ZStack(alignment: .leading) {
-            // Selected or not, a row keeps its marks.
-            Text(line.name).fontWeight(.semibold).hidden()
+            // Selected or not, a row keeps its marks. On a line of its own the name has no marks beside it.
+            if !typeSize.isAccessibilitySize { Text(line.name).fontWeight(.semibold).hidden() }
             Text(line.name)
                 .fontWeight(isSelected ? .semibold : nil)
                 .foregroundStyle(missing != nil ? Theme.riskText : isSelected ? Theme.text : Theme.body)
@@ -252,7 +289,7 @@ struct DeckLineEdits {
     let state: DeckScreenState
     let card: DeckCard
 
-    private var canChange: Bool { model.library.canChange(game: state.gameID) }
+    var canChange: Bool { model.library.canChange(game: state.gameID) }
 
     @ViewBuilder var items: some View {
         Group {
@@ -278,6 +315,11 @@ struct DeckLineEdits {
         }
     }
 
-    private func step(_ delta: Int) { model.stepDeckCard(card, by: delta, game: state.gameID, deck: state.deckID) }
+    var sectionName: String {
+        let format = model.library.deck(game: state.gameID, id: state.deckID)?.format ?? ""
+        return Games.game(state.gameID)?.format(format).section(card.section)?.name ?? card.section
+    }
+
+    func step(_ delta: Int) { model.stepDeckCard(card, by: delta, game: state.gameID, deck: state.deckID) }
 }
 #endif

@@ -18,10 +18,15 @@ nonisolated struct PrintingMarks: Sendable {
     static let magic = PrintingMarks(
         rarities: ["p": .promo, "s": .alternate],
         setParts: [("secret lair", .alternate), ("double feature", .alternate), ("playtest", .alternate), ("masterpiece", .collector),
-                   ("30th anniversary edition", .collector), ("summer magic", .collector), ("oversize", .collector)])
+                   ("30th anniversary edition", .collector), ("summer magic", .collector), ("oversize", .collector),
+                   ("collector's edition", .collector), ("international edition", .collector), ("world championship decks", .collector),
+                   // Sheets of special frames and full pictures without a bracket.
+                   ("mythic edition", .alternate), ("expeditions", .alternate), ("mystical archive", .alternate),
+                   ("multiverse legends", .alternate), ("enchanting tales", .alternate), ("breaking news", .alternate),
+                   ("retro frame artifacts", .alternate), ("(foreign", .alternate)])
 
     static let yugioh = PrintingMarks(
-        plainBrackets: ["rare", "super rare", "sr", "ultra rare", "ur", "secret rare", "secret", "psr"],
+        plainBrackets: ["rare", "super rare", "sr", "ultra rare", "ur", "secret rare", "secret", "psr", "gold secret rare"],
         rarities: ["promo": .promo],
         rarityParts: ["quarter century", "platinum secret", "ultimate", "starlight", "starfoil", "shatterfoil", "mosaic", "collector's",
                       "ghost", "grand master", "emblazoned", "pharaoh", "10000", "duel terminal technology"],
@@ -31,7 +36,8 @@ nonisolated struct PrintingMarks: Sendable {
 
     static let cyberpunk = PrintingMarks(
         showsFirstRelease: true, plainBrackets: ["rare", "epic", "secret"],
-        rarities: ["nr": .promo, "il": .alternate, "io": .alternate, "is": .alternate])
+        rarities: ["nr": .promo, "il": .alternate, "io": .alternate, "is": .alternate],
+        setParts: [("beta", .early)])
 }
 
 /// The order of a card's printings: the normal ones, then the special ones, the mildest first. The first is what a card
@@ -42,6 +48,8 @@ nonisolated struct PlainPrinting {
         case normal
         /// One of several pictures in its set, told apart by its number: `Forest (0280)`.
         case numbered
+        /// An early print before the game's release: Cyberpunk's Beta.
+        case early
         /// The normal picture, given away: a rarity or a set of promos.
         case promo
         /// Another picture, frame or foil, and every bracket not named elsewhere.

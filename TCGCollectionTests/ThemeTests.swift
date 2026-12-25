@@ -76,7 +76,7 @@ struct ThemeTests {
     /// Phase 6A task 6: the phone's sizes are iOS values; the Mac's stay as they were.
     @MainActor @Test func theMacSizesDoNotChange() {
         #expect(Theme.margin == 18); #expect(Theme.columnGap == 16); #expect(CountControl.height == 22)
-        #expect(Theme.chartHeight == 132)
+        #expect(Theme.chartHeight == 132); #expect(Theme.controlHeight == 28)
         #expect(Theme.bodyFont == .system(size: 13)); #expect(Theme.lineFont == .system(size: 12))
         #expect(Theme.labelFont == .system(size: 11)); #expect(Theme.sectionFont == .system(size: 13, weight: .semibold))
     }
@@ -88,7 +88,7 @@ struct ThemeTests {
     /// 44 pt and 180 pt on screen).
     @MainActor @Test func thePhoneSizes() {
         #expect(Theme.margin == 16); #expect(Theme.columnGap == 12); #expect(CountControl.height == 44)
-        #expect(Theme.chartHeight == 180)
+        #expect(Theme.chartHeight == 180); #expect(Theme.controlHeight == 44)
         #expect(Theme.bodyFont == .system(size: 15)); #expect(Theme.lineFont == .system(size: 13))
         #expect(Theme.labelFont == .system(size: 12)); #expect(Theme.sectionFont == .system(size: 15, weight: .semibold))
     }

@@ -12,11 +12,11 @@ final class DeckPanelPhoneTests: PhoneUITestCase {
     private static let largest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
     private static let smallest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXS"]
 
-    private func launchDeck(extra: [String] = []) -> XCUIApplication {
+    private func launchDeck(extra: [String] = [], user content: String = deck) -> XCUIApplication {
         let app = launch(extra: ["-screen", "deck:rb1"] + extra, prepare: { root in
             let user = root.appending(path: "user", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: user, withIntermediateDirectories: true)
-            try Data(Self.deck.utf8).write(to: user.appending(path: "riftbound.json"))
+            try Data(content.utf8).write(to: user.appending(path: "riftbound.json"))
         })
         XCTAssertTrue(element(app, "deck-screen").waitForExistence(timeout: 30), "no deck page")
         return app
@@ -158,20 +158,70 @@ final class DeckPanelPhoneTests: PhoneUITestCase {
         assertPanel(app, "4 cards, 52 to go")
     }
 
-    /// A type looked at in the open panel fades nothing on the deck's page, which has no button to end it.
-    func testAPartLookedAtInThePanelStaysThere() {
+    /// The search: three columns, "own n", a `+` on each picture and the deck's copies as its badge, the filters in the page. An
+    /// add moves nothing; a long press takes a copy off.
+    func testThePicturesOfTheSearch() {
+        let app = launchDeck(user: Self.deck.replacingOccurrences(of: #""collection": []"#, with: """
+            "collection": [{"productID": 721334, "finish": "Normal", "count": 1, "name": "Dockside Lock-Up", "condition": "Near Mint"}]
+            """))
+        openSearch(app)
+        let cells = ["calm rune", "dockside lock up", "kai sa rebel"].map { app.buttons["card-cell-\($0)"].firstMatch }
+        XCTAssertEqual(Set(cells.map { Int($0.frame.minY.rounded()) }).count, 1, "not three in a row: \(cells.map(\.frame))")
+        for name in ["set", "type", "rarity"] { XCTAssertTrue(element(app, "filter-\(name)").firstMatch.isHittable, "no \(name)") }
+        XCTAssertTrue(waitUntil(timeout: 10) { cells[1].label.hasPrefix("Dockside Lock-Up, own 1, ") }, cells[1].label)
+        XCTAssertTrue(cells[2].label.hasPrefix("Kai'Sa, Rebel, 2 in the deck, own 0"), cells[2].label)
+        XCTAssertEqual(text(element(app, "deck-add-value-kai sa rebel")), "2")
+        XCTAssertFalse(element(app, "deck-add-value-dockside lock up").exists, "a badge without a copy")
+        XCTAssertFalse(app.buttons["deck-add-minus-kai sa rebel"].exists)
+
+        let before = cells.map(\.frame)
+        tapWhenReady(app, "deck-add-plus-dockside lock up")
+        XCTAssertTrue(waitUntil(timeout: 10) { self.text(self.element(app, "deck-add-value-dockside lock up")) == "1" })
+        XCTAssertEqual(cells.map(\.frame), before, "an add moves the list")
+        shot("deck-add-01-badges")
+        XCTAssertTrue(waitUntil(timeout: 12) { !self.element(app, "change-message").exists })
+        cells[2].press(forDuration: 1.2)
+        let remove = app.buttons["Remove One"].firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 5), "no menu")
+        remove.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedCounts()["kai sa rebel|main"] == 1 }, "\(storedCounts())")
+        XCTAssertTrue(waitUntil(timeout: 5) { self.text(self.element(app, "deck-add-value-kai sa rebel")) == "1" })
+    }
+
+    /// The open panel: what the rules still want, and the deck page's headings, which fold in both together. A copy added under
+    /// a folded heading opens it.
+    func testThePanelHasThePagesHeadings() {
         let app = launchDeck()
         openSearch(app)
+        XCTAssertLessThanOrEqual(top(app).frame.height, 60, "the closed panel is more than its line")
+        XCTAssertFalse(element(app, "deck-panel-rules").exists)
         top(app).tap()
-        let units = app.buttons["deck-focus-type-Units"].firstMatch
-        XCTAssertTrue(units.waitForExistence(timeout: 10), "no type button")
+        let row = app.buttons["deck-cell-kai sa rebel-main"].firstMatch, units = app.buttons["deck-heading-main|Units"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "the open panel has no cards")
+        XCTAssertTrue(units.exists, "no heading of the type")
+        XCTAssertTrue(app.buttons["deck-heading-runes"].firstMatch.exists)
+        XCTAssertTrue(text(element(app, "deck-panel-rules")).contains("needs"), "nothing about the rules")
+        XCTAssertFalse(app.buttons["deck-focus-type-Units"].exists)
+        for name in ["minus", "plus"] {
+            let step = app.buttons["deck-cell-\(name)-kai sa rebel-main"].firstMatch.frame
+            XCTAssertGreaterThanOrEqual(min(step.width, step.height), 43.5, "\(name) is no touch target")
+        }
         XCTAssertTrue(waitUntil(timeout: 5) { units.isHittable })
         units.tap()
-        XCTAssertTrue(waitUntil(timeout: 5) { units.isSelected })
-        shot("deck-summary-02-units")
+        XCTAssertTrue(waitUntil(timeout: 5) { !row.exists }, "the heading does not fold")
+        shot("deck-panel-07-folded")
+        top(app).tap()
+        XCTAssertTrue(waitUntil(timeout: 5) { !units.exists })
+        tapWhenReady(app, "deck-add-plus-kai sa rebel")
+        top(app).tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "a copy added under a folded heading stays hidden")
+        // The page has the same: folded in the panel, folded there.
+        XCTAssertTrue(waitUntil(timeout: 5) { units.isHittable })
+        units.tap()
+        XCTAssertTrue(waitUntil(timeout: 5) { !row.exists })
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["deck-header-missing"].firstMatch.waitForExistence(timeout: 10), "no deck page")
-        shot("deck-summary-03-page")
+        XCTAssertTrue(waitUntil(timeout: 5) { units.exists && units.value as? String == "folded" })
     }
 
     func testTheLargestText() {

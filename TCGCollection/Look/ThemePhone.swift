@@ -29,6 +29,15 @@ extension Theme {
     /// How far a selected row's fill goes past its texts.
     static let deckRowInset: CGFloat = 8
 
+    /// The deck's gallery: what is seen of a covered card, a touch target; the rest as on the Mac.
+    static let deckPileMinStrip: CGFloat = 44
+    static func deckCardRadius(width: CGFloat) -> CGFloat { (width * 0.045).rounded() }
+    static let missingShade: Double = 0.45
+    static let deckLabelRadius: CGFloat = 4
+    static let deckLabelPadding = EdgeInsets(top: 1.5, leading: 5, bottom: 1.5, trailing: 5)
+    static let deckLabelInset: CGFloat = 5
+    static let deckLabelFont = Font.caption.weight(.semibold)
+
     /// A list's header: the two words of the Collection tab, the space between its facts, and between tools that are tight.
     static let listTitleFont = Font.title2.bold()
     static let listTitleGap: CGFloat = 18
@@ -38,5 +47,28 @@ extension Theme {
     static let pictureAddSize: CGFloat = 30
     static let pictureBadgeSize: CGFloat = 24
     static let pictureBadgeRadius: CGFloat = 6
+
+    /// The card sheet: at half height the picture left of the name; the field of a `−` or `+`, less high than its touch
+    /// target, so that the fields of two rows stand apart; the corners of its buttons.
+    static let sheetPictureWidth: CGFloat = 120
+    static let sheetStepWidth: CGFloat = 44
+    static let sheetStepHeight: CGFloat = 36
+    static let sheetButtonRadius: CGFloat = 8
+    /// Above its first line: the grabber's room.
+    static let sheetTop: CGFloat = 14
+    /// Under its buttons, also on a phone without a home indicator.
+    static let sheetBottom: CGFloat = 12
+
+    /// iOS draws a switch this much wider than its frame, on each side.
+    static let switchOverhang: CGFloat = 2
+
+    /// Quick Add: the typed number's field, the set button beside the finish (with less the finish goes under it), the found
+    /// card's picture and the room around it, and above and below an added card's row.
+    static let quickAddNumberHeight: CGFloat = 52
+    static let quickAddNumberFont = Font.title.weight(.semibold)
+    static let quickAddSetMinWidth: CGFloat = 150
+    static let quickAddFoundWidth: CGFloat = 84
+    static let quickAddCardPadding: CGFloat = 10
+    static let quickAddRowPadding: CGFloat = 5
 }
 #endif

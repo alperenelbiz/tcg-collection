@@ -4,7 +4,7 @@ import Testing
 
 @MainActor
 struct WantedListTests {
-    /// Three printings of the card "Twin", newest set first as the store gives them (`CatalogStore.printings`).
+    /// Three printings of the card "Twin", in the order the store gives them (`CatalogStore.printings`).
     private let twin = [product(id: 1, groupID: 10, name: "Twin"), product(id: 2, groupID: 11, name: "Twin (Showcase)"),
                         product(id: 3, groupID: 12, name: "Twin")]
     /// Another card of one printing.
@@ -89,8 +89,8 @@ struct WantedListTests {
         #expect(list[0].entry.count == 3 && list[0].owned == 0)
     }
 
-    /// No printing has a price: the newest printing (the card page's first) is shown, with no price.
-    @Test func withNoPriceTheNewestPrintingIsShown() {
+    /// No printing has a price: the card page's first printing is shown, with no price.
+    @Test func withNoPriceTheFirstPrintingIsShown() {
         let card = WantedList.cards([entry()], needs: [:], printings: ["twin": twin], ownedByCard: [:], price: { _, _ in nil })
         #expect(card.map(\.shown?.productID) == [1] && card.map(\.price) == [nil])
     }

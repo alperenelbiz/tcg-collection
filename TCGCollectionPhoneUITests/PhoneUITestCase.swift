@@ -139,6 +139,13 @@ class PhoneUITestCase: XCTestCase {
         }
     }
 
+    /// Riftbound's own prices: against the order of the names, Dockside Lock-Up the cheaper one.
+    func writeDeckPrices(in root: URL) throws {
+        try writePinPrices(in: root)
+        try Data(#"{"day": "2099-12-31", "finishes": ["Normal"], "rows": {"721334": {"0": {"market": 2}}, "721337": {"0": {"market": 8}}}}"#.utf8)
+            .write(to: root.appending(path: "support/prices-riftbound.json"))
+    }
+
     /// The archive day the app's history window ends on: yesterday (UTC) until 20:30 UTC, then today. A copy of
     /// `PriceDay.wanted(now:)`: the UI test target cannot import the app module.
     static func wantedDay(now: Date = Date()) -> String {

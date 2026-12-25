@@ -156,8 +156,10 @@ struct CollectionView: View {
                 Button("Quick Add") { model.openQuickAdd() }
                     .accessibilityIdentifier("collection-empty-quick-add")
                 Button("Import CSV…") { model.chooseCSVFile() }
+                    .buttonStyle(.sheet)
                     .accessibilityIdentifier("collection-empty-import")
                 Button("Search a card") { model.showRoot(of: .allCards) }
+                    .buttonStyle(.messageLink)
                     .accessibilityIdentifier("collection-search-catalog")
             }
         case .list:
@@ -279,27 +281,10 @@ struct UnknownPrintingPage: View {
     let printing: UnknownPrinting
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(printing.name)
-                    .font(Theme.pageTitleFont)
-                    .foregroundStyle(Theme.text)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("card-title")
-                Text("This printing is not in the catalog any more.")
-                    .font(Theme.bodyFont)
-                    .foregroundStyle(Theme.muted)
-                    .padding(.top, 4)
-                RuleLine()
-                // No price column: the price table has nothing for a product the catalog does not have.
-                OwnedFinishes(gameID: printing.gameID, productID: printing.key.productID, name: printing.name,
-                              offered: [printing.key.finish], prices: nil)
-            }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        GoneCardPage(name: printing.name, sentence: "This printing is not in the catalog any more.") {
+            // No price column: the price table has nothing for a product the catalog does not have.
+            OwnedFinishes(gameID: printing.gameID, productID: printing.key.productID, name: printing.name,
+                          offered: [printing.key.finish], prices: nil)
         }
-        .background { Theme.ground.ignoresSafeArea() }
-        .navigationTitle(printing.name)
     }
 }

@@ -43,6 +43,7 @@ struct NewDeckSheet: View {
                     dismiss()
                 }
                 .disabled(formats.isEmpty || !model.library.canChange(game: gameID))
+                .buttonStyle(.sheet)
                 .accessibilityIdentifier("new-deck-paste")
             }
         } confirmed: {
@@ -119,18 +120,19 @@ private struct DeckNameSheet<Extra: View>: View {
 
     var body: some View {
         let isNew = identifier == "new-deck"
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Theme.sheetSpacing) {
             Text(title)
                 .font(Theme.sheetTitleFont)
                 .foregroundStyle(Theme.text)
             TextField("Name", text: $name)
-                .textFieldStyle(.roundedBorder)
+                .plainField()
                 .accessibilityIdentifier(isNew ? "new-deck-name" : "deck-rename-field")
             extra
-            HStack {
+            HStack(spacing: Theme.controlGap) {
                 Spacer()
                 Button("Cancel", action: cancelled)
                     .keyboardShortcut(.cancelAction)
+                    .buttonStyle(.sheet)
                     .accessibilityIdentifier("\(identifier)-cancel")
                 // The default button takes Return (`sheetDefaultButton`); the field has no `onSubmit` of its own.
                 Button(confirm, action: confirmOnce)
@@ -151,7 +153,7 @@ private struct DeckNameSheet<Extra: View>: View {
         // Not the accent: Cancel and "Paste a deck…" in `text`.
         .tint(Theme.text)
         #endif
-        .presentationBackground(Theme.ground)
+        .presentationBackground(Theme.surface)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(isNew ? "new-deck-sheet" : "deck-rename-sheet")
     }

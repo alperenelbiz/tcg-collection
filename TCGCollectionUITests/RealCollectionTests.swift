@@ -246,7 +246,7 @@ final class RealCollectionTests: UITestCase {
             openPage(cell)
             let salePlus = element(app, "sale-plus-\(finish)")
             XCTAssertTrue(salePlus.waitForExistence(timeout: 10), "no For sale control of \(finish) on the page of \(key)")
-            let title = text(app.staticTexts["card-title"])
+            let title = text(element(app, "card-title"))
             if toMark.contains(key) {
                 XCTAssertEqual(text(element(app, "sale-value-\(finish)")), "0")
                 XCTAssertTrue(waitUntil { salePlus.isHittable }, "the For sale control of \(finish) is not on screen")
@@ -1429,10 +1429,10 @@ final class RealCollectionTests: UITestCase {
         app = launch(storeRoot: root, game: "riftbound", extra: ["-screen", "deck:\(deckID)"])
         let stored = cards(of: storedDecks())
         let target = try XCTUnwrap(stored.first)
-        let sectionTitle = element(app, "deck-section-\(target.section)")
-        XCTAssertTrue(waitUntil(timeout: 60) { sectionTitle.exists && self.element(app, "deck-summary").label.hasPrefix("60 cards, ") },
+        let heading = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'deck-heading-'")).firstMatch
+        XCTAssertTrue(waitUntil(timeout: 60) { heading.exists && self.element(app, "deck-summary").label.hasPrefix("60 cards, ") },
                       element(app, "deck-summary").label)
-        times.append("launch -> the deck page's section title and summary (60 cards, \(stored.count) lines): \(seconds(launched))")
+        times.append("launch -> the deck page's first heading and summary (60 cards, \(stored.count) lines): \(seconds(launched))")
         let suffix = "\(target.key)-\(target.section)"
         // A group's cells are in a lazy grid: the cell exists once it is scrolled near the window.
         let cell = reveal(app, "deck-cell-\(suffix)")
@@ -1605,7 +1605,7 @@ final class RealCollectionTests: UITestCase {
         for _ in 0..<3 {
             app.activate()
             guard app.wait(for: .runningForeground, timeout: 5) else { continue }
-            element(app, "deck-menu").click()
+            element(app, "deck-more").click()
             let item = app.menuItems["Active"].firstMatch
             if item.waitForExistence(timeout: 3), item.isHittable {
                 item.click()
@@ -1788,8 +1788,8 @@ final class RealCollectionTests: UITestCase {
         return key
     }
 
-    /// The deck page's summary and section titles against the file: `<n> cards` and `<Section> · <n>` per section the
-    /// deck uses.
+    /// The deck page's facts and the headings of its sections against the file: `<n> cards`, and `<Section>, <n> cards` per
+    /// section the deck uses; the main section is divided by type, so its headings are not compared.
     private func assertDeckPage(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) throws {
         let stored = cards(of: storedDecks())
         let total = stored.reduce(0) { $0 + $1.count }
@@ -1798,10 +1798,9 @@ final class RealCollectionTests: UITestCase {
                       file: file, line: line)
         var bySection: [String: Int] = [:]
         for card in stored { bySection[card.section, default: 0] += card.count }
-        for (section, count) in bySection {
-            let name = Self.riftboundSections[section] ?? section
-            let title = element(app, "deck-section-\(section)")
-            XCTAssertTrue(waitUntil { self.text(title) == "\(name) · \(count)" }, "\(self.text(title)), not \(name) · \(count)",
+        for (section, count) in bySection where section != "main" {
+            let expected = "\(Self.riftboundSections[section] ?? section), \(count) \(count == 1 ? "card" : "cards")"
+            XCTAssertTrue(waitUntil { self.deckHeading(app, section) == expected }, "\(deckHeading(app, section)), not \(expected)",
                           file: file, line: line)
         }
     }

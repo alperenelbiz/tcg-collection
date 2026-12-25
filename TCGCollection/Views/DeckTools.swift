@@ -1,8 +1,9 @@
 #if os(macOS)
 import SwiftUI
 
-/// The line of tools above the deck's cards: the place of "Add a card" while the card search is hidden, how the cards are shown, and "…"
-/// with what a deck's toolbar had. In a narrow page the grey words go first, then Group and Sort move into "…".
+/// The line of tools above the deck's cards: the place of "Add a card" while the card search is hidden, how the cards are
+/// shown, and "…" with what a deck's toolbar had. In a narrow page the grey words go first, then Group and Sort move into
+/// "…".
 struct DeckTools: View {
     let state: DeckScreenState
     /// Else the field stands in the open card search.
@@ -18,11 +19,11 @@ struct DeckTools: View {
             line(.viewOnly)
         }
         .padding(.horizontal, Theme.deckMargin)
-        .padding(.top, Theme.columnGap - 6)
+        .padding(.top, Theme.deckToolsTop)
     }
 
     private func line(_ room: Room) -> some View {
-        HStack(spacing: room == .words ? 22 : 14) {
+        HStack(spacing: room == .words ? Theme.deckToolSpacing : Theme.deckToolNarrowSpacing) {
             if showsField {
                 field
                 Spacer(minLength: 0)
@@ -40,7 +41,7 @@ struct DeckTools: View {
                 }
             }
             if !showsField { Spacer(minLength: 0) }
-            HStack(spacing: 6) {
+            HStack(spacing: Theme.deckSymbolSpacing) {
                 more(room)
                 // The open panel has its own X.
                 if !model.inspectorOpen { panel }
@@ -51,7 +52,7 @@ struct DeckTools: View {
 
     private var field: some View {
         DeckFieldPlace()
-            .frame(minWidth: 110, idealWidth: 110, maxWidth: Theme.deckFieldMaxWidth)
+            .frame(minWidth: Theme.deckFieldMinWidth, idealWidth: Theme.deckFieldMinWidth, maxWidth: Theme.deckFieldMaxWidth)
             // Before the spacer beside it.
             .layoutPriority(1)
     }
@@ -94,6 +95,7 @@ struct DeckTools: View {
 /// "Main Deck: needs 40–60 cards", under the tools: two lines at most, the whole text as its tooltip.
 struct DeckWarnings: View {
     let warnings: [String]
+    var margin = Theme.deckMargin
 
     var body: some View {
         if !warnings.isEmpty {
@@ -104,8 +106,8 @@ struct DeckWarnings: View {
                 .lineLimit(2)
                 .help(text)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Theme.deckMargin)
-                .padding(.top, 8)
+                .padding(.horizontal, margin)
+                .padding(.top, Theme.deckWarningsTop)
                 .accessibilityIdentifier("deck-summary-warning")
         }
     }

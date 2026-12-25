@@ -187,15 +187,15 @@ import Testing
         defer { page.host.window.close() }
         await type("dock\r", page.host)
         #expect(await soon { cards(page.model).count == 2 })
-        page.state.focus = .type("Units")
+        page.state.focus = .missing
         try await Task.sleep(for: .milliseconds(600))
-        page.host.look("focus-units")
+        page.host.look("focus-missing")
         page.model.deckViewMode = .gallery
         try await Task.sleep(for: .milliseconds(600))
-        page.host.look("focus-units-gallery")
+        page.host.look("focus-missing-gallery")
         await type("calm\r", page.host)
         #expect(await soon { cards(page.model).count == 3 })
-        #expect(page.state.focus == .type("Units"))
+        #expect(page.state.focus == .missing)
     }
 
     /// A card's page opened from the search over the deck: Back is the search again. Another deck does not open behind it.
@@ -234,7 +234,11 @@ import Testing
         let page = try await page()
         defer { page.host.window.close() }
         let host = page.host, model = page.model
-        let whole = try missing(host)
+        try model.prices.replace("riftbound", with: GamePrices(day: "2026-12-01", finishes: ["Normal"], rows: [
+            721337: [0: Price(market: 1250, low: nil, mid: nil, high: nil)],
+        ]), paths: model.paths)
+        try await Task.sleep(for: .milliseconds(500))
+        let whole = try missing(host), facts = try #require(host.frame("deck-summary"))
         if !search { model.deckSearch.hide() }
         host.window.setFrame(CGRect(x: -3000, y: -3000, width: 660, height: 450), display: true)
         try await Task.sleep(for: .seconds(1))
@@ -243,6 +247,18 @@ import Testing
         #expect(model.deckSearch.isShown == search)
         let fact = try missing(host)
         #expect(abs(fact.width - whole.width) < 1 && fact.maxX < 660 - 20, "\(fact), whole \(whole)")
+        // The format, the count and the price, as wide as in the wide page, left of the missing ones or above them.
+        let narrow = try #require(host.frame("deck-summary"))
+        #expect(abs(narrow.width - facts.width) <= 24, "\(narrow), whole \(facts)")
+        #expect(narrow.minX >= 0 && narrow.maxX <= 660 - 24)
+        let summary = try #require(host.accessible("deck-summary"))
+        let label = try #require(summary.value(forKey: "accessibilityLabel") as? String)
+        #expect(label.contains("2 cards") && label.contains("$2,500.00"), "\(label)")
+        // The format is the first of them, the price the last.
+        let start = CGRect(x: narrow.minX, y: narrow.minY, width: 24, height: narrow.height)
+        #expect(host.ink(start, NSColor(Theme.muted)) != nil, "no format")
+        let end = CGRect(x: narrow.maxX - 24, y: narrow.minY, width: 24, height: narrow.height)
+        #expect(host.ink(end, NSColor(Theme.text)) != nil, "no price")
         // "…", then the panel's button at the right margin.
         #expect(host.ink(CGRect(x: 660 - 24 - 58, y: Self.toolsY - 13, width: 26, height: 26)) != nil, "no \"…\"")
         #expect(!model.inspectorOpen)
@@ -324,6 +340,27 @@ import Testing
         #expect(page.state.selected?.id == "calm rune|runes")
         await page.host.press(String(UnicodeScalar(NSUpArrowFunctionKey)!), code: 126)
         #expect(page.state.selected?.id == "\(Self.kaisa)|main")
+    }
+
+    /// In a wide page the units and the gear stand in the first column, the runes in the second.
+    @Test func leftAndRightGoAcrossTheColumns() async throws {
+        let page = try await list()
+        defer { page.host.window.close() }
+        page.host.window.setFrame(CGRect(x: -3000, y: -3000, width: 900, height: 600), display: true)
+        try await Task.sleep(for: .milliseconds(600))
+        page.host.look("list-columns")
+        await page.host.click(100, Self.rowY(0) - 20)
+        try #require(page.state.selected?.id == "\(Self.kaisa)|main", "the click hit \(page.state.selected?.id ?? "nothing")")
+        page.model.closePanel()
+        try await Task.sleep(for: .milliseconds(600))
+        await page.host.right()
+        #expect(page.state.selected?.id == "calm rune|runes")
+        await page.host.right()
+        #expect(page.state.selected?.id == "calm rune|runes")
+        await page.host.left()
+        #expect(page.state.selected?.id == "\(Self.kaisa)|main")
+        await page.host.down()
+        #expect(page.state.selected?.id == "\(Self.dockside)|main")
     }
 
     /// Folded away, the selected card stays selected, and the arrows go on from its heading.
@@ -543,6 +580,74 @@ import Testing
         #expect(page.state.focus == .missing)
     }
 
+    /// Nothing without a warning; several on two lines at most, the whole text for VoiceOver.
+    @Test func theWarningsLine() async throws {
+        let model = try await model("riftbound", category: 89, screen: "deck:d", user: Self.deck), id = "deck-summary-warning"
+        func shown(_ warnings: [String]) async throws -> (text: String, height: CGFloat)? {
+            let host = Host(VStack { DeckWarnings(warnings: warnings); Spacer() }, model: model)
+            defer { host.window.close() }
+            try await Task.sleep(for: .milliseconds(300))
+            guard let element = host.accessible(id) else { return nil }
+            let text = element.value(forKey: "accessibilityValue") as? String ?? element.value(forKey: "accessibilityLabel") as? String
+            return (text ?? "", host.frame(id)?.height ?? 0)
+        }
+        #expect(try await shown([]) == nil)
+        let one = try #require(try await shown(["Runes: needs 12 cards"])), two = try #require(try await shown(["Runes: needs 12 cards", "Legend: needs 1 card"]))
+        #expect(one.text == "Runes: needs 12 cards" && two.text == "Runes: needs 12 cards · Legend: needs 1 card")
+        let many = Array(repeating: "Main Deck: more than 3 copies of a card with a long name", count: 20), long = try #require(try await shown(many))
+        #expect(long.text == many.joined(separator: " · "))
+        #expect(one.height == two.height && long.height > one.height && long.height < 3 * one.height, "\(one.height), \(long.height)")
+    }
+
+    /// The deck of one kind of card is too small: said over the deck and in the search that covers it, once.
+    @Test func theRuleWarningsStayInSightOverACoveredDeck() async throws {
+        let page = try await opened(panel: true)
+        defer { page.host.window.close() }
+        let host = page.host, warning = "deck-summary-warning"
+        host.window.setFrame(CGRect(x: -3000, y: -3000, width: 860, height: 450), display: true)
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(host.identifiers().filter { $0 == warning }.count == 1)
+        page.model.deckSearch.show()
+        try await Task.sleep(for: .milliseconds(700))
+        try #require(page.model.deckSearch.isOver)
+        host.look("covered-warning")
+        let shown = host.identifiers()
+        #expect(shown.filter { $0 == warning }.count == 1, "\(shown)")
+        let place = try #require(shown.firstIndex(of: warning)), filter = try #require(shown.firstIndex(of: "filter-set"))
+        #expect(place > filter, "\(shown)")
+        page.model.deckSearch.hide()
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(host.identifiers().filter { $0 == warning }.count == 1)
+    }
+
+    /// Held down, Escape clears the text and stops there: the field keeps the keys.
+    @Test func aHeldEscapeOnlyClearsTheText() async throws {
+        let page = try await page()
+        defer { page.host.window.close() }
+        await type("dock", page.host)
+        await page.host.tap("\u{1B}", code: 53)
+        for _ in 0..<3 { await page.host.tap("\u{1B}", code: 53, repeats: true) }
+        #expect(page.state.search.text.isEmpty && page.model.deckSearch.isShown)
+        await type("c", page.host)
+        #expect(page.state.search.text == "c", "the field lost the keys")
+    }
+
+    /// VoiceOver meets the field where it stands: before the tools, and at the head of the open search.
+    @Test func theFieldComesFirstForVoiceOver() async throws {
+        let page = try await opened()
+        defer { page.host.window.close() }
+        func order(_ field: String, _ after: [String]) {
+            let shown = page.host.identifiers()
+            let places = ([field] + after).map { shown.firstIndex(of: $0) }
+            #expect(!places.contains(nil) && places.compactMap { $0 } == places.compactMap { $0 }.sorted(), "\(shown)")
+        }
+        order("deck-add-field", ["deck-tools-view", "deck-heading-main|Units"])
+        page.model.deckSearch.show()
+        #expect(await soon { page.state.search.cards?.isEmpty == false })
+        try await Task.sleep(for: .milliseconds(500))
+        order("deck-search-field", ["deck-search-close", "filter-set", "gallery", "deck-tools-view"])
+    }
+
     /// Every deck opens without the search and with an empty field, also the one whose search was left open.
     @Test func aDeckOpensWithoutTheSearch() async throws {
         let model = try await model("riftbound", category: 89, screen: "deck:d", user: Self.deck.replacingOccurrences(of: "]}]}", with: """
@@ -613,16 +718,29 @@ import Testing
         #expect(await soon { entry.ready == nil })
     }
 
-    /// An Enter whose card is not found after the search was closed: named at its next opening, and it opens nothing.
+    /// An Enter whose card is not found after the search was closed: the status line says it, and it opens nothing.
     @Test func anEnterThatFindsNothingDoesNotOpenAClosedSearch() async throws {
         let page = try await page()
         defer { page.host.window.close() }
         page.state.search.text = "zzz"
         page.state.entry.enter(page.state.search, deck: "d", model: page.model) { _ in }
         page.model.deckSearch.hide()
-        #expect(await soon { page.state.entry.missed == ["zzz"] })
+        #expect(await soon { page.model.statusNotice == "Not added: \"zzz\"." })
+        #expect(page.state.entry.missed.isEmpty)
         try await Task.sleep(for: .milliseconds(300))
         #expect(page.state.search.text.isEmpty && !page.model.deckSearch.isShown)
+    }
+
+    /// Another screen has come, with a card search open there: this deck's note is not on show.
+    @Test func anEnterThatFindsNothingOnAnotherScreenIsSaid() async throws {
+        let page = try await page()
+        defer { page.host.window.close() }
+        page.state.search.text = "zzz"
+        page.state.entry.enter(page.state.search, deck: "d", model: page.model) { _ in }
+        page.model.screen = .deck("other")
+        page.model.deckSearch.show()
+        #expect(await soon { page.model.statusNotice == "Not added: \"zzz\"." })
+        #expect(page.state.entry.missed.isEmpty && page.state.search.text.isEmpty)
     }
 
     /// A name that was not found while the next one was being typed is said until it is dismissed.
@@ -757,15 +875,14 @@ import Testing
             profile.player = false
             model.library.setProfile(profile, game: "riftbound")
         }
-        #expect(await soon { state.entry.missed == ["dock"] })
+        #expect(await soon { model.statusNotice == "Not added: \"dock\"." })
         try await Task.sleep(for: .milliseconds(300))
-        #expect(state.entry.missed == ["dock"])
+        #expect(model.statusNotice == "Not added: \"dock\".")
         #expect(!cards(model).contains { $0.hasPrefix(Self.dockside) })
         // Now an Enter does nothing, and the text stays in the field.
         state.search.text = "dock"
         state.entry.enter(state.search, deck: "d", model: model) { _ in }
         #expect(state.search.text == "dock")
-        #expect(state.entry.note == "Not added: \"dock\".")
     }
 
     /// The menu bar's Deck menu is off under a sheet or a dialog.
@@ -839,6 +956,28 @@ extension Host {
             return (value("accessibilityChildren", of: element) as? [NSObject] ?? []).lazy.compactMap(find).first
         }
         return find(window)
+    }
+
+    /// The element's place in the window, from its top left.
+    func frame(_ identifier: String) -> CGRect? {
+        guard let frame = (accessible(identifier)?.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue else { return nil }
+        return CGRect(x: frame.minX - window.frame.minX, y: window.frame.maxY - frame.maxY, width: frame.width, height: frame.height)
+    }
+
+    /// Every identifier, in VoiceOver's order.
+    func identifiers() -> [String] {
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+        func value(_ name: String, of element: NSObject) -> Any? {
+            element.responds(to: Selector(name)) ? element.value(forKey: name) : nil
+        }
+        func all(_ element: NSObject) -> [String] {
+            let children = value("accessibilityChildren", of: element) as? [NSObject] ?? []
+            // `accessibilitySortPriority` orders these alone.
+            let ordered = value("accessibilityChildrenInNavigationOrder", of: element) as? [NSObject] ?? []
+            return [value("accessibilityIdentifier", of: element) as? String].compactMap { $0 }.filter { !$0.isEmpty }
+                + (ordered.count == children.count ? ordered : children).flatMap(all)
+        }
+        return all(window)
     }
 
     func pressAccessible(_ identifier: String) -> Bool {

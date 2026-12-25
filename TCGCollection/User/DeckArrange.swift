@@ -101,9 +101,13 @@ nonisolated enum DeckArrange {
         })
     }
 
-    /// The longest text of the price column: its width is the column's.
-    static func widestPrice(_ headings: [DeckHeading]) -> String {
-        headings.lazy.flatMap(\.lines).map(DeckPage.columnPrice).max { $0.count < $1.count } ?? ""
+    /// A text as wide as the widest price of the column: that one with a 0 for every digit, which are all as wide. `width`
+    /// measures a text as the column draws it.
+    static func widestPrice(_ headings: [DeckHeading], width: (String) -> Double) -> String {
+        let shapes = Set(headings.lazy.flatMap(\.lines).map { line in
+            String(DeckPage.columnPrice(line).map { $0.isNumber ? "0" : $0 })
+        })
+        return shapes.map { (text: $0, width: width($0)) }.max { $0.width < $1.width }?.text ?? ""
     }
 
     private static func heading(_ id: String, _ name: String, _ lines: [DeckLine], game: GameDefinition, sort: DeckSort) -> DeckHeading? {

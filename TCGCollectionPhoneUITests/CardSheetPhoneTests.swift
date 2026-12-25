@@ -20,12 +20,36 @@ final class CardSheetPhoneTests: PhoneUITestCase {
         """
 
     /// By name, three in a row: Calm Rune Foil and Normal, Dockside Lock-Up Foil; Dockside Lock-Up Normal, Kai'Sa Foil and Normal.
-    private func launchLists(screen: String = "collection", extra: [String] = []) -> XCUIApplication {
-        launch(extra: ["-screen", screen] + extra, prepare: { root in
+    private func launchLists(screen: String = "collection", extra: [String] = [], game: String = "riftbound",
+                             file: String = file) -> XCUIApplication {
+        launch(game: game, extra: ["-screen", screen] + extra, prepare: { root in
             let folder = root.appending(path: "user", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try Data(Self.file.utf8).write(to: folder.appending(path: "riftbound.json"))
+            try Data(file.utf8).write(to: folder.appending(path: "\(game).json"))
         })
+    }
+
+    /// The first deck's cards in the file: `<card key>|<section>` with the count and the printing.
+    private func storedCards(game: String = "riftbound") -> [String: (count: Int, productID: Int?)] {
+        guard let file = root?.appending(path: "user/\(game).json"), let data = try? Data(contentsOf: file),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let cards = (object["decks"] as? [[String: Any]])?.first?["cards"] as? [[String: Any]] else { return [:] }
+        return Dictionary(cards.map { ("\($0["cardKey"] ?? "")|\($0["section"] ?? "")", ($0["count"] as? Int ?? -1, $0["productID"] as? Int)) },
+                          uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Drags the sheet by its top edge.
+    private func pull(_ app: XCUIApplication, up: Bool) {
+        let window = app.windows.firstMatch
+        let start = window.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: window.frame.midX, dy: sheet(app).frame.minY + 8))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: up ? -350 : 350)))
+    }
+
+    private func assertTouchTarget(_ target: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(target.waitForExistence(timeout: 5), "no \(target)", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(target.frame.height, 43.5, "\(target.identifier)", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(target.frame.width, 43.5, "\(target.identifier)", file: file, line: line)
     }
 
     private func tab(_ app: XCUIApplication, _ title: String) -> XCUIElement { app.tabBars.buttons[title].firstMatch }
@@ -287,11 +311,122 @@ final class CardSheetPhoneTests: PhoneUITestCase {
         XCTAssertTrue(element(app, "deck-add-screen").exists)
     }
 
+    /// A row's copies are those of its section; at 0 the sheet stays, and `+` brings the card back where it was.
+    func testTheSheetChangesTheDecksCopies() {
+        let app = launchLists(screen: "deck:rb1")
+        let key = "kai sa rebel|main"
+        select(app, "deck-cell-kai sa rebel-main", title: "Kai'Sa, Rebel")
+        let count = app.staticTexts["deck-line-count-value"].firstMatch
+        XCTAssertTrue(count.waitForExistence(timeout: 5), "no row for the deck")
+        XCTAssertEqual(text(count), "1")
+        XCTAssertFalse(app.buttons["card-add-to-deck"].firstMatch.exists, "Add to deck beside the deck's own row")
+        // The first three rows are in reach at half height, without a scroll.
+        let foot = app.buttons["card-panel-page"].firstMatch.frame.minY
+        for name in ["deck-line-count-plus", "count-plus-Normal", "count-plus-Foil"] {
+            let plus = app.buttons[name].firstMatch
+            assertTouchTarget(plus)
+            XCTAssertTrue(plus.isHittable && plus.frame.midY + 15 <= foot, "\(name) is under the foot: \(plus.frame), \(foot)")
+        }
+        assertTouchTarget(app.buttons["card-panel-close"].firstMatch)
+        assertTouchTarget(app.buttons["deck-line-count-minus"].firstMatch)
+        shot("card-sheet-10-in-this-deck")
+        let plus = app.buttons["deck-line-count-plus"].firstMatch, minus = app.buttons["deck-line-count-minus"].firstMatch
+        plus.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedCards()[key]?.count == 2 }, "\(storedCards())")
+        minus.tap()
+        minus.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedCards()[key] == nil }, "\(storedCards())")
+        XCTAssertEqual(text(count), "0")
+        XCTAssertFalse(minus.isEnabled)
+        plus.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedCards()[key]?.count == 1 }, "\(storedCards())")
+        XCTAssertTrue(element(app, "deck-cell-kai sa rebel-main").waitForExistence(timeout: 5), "the card did not come back")
+        XCTAssertEqual(text(count), "1")
+        waitForTitle(app, "Kai'Sa, Rebel")
+        close(app)
+        tab(app, "Collection").tap()
+        select(app, Self.kaisa, title: "Kai'Sa, Rebel")
+        XCTAssertFalse(app.buttons["deck-line-count-plus"].firstMatch.exists, "a deck's row in the Collection")
+        XCTAssertTrue(app.buttons["card-add-to-deck"].firstMatch.exists)
+    }
+
+    /// In Add cards a result stands for the card: its copies over all sections.
+    func testTheSheetInAddCardsCountsEverySection() {
+        let file = """
+            {"version": 1, "collection": [],
+             "decks": [{"id": "rb1", "name": "Wind", "format": "standard", "active": true,
+                        "cards": [{"cardKey": "kai sa rebel", "name": "Kai'Sa, Rebel", "section": "main", "count": 2},
+                                  {"cardKey": "kai sa rebel", "name": "Kai'Sa, Rebel", "section": "sideboard", "count": 1}]}]}
+            """
+        let app = launchLists(screen: "deck:rb1", file: file)
+        let add = element(app, "deck-add-cards").firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 30))
+        XCTAssertTrue(waitUntil(timeout: 20) { add.isEnabled && add.isHittable })
+        add.tap()
+        select(app, "card-cell-kai sa rebel", title: "Kai'Sa, Rebel")
+        let count = app.staticTexts["deck-line-count-value"].firstMatch
+        XCTAssertTrue(count.waitForExistence(timeout: 5), "no row for the deck")
+        XCTAssertEqual(text(count), "3")
+        app.buttons["deck-line-count-plus"].firstMatch.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedCards().values.reduce(0) { $0 + $1.count } == 4 }, "\(storedCards())")
+        XCTAssertEqual(text(count), "4")
+        // The new copy is in the card's own section.
+        XCTAssertEqual(storedCards()["kai sa rebel|main"]?.count, 3)
+        XCTAssertEqual(storedCards()["kai sa rebel|sideboard"]?.count, 1)
+        shot("card-sheet-11-add-cards")
+    }
+
+    func testThePrintingsMenuSetsTheDecksPrinting() {
+        let file = """
+            {"version": 1, "collection": [],
+             "decks": [{"id": "yg1", "name": "Wind", "format": "standard", "active": true,
+                        "cards": [{"cardKey": "swiftwind panther warrior", "name": "Swiftwind Panther Warrior", "section": "main",
+                                   "count": 1, "productID": 719834}]}]}
+            """
+        let app = launchLists(screen: "deck:yg1", game: "yu-gi-oh", file: file)
+        select(app, "deck-cell-swiftwind panther warrior-main", title: "Swiftwind Panther Warrior")
+        let menu = app.buttons["card-panel-printing"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), "no printings menu")
+        XCTAssertEqual(menu.label, "2 printings")
+        assertTouchTarget(menu)
+        menu.tap()
+        let other = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Starlight Rare'")).firstMatch
+        XCTAssertTrue(other.waitForExistence(timeout: 5), "no other printing in the menu")
+        other.tap()
+        let key = "swiftwind panther warrior|main"
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedCards(game: "yu-gi-oh")[key]?.productID == 719835 }, "\(storedCards(game: "yu-gi-oh"))")
+        let facts = app.staticTexts["card-panel-facts"].firstMatch
+        XCTAssertTrue(waitUntil(timeout: 10) { facts.exists && self.text(facts).contains("Starlight Rare") }, "the sheet did not follow")
+        shot("card-sheet-12-printing")
+    }
+
+    /// The picture stands left of the name; pulled up, across the sheet, with the name under it.
+    func testPulledUpThePictureFillsTheSheet() {
+        let app = launchLists()
+        select(app, Self.foil, title: "Dockside Lock-Up")
+        let title = app.staticTexts["card-panel-title"].firstMatch, window = app.windows.firstMatch.frame
+        XCTAssertGreaterThan(title.frame.minX, 110, "no picture beside the name")
+        pull(app, up: true)
+        XCTAssertTrue(waitUntil(timeout: 10) { title.exists && title.frame.minX < 20 }, "\(title.frame)")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        shot("card-sheet-13-pulled-up")
+        let picture = (window.width - 32) * 86 / 59
+        XCTAssertGreaterThan(title.frame.minY - sheet(app).frame.minY, picture, "the picture is not as wide as the sheet")
+        assertTouchTarget(app.buttons["card-panel-close"].firstMatch)
+        XCTAssertFalse(reveal(app, "wanted-plus").frame.isEmpty)
+        shot("card-sheet-14-pulled-up-end")
+        pull(app, up: false)
+        XCTAssertTrue(waitUntil(timeout: 10) { title.exists && title.frame.minX > 110 }, "\(title.frame)")
+        // From its top, though it was scrolled.
+        XCTAssertTrue(waitUntil(timeout: 5) { app.buttons["card-panel-close"].firstMatch.isHittable }, "Close is scrolled away")
+        close(app)
+    }
+
     func testTheSheetAtTheLargestTextSize() {
         let app = launchLists(extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         select(app, Self.foil, title: "Dockside Lock-Up")
         shot("card-sheet-08-largest-text")
-        for control in ["count-plus-Normal", "count-plus-Foil", "sale-plus-Normal", "sale-plus-Foil", "wanted-plus",
+        for control in ["card-panel-close", "count-plus-Normal", "count-plus-Foil", "sale-plus-Normal", "sale-plus-Foil", "wanted-plus",
                         "card-add-to-deck", "card-panel-page"] {
             let target = reveal(app, control)
             XCTAssertLessThanOrEqual(target.frame.maxX, app.windows.firstMatch.frame.maxX + 0.5, "\(control): \(target.frame)")

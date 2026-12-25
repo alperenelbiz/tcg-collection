@@ -97,12 +97,6 @@ import Testing
         #expect(CardPanel.finishes(gone, prices: try prices, rows: [], sale: []) == ["Foil"])
     }
 
-    @Test func theFactsLeaveOutWhatIsMissing() {
-        #expect(CardPanel.facts(product(number: "21", rarity: "Rare")) == "21 · Rare")
-        #expect(CardPanel.facts(product(number: "21", rarity: "Rare", cardType: "Unit")) == "21 · Rare · Unit")
-        #expect(CardPanel.facts(product()) == "")
-    }
-
     @Test func theCopiesOfACardAreCountedOverItsPrintings() {
         let rows = [(1, "Normal"), (2, "Foil"), (3, "Normal")].map {
             CollectionRow(productID: $0.0, finish: $0.1, count: 2, condition: "", name: "")
