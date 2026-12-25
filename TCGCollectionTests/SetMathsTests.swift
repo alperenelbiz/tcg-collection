@@ -254,6 +254,12 @@ struct SetMathsTests {
         #expect(SetMaths.label(name: "Radiance", numbers(owned: 4, total: 4, sum: nil, unpriced: 0)) == "Radiance, 4 owned, Complete")
     }
 
+    @Test func aRowsTooltip() {
+        #expect(SetMaths.tooltip(name: "Radiance", numbers(owned: 1, total: 4, sum: 1_234_567.5, unpriced: 1))
+                == "Radiance\n$1,234,567.50 + 1 without a price")
+        #expect(SetMaths.tooltip(name: "Radiance", numbers(owned: 4, total: 4, sum: nil, unpriced: 0)) == "Radiance")
+    }
+
     @Test func countText() {
         #expect(SetMaths.countText(numbers(owned: 187, total: 412, sum: 1240.5, unpriced: 0)) == "187 / 412")
     }

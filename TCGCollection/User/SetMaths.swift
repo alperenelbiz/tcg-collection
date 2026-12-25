@@ -197,6 +197,11 @@ nonisolated enum SetMaths {
         [name, ownedText(n), missingText(n), costText(n)].compactMap { $0 }.joined(separator: ", ")
     }
 
+    /// The tooltip of a set in the Mac's list: its name, which a narrow window cuts, and the whole cost.
+    static func tooltip(name: String, _ n: SetNumbers) -> String {
+        [name, costText(n)].compactMap { $0 }.joined(separator: "\n")
+    }
+
     /// `187 / 412`.
     static func countText(_ n: SetNumbers) -> String { "\(n.owned) / \(n.total)" }
 
