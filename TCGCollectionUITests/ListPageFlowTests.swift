@@ -83,7 +83,8 @@ final class ListPageFlowTests: UITestCase {
     func testEveryItemOfEveryMoreMenu() throws {
         let items = ["collection": ["quick-add-open", "collection-import"], "wanted": ["wanted-decisions", "wanted-pdf"],
                      "for-sale": ["for-sale-pdf"]]
-        let narrow = ["collection": ["collection-view", "collection-sort"], "wanted": ["wanted-sort"], "for-sale": ["for-sale-sort"]]
+        // Wanted's and For Sale's Sort has room beside the panel.
+        let narrow = ["collection": ["collection-view", "collection-sort"]]
         for panel in [false, true] {
             let app = try launchList("collection", panel: panel)
             XCTAssertTrue(app.buttons["collection-cell-721334-Normal"].waitForExistence(timeout: 20))

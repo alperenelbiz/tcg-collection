@@ -90,6 +90,8 @@ nonisolated enum Theme {
     static let largeTextCellMinWidth: CGFloat = 150
     #else
     static let cellMinWidth: CGFloat = 150
+    /// Where the page would have one column only.
+    static let tightCellMinWidth: CGFloat = 130
     static let plainCellMinWidth = cellMinWidth
     #endif
     /// Between two gallery columns.
@@ -201,6 +203,8 @@ nonisolated enum Theme {
     /// The deck's card search: narrower cells than the gallery's, so its smallest pane has two columns; the round `+` on a
     /// picture and the badge with the deck's copies.
     static let deckSearchCellMinWidth: CGFloat = 112
+    /// Where the pane would have one column only (a mouse's scroll bar takes 17 pt of it).
+    static let deckSearchTightCellMinWidth: CGFloat = 100
     static let deckSearchGap: CGFloat = 12
     static let deckSearchButton: CGFloat = 28
     static let deckSearchBadge: CGFloat = 22

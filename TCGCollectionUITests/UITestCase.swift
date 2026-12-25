@@ -232,8 +232,18 @@ class UITestCase: XCTestCase {
     }
 
     /// A control at a cell's foot is seen, and takes a press, only with the pointer on the cell.
-    func pressInCell(_ control: XCUIElement) {
-        control.hover()
+    /// A gallery cell is taller than the page of the 450 pt window, and without the pointer on it XCUITest calls its control not
+    /// hittable and does not scroll to it: the scroll and the pointer are given here.
+    func pressInCell(_ control: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        guard let app else { return XCTFail("pressInCell before launch()", file: file, line: line) }
+        let window = app.windows.firstMatch
+        let page = window.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.7))
+        for _ in 0..<6 where control.frame.maxY > window.frame.maxY - 8 {
+            page.scroll(byDeltaX: 0, deltaY: -(control.frame.maxY - window.frame.maxY + 24))
+            RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        }
+        control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).hover()
+        XCTAssertTrue(waitUntil(timeout: 3) { control.isHittable }, "\(control) does not show under the pointer", file: file, line: line)
         control.click()
     }
 
@@ -250,7 +260,9 @@ class UITestCase: XCTestCase {
     /// The Collection's View menu.
     func showCollection(_ app: XCUIApplication, as view: String) {
         openTool(app, "collection-view", of: "collection")
-        let item = app.menuItems.matching(identifier: "collection-view-\(view)").firstMatch
+        // The submenu of "…" has no identifiers of its own.
+        let item = app.menuItems.matching(NSPredicate(format: "identifier == %@ OR title == %@", "collection-view-\(view)", view.capitalized))
+            .firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 5), "no \(view) in the View menu")
         item.click()
     }
@@ -477,6 +489,8 @@ class UITestCase: XCTestCase {
     /// (`.textSelection(.enabled)`) is a wrapper that keeps its first value, around a static text that follows the
     /// view: the inner one is read.
     func text(_ element: XCUIElement) -> String {
+        // An empty field's label is its prompt.
+        if element.elementType == .textField || element.elementType == .searchField { return element.value as? String ?? "" }
         let inner = element.staticTexts.firstMatch
         let shown = inner.exists ? inner : element
         let value = shown.value as? String ?? ""

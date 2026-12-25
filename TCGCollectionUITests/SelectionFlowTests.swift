@@ -63,7 +63,7 @@ final class SelectionFlowTests: UITestCase {
 
     /// The panel's copies over all finishes.
     private func ownedCopies(_ app: XCUIApplication) -> String {
-        element(app, "card-panel-owned").value as? String ?? ""
+        String(element(app, "card-panel-owned").label.dropFirst("Owned, ".count))
     }
 
     private func sort(_ app: XCUIApplication, _ item: String) {

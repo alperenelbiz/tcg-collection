@@ -95,9 +95,13 @@ extension View {
     }
 
     /// The heading of a card page's group, on a hairline. `isHeader` false: only a part of it is the heading's text.
-    func pageHeading(isHeader: Bool = true) -> some View {
-        accessibilityAddTraits(isHeader ? .isHeader : [])
-            .font(Theme.sectionFont)
+    @ViewBuilder func pageHeading(isHeader: Bool = true) -> some View {
+        // Not with empty traits: those give a control in the row the whole row's frame, so VoiceOver's click misses it.
+        if isHeader { accessibilityAddTraits(.isHeader).pageHeadingLook() } else { pageHeadingLook() }
+    }
+
+    private func pageHeadingLook() -> some View {
+        font(Theme.sectionFont)
             .foregroundStyle(Theme.text)
             .frame(maxWidth: .infinity, minHeight: Theme.pageHeadingHeight, alignment: .leading)
             .overlay(alignment: .bottom) { Theme.ruleStrong.frame(height: 1).accessibilityHidden(true) }

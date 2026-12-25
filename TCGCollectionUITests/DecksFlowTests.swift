@@ -116,7 +116,9 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(kaisa.waitForExistence(timeout: 20))
         XCTAssertTrue(waitUntilSynced(app))
         XCTAssertTrue(waitUntil { kaisa.label.hasPrefix("Kai'Sa, Rebel, ×2 · 1 missing, ") }, kaisa.label)
-        XCTAssertEqual(identifiersInOrder(app, Self.headingMatch), ["deck-heading-main|Units", "deck-heading-main|Gear", "deck-heading-runes"])
+        // The tree's order, as VoiceOver reads them: the headings stand in two columns.
+        XCTAssertEqual(snapshotElements(app, Self.headingMatch).map(\.identifier),
+                       ["deck-heading-main|Units", "deck-heading-main|Gear", "deck-heading-runes"])
         XCTAssertEqual(deckHeading(app, "main|Units"), "Units, 2 cards")
         XCTAssertEqual(deckHeading(app, "main|Gear"), "Gear, 2 cards")
         XCTAssertEqual(deckHeading(app, "runes"), "Runes, 12 cards")
@@ -353,7 +355,7 @@ final class DecksFlowTests: UITestCase {
                                cards: ["ajani resolute|deck|1", "bloodline recollector|deck|1"])] },
                       "\(String(describing: try? storedDecks(game: "magic-the-gathering")))")
         XCTAssertTrue(waitUntil { !self.element(app, "deck-heading-commander").exists }, "the Commander heading stayed")
-        XCTAssertTrue(element(app, "deck-summary").label.hasPrefix("2 cards"), element(app, "deck-summary").label)
+        XCTAssertTrue(element(app, "deck-summary").label.hasPrefix("2 of at least 60"), element(app, "deck-summary").label)
         XCTAssertTrue(element(app, "deck-cell-bloodline recollector-deck").waitForExistence(timeout: 10))
         _ = reveal(app, "deck-cell-ajani resolute-deck")
         shot("decks-14-constructed")

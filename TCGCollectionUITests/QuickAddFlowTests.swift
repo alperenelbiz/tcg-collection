@@ -91,7 +91,7 @@ final class QuickAddFlowTests: UITestCase {
     /// The finish is a menu under the set; after a choice in it the next number goes into the field without a click.
     func testTheFinishMenuLeavesTheKeysInTheField() throws {
         let app = try open()
-        app.buttons["quick-add-open"].firstMatch.click()
+        moreItem(app, "quick-add-open", of: "collection").click()
         XCTAssertTrue(app.textFields["quick-add-field"].waitForExistence(timeout: 5), "no Quick Add")
         chooseSet(app, "Radiance")
         let finish = element(app, "quick-add-finish")

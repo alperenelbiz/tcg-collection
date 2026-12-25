@@ -289,7 +289,7 @@ final class SetsFlowTests: UITestCase {
     }
 
     /// A press on the header's "3 missing" shows the missing cells alone, a second one all of them; the page's field takes
-    /// Command-F and Escape; beside the panel "Show" stands in "…".
+    /// Command-F and Escape; "Show" has room beside the panel.
     func testAPressOnMissingAndTheSetsField() throws {
         let app = try launchSets(owning: [Self.dockside])
         openRadiance(app)
@@ -310,9 +310,8 @@ final class SetsFlowTests: UITestCase {
         XCTAssertTrue(element(app, "set-screen").exists, "Escape left the page")
 
         app.typeKey("i", modifierFlags: [.command, .control])
-        XCTAssertTrue(element(app, "set-more").waitForExistence(timeout: 5), "no … beside the panel")
-        XCTAssertTrue(moreItem(app, "set-filter", of: "set").isEnabled)
-        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(element(app, "inspector-close").waitForExistence(timeout: 5), "the panel did not open")
+        XCTAssertTrue(waitUntil { self.element(app, "set-filter").isHittable }, "Show has no room beside the panel")
         shot("sets-21-beside-the-panel")
         // The app keeps it.
         app.typeKey("i", modifierFlags: [.command, .control])

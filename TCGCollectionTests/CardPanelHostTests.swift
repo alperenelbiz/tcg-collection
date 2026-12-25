@@ -496,8 +496,10 @@ import Testing
                                        name: "Kai'Sa, Rebel", finish: nil, offersPrintings: false)
         try await Task.sleep(for: .seconds(1))
         host.look("low-window")
-        // The second row's +: one more copy owned. (A name of two lines moves it 20 pt down.)
-        await host.click(900 - 16 - 15, 404)
+        // The second row's +: one more copy owned. (A name of two lines moves it 20 pt down, a mouse's scroll bar 17 pt to the left.)
+        let plus = try #require(host.frame("count-plus-Normal"))
+        #expect(plus.maxY < 430 && plus.maxX > 850)
+        await host.click(plus.midX, plus.midY)
         #expect(model.library.count(game: "riftbound", key: PrintingKey(productID: 721337, finish: "Normal")) == 2, "the second row is out of sight")
     }
 

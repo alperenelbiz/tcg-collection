@@ -203,9 +203,7 @@ final class DeckWorkspaceFlowTests: UITestCase {
         XCTAssertTrue(kaisa.waitForExistence(timeout: 20))
         XCTAssertEqual(deckHeading(app, "main"), "Main Deck, 3 cards", "Group was not kept")
         XCTAssertTrue(waitUntilSynced(app))
-        let price = deckMenuItem(app, "Price", in: "deck-tools-sort")
-        XCTAssertTrue(price.isSelected || price.value as? String == "1" || price.value as? Int == 1, "Sort was not kept: \(price.debugDescription)")
-        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertEqual(element(app, "deck-tools-sort").value as? String, "Price", "Sort was not kept")
     }
 
     /// Beside the card panel a 900 pt window has no room for both panes: the deck shows, and the search opens over it.
@@ -214,15 +212,11 @@ final class DeckWorkspaceFlowTests: UITestCase {
         let row = element(app, "deck-cell-\(Self.kaisa)-main"), pane = element(app, "deck-add-screen")
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         XCTAssertFalse(pane.exists, "the search hides the deck")
-        // The narrow page: Group and Sort are in "…".
+        // The narrow page: the menus stay, without their grey names.
         shot("workspace-14-narrow-tools")
-        let menu = deckMenuItem(app, "Sort")
-        menu.hover()
-        XCTAssertTrue(menu.menuItems["Price"].firstMatch.waitForExistence(timeout: 5), "no Sort in the menu")
-        app.typeKey(.escape, modifierFlags: [])
-        app.typeKey(.escape, modifierFlags: [])
-        XCTAssertTrue(waitUntil { !menu.exists }, "the menu stayed")
-        if !element(app, "card-panel-empty").exists { element(app, "inspector-toggle").click() }     // an Escape too many
+        for menu in ["deck-tools-view", "deck-tools-group", "deck-tools-sort", "deck-more"] {
+            XCTAssertTrue(element(app, menu).isHittable, "\(menu) has no room")
+        }
 
         searchInDeck(app, "calm")
         XCTAssertFalse(row.exists && row.isHittable, "the deck shows through")
@@ -254,6 +248,9 @@ final class DeckWorkspaceFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { !moveTo.exists })
         row.click()
         XCTAssertTrue(waitUntil { row.isSelected })
+        // The press opened the panel, which moves the tools.
+        XCTAssertTrue(element(app, "card-panel").waitForExistence(timeout: 5))
+        sleep(1)
         element(app, "deck-more").click()
         let moveOne = app.menuItems["Move one to"].firstMatch
         XCTAssertTrue(moveOne.waitForExistence(timeout: 5))

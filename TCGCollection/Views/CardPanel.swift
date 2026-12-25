@@ -383,7 +383,8 @@ struct CardPanel: View {
             let finishes = Self.finishes(selection, prices: model.prices, rows: rows, sale: sale)
             let owned = Dictionary(rows.map { ($0.finish, $0.count) }, uniquingKeysWith: +)
             let forSale = Dictionary(sale.map { ($0.finish, $0.count) }, uniquingKeysWith: +)
-            Group {
+            // One element around the rows; a `Group` would put it on each of them.
+            VStack(spacing: 0) {
                 ForEach(finishes, id: \.self) { finish in
                     let count = owned[finish, default: 0]
                     row(Self.ownTitle(finish, of: finishes), identifier: "card-finish-\(finish)") {
@@ -397,8 +398,7 @@ struct CardPanel: View {
             #if os(macOS)
             // The copies over all finishes.
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("Owned")
-            .accessibilityValue(locked ? "—" : String(CollectionRules.copies(rows)))
+            .accessibilityLabel("Owned, \(locked ? "—" : String(CollectionRules.copies(rows)))")
             .accessibilityIdentifier("card-panel-owned")
             #endif
             ForEach(CardPanelRules.forSaleRows(finishes: finishes, owned: owned, forSale: forSale), id: \.finish) { line in

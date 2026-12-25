@@ -237,19 +237,23 @@ struct GalleryGrid<Cells: View>: View {
         nil
     }
 
-    private var width: CGFloat {
-        minimum
+    /// The grid's own width: it does not depend on the number of columns.
+    @State private var gridWidth: CGFloat = 0
+
+    private func least(_ width: CGFloat) -> CGFloat {
+        GridMove.minimum(width: width, least: minimum, tight: Theme.tightCellMinWidth, gap: Theme.columnGap)
     }
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: width), spacing: Theme.columnGap, alignment: alignment ?? Self.alignment)],
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: least(gridWidth)), spacing: Theme.columnGap, alignment: alignment ?? Self.alignment)],
                   spacing: Theme.rowGap) {
             cells
         }
         .scrollTargetLayout()
-        .onGeometryChange(for: Int.self) {
-            GridMove.columns(width: $0.size.width, minimum: width, gap: Theme.columnGap)
-        } action: { keys?.columns = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
+            gridWidth = $0
+            keys?.columns = GridMove.columns(width: $0, minimum: least($0), gap: Theme.columnGap)
+        }
         .padding(.horizontal, padded ? margin : 0)
         .padding(.vertical, padded ? Theme.margin : 0)
     }

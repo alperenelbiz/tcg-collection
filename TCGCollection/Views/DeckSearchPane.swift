@@ -301,13 +301,20 @@ private struct DeckSearchFilter<Value: Hashable>: View {
 private struct DeckSearchGrid<Cells: View>: View {
     @ViewBuilder let cells: Cells
     @Environment(\.galleryKeys) private var keys
+    /// The grid's own width: it does not depend on the number of columns.
+    @State private var gridWidth: CGFloat = 0
+
+    private static func minimum(_ width: CGFloat) -> CGFloat {
+        GridMove.minimum(width: width, least: Theme.deckSearchCellMinWidth, tight: Theme.deckSearchTightCellMinWidth, gap: Theme.deckSearchGap)
+    }
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: Theme.deckSearchCellMinWidth), spacing: Theme.deckSearchGap, alignment: .top)],
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.minimum(gridWidth)), spacing: Theme.deckSearchGap, alignment: .top)],
                   spacing: Theme.deckSearchGap) { cells }
-            .onGeometryChange(for: Int.self) {
-                GridMove.columns(width: $0.size.width, minimum: Theme.deckSearchCellMinWidth, gap: Theme.deckSearchGap)
-            } action: { keys?.columns = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
+                gridWidth = $0
+                keys?.columns = GridMove.columns(width: $0, minimum: Self.minimum($0), gap: Theme.deckSearchGap)
+            }
             .padding([.horizontal, .bottom], Theme.margin)
             // The first row's rings and hover.
             .padding(.top, 8)

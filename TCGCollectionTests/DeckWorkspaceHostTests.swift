@@ -103,7 +103,8 @@ import Testing
         #expect(cards(page.model) == ["\(Self.kaisa)|main|1"])
         #expect(page.model.library.count(game: "riftbound", key: PrintingKey(productID: 721337, finish: "Normal")) == 1)
         // By name: Calm Rune, Dockside Lock-Up, Kai'Sa.
-        await page.host.click(200, 280)
+        let picture = try #require(page.host.frame("card-cell-\(Self.dockside)"))
+        await page.host.click(picture.midX, picture.minY + picture.height / 3)
         #expect(page.state.selected?.id == Self.dockside)
         #expect(cards(page.model) == ["\(Self.kaisa)|main|1"], "a press on the picture added the card")
         await page.host.plus()
