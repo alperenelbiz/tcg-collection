@@ -19,12 +19,13 @@ struct CollectionTable: View {
 
     var body: some View {
         GeometryReader { geometry in
-            table(TableColumns(width: geometry.size.width - 2 * Theme.tableMargin))
+            table(width: geometry.size.width - 2 * Theme.tableMargin)
         }
     }
 
-    private func table(_ columns: TableColumns) -> some View {
-        ScrollViewReader { reader in
+    private func table(width: CGFloat) -> some View {
+        let columns = TableColumns(width: width)
+        return ScrollViewReader { reader in
             Table(rows, selection: selection, sortOrder: order) {
                 TableColumn("Card", sortUsing: ColumnOrder(.card)) { entry in
                     // Given again: on macOS 27 the cell of a row that goes away draws once more without the table's
@@ -88,12 +89,14 @@ struct CollectionTable: View {
                     if state.picks.isEmpty, rows.indices.contains(row), rows[row].id == state.selectedKey { openCard() }
                 }
             }
-            // A column that comes back has the system's heading, and AppKit does not fit the others when one goes.
-            .onChange(of: columns) {
-                Task {
-                    keys.table?.quieted()
-                    keys.fit()
-                }
+            // A column that comes back has the system's heading, and AppKit does not always fit the others when one goes or
+            // comes: at once, and when the panel stands still.
+            .task(id: width) {
+                keys.table?.quieted()
+                keys.fit(columns)
+                guard (try? await Task.sleep(for: .milliseconds(120))) != nil else { return }
+                keys.table?.quieted()
+                keys.fit(columns)
             }
             // Back from a card's page: Return and the arrows go on where they were.
             .onChange(of: state.path.isEmpty) { _, isRoot in
@@ -216,11 +219,12 @@ private final class TableKeys {
         table.map { $0.row(at: $0.convert(event.locationInWindow, from: nil)) }.flatMap { $0 < 0 ? nil : $0 }
     }
 
-    /// Nothing stands beyond the right edge.
-    func fit() {
-        guard let table, let clip = table.enclosingScrollView?.contentView, table.numberOfColumns > 0,
-              table.rect(ofColumn: table.numberOfColumns - 1).maxX > clip.bounds.width else { return }
-        table.sizeToFit()
+    /// Nothing stands beyond the right edge. (`sizeToFit` gave endless widths while the panel moved.)
+    func fit(_ columns: TableColumns) {
+        let shown = TableSort.Column.allCases.filter(columns.shows)
+        guard let table, let clip = table.enclosingScrollView?.contentView, table.numberOfColumns == shown.count,
+              table.rect(ofColumn: shown.count - 1).maxX > clip.bounds.width else { return }
+        for (column, kind) in zip(table.tableColumns, shown) { column.width = columns.start(kind) }
     }
 
     func take() {
