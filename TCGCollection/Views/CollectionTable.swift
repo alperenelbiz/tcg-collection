@@ -18,6 +18,12 @@ struct CollectionTable: View {
     @State private var keys = TableKeys()
 
     var body: some View {
+        GeometryReader { geometry in
+            table(TableColumns(width: geometry.size.width - 2 * Theme.tableMargin))
+        }
+    }
+
+    private func table(_ columns: TableColumns) -> some View {
         ScrollViewReader { reader in
             Table(rows, selection: selection, sortOrder: order) {
                 TableColumn("Card", sortUsing: ColumnOrder(.card)) { entry in
@@ -26,23 +32,29 @@ struct CollectionTable: View {
                     CardColumnCell(entry: entry, state: state, keys: keys).environment(model)
                         .listRowSeparatorTint(Theme.rule)
                 }
-                    .width(min: 90, ideal: 190)
-                TableColumn("Set", sortUsing: ColumnOrder(.set)) { entry in
-                    text(entry.setText).help(entry.setName)
+                    .width(min: TableColumns.least(.card), ideal: columns.start(.card))
+                if columns.shows(.set) {
+                    TableColumn("Set", sortUsing: ColumnOrder(.set)) { entry in
+                        text(entry.setText).help(entry.setName)
+                    }
+                    .width(min: TableColumns.least(.set), ideal: columns.start(.set))
                 }
-                .width(min: 34, ideal: 52)
-                TableColumn("Number", sortUsing: ColumnOrder(.number)) { text($0.product?.number ?? "") }
-                    .width(min: 40, ideal: 70)
-                    .alignment(.trailing)
-                TableColumn("Type", sortUsing: ColumnOrder(.type)) { text($0.typeText) }
-                    .width(min: 40, ideal: 90)
+                if columns.shows(.number) {
+                    TableColumn("Number", sortUsing: ColumnOrder(.number)) { text($0.product?.number ?? "") }
+                        .width(min: TableColumns.least(.number), ideal: columns.start(.number))
+                        .alignment(.trailing)
+                }
+                if columns.shows(.type) {
+                    TableColumn("Type", sortUsing: ColumnOrder(.type)) { text($0.typeText) }
+                        .width(min: TableColumns.least(.type), ideal: columns.start(.type))
+                }
                 TableColumn("Finish", sortUsing: ColumnOrder(.finish)) { text($0.row.finish) }
-                    .width(min: 40, ideal: 66)
+                    .width(min: TableColumns.least(.finish), ideal: columns.start(.finish))
                 TableColumn("Owned", sortUsing: ColumnOrder(.owned)) { value(String($0.row.count)) }
-                    .width(min: 40, ideal: 60)
+                    .width(min: TableColumns.least(.owned), ideal: columns.start(.owned))
                     .alignment(.trailing)
                 TableColumn("Price", sortUsing: ColumnOrder(.price)) { text(CardFacts.priceText($0.price), Theme.faint).monospacedDigit() }
-                    .width(min: 44, ideal: 64)
+                    .width(min: TableColumns.least(.price), ideal: columns.start(.price))
                     .alignment(.trailing)
             }
             .tableStyle(.inset(alternatesRowBackgrounds: false))
@@ -74,6 +86,13 @@ struct CollectionTable: View {
             .background {
                 TablePresses(keys: keys) { row in
                     if state.picks.isEmpty, rows.indices.contains(row), rows[row].id == state.selectedKey { openCard() }
+                }
+            }
+            // A column that comes back has the system's heading, and AppKit does not fit the others when one goes.
+            .onChange(of: columns) {
+                Task {
+                    keys.table?.quieted()
+                    keys.fit()
                 }
             }
             // Back from a card's page: Return and the arrows go on where they were.
@@ -195,6 +214,13 @@ private final class TableKeys {
     /// The row under a click.
     func row(_ event: NSEvent) -> Int? {
         table.map { $0.row(at: $0.convert(event.locationInWindow, from: nil)) }.flatMap { $0 < 0 ? nil : $0 }
+    }
+
+    /// Nothing stands beyond the right edge.
+    func fit() {
+        guard let table, let clip = table.enclosingScrollView?.contentView, table.numberOfColumns > 0,
+              table.rect(ofColumn: table.numberOfColumns - 1).maxX > clip.bounds.width else { return }
+        table.sizeToFit()
     }
 
     func take() {

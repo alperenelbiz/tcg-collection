@@ -32,7 +32,7 @@ import Testing
 
     private func table(_ host: Host) -> NSTableView? {
         func find(in view: NSView) -> NSTableView? {
-            if let table = view as? NSTableView, table.numberOfColumns == 7 { return table }
+            if let table = view as? NSTableView, table.numberOfColumns > 1 { return table }
             return view.subviews.lazy.compactMap { find(in: $0) }.first
         }
         return host.window.contentView.flatMap { find(in: $0) }
@@ -54,6 +54,40 @@ import Testing
 
     private func counts(_ model: AppModel) -> [Int] {
         [Self.rune, Self.foil, Self.normal, Self.kaisa].map { model.library.count(game: "riftbound", key: $0) }
+    }
+
+    /// Beside the sidebar, in the least window: every column while the card panel is closed.
+    @Test(arguments: [false, true]) func everyHeadingIsInSight(startsWithPanel: Bool) async throws {
+        let model = try await model("riftbound", category: 89, screen: "collection", user: Self.user)
+        model.collectionViewMode = .rows
+        model.inspectorOpen = startsWithPanel
+        let host = Host(RootView(), model: model, height: 450)
+        defer { host.window.close() }
+        func titles(_ step: String) async throws -> [String] {
+            try await Task.sleep(for: .milliseconds(1200))
+            look(host, "table-\(step)")
+            let table = try #require(table(host)), clip = try #require(table.enclosingScrollView?.contentView)
+            for (index, column) in table.tableColumns.enumerated() {
+                let frame = table.rect(ofColumn: index)
+                #expect(frame.minX >= 0 && frame.maxX <= clip.bounds.width, "\(step): \(column.title) \(frame) in \(clip.bounds.width)")
+                let title = NSAttributedString(string: column.title, attributes: [.font: Theme.tableHeadingFont]).size().width
+                #expect(title + 13 <= frame.width - 16, "\(step): \(column.title) has no room for its arrow")
+            }
+            let own = Set(table.tableColumns.map { String(describing: type(of: $0.headerCell)) })
+            #expect(own.count == 1, "\(step): headings of two looks: \(own)")
+            return table.tableColumns.map(\.title)
+        }
+        let all = ["Card", "Set", "Number", "Type", "Finish", "Owned", "Price"], few = ["Card", "Finish", "Owned", "Price"]
+        if !startsWithPanel { #expect(try await titles("900") == all) }
+        model.inspectorOpen = true
+        #expect(try await titles("900-panel") == few)
+        host.window.setFrame(CGRect(x: -3000, y: -3000, width: 1440, height: 450), display: true)
+        #expect(try await titles("1440-panel") == all)
+        host.window.setFrame(CGRect(x: -3000, y: -3000, width: 900, height: 450), display: true)
+        #expect(try await titles("900-panel-again") == few)
+        model.inspectorOpen = false
+        #expect(try await titles("900-again") == all)
+        #expect(host.window.frame.width == 900)
     }
 
     // MARK: The gallery

@@ -143,3 +143,54 @@ nonisolated extension TableSort.Column {
         return text.isEmpty ? nil : text.lowercased()
     }
 }
+
+/// The columns a table of this width has room for: Type goes first, then Number, then Set. Without them the last ones, Owned
+/// and Price, would stand beyond its right edge.
+nonisolated struct TableColumns: Equatable, Sendable {
+    private let hidden: [TableSort.Column]
+    /// The widths a new table starts with: Card gives way first, then all take their least. AppKit fits the columns only
+    /// once the table's width changes.
+    private var starts: [TableSort.Column: CGFloat] = [:]
+
+    init(width: CGFloat) {
+        // AppKit's inset table: 17 pt between two columns, 15 at its ends.
+        func needed(without hidden: ArraySlice<TableSort.Column>) -> CGFloat {
+            TableSort.Column.allCases.filter { !hidden.contains($0) }.reduce(15) { $0 + Self.least($1) + 17 }
+        }
+        let first: [TableSort.Column] = [.type, .number, .set]
+        hidden = Array(first.prefix((0..<first.count).first { needed(without: first.prefix($0)) <= width } ?? first.count))
+        let shown = TableSort.Column.allCases.filter(shows), room = width - 15 - 17 * CGFloat(shown.count)
+        for widths in [Self.usual, Self.least] {
+            starts = Dictionary(uniqueKeysWithValues: shown.map { ($0, widths($0)) })
+            let rest = room - shown.dropFirst().reduce(0) { $0 + widths($1) }
+            starts[.card] = max(min(rest, Self.usual(.card)), Self.least(.card))
+            if rest >= Self.least(.card) { break }
+        }
+    }
+
+    func shows(_ column: TableSort.Column) -> Bool { !hidden.contains(column) }
+
+    func start(_ column: TableSort.Column) -> CGFloat { starts[column] ?? Self.usual(column) }
+
+    private static func usual(_ column: TableSort.Column) -> CGFloat {
+        switch column {
+        case .card: 190
+        case .set: 46
+        case .number: 66
+        case .type: 74
+        case .finish, .owned: 56
+        case .price: 62
+        }
+    }
+
+    /// The least width: the heading with its arrow, a price of four digits.
+    static func least(_ column: TableSort.Column) -> CGFloat {
+        switch column {
+        case .card: 104
+        case .set: 44
+        case .number, .type, .price: 60
+        case .finish: 50
+        case .owned: 52
+        }
+    }
+}
