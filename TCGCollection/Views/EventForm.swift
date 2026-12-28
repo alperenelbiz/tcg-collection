@@ -18,8 +18,6 @@ struct EventSheetView: View {
             #endif
             }
         }
-        // The form of a link gives way to that of the event it means.
-        .id(sheet.id)
         .tint(Theme.text)
         .presentationBackground(Theme.surface)
         #if os(macOS)
@@ -104,6 +102,7 @@ struct EventForm: View {
         .onDisappear { form.stop() }
         #if os(iOS)
         .presentationDetents([.large])
+        .interactiveDismissDisabled(form.isChanged)
         #endif
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("event-form")
@@ -411,6 +410,7 @@ private struct EventPlaceSheet: View {
         }
         #if os(iOS)
         .presentationDetents([typeSize.isAccessibilitySize ? .large : .medium])
+        .interactiveDismissDisabled(shown != PlaceDraft(place: event?.place, players: event?.players))
         #endif
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("event-place-sheet")

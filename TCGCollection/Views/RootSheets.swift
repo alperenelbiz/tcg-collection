@@ -85,9 +85,11 @@ struct RootSheets: ViewModifier {
                 .preferredColorScheme(.dark)
         }
         // Two windows of the Mac have one model: only the one that asked has the sheet.
-        .sheet(item: Binding(get: { model.showsEventSheet(in: windowID) ? model.eventSheet : nil },
-                             set: { if model.showsEventSheet(in: windowID) { model.eventSheet = $0 } })) { sheet in
-            EventSheetView(sheet: sheet)
+        .sheet(item: Binding(get: { model.showsEventSheet(in: windowID) ? model.shownEventSheet : nil },
+                             set: { if $0 == nil, model.showsEventSheet(in: windowID) { model.eventSheet = nil } })) { shown in
+            EventSheetView(sheet: shown.sheet)
+                // The form of a link gives way to that of the event it means.
+                .id(shown.id)
                 .launchPhoneWidth(model)
                 .environment(model)
                 .preferredColorScheme(.dark)

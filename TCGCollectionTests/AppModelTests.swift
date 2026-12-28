@@ -1680,7 +1680,7 @@ struct AppModelTests {
         for game in ["riftbound", "yu-gi-oh"] {
             model.gameID = game
             model.openEventSheet(.editMe(game: game))
-            #expect(model.eventSheet?.id == "editMe" && model.showsSheet, "\(game)")
+            #expect(model.eventSheet != nil && model.showsSheet, "\(game)")
             // A role that goes meanwhile takes nothing he typed.
             model.profilesChanged()
             #expect(model.eventSheet != nil, "\(game)")
@@ -1762,7 +1762,8 @@ struct AppModelTests {
         for sheet in [EventSheet.form(.init(), event: nil, game: "riftbound"), .place(event: "e1", game: "riftbound")] {
             let asked = model.eventWindowAsked
             model.openEventSheet(sheet)
-            #expect(model.eventSheet?.id == "round|e1|" && model.eventWindow == first)
+            guard case .round("e1", nil, _)? = model.eventSheet else { Issue.record("the round's sheet is gone"); return }
+            #expect(model.eventWindow == first)
             #expect(model.eventWindowAsked == asked + 1, "its window stays behind")
         }
         // The form's own way on is no second sheet.
@@ -1773,8 +1774,30 @@ struct AppModelTests {
         var typed = EventDraft()
         typed.store = "Demo Cards"
         model.openExistingEvent("e1", typed: typed, over: .init(), from: .init(), game: "riftbound")
-        #expect(model.eventSheet?.id == "form|e1" && model.eventWindow == first)
+        guard case .form(_, "e1", _, _)? = model.eventSheet else { Issue.record("no form of the event"); return }
+        #expect(model.eventWindow == first)
         #expect(model.pendingEvent == PendingEvent(id: "e1", window: first))
+    }
+
+    /// Opened again at once, a sheet is a new one: the last one's form is closed and does nothing more.
+    @MainActor @Test func everyOpenedEventSheetHasAnIdOfItsOwn() async throws {
+        let model = try await eventsModel(tempRoot())
+        var ids: [Int] = []
+        for sheet in [EventSheet.form(.init(), event: nil, game: "riftbound"), .form(.init(), event: nil, game: "riftbound"),
+                      .round(event: "e1", round: nil, game: "riftbound"), .round(event: "e1", round: nil, game: "riftbound")] {
+            model.eventSheet = nil
+            #expect(model.shownEventSheet == nil)
+            model.openEventSheet(sheet)
+            let shown = try #require(model.shownEventSheet)
+            #expect(model.shownEventSheet?.id == shown.id, "another id though the same sheet is open")
+            ids.append(shown.id)
+        }
+        // A link's form gives way to the event's.
+        var typed = EventDraft()
+        typed.store = "Demo Cards"
+        model.openExistingEvent("e1", typed: typed, over: .init(), from: .init(), game: "riftbound")
+        ids.append(try #require(model.shownEventSheet).id)
+        #expect(Set(ids).count == 5, "\(ids)")
     }
 
     /// A page asked for without a sheet opens where it was asked for, not where a sheet once was.

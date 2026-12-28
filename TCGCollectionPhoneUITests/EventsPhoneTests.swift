@@ -9,17 +9,23 @@ final class EventsPhoneTests: EventsPhoneTestCase {
         XCTAssertTrue(element(app, "events-empty").waitForExistence(timeout: 20), "no sentence for no events")
         shot("events-02-empty")
 
-        // Swiped away, the form leaves nothing.
+        // Untouched, a swipe closes the form; with a name typed it does not.
         tapWhenReady(app.buttons["events-empty-new"], "New event…")
         XCTAssertTrue(element(app, "event-form").waitForExistence(timeout: 10), "no form")
         let add = app.buttons["event-form-add"]
         XCTAssertFalse(add.isEnabled, "an event without a name can be added")
         let name = app.textFields["event-form-name"]
         tapWhenReady(name, "Name")
-        name.typeText("Swiped")
+        name.typeText("Kept")
         XCTAssertTrue(waitUntil(timeout: 5) { add.isEnabled })
-        app.staticTexts["New event"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
-        XCTAssertTrue(waitUntil(timeout: 10) { !self.element(app, "event-form").exists }, "the form did not go")
+        swipeAway(app, "New event")
+        XCTAssertFalse(waitUntil(timeout: 3) { !self.element(app, "event-form").exists }, "the swipe threw the name away")
+        XCTAssertEqual(name.value as? String, "Kept")
+        tapWhenReady(name, "Name")
+        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
+        XCTAssertTrue(waitUntil(timeout: 5) { !add.isEnabled })
+        swipeAway(app, "New event")
+        XCTAssertTrue(waitUntil(timeout: 10) { !self.element(app, "event-form").exists }, "the untouched form did not go")
         XCTAssertTrue(storedEvents().isEmpty, "the form was saved")
 
         tapWhenReady(app.buttons["events-new"], "+")
@@ -67,6 +73,48 @@ final class EventsPhoneTests: EventsPhoneTestCase {
         shot("events-04-new-page")
     }
 
+    /// Pulls the sheet with this title down to the screen's foot.
+    private func swipeAway(_ app: XCUIApplication, _ title: String) {
+        app.staticTexts[title].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+    }
+
+    /// "Cancel" or "Add event", then the next sheet before the last one is gone: it is a new one, and it works.
+    func testTheNextSheetAtOnceWorks() throws {
+        let app = launchEvents(Self.deckFile)
+        let new = app.buttons["events-new"], name = app.textFields["event-form-name"], cancel = app.buttons["event-sheet-cancel"]
+        XCTAssertTrue(new.waitForExistence(timeout: 20), "no +")
+        // Places, not elements: a tap on an element waits until it can be reached.
+        let plus = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: new.frame.midX, dy: new.frame.midY))
+        new.tap()
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10) && waitUntil(timeout: 5) { cancel.isHittable })
+        for _ in 0..<3 {
+            cancel.tap()
+            plus.tap()
+            if !name.waitForExistence(timeout: 3) { tapWhenReady(new, "+") }
+            XCTAssertTrue(waitUntil(timeout: 5) { cancel.isHittable })
+        }
+        tapWhenReady(name, "Name")
+        name.typeText("At once")
+        let add = app.buttons["event-form-add"]
+        XCTAssertTrue(waitUntil(timeout: 5) { add.isEnabled }, "the form is dead")
+        add.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedEvents().first?["name"] as? String == "At once" }, "not added")
+
+        let addRound = element(app, "event-add-round"), save = app.buttons["round-save"]
+        reveal(app, addRound, "Add round")
+        let round = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: addRound.frame.midX, dy: addRound.frame.midY))
+        addRound.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { cancel.exists && cancel.isHittable })
+        cancel.tap()
+        round.tap()
+        if !save.waitForExistence(timeout: 3) { tapWhenReady(addRound, "Add round") }
+        tapWhenReady(app.buttons["round-result-Won"], "Won")
+        XCTAssertTrue(waitUntil(timeout: 5) { save.isEnabled }, "the round's sheet is dead")
+        save.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { (self.storedEvents().first?["rounds"] as? [Any])?.count == 1 }, "no round")
+    }
+
     func testTheListAndThePages() throws {
         let app = launchEvents(Self.fullFile)
         XCTAssertTrue(app.buttons["event-row-up"].firstMatch.waitForExistence(timeout: 20), "no events")
@@ -102,6 +150,8 @@ final class EventsPhoneTests: EventsPhoneTestCase {
         players.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + "3")
         XCTAssertTrue(waitUntil(timeout: 5) { !app.buttons["event-place-save"].isEnabled }, "the 4th of 3 can be saved")
         shot("events-09-place")
+        swipeAway(app, "Place")
+        XCTAssertFalse(waitUntil(timeout: 3) { !players.exists }, "the swipe threw the number away")
         players.typeText("0")
         tapWhenReady(app.buttons["event-place-save"], "Save")
         XCTAssertTrue(waitUntil(timeout: 10) { self.storedEvents().contains { $0["players"] as? Int == 30 } }, "the place is not in the file")
@@ -418,7 +468,7 @@ final class EventsPhoneTests: EventsPhoneTestCase {
 
     // MARK: The link
 
-    private static let plain = "100000000000000001"
+    private static let linkID = "100000000000000001"
     private static let deckFile = #"{"version": 1, "collection": [], "decks": [{"id": "rb1", "name": "Kai'Sa Burn", "format": "standard", "active": true, "cards": \#(deckCards)}]}"#
 
     /// Typed, and read at Return: a test does not write the pasteboard.
@@ -431,7 +481,7 @@ final class EventsPhoneTests: EventsPhoneTestCase {
 
     func testAnEventFromItsLink() throws {
         let app = launchEvents(Self.deckFile)
-        enterLink(app, "https://playriftbound.com/de-DE/events/\(Self.plain)")
+        enterLink(app, "https://playriftbound.com/de-DE/events/\(Self.linkID)")
         let name = app.textFields["event-form-name"]
         XCTAssertTrue(waitUntil(timeout: 10) { name.value as? String == "Nexus Night" }, "\(name.value ?? "")")
         XCTAssertFalse(element(app, "event-form-note").exists)
@@ -450,7 +500,7 @@ final class EventsPhoneTests: EventsPhoneTestCase {
         XCTAssertTrue(element(app, "event-page").waitForExistence(timeout: 10), "the new event's page did not open")
         XCTAssertTrue(waitUntil(timeout: 10) { self.storedEvents().count == 1 })
         let event = try XCTUnwrap(storedEvents().first)
-        XCTAssertEqual(event["linkID"] as? String, Self.plain)
+        XCTAssertEqual(event["linkID"] as? String, Self.linkID)
         XCTAssertEqual(event["date"] as? String, "2026-12-28T17:00:00Z")
         XCTAssertEqual((event["deck"] as? [String: Any])?["id"] as? String, "rb1")
 
@@ -458,7 +508,7 @@ final class EventsPhoneTests: EventsPhoneTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         let link = app.textFields["events-link"]
         tapWhenReady(link, "the link field")
-        link.typeText("playriftbound.com/en-US/events/\(Self.plain)\n")
+        link.typeText("playriftbound.com/en-US/events/\(Self.linkID)\n")
         XCTAssertTrue(element(app, "event-page").waitForExistence(timeout: 10), "the event did not open")
         XCTAssertTrue(waitUntil(timeout: 10) { !self.element(app, "event-form").exists }, "the form stayed")
         XCTAssertEqual(storedEvents().count, 1)
@@ -469,7 +519,7 @@ final class EventsPhoneTests: EventsPhoneTestCase {
         tapWhenReady(name, "Name")
         name.typeText("Typed")
         app.textFields["event-form-link"].tap()
-        app.textFields["event-form-link"].typeText("playriftbound.com/en-US/events/\(Self.plain)\n")
+        app.textFields["event-form-link"].typeText("playriftbound.com/en-US/events/\(Self.linkID)\n")
         XCTAssertTrue(app.staticTexts["Edit event"].waitForExistence(timeout: 10), "the typed name is lost")
         XCTAssertTrue(waitUntil(timeout: 5) { name.value as? String == "Typed" }, "\(name.value ?? "")")
         XCTAssertEqual(app.textFields["event-form-store"].value as? String, "Demo Cards")
@@ -539,7 +589,7 @@ final class EventsPhoneTests: EventsPhoneTestCase {
 
     private func checkReading(_ extra: [String], name shots: String) throws {
         let app = launchEvents(Self.deckFile, extra: ["-fixtureDelay", "6000"] + extra)
-        enterLink(app, "https://playriftbound.com/en-US/events/\(Self.plain)")
+        enterLink(app, "https://playriftbound.com/en-US/events/\(Self.linkID)")
         let note = element(app, "event-form-note"), name = app.textFields["event-form-name"]
         XCTAssertTrue(note.waitForExistence(timeout: 5))
         XCTAssertEqual(text(note), "Reading the page…")

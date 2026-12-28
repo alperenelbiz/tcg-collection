@@ -414,7 +414,11 @@ final class AppModel {
     /// Wanted's "Decisions (n)…" asked for the sheet "Sharing decisions" (`SharingSheet`, E7).
     var showsSharing = false
     /// The sheet of the events that is open (`RootSheets`); set through `openEventSheet`.
-    var eventSheet: EventSheet?
+    var eventSheet: EventSheet? {
+        didSet { if eventSheet != nil { eventSheetsOpened += 1 } }
+    }
+    @ObservationIgnored private var eventSheetsOpened = 0
+    var shownEventSheet: ShownEventSheet? { eventSheet.map { ShownEventSheet(id: eventSheetsOpened, sheet: $0) } }
     /// The Mac's window with the keys, and the one that asked for `eventSheet`: no other shows it. Nil on the iPhone.
     @ObservationIgnored private var keyWindow: UUID?
     private(set) var eventWindow: UUID?

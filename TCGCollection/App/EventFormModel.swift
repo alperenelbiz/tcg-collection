@@ -23,6 +23,17 @@ final class EventFormModel {
     /// The page of the link is in the fields: it is not asked for again, and Return adds the event.
     var hasPage: Bool { filled != nil && filled == draft.linkID }
 
+    /// He changed something: a swipe must not throw it away. In an event's form that is also what he typed in the link's
+    /// form it took the place of.
+    var isChanged: Bool {
+        var typed = draft
+        let from = eventID == nil ? base : opened
+        // The app's own: the sentence, and the number, which goes with the link.
+        typed.note = from.note
+        typed.linkID = from.linkID
+        return typed != from
+    }
+
     init(draft: EventDraft, opened: EventDraft? = nil, eventID: String?, gameID: String) {
         self.eventID = eventID
         self.gameID = gameID

@@ -1,7 +1,7 @@
 import Foundation
 
 /// The sheet of the events that is open, with the game it was opened for: it writes to that game or not at all.
-enum EventSheet: Identifiable {
+enum EventSheet {
     /// `event` nil: a new one.
     /// `opened`: what an edit began with, when the draft differs from it already.
     case form(EventDraft, event: String?, game: String, opened: EventDraft? = nil)
@@ -11,16 +11,13 @@ enum EventSheet: Identifiable {
     case deck(event: String, game: String)
     /// The Mac's "Edit profile", of any game; the iPhone's stands in the profile.
     case editMe(game: String)
+}
 
-    var id: String {
-        switch self {
-        case .form(_, let event, _, _): "form|\(event ?? "")"
-        case .round(let event, let round, _): "round|\(event)|\(round ?? "")"
-        case .place(let event, _): "place|\(event)"
-        case .deck(let event, _): "deck|\(event)"
-        case .editMe: "editMe"
-        }
-    }
+/// `AppModel.eventSheet` as the window shows it. Each opening has an id of its own: opened again while the last one still
+/// slides away, a sheet of the same id would be that one, closed and without life.
+struct ShownEventSheet: Identifiable {
+    let id: Int
+    let sheet: EventSheet
 }
 
 /// What an event's link gave: the page as a draft, the id of the event that is there already, or the sentence that says why
@@ -349,7 +346,7 @@ extension AppModel {
     /// Reads the catalog's legends once per `catalogVersion`. A failed read keeps the last ones, and the next call tries again.
     func readLegends() async {
         let version = catalogVersion
-        guard legendsVersion != version, let game = Games.game("riftbound"),
+        guard legendsVersion != version, let game = Games.all.first(where: \.hasEvents),
               let read = try? await Legends.read(game: game, store: reader), !Task.isCancelled, version >= legendsVersion ?? 0 else { return }
         legendsVersion = version
         if read != legends { legends = read }
