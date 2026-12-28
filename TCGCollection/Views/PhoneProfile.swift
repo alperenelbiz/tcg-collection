@@ -134,14 +134,20 @@ struct PhoneProfile: View {
     }
 
     private func nextEvent(_ event: GameEvent) -> some View {
-        let when = EventTexts.weekday(event.date, in: model.library.timeZone)
+        let zone = model.library.timeZone, when = EventTexts.weekday(event.date, in: zone)
         // At the largest text the day stands over the name, and nothing is cut.
         let isLarge = typeSize.isAccessibilitySize
-        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: Theme.deckRowGap))
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: Theme.deckRowGap))
         return Button { model.afterProfile { model.openEvent(event.id) } } label: {
             EventCard {
                 layout {
-                    EventDateColumn(date: event.date)
+                    if isLarge {
+                        Text("\(EventTexts.month(event.date, in: zone)) \(EventTexts.dayNumber(event.date, in: zone))")
+                            .font(Theme.panelLineFont)
+                            .foregroundStyle(Theme.muted)
+                    } else {
+                        EventDateColumn(date: event.date)
+                    }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(event.name).font(Theme.panelFont.weight(.semibold)).foregroundStyle(Theme.text)
                         Text([when, event.store].compactMap { $0 }.joined(separator: ", "))
