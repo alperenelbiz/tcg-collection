@@ -876,7 +876,7 @@ final class ListsFlowTests: UITestCase {
         openPage(saleCell)
         XCTAssertTrue(page.waitForExistence(timeout: 10))
         for name in ["Cyberpunk TCG", "Riftbound"] {
-            element(app, "game-picker").click()
+            revealInSidebar(app, "game-picker").click()
             XCTAssertTrue(app.menuItems[name].firstMatch.waitForExistence(timeout: 5))
             app.menuItems[name].firstMatch.click()
             XCTAssertTrue(waitUntil { self.element(app, "game-picker").value as? String == name },
@@ -897,7 +897,7 @@ final class ListsFlowTests: UITestCase {
         clickInSidebar(app, "sidebar-all-cards")
         XCTAssertTrue(app.buttons["card-cell-dockside lock up"].waitForExistence(timeout: 10))
         for name in ["Cyberpunk TCG", "Riftbound"] {
-            element(app, "game-picker").click()
+            revealInSidebar(app, "game-picker").click()
             XCTAssertTrue(app.menuItems[name].firstMatch.waitForExistence(timeout: 5))
             app.menuItems[name].firstMatch.click()
             XCTAssertTrue(waitUntil { self.element(app, "game-picker").value as? String == name },

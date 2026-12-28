@@ -104,7 +104,7 @@ final class CatalogFlowTests: UITestCase {
         search.click()
         search.typeText("rune")
         XCTAssertTrue(waitUntil { self.text(search) == "rune" })
-        element(app, "game-picker").click()
+        revealInSidebar(app, "game-picker").click()
         XCTAssertTrue(app.menuItems["Cyberpunk TCG"].firstMatch.waitForExistence(timeout: 5)); shot("07-game-picker-open")
         app.menuItems["Cyberpunk TCG"].firstMatch.click()
         // The window title is the navigation title and the subtitle: "Cyberpunk TCG – 3 cards".
@@ -188,7 +188,7 @@ final class CatalogFlowTests: UITestCase {
             XCTAssertFalse(seen.contains { $0.contains("failed") || $0.contains("cancelled") })
         }
         // Cyberpunk was downloaded after the window had closed.
-        element(app, "game-picker").click()
+        revealInSidebar(app, "game-picker").click()
         XCTAssertTrue(app.menuItems["Cyberpunk TCG"].firstMatch.waitForExistence(timeout: 5))
         app.menuItems["Cyberpunk TCG"].firstMatch.click()
         XCTAssertTrue(element(app, "card-cell-kerry eurodyne the last rockerboy").waitForExistence(timeout: 10))

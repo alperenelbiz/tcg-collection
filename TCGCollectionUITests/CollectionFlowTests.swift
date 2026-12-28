@@ -474,7 +474,7 @@ final class CollectionFlowTests: UITestCase {
             return done >= 1 && done <= 10
         }
         XCTAssertTrue(started, "Riftbound's download was not seen running: \(text(status))")
-        element(app, "game-picker").click()
+        revealInSidebar(app, "game-picker").click()
         XCTAssertTrue(app.menuItems["Riftbound"].firstMatch.waitForExistence(timeout: 5))
         app.menuItems["Riftbound"].firstMatch.click()
         XCTAssertTrue(app.buttons["collection-cell-721334-Foil"].waitForExistence(timeout: 5), "the product that is in is no link")

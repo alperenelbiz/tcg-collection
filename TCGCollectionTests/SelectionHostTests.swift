@@ -215,13 +215,13 @@ import Testing
         defer { host.window.close() }
         try await Task.sleep(for: .seconds(2))
         await host.click(320, 200)
-        await host.click(120, 132)
+        await clickRow(.collection, host, model)
         try #require(model.screen == .collection, "the click hit no row")
         await host.down()
         #expect(model.screen == .wanted, "the arrow key was lost")
     }
 
-    /// Any part of a row takes the click, and the list has no selection for the split view to see: it closes every page of the
+    /// A row takes the click up to its corners (16 pt in, where its content ends), and the list has no selection for the split view to see: it closes every page of the
     /// stack on show when that changes (`popAllForSelectionChange`).
     @Test func aRowTakesTheClickInItsCorners() async throws {
         let model = try await model("riftbound", category: 89, screen: "all-cards", user: Self.fourRows)
@@ -231,7 +231,7 @@ import Testing
         await host.wake()
         let table = try #require(sidebar(host)), row = try #require(sidebarRow(of: .forSale, table, model))
         let frame = table.convert(table.rect(ofRow: row), to: nil), top = host.window.frame.height - frame.maxY
-        for (x, y) in [(frame.minX + 12, top + 2), (frame.maxX - 12, top + frame.height - 2)] {
+        for (x, y) in [(frame.minX + 18, top + 2), (frame.maxX - 18, top + frame.height - 2)] {
             await clickRow(.collection, host, model)
             try #require(model.screen == .collection)
             await host.click(x, y)
@@ -258,7 +258,7 @@ import Testing
         let host = window(model)
         defer { host.window.close() }
         try await Task.sleep(for: .seconds(2))
-        await host.click(120, 132)
+        await clickRow(.collection, host, model)
         try #require(model.screen == .collection, "the click hit no row")
         let table = try #require(sidebar(host))
         let row = try #require(sidebarRow(of: .collection, table, model))

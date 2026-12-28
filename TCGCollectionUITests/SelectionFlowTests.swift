@@ -434,7 +434,7 @@ final class SelectionFlowTests: UITestCase {
             """)
         }
         XCTAssertTrue(waitUntilSynced(app))
-        element(app, "game-picker").click()
+        revealInSidebar(app, "game-picker").click()
         XCTAssertTrue(app.menuItems["Riftbound"].firstMatch.waitForExistence(timeout: 5))
         app.menuItems["Riftbound"].firstMatch.click()
 

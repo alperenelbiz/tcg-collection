@@ -262,7 +262,7 @@ final class EventsFlowTests: UITestCase {
         let app = try launchEvents(Self.file)
         press(app, "sidebar-profile")
         XCTAssertTrue(element(app, "profile-facts").waitForExistence(timeout: 10))
-        element(app, "game-picker").click()
+        revealInSidebar(app, "game-picker").click()
         app.menuItems["Yu-Gi-Oh!"].firstMatch.click()
         XCTAssertTrue(waitUntil { self.element(app, "profile-facts").label.hasPrefix("Yu-Gi-Oh!") }, "the profile left with the game")
         XCTAssertFalse(element(app, "profile-no-events").exists)

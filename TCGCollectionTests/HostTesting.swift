@@ -87,8 +87,15 @@ extension Trait where Self == OneWindow {
                 try? await Task.sleep(for: .milliseconds(30))
             }
         }
-        pump()
-        try? await Task.sleep(for: .milliseconds(400))
+        await settle()
+    }
+
+    /// 400 ms in which the queue is emptied again and again: a list's row answers a click a moment after the release.
+    private func settle() async {
+        for _ in 0..<20 {
+            pump()
+            try? await Task.sleep(for: .milliseconds(20))
+        }
     }
 
     /// The very first click of a process without its app is lost: one on the window's edge, which selects nothing. AppKit holds
