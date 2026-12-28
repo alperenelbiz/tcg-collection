@@ -123,9 +123,9 @@ final class UserLibrary {
 
     @ObservationIgnored private let watcher: (any UserFileWatching)?
     @ObservationIgnored private let now: () -> Date
-    /// The id of a new deck (a UUID string; tests inject their own).
+    /// The id of a new deck or event (a UUID string; tests inject their own).
     @ObservationIgnored private let newID: () -> String
-    /// The time zone of a sold record's day.
+    /// The time zone of `today`.
     @ObservationIgnored private let timeZone: TimeZone
     /// The copies `saleNotice` counts, per game.
     @ObservationIgnored private var copiesOffSale: [String: Int] = [:]
@@ -170,6 +170,9 @@ final class UserLibrary {
         self.timeZone = timeZone
         self.newID = newID
     }
+
+    /// The device's day, `yyyy-MM-dd`.
+    var today: String { EventRules.day(now(), in: timeZone) }
 
     // MARK: Reading
 
@@ -232,6 +235,23 @@ final class UserLibrary {
     /// A card without an answer is not in it. Empty for a game with no file or a refused one.
     func sharing(game: String) -> [String: Bool] {
         Dictionary(shown(game).sharing.map { ($0.cardKey, $0.shared) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    func events(game: String) -> [GameEvent] { shown(game).events }
+
+    func event(game: String, id: String) -> GameEvent? { events(game: game).first { $0.id == id } }
+
+    /// The events of the game's file that this build cannot read (kept in the file, not listed). 0 for a game with no file
+    /// or a refused one.
+    func unreadableEvents(game: String) -> Int { shown(game).hasUnreadableEvents() }
+
+    /// How the user shows himself in the game.
+    func me(game: String) -> Me { shown(game).me }
+
+    /// The game's own name, else the first one in the other games, in the games' order. A blank name is none.
+    func shownName(game: String) -> String? {
+        ([game] + Games.all.map(\.id)).lazy.compactMap { self.me(game: $0).name }
+            .first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 
     /// The game's profile (G1, G2): whether the user follows it and his roles in it. All on for a game without a file, a
@@ -355,7 +375,7 @@ final class UserLibrary {
     /// finds nothing left. A sale whose write is refused is said (`unsavedSaleNotice`).
     @discardableResult
     func sell(_ count: Int, game: String, key: PrintingKey, price: ShownPrice?) -> Bool {
-        let day = Self.day(of: now(), in: timeZone)
+        let day = today
         let sold = change(game) { file in
             guard let sold = ListRules.selling(file, key: key, count: count, day: day, price: price) else { return }
             file = sold
@@ -434,6 +454,46 @@ final class UserLibrary {
         }
     }
 
+    /// Refused as `setCount` is (nil). Adds the event under a new id, which it returns.
+    @discardableResult
+    func addEvent(_ event: GameEvent, game: String) -> String? {
+        var event = event
+        event.id = newID()
+        var added = false
+        change(game) { file in
+            guard !file.events.contains(where: { $0.id == event.id }) else { return }
+            file.events.append(event)
+            added = true
+        }
+        return added ? event.id : nil
+    }
+
+    /// The one way to change an event, as `changeDeck` is for a deck: `edit` gets the event as it is in memory at this
+    /// moment, and the id is kept. False when the event is gone, or when refused as `setCount` is; true for an edit that
+    /// changes nothing (nothing is written).
+    @discardableResult
+    func changeEvent(game: String, id: String, _ edit: (GameEvent) -> GameEvent) -> Bool {
+        var found = false
+        change(game) { file in
+            guard let i = file.events.firstIndex(where: { $0.id == id }) else { return }
+            found = true
+            var event = edit(file.events[i])
+            event.id = id
+            file.events[i] = event
+        }
+        return found
+    }
+
+    /// Refused as `setCount` is. An event that is gone changes nothing.
+    func removeEvent(game: String, id: String) {
+        change(game) { file in file.events.removeAll { $0.id == id } }
+    }
+
+    /// Refused as `setCount` is.
+    func setMe(_ me: Me, game: String) {
+        change(game) { $0.me = me }
+    }
+
     /// Whether `setProfile` can change the game's profile: as `canChange` (G2: a game whose file this app must not rewrite
     /// keeps its read profile).
     func canSetProfile(game: String) -> Bool { canChange(game: game) }
@@ -450,7 +510,8 @@ final class UserLibrary {
     /// Memory first, then a write of the whole file is queued. Refused without a trace when the game cannot change.
     /// `edit` changes the game's file in place; a for-sale count it leaves over its owned count is lowered in the same
     /// change (C8). False when refused, or when the edit changed nothing the file holds (nothing is written then).
-    /// `records`: the change becomes an undo step, called `name` (nil: from what changed).
+    /// `records`: the change becomes an undo step, called `name` (nil: from what changed). A changed deck is then written
+    /// into the events that follow it too, in the same step (an undo has its own rule: `putBack`).
     @discardableResult
     private func change(_ game: String, records: Bool = true, name: ChangeName? = nil,
                         _ edit: (inout GameUserFile) -> Void) -> Bool {
@@ -459,6 +520,9 @@ final class UserLibrary {
         let current = files[game] ?? GameUserFile()
         var file = current
         edit(&file)
+        if records, !file.events.isEmpty, file.decks != current.decks {
+            file = EventRules.following(file, from: current, today: today, in: timeZone)
+        }
         // Not only the lists: a pin this build cannot read, cleared, changes what is written (B3).
         guard file != current else { return false }
         addToSaleNotice(clampForSale(&file), game: game)
@@ -500,16 +564,6 @@ final class UserLibrary {
         case 1: "1 copy is no longer for sale."
         default: "\(copies) copies are no longer for sale."
         }
-    }
-
-    /// `yyyy-MM-dd` of `date` in `timeZone`, in the Gregorian calendar.
-    private nonisolated static func day(of date: Date, in timeZone: TimeZone) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = timeZone
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: date)
     }
 
     /// Writes the game's state of change `number` into `target`, the folder of the change, unless a later change is
@@ -615,14 +669,16 @@ final class UserLibrary {
         return true
     }
 
-    /// Replaces the game's file by the one `take` gives for the file in memory. Its for-sale counts were clamped when it
-    /// was in memory, so the clamp says nothing of it; the copies the step's own clamp took off sale are taken out of
-    /// `saleNotice` by an undo and said again by a redo.
+    /// Replaces the game's file by the one `take` gives for the file in memory, but for the decks of events played since
+    /// (`EventRules.keepingPlayedDecks`). Its for-sale counts were clamped when it was in memory, so the clamp says nothing
+    /// of it; the copies the step's own clamp took off sale are taken out of `saleNotice` by an undo and said again by a
+    /// redo.
     private func putBack(_ game: String, _ take: (inout UndoHistory, GameUserFile) -> (file: GameUserFile, name: ChangeName)?)
         -> ChangeName? {
         guard canChange(game: game), var history = histories[game], let current = files[game],
-              let step = take(&history, current),
-              change(game, records: false, { $0 = step.file.withProfile(of: current) }) else { return nil }
+              let step = take(&history, current) else { return nil }
+        let file = EventRules.keepingPlayedDecks(step.file, of: current, today: today, in: timeZone)
+        guard change(game, records: false, { $0 = file.withProfile(of: current) }) else { return nil }
         histories[game] = history
         // An owned count that changed without a sale: only the clamp took copies off sale with it (C8).
         if current.collection != step.file.collection, current.sold == step.file.sold {

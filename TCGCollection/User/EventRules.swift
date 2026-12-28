@@ -1,0 +1,92 @@
+import Foundation
+
+/// The rules of an event, pure: the caller says which day today is and in which time zone.
+nonisolated enum EventRules {
+    /// `yyyy-MM-dd` of `date` in `zone`, in the Gregorian calendar. Two of them compare as their days do.
+    static func day(_ date: Date, in zone: TimeZone) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = zone
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+
+    /// It has a round, or its day is over.
+    static func isPlayed(_ event: GameEvent, today: String, in zone: TimeZone) -> Bool {
+        !event.rounds.isEmpty || day(event.date, in: zone) < today
+    }
+
+    /// Whether a change of the event's deck is written into its copy: only while there is no round and no place and its
+    /// day is not over.
+    static func followsDeck(_ event: GameEvent, today: String, in zone: TimeZone) -> Bool {
+        event.place == nil && !isPlayed(event, today: today, in: zone)
+    }
+
+    // MARK: The deck's copy
+
+    /// `after` with every deck that differs from `before` written into the copies of the events that follow it. A deck
+    /// that is gone changes no copy.
+    static func following(_ after: GameUserFile, from before: GameUserFile, today: String, in zone: TimeZone)
+        -> GameUserFile {
+        let earlier = Dictionary(before.decks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var changed: [String: EventDeck] = [:]
+        for deck in after.decks {
+            guard let old = earlier[deck.id], old != deck else { continue }
+            let copy = EventDeck(deck)
+            // Not for a deck only set active: that is no part of the copy.
+            if copy != EventDeck(old) { changed[deck.id] = copy }
+        }
+        var file = after
+        for (i, event) in after.events.enumerated() {
+            guard let id = event.deck?.id, let copy = changed[id], followsDeck(event, today: today, in: zone) else { continue }
+            file.events[i].deck = copy
+        }
+        return file
+    }
+
+    /// `step`, a file an undo or a redo puts back over `current`, without what it would do to a deck already played: when
+    /// the two differ in their decks, each event that no longer follows its deck keeps its copy of now. With equal decks
+    /// the step may be "Change deck…" on an event, which it takes back.
+    static func keepingPlayedDecks(_ step: GameUserFile, of current: GameUserFile, today: String, in zone: TimeZone)
+        -> GameUserFile {
+        guard step.decks != current.decks else { return step }
+        var file = step
+        for event in current.events {
+            guard let i = file.events.firstIndex(where: { $0.id == event.id }), file.events[i].deck != event.deck,
+                  !followsDeck(event, today: today, in: zone) else { continue }
+            file.events[i].deck = event.deck
+        }
+        return file
+    }
+
+    // MARK: Lists
+
+    /// Upcoming soonest first, played newest first; events of one time by their ids.
+    static func sorted(_ events: [GameEvent], today: String, in zone: TimeZone)
+        -> (upcoming: [GameEvent], played: [GameEvent]) {
+        var upcoming: [GameEvent] = [], played: [GameEvent] = []
+        for event in events {
+            if isPlayed(event, today: today, in: zone) { played.append(event) } else { upcoming.append(event) }
+        }
+        return (upcoming.sorted { ($0.date, $0.id) < ($1.date, $1.id) },
+                played.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date > $1.date })
+    }
+
+    /// The round takes the place of the one with its id, else it is the last one.
+    static func setting(_ event: GameEvent, round: EventRound) -> GameEvent {
+        var event = event
+        if let i = event.rounds.firstIndex(where: { $0.id == round.id }) {
+            event.rounds[i] = round
+        } else {
+            event.rounds.append(round)
+        }
+        return event
+    }
+
+    static func removing(_ event: GameEvent, round id: String) -> GameEvent {
+        var event = event
+        event.rounds.removeAll { $0.id == id }
+        return event
+    }
+}
