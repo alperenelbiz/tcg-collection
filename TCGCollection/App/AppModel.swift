@@ -33,6 +33,8 @@ nonisolated enum Screen: Hashable, Sendable {
     /// Phase 6A: the iPhone's deck list (the Decks tab's root). The Mac's sidebar lists the decks itself and never shows
     /// it: a stored "decks" read on the Mac opens the Collection (`checked`).
     case decks
+    /// The game's events (Riftbound only); on the iPhone in the Decks tab.
+    case events
 
     private static let deckPrefix = "deck:"
 
@@ -44,6 +46,7 @@ nonisolated enum Screen: Hashable, Sendable {
         case "sets": self = .sets
         case "all-cards": self = .allCards
         case "decks": self = .decks
+        case "events": self = .events
         case _ where storedValue.hasPrefix(Self.deckPrefix) && storedValue.count > Self.deckPrefix.count:
             self = .deck(String(storedValue.dropFirst(Self.deckPrefix.count)))
         default: return nil
@@ -59,6 +62,7 @@ nonisolated enum Screen: Hashable, Sendable {
         case .allCards: "all-cards"
         case .deck(let id): Self.deckPrefix + id
         case .decks: "decks"
+        case .events: "events"
         }
     }
 
@@ -68,11 +72,11 @@ nonisolated enum Screen: Hashable, Sendable {
 
     /// `screen` as a launch may show it once the folder is read (`GameSections.screen`): a deck that `deckIDs` (the game's
     /// decks) lacks, a deck without the player role and Sets without the collector role open the Collection. The deck
-    /// list (`decks`) opens the Collection where there is none (`hasDeckList` false: the Mac).
-    static func checked(_ screen: Screen, profile: GameProfile = .all, deckIDs: [String],
+    /// list (`decks`) and the events open the Collection where there are none (`hasDeckList` false: the Mac).
+    static func checked(_ screen: Screen, profile: GameProfile = .all, game: String, deckIDs: [String],
                         hasDeckList: Bool = Screen.hasDeckList) -> Screen {
-        if screen == .decks, !hasDeckList { return .collection }
-        return GameSections.screen(screen, profile: profile, deckExists: deckIDs.contains)
+        if screen == .decks || screen == .events, !hasDeckList { return .collection }
+        return GameSections.screen(screen, profile: profile, game: game, deckExists: deckIDs.contains)
     }
 
     /// The iPhone has a deck list (its Decks tab); the Mac lists the decks in its sidebar.
@@ -185,6 +189,10 @@ final class AppModel {
             if gameID != oldValue, case .deck = screen { screen = .collection }
             if gameID != oldValue, screen == .sets, !GameSections.showsSets(profile(of: gameID)) { screen = .collection }
             if gameID != oldValue, screen == .decks, !GameSections.showsDecks(profile(of: gameID)) { screen = .collection }
+            if gameID != oldValue {
+                pendingEvent = nil
+                if screen == .events, !GameSections.showsEvents(profile(of: gameID), game: gameID) { screen = .collection }
+            }
         }
     }
     var game: GameDefinition { Games.game(gameID) ?? Games.all[0] }
@@ -396,6 +404,18 @@ final class AppModel {
     var pasting: PasteDeckModel?
     /// Wanted's "Decisions (n)…" asked for the sheet "Sharing decisions" (`SharingSheet`, E7).
     var showsSharing = false
+    /// The sheet of the events that is open (`RootSheets`); set through `openEventSheet`.
+    var eventSheet: EventSheet?
+    /// The event whose page the events' list opens next (`openEvent`).
+    var pendingEvent: String?
+    /// What is typed in "Paste an event link", until its event is added.
+    var eventLink = ""
+    /// The legends of the catalog, for the rounds' opponents (`readLegends`).
+    var legends: [Legend] = []
+    /// The `catalogVersion` that `legends` was read at; nil before the first read.
+    @ObservationIgnored var legendsVersion: Int?
+    /// What was typed for an event and not saved yet.
+    @ObservationIgnored private(set) lazy var eventDrafts = EventDrafts(defaults)
     /// The dialogs and sheets open whose state is a view's own (`View.coversUndo`), one id each.
     var coveringDialogs: Set<UUID> = []
     /// Something is presented over the root, so the iPhone's undo gesture must not change what lies under it. Wider than
@@ -416,7 +436,7 @@ final class AppModel {
     /// (final fix B5).
     private var showsOtherSheet: Bool {
         needsUserFolder || showsFolderSheet || showsNewDeck || renamingDeck || pasting != nil || showsSharing
-            || onboardingDue || showsOnboarding || showsSettings
+            || onboardingDue || showsOnboarding || showsSettings || eventSheet != nil
     }
     /// Said once after an import, when for-sale counts followed owned counts down (`UserLibrary.saleNotice`, C8), and when
     /// a Sold or a PDF did not end as asked (refused, not saved, not made): the status line shows it in place of `status`
@@ -796,7 +816,7 @@ final class AppModel {
     /// A deck that is gone is not judged here: its page says "This deck was removed." (phase 3A).
     private func applyRoles() {
         let profile = profile(of: gameID)
-        let shown = GameSections.screen(screen, profile: profile, deckExists: { _ in true })
+        let shown = GameSections.screen(screen, profile: profile, game: gameID, deckExists: { _ in true })
         if shown != screen { showRoot(of: shown) }
         if !GameSections.showsDecks(profile) {
             closeDeckSheets()
@@ -845,7 +865,7 @@ final class AppModel {
     /// Task 1B: turned-on games' steps the background cut short, or that were due while in the background.
     @ObservationIgnored private var turnedOnCut = false
 
-    /// The sheets that belong to one game's decks close without writing (A5, G7): the sharing sheet, the paste sheet, New
+    /// The sheets that belong to one game's decks and events close without writing (A5, G7): the sharing sheet, the paste sheet, New
     /// Deck (and the paste it asked for), Rename Deck.
     private func closeDeckSheets() {
         if showsSharing { showsSharing = false }
@@ -855,6 +875,7 @@ final class AppModel {
         if newDeckGame != nil { newDeckGame = nil }
         pendingPaste = nil
         if renamingDeck { renamingDeck = false }
+        if eventSheet != nil { eventSheet = nil }
     }
 
     /// Applies a profile change (the library's version moved; the model observes it, `watchProfiles`, and Settings or
@@ -1843,7 +1864,7 @@ final class AppModel {
         watchProfiles()
         // A stored or launched deck screen whose deck is not in the game's file, or of a role that is off (G7, G8), opens
         // the Collection.
-        let checked = Screen.checked(screen, profile: profile(of: gameID), deckIDs: library.decks(game: gameID).map(\.id))
+        let checked = Screen.checked(screen, profile: profile(of: gameID), game: gameID, deckIDs: library.decks(game: gameID).map(\.id))
         if checked != screen { screen = checked }
         #if DEBUG
         // `-pasteDeck` (with `-store`): the paste sheet with the file's text, on the deck shown, else for a new deck.

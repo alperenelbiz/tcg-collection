@@ -1,0 +1,378 @@
+import XCTest
+
+/// The events of Riftbound in the Decks tab, entered by hand.
+final class EventsPhoneTests: PhoneUITestCase {
+    private static let largestText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+    private static let kaisa = 721337, legendID = 799101
+
+    // MARK: Files
+
+    /// The fixtures with three legends, and prices that ask for no download.
+    private func prepareLegends(in root: URL) throws {
+        let fixtures = root.appending(path: "fixtures", directoryHint: .isDirectory)
+        try FileManager.default.copyItem(at: Self.fixturesDirectory, to: fixtures)
+        let file = fixtures.appending(path: "products-89.json")
+        var products = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        var results = try XCTUnwrap(products["results"] as? [[String: Any]])
+        let pattern = try XCTUnwrap(results.first { $0["productId"] as? Int == Self.kaisa })
+        let legends = [("Kai'Sa, Daughter of the Void", "Fury;Mind"), ("Viktor, Herald of the Arcane", "Mind;Order"),
+                       ("Jinx, Loose Cannon", "Fury;Chaos")]
+        for (index, legend) in legends.enumerated() {
+            var card = pattern
+            card["productId"] = Self.legendID + index
+            card["name"] = legend.0
+            card["cleanName"] = legend.0
+            card["extendedData"] = (card["extendedData"] as? [[String: Any]] ?? []).map { field in
+                let new = ["Number": "20\(index)/167", "Card Type": "Legend", "Domain": legend.1]
+                guard let name = field["name"] as? String, let value = new[name] else { return field }
+                return ["name": name, "displayName": name, "value": value]
+            }
+            results.append(card)
+        }
+        products["results"] = results
+        try JSONSerialization.data(withJSONObject: products).write(to: file)
+        try writePinPrices(in: root)
+    }
+
+    private static let deckCards = #"""
+    [{"cardKey": "kaisa daughter of the void", "name": "Kai'Sa, Daughter of the Void", "section": "legend", "count": 1},
+     {"cardKey": "kaisa rebel", "name": "Kai'Sa, Rebel", "section": "champion", "count": 1},
+     {"cardKey": "dockside lock up", "name": "Dockside Lock-Up", "section": "main", "count": 3}]
+    """#
+
+    /// An instant of the device's day `days` from today, at 15:00, as the file has it.
+    private static func date(_ days: Int) -> String {
+        let start = Calendar.current.date(bySettingHour: 15, minute: 0, second: 0, of: Date())!
+        return Calendar.current.date(byAdding: .day, value: days, to: start)!.formatted(.iso8601)
+    }
+
+    private static func event(_ id: String, _ name: String, days: Int, _ more: String = "", rounds: String = "[]") -> String {
+        #"{"id": "\#(id)", "name": "\#(name)", "date": "\#(date(days))", "rounds": \#(rounds)\#(more)}"#
+    }
+
+    private static let rounds = #"""
+    [{"id": "r1", "result": "won", "opponent": {"cardKey": "viktor herald of the arcane", "name": "Viktor, Herald of the Arcane"},
+      "wentFirst": true, "note": "Removed my early units, then ran out of cards. Falling Star finished it."},
+     {"id": "r2", "result": "lost", "opponent": {"cardKey": "jinx loose cannon", "name": "Jinx, Loose Cannon"}, "wentFirst": false,
+      "note": "Too slow on turn 2 and 3. Bring in Smoke Screen next time."},
+     {"id": "r3", "result": "won", "opponent": {"name": "Somebody"}, "wentFirst": true}]
+    """#
+
+    private static func copy(_ id: String = "rb1", _ name: String = "Kai'Sa Burn") -> String {
+        #", "deck": {"id": "\#(id)", "name": "\#(name)", "format": "standard", "cards": \#(deckCards)}"#
+    }
+
+    /// One upcoming and three played events, one that this build cannot read, and the deck they are played with.
+    private static var fullFile: String {
+        let details = #", "store": "Sample Game Shop", "address": "Musterdorf (Wald), Germany", "format": "Constructed, 1v1, Swiss""#
+        let events = [
+            event("up", "Radiance Summoner Skirmish II", days: 12, details + #", "fee": "€10", "bestOf": 3, "plannedRounds": 4"# + copy()),
+            event("done", "Nexus Night", days: -1, #", "store": "Demo Cards", "format": "Constructed, Swiss", "bestOf": 1, "plannedRounds": 3, "place": 4, "players": 16, "fee": "€7", "linkID": "117", "notes": "Half the room was on Jinx.""# + copy(), rounds: rounds),
+            event("mid", "Monday Nexus Night", days: -8, #", "store": "X.Y. Spielesammler", "plannedRounds": 4"# + copy("gone", "Viktor Control"),
+                  rounds: #"[{"id": "a", "result": "bye"}, {"id": "b", "result": "draw"}]"#),
+            event("old", "Summoner Skirmish", days: -17), #"{"id": "bad", "name": 7}"#,
+        ]
+        return #"{"version": 1, "collection": [], "decks": [{"id": "rb1", "name": "Kai'Sa Burn", "format": "standard", "active": true, "cards": \#(deckCards)}], "events": [\#(events.joined(separator: ","))]}"#
+    }
+
+    private func launchEvents(_ json: String?, game: String = "riftbound", screen: String = "events", extra: [String] = []) -> XCUIApplication {
+        launch(game: game, extra: ["-screen", screen] + extra, fixtures: { $0.appending(path: "fixtures", directoryHint: .isDirectory) },
+               prepare: { root in
+                   try self.prepareLegends(in: root)
+                   guard let json else { return }
+                   let folder = root.appending(path: "user", directoryHint: .isDirectory)
+                   try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                   try Data(json.utf8).write(to: folder.appending(path: "\(game).json"))
+               })
+    }
+
+    private func storedEvents() -> [[String: Any]] {
+        guard let file = root?.appending(path: "user/riftbound.json"), let data = try? Data(contentsOf: file),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [] }
+        return object["events"] as? [[String: Any]] ?? []
+    }
+
+    // MARK: Steps
+
+    private func tapWhenReady(_ element: XCUIElement, _ message: String, line: UInt = #line) {
+        XCTAssertTrue(element.waitForExistence(timeout: 20), "no \(message)", line: line)
+        XCTAssertTrue(waitUntil(timeout: 10) { element.isHittable }, "\(message) is out of reach", line: line)
+        element.tap()
+    }
+
+    /// Swipes the page up until the element can be pressed.
+    private func reveal(_ app: XCUIApplication, _ element: XCUIElement, _ message: String, line: UInt = #line) {
+        for _ in 0..<12 where !(element.exists && element.isHittable) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
+        }
+        XCTAssertTrue(element.exists && element.isHittable, "\(message) is out of reach", line: line)
+    }
+
+    private func assertInside(_ element: XCUIElement, _ message: String, line: UInt = #line) {
+        let screen = XCUIScreen.main.screenshot().image.size.width, frame = element.frame
+        XCTAssertTrue(frame.minX >= 0 && frame.maxX <= screen, "\(message) leaves the screen: \(frame)", line: line)
+    }
+
+    private func openEvent(_ app: XCUIApplication, _ id: String, line: UInt = #line) {
+        tapWhenReady(app.buttons["event-row-\(id)"].firstMatch, "row \(id)", line: line)
+        XCTAssertTrue(element(app, "event-page").waitForExistence(timeout: 10), "no page of \(id)", line: line)
+    }
+
+    // MARK: Tests
+
+    func testAddAnEventByHand() throws {
+        let app = launchEvents(#"{"version": 1, "collection": [], "decks": [{"id": "rb1", "name": "Kai'Sa Burn", "format": "standard", "active": true, "cards": \#(Self.deckCards)}]}"#)
+        XCTAssertTrue(element(app, "events-empty").waitForExistence(timeout: 20), "no sentence for no events")
+        shot("events-02-empty")
+
+        // Swiped away, the form leaves nothing.
+        tapWhenReady(app.buttons["events-empty-new"], "New event…")
+        XCTAssertTrue(element(app, "event-form").waitForExistence(timeout: 10), "no form")
+        let add = app.buttons["event-form-add"]
+        XCTAssertFalse(add.isEnabled, "an event without a name can be added")
+        let name = app.textFields["event-form-name"]
+        tapWhenReady(name, "Name")
+        name.typeText("Swiped")
+        XCTAssertTrue(waitUntil(timeout: 5) { add.isEnabled })
+        app.staticTexts["New event"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+        XCTAssertTrue(waitUntil(timeout: 10) { !self.element(app, "event-form").exists }, "the form did not go")
+        XCTAssertTrue(storedEvents().isEmpty, "the form was saved")
+
+        tapWhenReady(app.buttons["events-new"], "+")
+        tapWhenReady(name, "Name")
+        name.typeText("Nexus Night")
+        app.textFields["event-form-store"].tap()
+        app.textFields["event-form-store"].typeText("Demo Cards")
+        app.textFields["event-form-format"].tap()
+        app.textFields["event-form-format"].typeText("Constructed, 1v1, Swiss")
+        shot("events-03-form-keyboard")
+        app.buttons["event-form-date"].tap()
+        XCTAssertTrue(element(app, "event-form-date-picker").waitForExistence(timeout: 5), "no date picker")
+        shot("events-03-form-date")
+        app.buttons["event-form-date"].tap()
+        app.buttons["event-form-time"].tap()
+        XCTAssertTrue(element(app, "event-form-time-picker").waitForExistence(timeout: 5), "no time picker")
+        shot("events-03-form-time")
+        app.buttons["event-form-time"].tap()
+        let bestOf = app.buttons["event-form-bestof"]
+        reveal(app, bestOf, "Best of")
+        bestOf.tap()
+        tapWhenReady(app.buttons["3"].firstMatch, "3")
+        let rounds = app.textFields["event-form-rounds"]
+        reveal(app, rounds, "Rounds")
+        rounds.tap()
+        rounds.typeText("4")
+        let deck = app.buttons["event-form-deck"]
+        reveal(app, deck, "Deck")
+        deck.tap()
+        tapWhenReady(app.buttons["Kai'Sa Burn"].firstMatch, "the deck")
+        XCTAssertTrue(waitUntil(timeout: 5) { deck.value as? String == "Kai'Sa Burn" })
+        shot("events-03-form")
+        tapWhenReady(add, "Add event")
+
+        XCTAssertTrue(element(app, "event-page").waitForExistence(timeout: 10), "the new event's page did not open")
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedEvents().count == 1 }, "the event is not in the file")
+        let event = try XCTUnwrap(storedEvents().first)
+        XCTAssertEqual(event["name"] as? String, "Nexus Night")
+        XCTAssertEqual(event["store"] as? String, "Demo Cards")
+        XCTAssertEqual(event["bestOf"] as? Int, 3)
+        XCTAssertEqual(event["plannedRounds"] as? Int, 4)
+        XCTAssertEqual((event["deck"] as? [String: Any])?["id"] as? String, "rb1")
+        shot("events-04-new-page")
+    }
+
+    func testTheListAndThePages() throws {
+        let app = launchEvents(Self.fullFile)
+        XCTAssertTrue(app.buttons["event-row-up"].firstMatch.waitForExistence(timeout: 20), "no events")
+        XCTAssertTrue(app.buttons["event-row-done"].firstMatch.label.contains("2–1–0, 4th of 16"), app.buttons["event-row-done"].firstMatch.label)
+        XCTAssertTrue(app.buttons["event-row-mid"].firstMatch.label.contains("1–0–1"))
+        XCTAssertEqual(text(element(app, "events-unreadable")), "1 event cannot be read.")
+        shot("events-01-list")
+
+        openEvent(app, "up")
+        XCTAssertTrue(waitUntil(timeout: 20) { app.buttons["event-deck"].label.contains("missing") }, app.buttons["event-deck"].label)
+        shot("events-04-upcoming")
+        // The event follows its deck, so the deck itself opens, and its back button returns here.
+        app.buttons["event-deck"].tap()
+        XCTAssertTrue(element(app, "deck-screen").waitForExistence(timeout: 10), "no deck page")
+        tapWhenReady(app.buttons["deck-list-back"], "the way back")
+        XCTAssertTrue(element(app, "event-page").waitForExistence(timeout: 10), "not back on the event")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        openEvent(app, "done")
+        XCTAssertTrue(waitUntil(timeout: 20) { app.buttons["event-round-1"].label.contains("Viktor, went first") }, app.buttons["event-round-1"].label)
+        XCTAssertEqual(text(element(app, "event-record")), "2–1–0")
+        shot("events-06-played")
+        app.buttons["event-deck"].tap()
+        XCTAssertTrue(element(app, "event-deck-day").waitForExistence(timeout: 10), "no deck as played")
+        XCTAssertTrue(waitUntil(timeout: 10) { self.element(app, "event-deck-card-dockside lock up-main").exists }, "no cards")
+        shot("events-08-deck")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        // The place.
+        tapWhenReady(app.buttons["event-place"], "the place")
+        let players = app.textFields["event-place-players"]
+        tapWhenReady(players, "of")
+        players.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + "3")
+        XCTAssertTrue(waitUntil(timeout: 5) { !app.buttons["event-place-save"].isEnabled }, "the 4th of 3 can be saved")
+        shot("events-09-place")
+        players.typeText("0")
+        tapWhenReady(app.buttons["event-place-save"], "Save")
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedEvents().contains { $0["players"] as? Int == 30 } }, "the place is not in the file")
+
+        // "…".
+        tapWhenReady(app.buttons["event-more"], "…")
+        XCTAssertTrue(app.buttons["event-web"].waitForExistence(timeout: 5), "no web page")
+        shot("events-10-menu")
+        app.buttons["event-change-deck"].tap()
+        XCTAssertTrue(app.buttons["event-deck-choice-none"].waitForExistence(timeout: 10), "no decks to choose from")
+        shot("events-11-change-deck")
+        app.buttons["event-deck-choice-none"].tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { app.buttons["event-deck"].label.contains("Choose a deck") })
+        shot("events-12-no-deck")
+        tapWhenReady(app.buttons["event-more"], "…")
+        tapWhenReady(app.buttons["event-edit"], "Edit…")
+        XCTAssertTrue(element(app, "event-form").waitForExistence(timeout: 10), "no form")
+        XCTAssertEqual(app.buttons["event-form-add"].label, "Save")
+        shot("events-13-edit")
+        app.buttons["event-sheet-cancel"].tap()
+    }
+
+    /// Typed and never left: the app ends, and the notes are there at the next launch.
+    func testNotesSurviveARelaunch() throws {
+        let app = launchEvents(Self.fullFile)
+        openEvent(app, "done")
+        let notes = element(app, "event-notes")
+        reveal(app, notes, "Notes")
+        notes.tap()
+        XCTAssertTrue(app.buttons["event-notes-done"].waitForExistence(timeout: 5), "the field has no way out")
+        notes.typeText(" Bring more answers.")
+        shot("events-14-notes")
+        app.terminate()
+        app.launch()
+        openEvent(app, "done")
+        reveal(app, notes, "Notes")
+        XCTAssertTrue((notes.value as? String ?? "").contains("Bring more answers."), "\(notes.value ?? "")")
+        XCTAssertTrue(waitUntil(timeout: 10) {
+            self.storedEvents().contains { ($0["notes"] as? String ?? "").contains("Bring more answers.") }
+        }, "the notes are not in the file")
+    }
+
+    func testDeleteAndUndo() throws {
+        let app = launchEvents(Self.fullFile)
+        openEvent(app, "done")
+        tapWhenReady(app.buttons["event-more"], "…")
+        tapWhenReady(app.buttons["event-delete"], "Delete Event…")
+        XCTAssertTrue(app.staticTexts["Its rounds and notes go with it. You can undo this."].waitForExistence(timeout: 5), "no question")
+        shot("events-15-delete")
+        app.buttons["Delete"].firstMatch.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { !self.storedEvents().contains { $0["id"] as? String == "done" } }, "not deleted")
+        XCTAssertFalse(app.buttons["event-row-done"].exists)
+        let undo = app.buttons["change-message-undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "no Undo")
+        shot("events-16-deleted")
+        // The message takes no press right after the change.
+        _ = waitUntil(timeout: 1.2) { false }
+        undo.tap()
+        XCTAssertTrue(app.buttons["event-row-done"].firstMatch.waitForExistence(timeout: 10), "the event did not come back")
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedEvents().contains { $0["id"] as? String == "done" } })
+    }
+
+    func testRemovedElsewhere() throws {
+        let app = launchEvents(Self.fullFile)
+        openEvent(app, "done")
+        try changeUserFile(game: "riftbound", json: #"{"version": 1, "collection": []}"#)
+        XCTAssertTrue(element(app, "event-gone").waitForExistence(timeout: 15), "the page does not say that the event is gone")
+        shot("events-17-gone")
+        app.buttons["event-gone-back"].tap()
+        XCTAssertTrue(element(app, "events-empty").waitForExistence(timeout: 10), "not back on the list")
+    }
+
+    /// The words lead from the decks to the events and back; a pasted link opens the form with its text. Another game has neither.
+    func testTheWordsAndTheOtherGames() throws {
+        let app = launchEvents(Self.fullFile, screen: "decks")
+        let words = element(app, "events-switch")
+        XCTAssertTrue(words.waitForExistence(timeout: 20), "no words over the decks")
+        shot("events-18-decks")
+        words.buttons["Events"].tap()
+        let link = app.textFields["events-link"]
+        tapWhenReady(link, "the link field")
+        link.typeText("playriftbound.com/en-US/events/117")
+        XCTAssertTrue(app.buttons["events-link-open"].waitForExistence(timeout: 5), "no New event beside the link")
+        shot("events-19-link")
+        link.typeText("\n")
+        XCTAssertTrue(element(app, "event-form").waitForExistence(timeout: 10), "no form")
+        XCTAssertEqual(app.textFields["event-form-link"].value as? String, "playriftbound.com/en-US/events/117")
+        shot("events-20-link-form")
+        app.buttons["event-sheet-cancel"].tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { !self.element(app, "event-form").exists })
+        XCTAssertEqual(link.value as? String, "playriftbound.com/en-US/events/117", "the link's text is lost")
+
+        element(app, "game-menu").tap()
+        tapWhenReady(app.buttons["game-menu-yu-gi-oh"], "Yu-Gi-Oh!")
+        XCTAssertTrue(element(app, "collection-screen").waitForExistence(timeout: 10), "not on the Collection")
+        app.tabBars.buttons["Decks"].tap()
+        XCTAssertTrue(element(app, "decks-screen").waitForExistence(timeout: 10), "no deck list")
+        XCTAssertFalse(words.exists, "Yu-Gi-Oh! has events")
+        shot("events-21-yugioh")
+    }
+
+    /// Everything stays inside the screen and in reach at the largest text size.
+    func testTheLargestText() throws { try checkScreens(Self.largestText, name: "largest") }
+
+    func testANarrowerIPhone() throws { try checkScreens(["-phoneWidth", "375"], name: "375") }
+
+    private func checkScreens(_ extra: [String], name: String) throws {
+        let app = launchEvents(Self.fullFile, extra: extra)
+        let first = app.buttons["event-row-up"].firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 20), "no events")
+        shot("\(name)-01-list")
+        for id in ["up", "done", "mid", "old"] {
+            let row = app.buttons["event-row-\(id)"].firstMatch
+            reveal(app, row, "row \(id)")
+            assertInside(row, "row \(id)")
+        }
+        shot("\(name)-01-list-end")
+        tapWhenReady(app.buttons["events-new"], "+")
+        let add = app.buttons["event-form-add"]
+        XCTAssertTrue(add.waitForExistence(timeout: 10), "no form")
+        XCTAssertTrue(waitUntil(timeout: 5) { add.isHittable }, "Add event is out of reach")
+        assertInside(add, "Add event")
+        shot("\(name)-03-form")
+        let deck = app.buttons["event-form-deck"]
+        reveal(app, deck, "Deck")
+        XCTAssertTrue(add.isHittable, "Add event is out of reach at the form's end")
+        shot("\(name)-03-form-end")
+        app.buttons["event-sheet-cancel"].tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { !self.element(app, "event-form").exists })
+
+        app.terminate()
+        app.launch()
+        openEvent(app, "up")
+        shot("\(name)-04-upcoming")
+        reveal(app, element(app, "event-add-round"), "Add round")
+        assertInside(element(app, "event-add-round"), "Add round")
+        app.terminate()
+        app.launch()
+        let done = app.buttons["event-row-done"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 20))
+        reveal(app, done, "row done")
+        done.tap()
+        XCTAssertTrue(element(app, "event-page").waitForExistence(timeout: 10))
+        shot("\(name)-06-played")
+        let place = app.buttons["event-place"]
+        assertInside(place, "the place")
+        tapWhenReady(place, "the place")
+        XCTAssertTrue(app.buttons["event-place-save"].waitForExistence(timeout: 10))
+        shot("\(name)-09-place")
+        app.buttons["event-sheet-cancel"].tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { !app.buttons["event-place-save"].exists })
+        reveal(app, app.buttons["event-round-2"], "round 2")
+        shot("\(name)-06-rounds")
+        for _ in 0..<8 where !app.buttons["event-deck"].isHittable { app.swipeDown() }
+        app.buttons["event-deck"].tap()
+        XCTAssertTrue(element(app, "event-deck-day").waitForExistence(timeout: 10), "no deck as played")
+        shot("\(name)-08-deck")
+    }
+}

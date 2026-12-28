@@ -1,8 +1,7 @@
 #if os(iOS)
 import SwiftUI
 
-/// The iPhone's deck page: the header, then `content` in the same scroll view. The cover's art lies behind the status bar and the
-/// navigation bar; when the deck's name reaches the bar, the bar takes the name and a ground of its own.
+/// The iPhone's deck page: the header, then `content` in the same scroll view.
 struct PhoneDeckPage<Content: View>: View {
     let name: String
     let format: String
@@ -11,6 +10,29 @@ struct PhoneDeckPage<Content: View>: View {
     let isActive: Bool
     let cover: ProductRecord?
     @Binding var focus: DeckFocus?
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        PhoneArtPage(name: name, cover: cover, identifier: "deck") {
+            if let summary { PhoneDeckFacts(format: format, summary: summary, isActive: isActive, focus: $focus) }
+        } content: {
+            content
+        }
+        // Else the next missing card would find the page faded.
+        .onChange(of: summary?.missing) { _, missing in if missing == 0, focus == .missing { focus = nil } }
+    }
+}
+
+/// A page under a card's art: its name and `facts` over the art, then `content` in the same scroll view. The art lies behind the
+/// status bar and the navigation bar; when the name reaches the bar, the bar takes the name and a ground of its own.
+struct PhoneArtPage<Facts: View, Content: View>: View {
+    let name: String
+    let cover: ProductRecord?
+    /// Of the page's parts: `<identifier>-header`, `-header-name`, `-bar-name`.
+    let identifier: String
+    /// False: a page that never has art keeps no room for it.
+    var keepsArtRoom = true
+    @ViewBuilder let facts: Facts
     @ViewBuilder let content: Content
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -24,12 +46,12 @@ struct PhoneDeckPage<Content: View>: View {
     }
 
     var body: some View {
-        let artHeight = typeSize.isAccessibilitySize ? Theme.deckHeaderArtLargeText : Theme.deckHeaderArt
+        let artHeight = typeSize.isAccessibilitySize || !keepsArtRoom ? Theme.deckHeaderArtLargeText : Theme.deckHeaderArt
         ScrollView {
             // A lazy stack: a deck has a hundred rows.
             LazyVStack(alignment: .leading, spacing: 0) {
-                PhoneDeckHeader(name: name, format: format, summary: summary, isActive: isActive, cover: cover, focus: $focus, artHeight: artHeight,
-                                above: scroll.bars + scroll.pulled)
+                PhoneArtHeader(name: name, cover: cover, identifier: identifier, artHeight: artHeight,
+                               above: scroll.bars + scroll.pulled) { facts }
                 content
             }
             .padding(.bottom, Theme.margin)
@@ -58,7 +80,7 @@ struct PhoneDeckPage<Content: View>: View {
                         .font(.headline)
                         .foregroundStyle(Theme.text)
                         .lineLimit(1)
-                        .accessibilityIdentifier("deck-bar-name")
+                        .accessibilityIdentifier("\(identifier)-bar-name")
                 } else {
                     Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
                 }
@@ -67,22 +89,18 @@ struct PhoneDeckPage<Content: View>: View {
         .toolbarBackground(Theme.ground, for: .navigationBar)
         .toolbarBackgroundVisibility(scroll.passed ? .visible : .hidden, for: .navigationBar)
         .scrollEdgeEffectHidden(!scroll.passed, for: .top)
-        // Else the next missing card would find the page faded.
-        .onChange(of: summary?.missing) { _, missing in if missing == 0, focus == .missing { focus = nil } }
     }
 }
 
-/// The deck's name and its facts over the art of its cover card, which fades into the ground. Without a cover the ground alone.
-private struct PhoneDeckHeader: View {
+/// The page's name and its facts over the art of its cover card, which fades into the ground. Without a cover the ground alone.
+private struct PhoneArtHeader<Facts: View>: View {
     let name: String
-    let format: String
-    let summary: DeckSummary?
-    let isActive: Bool
     let cover: ProductRecord?
-    @Binding var focus: DeckFocus?
+    let identifier: String
     let artHeight: CGFloat
     /// How far the art goes on above the header, to the screen's top.
     let above: CGFloat
+    @ViewBuilder let facts: Facts
 
     var body: some View {
         texts
@@ -102,13 +120,13 @@ private struct PhoneDeckHeader: View {
                 }
             }
             .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("deck-header")
+            .accessibilityIdentifier("\(identifier)-header")
     }
 
     private var texts: some View {
         VStack(alignment: .leading, spacing: 4) {
-            DeckName(name: name)
-            if let summary { PhoneDeckFacts(format: format, summary: summary, isActive: isActive, focus: $focus) }
+            HeaderName(name: name, identifier: "\(identifier)-header-name")
+            facts
         }
     }
 
@@ -126,8 +144,9 @@ private struct PhoneDeckHeader: View {
 }
 
 /// A view of its own: the size follows the text size it is given, which the header limits.
-private struct DeckName: View {
+private struct HeaderName: View {
     let name: String
+    let identifier: String
     @ScaledMetric(relativeTo: .title2) private var size = Theme.deckNameSize
 
     var body: some View {
@@ -137,7 +156,7 @@ private struct DeckName: View {
             .lineLimit(2)
             .truncationMode(.tail)
             .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier("deck-header-name")
+            .accessibilityIdentifier(identifier)
     }
 }
 

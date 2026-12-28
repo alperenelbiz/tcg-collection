@@ -31,6 +31,12 @@ struct PhoneTabsTests {
         #expect(PhoneTabs.tab(of: .decks) == .decks)
     }
 
+    @Test func eventsAreInTheDecksTab() {
+        #expect(PhoneTabs.tab(of: .events) == .decks)
+        #expect(PhoneTabs.screen(for: .decks, last: [.decks: .events]) == .events)
+        #expect(PhoneTabs.keeping([.decks: .events], deckIDs: []) == [.decks: .events])
+    }
+
     /// A tab opens on its last screen, else on its root.
     @Test func aTabReturnsToItsLastScreen() {
         #expect(PhoneTabs.screen(for: .decks, last: [.decks: .deck("a")]) == .deck("a"))
@@ -72,10 +78,10 @@ struct PhoneTabsTests {
 
     /// The Mac has no deck list: a stored "decks" opens the Collection there; the iPhone keeps it (with the player role).
     @Test func theDeckListIsOnlyOnTheIPhone() {
-        #expect(Screen.checked(.decks, profile: .all, deckIDs: [], hasDeckList: false) == .collection)
-        #expect(Screen.checked(.decks, profile: .all, deckIDs: [], hasDeckList: true) == .decks)
-        #expect(Screen.checked(.decks, profile: GameProfile(player: false), deckIDs: [], hasDeckList: true) == .collection)
-        #expect(Screen.checked(.wanted, profile: .all, deckIDs: [], hasDeckList: false) == .wanted)
+        #expect(Screen.checked(.decks, profile: .all, game: "riftbound", deckIDs: [], hasDeckList: false) == .collection)
+        #expect(Screen.checked(.decks, profile: .all, game: "riftbound", deckIDs: [], hasDeckList: true) == .decks)
+        #expect(Screen.checked(.decks, profile: GameProfile(player: false), game: "riftbound", deckIDs: [], hasDeckList: true) == .collection)
+        #expect(Screen.checked(.wanted, profile: .all, game: "riftbound", deckIDs: [], hasDeckList: false) == .wanted)
     }
 
     /// The status line on the iPhone shows only while there is something to say.

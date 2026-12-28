@@ -1,7 +1,7 @@
 import Foundation
 
-/// Phase 6A (A50): the iPhone's tabs. For Sale is inside the Collection tab; the Decks tab holds the deck list and every
-/// deck; the search tab is All cards.
+/// Phase 6A (A50): the iPhone's tabs. For Sale is inside the Collection tab; the Decks tab holds the deck list, every
+/// deck and the events; the search tab is All cards.
 nonisolated enum PhoneTab: Hashable, Sendable {
     case collection, wanted, decks, sets, search
 }
@@ -13,7 +13,7 @@ nonisolated enum PhoneTabs {
         switch screen {
         case .collection, .forSale: .collection
         case .wanted: .wanted
-        case .deck, .decks: .decks
+        case .deck, .decks, .events: .decks
         case .sets: .sets
         case .allCards: .search
         }

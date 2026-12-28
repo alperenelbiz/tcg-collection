@@ -113,11 +113,11 @@ struct DeckViewTests {
     /// A deck screen stored (or launched) for a deck that is not in the game's file any more opens the Collection; every
     /// other screen stays. Its string form is `deck:<id>`; the four old strings keep their meaning.
     @Test func aStoredDeckThatIsGoneFallsBackToTheCollection() {
-        #expect(Screen.checked(.deck("a"), deckIDs: ["a", "b"]) == .deck("a"))
-        #expect(Screen.checked(.deck("c"), deckIDs: ["a", "b"]) == .collection)
-        #expect(Screen.checked(.deck("a"), deckIDs: []) == .collection)
-        #expect(Screen.checked(.wanted, deckIDs: []) == .wanted)
-        #expect(Screen.checked(.allCards, deckIDs: ["a"]) == .allCards)
+        #expect(Screen.checked(.deck("a"), game: "riftbound", deckIDs: ["a", "b"]) == .deck("a"))
+        #expect(Screen.checked(.deck("c"), game: "riftbound", deckIDs: ["a", "b"]) == .collection)
+        #expect(Screen.checked(.deck("a"), game: "riftbound", deckIDs: []) == .collection)
+        #expect(Screen.checked(.wanted, game: "riftbound", deckIDs: []) == .wanted)
+        #expect(Screen.checked(.allCards, game: "riftbound", deckIDs: ["a"]) == .allCards)
         #expect(Screen(storedValue: "deck:6F1A") == .deck("6F1A"))
         #expect(Screen.deck("6F1A").storedValue == "deck:6F1A")
         #expect(Screen(storedValue: "deck:") == nil)

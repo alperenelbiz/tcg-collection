@@ -1650,6 +1650,118 @@ struct AppModelTests {
         waits("The folder", model.askForFolder, isOpen: { model.showsFolderSheet }) { model.showsFolderSheet = false }
     }
 
+    // MARK: Events
+
+    @MainActor private func eventsModel(_ root: URL, profile: String = "{}") async throws -> AppModel {
+        try writeUserFile(root, "riftbound", #"{"version":1,"collection":[],"events":[{"id":"e1","name":"Nexus Night","date":"2026-12-28T17:00:00Z","notes":"Old","rounds":[]}],"profile":"# + profile + "}")
+        let model = model(["app", "-store", root.path, "-game", "riftbound", "-offline", "YES"])
+        await model.library.load()
+        return model
+    }
+
+    /// The question of an event is a sheet of the window: it waits for the card sheet, and nothing else opens under it.
+    @MainActor @Test func anEventsSheetIsASheet() async throws {
+        let model = try await eventsModel(tempRoot())
+        model.showCard(docksideSelection)
+        model.cardSheetOnScreen = true
+        model.newEvent()
+        #expect(model.eventSheet == nil && model.cardSheet == nil)
+        model.cardSheetClosed()
+        #expect(model.eventSheet != nil && model.showsSheet)
+        model.openSettings()
+        #expect(!model.showsSettings)
+        model.eventSheet = nil
+        #expect(!model.showsSheet)
+    }
+
+    @MainActor @Test func anEventsSheetClosesWithTheRoleOrTheGame() async throws {
+        for (profile, name) in [(#"{"player":false}"#, "the role"), (#"{"followed":false}"#, "the game")] {
+            let root = tempRoot(), model = try await eventsModel(root)
+            model.profilesChanged()
+            model.newEvent()
+            #expect(model.eventSheet != nil)
+            let file = AppPaths.userTestRoot(root).appending(path: "riftbound.json")
+            let written = Data((#"{"version":1,"collection":[],"profile":"# + profile + "}").utf8)
+            try written.write(to: file)
+            await model.library.fileChanged(file)?.value
+            model.profilesChanged()
+            #expect(model.eventSheet == nil, "\(name)")
+            #expect(!model.eventsWritable(game: "riftbound"), "\(name)")
+            var draft = EventDraft()
+            (draft.name, draft.date) = ("Late", Self.day1)
+            #expect(!model.addEvent(draft, game: "riftbound"), "\(name)")
+            model.newEvent()
+            #expect(model.eventSheet == nil, "\(name): opened again")
+            await model.library.flush()
+            #expect(try Data(contentsOf: file) == written, "\(name)")
+        }
+    }
+
+    @MainActor @Test func aGameSwitchLeavesTheEvents() async throws {
+        let model = try await eventsModel(tempRoot())
+        model.openEvent("e1")
+        #expect(model.screen == .events && model.pendingEvent == "e1" && model.showsRoot(.events))
+        model.gameID = "yu-gi-oh"
+        #expect(model.screen == .collection && model.pendingEvent == nil)
+        model.openEvent("e1")
+        #expect(model.screen == .collection, "Yu-Gi-Oh! has no events")
+    }
+
+    /// By hand a new event starts at the next full hour of today; with a link the date is the page's.
+    @MainActor @Test func aNewEventStartsAtTheNextFullHour() async throws {
+        let model = try await eventsModel(tempRoot())
+        model.newEvent()
+        guard case .form(let draft, nil, "riftbound")? = model.eventSheet else { Issue.record("no form"); return }
+        let date = try #require(draft.date), zone = model.library.timeZone
+        #expect(EventRules.day(date, in: zone) == EventRules.day(Self.day1, in: zone))
+        #expect(Int(date.timeIntervalSince1970) % 900 == 0)
+
+        var pasted = EventDraft()
+        pasted.link = "https://playriftbound.com/en-US/events/1"
+        model.newEvent(pasted)
+        guard case .form(let kept, nil, _)? = model.eventSheet else { Issue.record("no form"); return }
+        #expect(kept.link == pasted.link && kept.date == nil)
+    }
+
+    /// The deck's copy is of the moment of "Add event", and the link's text goes from the list only then.
+    @MainActor @Test func addingAnEventCopiesTheDeckOfThatMoment() async throws {
+        let root = tempRoot()
+        try writeUserFile(root, "riftbound", Self.riftboundDeck(profile: "{}"))
+        let model = model(["app", "-store", root.path, "-game", "riftbound", "-offline", "YES"])
+        await model.library.load()
+        model.eventLink = "a link"
+        var draft = EventDraft()
+        (draft.name, draft.date, draft.link, draft.deck) = ("Nexus Night", Self.day1, "a link", .deck("rb1"))
+        model.newEvent(draft)
+        model.library.changeDeck(game: "riftbound", id: "rb1") { var deck = $0; deck.name = "Gale"; return deck }
+        #expect(model.eventLink == "a link")
+        #expect(model.addEvent(draft, game: "riftbound"))
+        let event = try #require(model.library.events(game: "riftbound").first)
+        #expect(event.deck?.name == "Gale" && event.deck?.cards.count == 1)
+        #expect(model.eventLink.isEmpty && model.pendingEvent == event.id)
+    }
+
+    /// Notes typed and not left yet are on the device; saving them keeps what another device wrote meanwhile.
+    @MainActor @Test func typedNotesAreKeptUntilTheyAreSaved() async throws {
+        let root = tempRoot(), model = try await eventsModel(root)
+        model.typed("Old and new", notesOf: "e1", game: "riftbound")
+        #expect(model.library.event(game: "riftbound", id: "e1")?.notes == "Old")
+        let later = try await eventsModel(root)
+        #expect(later.shownNotes(of: "e1", game: "riftbound") == "Old and new")
+        later.saveNotes(of: "e1", game: "riftbound")
+        #expect(later.library.event(game: "riftbound", id: "e1")?.notes == "Old and new")
+        #expect(later.eventDrafts[notes: "e1"] == nil)
+        later.typed("  ", notesOf: "e1", game: "riftbound")
+        later.saveNotes(of: "e1", game: "riftbound")
+        #expect(later.library.event(game: "riftbound", id: "e1")?.notes == nil)
+        // An event that is gone keeps its draft: an undo may bring it back.
+        later.typed("Late", notesOf: "e1", game: "riftbound")
+        later.library.removeEvent(game: "riftbound", id: "e1")
+        later.saveNotes(of: "e1", game: "riftbound")
+        #expect(later.eventDrafts[notes: "e1"] != nil)
+        await later.library.flush()
+    }
+
     /// The inspector is open the first time, then as it was left on this device; `-inspector` is for one launch only.
     @MainActor @Test func theInspectorIsKeptInThePreferences() {
         let root = tempRoot(), arguments = ["app", "-store", root.path, "-offline", "YES"]

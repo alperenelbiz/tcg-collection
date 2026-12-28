@@ -35,19 +35,7 @@ private struct PhoneListHeader<Tools: View>: ViewModifier {
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     if isInCollectionTab, !isSmall {
-                        HStack(alignment: .top, spacing: Theme.toolGap) {
-                            CollectionWords()
-                            Spacer(minLength: 0)
-                            // Not in the bar: there it pushed Quick Add's `+` into the system's overflow menu.
-                            UndoButton()
-                                .buttonStyle(.plain)
-                                .foregroundStyle(Theme.text)
-                                .font(Theme.listTitleFont.weight(.regular))
-                                .imageScale(.small)
-                                .frame(minWidth: Theme.toolHeight, minHeight: Theme.toolHeight, alignment: .trailing)
-                                .contentShape(Rectangle())
-                                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                        }
+                        PhoneWords(words: [("Collection", .collection), ("For sale", .forSale)], identifier: "collection-switch")
                     }
                     HStack(spacing: Theme.toolGap) {
                         if !facts.isEmpty {
@@ -69,24 +57,37 @@ private struct PhoneListHeader<Tools: View>: ViewModifier {
     }
 }
 
-/// "**Collection**  For sale": the two screens of the Collection tab. Each keeps its own stack.
-private struct CollectionWords: View {
+/// "**Collection**  For sale", "Decks  **Events**": the two screens of a tab, each with its own stack, and "Undo" beside them.
+struct PhoneWords: View {
+    let words: [(title: String, screen: Screen)]
+    let identifier: String
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        FlowLayout(spacing: Theme.listTitleGap, lineSpacing: 0) {
-            word("Collection", .collection)
-            word("For sale", .forSale)
+        // Under another tab the first one stays on.
+        let shown = words.first { $0.screen == model.screen } ?? words[0]
+        HStack(alignment: .top, spacing: Theme.toolGap) {
+            FlowLayout(spacing: Theme.listTitleGap, lineSpacing: 0) {
+                ForEach(words, id: \.screen) { word($0, isOn: $0.screen == shown.screen) }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier(identifier)
+            Spacer(minLength: 0)
+            // Not in the bar: there it pushed Quick Add's `+` into the system's overflow menu.
+            UndoButton()
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.text)
+                .font(Theme.listTitleFont.weight(.regular))
+                .imageScale(.small)
+                .frame(minWidth: Theme.toolHeight, minHeight: Theme.toolHeight, alignment: .trailing)
+                .contentShape(Rectangle())
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("collection-switch")
     }
 
-    private func word(_ title: String, _ screen: Screen) -> some View {
-        let isOn = (model.screen == .forSale) == (screen == .forSale)
-        return Button { model.screen = screen } label: {
-            Text(title)
+    private func word(_ word: (title: String, screen: Screen), isOn: Bool) -> some View {
+        Button { model.screen = word.screen } label: {
+            Text(word.title)
                 .font(Theme.listTitleFont)
                 .foregroundStyle(isOn ? Theme.text : Theme.faint)
                 .frame(minHeight: Theme.toolHeight)
@@ -115,11 +116,11 @@ private struct PhoneListTools<Tools: View>: View {
 }
 
 /// "**1,284** cards  **906** printings", "**187** owned  **225 missing** $1,240.50", on more lines where they do not fit.
-private struct PhoneListFacts: View {
+struct PhoneListFacts: View {
     let facts: [ListFact]
     let identifier: String
-    let showsMissing: Bool
-    let onMissing: (() -> Void)?
+    var showsMissing = false
+    var onMissing: (() -> Void)?
 
     var body: some View {
         ViewThatFits(in: .horizontal) {

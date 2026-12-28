@@ -62,6 +62,21 @@ extension Theme {
     /// iOS draws a switch this much wider than its frame, on each side.
     static let switchOverhang: CGFloat = 2
 
+    /// Events: a row's date column at the standard text size and the space after it, the row's height; the deck card's corners,
+    /// inside it, and its picture; a round's number; a row of a played deck.
+    static let eventDateWidth: CGFloat = 34
+    static let eventDateGap: CGFloat = 14
+    static let eventRowHeight: CGFloat = 66
+    static let eventCardRadius: CGFloat = 12
+    static let eventCardPadding: CGFloat = 11
+    static let eventPictureWidth: CGFloat = 38
+    static let eventNumberWidth: CGFloat = 16
+    static let eventDeckRowHeight: CGFloat = 36
+    static let eventDayFont = Font.headline
+    /// A row "Store   Sample Game Shop": the label's column at the standard text size, and the row's height in the form.
+    static let formLabelWidth: CGFloat = 106
+    static let formRowHeight: CGFloat = 50
+
     /// Quick Add: the typed number's field, the set button beside the finish (with less the finish goes under it), the found
     /// card's picture and the room around it, and above and below an added card's row.
     static let quickAddNumberHeight: CGFloat = 52

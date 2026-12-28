@@ -21,10 +21,14 @@ struct PhoneRootView: View {
     @State private var sets = SetsMemory()
     /// Each deck page's search, pages and last join.
     @State private var decks = DeckMemory()
+    /// The events' pages (in the Decks tab).
+    @State private var events = ScreenMemory<EventsScreenState>()
+    /// The deck page was opened from an event: its back button returns there.
+    @State private var deckIsFromEvent = false
     /// The catalog read of every active deck of the game, for the deck list's missing counts and E8's pending count: one
     /// join for all rows, as the Mac's sidebar keeps one.
     @State private var activeDecks = DeckJoin()
-    /// Each tab's last screen: For Sale or the Collection in the Collection tab, the deck list or a deck in Decks. One
+    /// Each tab's last screen: For Sale or the Collection in the Collection tab, the deck list, a deck or the events in Decks. One
     /// game's: a game switch forgets them.
     @State private var last: [PhoneTab: Screen] = [:]
 
@@ -65,7 +69,8 @@ struct PhoneRootView: View {
             }
         }
         .launchPhoneWidth(model)
-        .onChange(of: model.screen, initial: true) { _, screen in
+        .onChange(of: model.screen, initial: true) { old, screen in
+            if case .deck = screen, PhoneTabs.tab(of: old) == .decks { deckIsFromEvent = old == .events }
             last[PhoneTabs.tab(of: screen)] = screen
             model.markDeckScreen()
         }
@@ -77,6 +82,7 @@ struct PhoneRootView: View {
             forSale.keep(game: game)
             sets.keep(game: game)
             decks.keep(game: game)
+            events.keep(game: game)
             // The old game's last screens (a deck of it) mean nothing in the new game.
             last = [PhoneTabs.tab(of: model.screen): model.screen]
         }
@@ -120,8 +126,8 @@ struct PhoneRootView: View {
         case .sets: path = Bindable(sets.state(game: game)).path
         case .allCards: path = Bindable(catalog.state(game: game, search: model.options.search)).path
         case .deck(let id): path = Bindable(decks.state(game: game, deck: id)).path
-        // The deck list shows no card.
-        case .decks: return
+        // The deck list and the events show no card.
+        case .decks, .events: return
         }
         path.kept(on: screen, in: model).wrappedValue.append(page)
     }
@@ -183,18 +189,28 @@ struct PhoneRootView: View {
                 DeckListView(activeDecks: activeDecks).phoneRootToolbar()
             }
             .id(game)
+        case .events:
+            let state = events.state(game: game)
+            ListStack(path: Bindable(state).path.kept(on: .events, in: model)) {
+                EventsView(state: state)
+                    // The inner toolbar's items stand after the gear.
+                    .toolbar { ToolbarItem(placement: .topBarTrailing) { NewEventButton(gameID: game) } }
+                    .phoneRootToolbar()
+            }
+            .id(game)
         case .deck(let id):
             let state = decks.state(game: game, deck: id)
             ListStack(path: Bindable(state).path.kept(on: .deck(id), in: model)) {
                 DeckView(state: state)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
-                        // The deck page is the Decks tab's second level: its leading button returns to the list.
+                        // The deck page is the Decks tab's second level: its leading button returns to the list, or to the
+                        // event whose page opened it.
                         ToolbarItem(placement: .topBarLeading) {
                             Button {
-                                model.screen = .decks
+                                model.screen = deckIsFromEvent ? .events : .decks
                             } label: {
-                                Label("Decks", systemImage: "chevron.backward")
+                                Label(deckIsFromEvent ? "Events" : "Decks", systemImage: "chevron.backward")
                                     .labelStyle(.titleAndIcon)
                             }
                             .accessibilityIdentifier("deck-list-back")
@@ -385,6 +401,7 @@ struct DeckListView: View {
         .scrollContentBackground(.hidden)
         .background(Theme.ground)
         .navigationTitle("Decks")
+        .deckWords(GameSections.showsEvents(model.profile(of: game), game: game))
         // Review Focus 5: this game's problem, which the Mac's sidebar shows beside the Decks section.
         .safeAreaInset(edge: .top, spacing: 0) { LibraryLines(inSidebar: false) }
         // A container, so the identifier does not cover the lines' own identifiers (as `listScreen`).
@@ -426,6 +443,22 @@ struct DeckListView: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { model.screen = .deck(deck.id) }
         .accessibilityIdentifier("sidebar-deck-\(deck.id)")
+    }
+}
+
+extension View {
+    /// The words "Decks" and "Events" over either of them, in place of the bar's title; nothing in a game without events.
+    @ViewBuilder func deckWords(_ hasEvents: Bool) -> some View {
+        if hasEvents {
+            toolbar(removing: .title)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    PhoneWords(words: [("Decks", .decks), ("Events", .events)], identifier: "events-switch")
+                        .padding(.horizontal, Theme.margin)
+                        .background(Theme.ground)
+                }
+        } else {
+            self
+        }
     }
 }
 

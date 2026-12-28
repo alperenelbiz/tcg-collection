@@ -126,7 +126,7 @@ final class UserLibrary {
     /// The id of a new deck or event (a UUID string; tests inject their own).
     @ObservationIgnored private let newID: () -> String
     /// The time zone of `today`.
-    @ObservationIgnored private let timeZone: TimeZone
+    @ObservationIgnored let timeZone: TimeZone
     /// The copies `saleNotice` counts, per game.
     @ObservationIgnored private var copiesOffSale: [String: Int] = [:]
     /// The bytes of each game's file as last read or written here; no entry: no file known. A reload that reads other

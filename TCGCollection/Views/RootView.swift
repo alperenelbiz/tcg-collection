@@ -41,8 +41,8 @@ struct RootView: View {
             // game: a game switch drops the kept state of every screen (`keep(game:)` below; `.id` makes new stacks).
             switch model.screen {
             // `decks` is the iPhone's deck list; the Mac shows it only for a moment before the launch checks the screen
-            // (`Screen.checked`: the Collection).
-            case .collection, .decks:
+            // (`Screen.checked`: the Collection). So are the events, for now.
+            case .collection, .decks, .events:
                 let state = collection.state(game: model.gameID)
                 ListStack(path: Bindable(state).path.kept(on: .collection, in: model)) { CollectionView(state: state) }
                     .id(model.gameID)

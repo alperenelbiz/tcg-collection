@@ -26,26 +26,46 @@ struct GameSectionsTests {
     /// Collection; with the role, as before. G9: with both roles off the Collection, Wanted, For Sale and All cards stay.
     @Test func aScreenOfARoleThatIsOffOpensTheCollection() {
         let exists: (String) -> Bool = { $0 == "a" }
-        #expect(GameSections.screen(.deck("a"), profile: .all, deckExists: exists) == .deck("a"))
-        #expect(GameSections.screen(.deck("b"), profile: .all, deckExists: exists) == .collection)
-        #expect(GameSections.screen(.deck("a"), profile: playerOff, deckExists: exists) == .collection)
-        #expect(GameSections.screen(.deck("a"), profile: collectorOff, deckExists: exists) == .deck("a"))
-        #expect(GameSections.screen(.sets, profile: .all, deckExists: exists) == .sets)
-        #expect(GameSections.screen(.sets, profile: playerOff, deckExists: exists) == .sets)
-        #expect(GameSections.screen(.sets, profile: collectorOff, deckExists: exists) == .collection)
+        #expect(GameSections.screen(.deck("a"), profile: .all, game: "riftbound", deckExists: exists) == .deck("a"))
+        #expect(GameSections.screen(.deck("b"), profile: .all, game: "riftbound", deckExists: exists) == .collection)
+        #expect(GameSections.screen(.deck("a"), profile: playerOff, game: "riftbound", deckExists: exists) == .collection)
+        #expect(GameSections.screen(.deck("a"), profile: collectorOff, game: "riftbound", deckExists: exists) == .deck("a"))
+        #expect(GameSections.screen(.sets, profile: .all, game: "riftbound", deckExists: exists) == .sets)
+        #expect(GameSections.screen(.sets, profile: playerOff, game: "riftbound", deckExists: exists) == .sets)
+        #expect(GameSections.screen(.sets, profile: collectorOff, game: "riftbound", deckExists: exists) == .collection)
         for screen in [Screen.collection, .wanted, .forSale, .allCards] {
-            #expect(GameSections.screen(screen, profile: bothOff, deckExists: { _ in false }) == screen, "\(screen)")
+            #expect(GameSections.screen(screen, profile: bothOff, game: "riftbound", deckExists: { _ in false }) == screen, "\(screen)")
         }
-        #expect(GameSections.screen(.sets, profile: bothOff, deckExists: exists) == .collection)
-        #expect(GameSections.screen(.deck("a"), profile: bothOff, deckExists: exists) == .collection)
+        #expect(GameSections.screen(.sets, profile: bothOff, game: "riftbound", deckExists: exists) == .collection)
+        #expect(GameSections.screen(.deck("a"), profile: bothOff, game: "riftbound", deckExists: exists) == .collection)
     }
 
     /// Phase 6A: the iPhone's deck list follows the player role, as a deck does.
     @Test func theDeckListFollowsThePlayerRole() {
-        #expect(GameSections.screen(.decks, profile: .all, deckExists: { _ in false }) == .decks)
-        #expect(GameSections.screen(.decks, profile: collectorOff, deckExists: { _ in false }) == .decks)
-        #expect(GameSections.screen(.decks, profile: playerOff, deckExists: { _ in false }) == .collection)
-        #expect(GameSections.screen(.decks, profile: bothOff, deckExists: { _ in false }) == .collection)
+        #expect(GameSections.screen(.decks, profile: .all, game: "riftbound", deckExists: { _ in false }) == .decks)
+        #expect(GameSections.screen(.decks, profile: collectorOff, game: "riftbound", deckExists: { _ in false }) == .decks)
+        #expect(GameSections.screen(.decks, profile: playerOff, game: "riftbound", deckExists: { _ in false }) == .collection)
+        #expect(GameSections.screen(.decks, profile: bothOff, game: "riftbound", deckExists: { _ in false }) == .collection)
+    }
+
+    /// Events are Riftbound's, with the player role; anywhere else the screen opens the Collection, also a stored one.
+    @Test func eventsAreRiftboundsWithThePlayerRole() {
+        func shown(_ profile: GameProfile, _ game: String) -> Screen {
+            GameSections.screen(.events, profile: profile, game: game, deckExists: { _ in false })
+        }
+        #expect(shown(.all, "riftbound") == .events && GameSections.showsEvents(.all, game: "riftbound"))
+        #expect(shown(collectorOff, "riftbound") == .events)
+        #expect(shown(playerOff, "riftbound") == .collection && !GameSections.showsEvents(playerOff, game: "riftbound"))
+        for game in ["magic-the-gathering", "yu-gi-oh", "cyberpunk"] { #expect(shown(.all, game) == .collection, "\(game)") }
+
+        #expect(Screen(storedValue: "events") == .events && Screen.events.storedValue == "events")
+        func launched(_ profile: GameProfile, _ game: String, onIPhone: Bool = true) -> Screen {
+            Screen.checked(.events, profile: profile, game: game, deckIDs: [], hasDeckList: onIPhone)
+        }
+        #expect(launched(.all, "riftbound") == .events)
+        #expect(launched(playerOff, "riftbound") == .collection)
+        #expect(launched(.all, "yu-gi-oh") == .collection)
+        #expect(launched(.all, "riftbound", onIPhone: false) == .collection)
     }
 
     /// Without the player role no deck is in play; with it, every deck of the file, in its order.
