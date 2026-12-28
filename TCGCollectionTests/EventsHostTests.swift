@@ -736,6 +736,31 @@ import Testing
         #expect((list.documentView?.frame.height ?? 0) > list.frame.height, "the list does not scroll")
     }
 
+    /// A row chosen by code, or a new deck's, comes into sight in a short window, also above the message that shows with it.
+    @Test func aRowChosenByCodeComesIntoSight() async throws {
+        let (model, host) = try await open(Self.file(me: Self.me), screen: "wanted", height: 450)
+        defer { host.window.close() }
+        let table = try #require(sidebar(host))
+        func selectedInSight() -> Bool {
+            guard table.selectedRow >= 0 else { return false }
+            let row = table.rect(ofRow: table.selectedRow)
+            return row.height > 0 && table.visibleRect.insetBy(dx: -50, dy: -1).contains(row)
+        }
+        #expect(selectedInSight(), "Wanted")
+        #expect(table.frame.height > table.enclosingScrollView!.contentView.bounds.height, "the list has room for all")
+        model.showRoot(of: .allCards)
+        #expect(await soon { model.screen == .allCards && selectedInSight() }, "\(table.selectedRow) \(table.visibleRect)")
+        model.showRoot(of: .collection)
+        #expect(await soon { table.selectedRow == 2 && selectedInSight() }, "\(table.selectedRow) \(table.visibleRect)")
+        for name in ["One", "Two", "Three", "Four"] { model.library.addDeck(game: "riftbound", name: name, format: "standard") }
+        let deck = try #require(model.library.decks(game: "riftbound").last)
+        model.showRoot(of: .deck(deck.id))
+        try #require(await soon { host.accessible("change-message") != nil }, "no message")
+        try await Task.sleep(for: .milliseconds(900))
+        host.look("sidebar-new-deck-in-sight")
+        #expect(selectedInSight(), "\(table.selectedRow) \(table.rect(ofRow: max(table.selectedRow, 0))) \(table.visibleRect)")
+    }
+
     /// Two columns from 700 pt of the page on; under it all is in one, "Played" last.
     @Test(arguments: [(700.0, false), (900, false), (1400, true)]) func theProfilesColumns(_ width: CGFloat, _ isWide: Bool) async throws {
         let (model, host) = try await openProfile(width: width, height: 900)

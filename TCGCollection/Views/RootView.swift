@@ -289,7 +289,17 @@ private struct Sidebar: View {
         // The status area has its own room under the list: the list scrolls above it, so with many decks in a short
         // window nothing is drawn over its last rows.
         VStack(spacing: 0) {
-            list
+            ScrollViewReader { reader in
+                list
+                    // A row chosen by code, or a new deck's, may lie below the edge.
+                    .task(id: model.screen) {
+                        guard let row = Self.row(of: model.screen) else { return }
+                        reader.scrollTo(row)
+                        // The message that comes with a new deck takes the list's last rows away.
+                        try? await Task.sleep(for: .milliseconds(400))
+                        if !Task.isCancelled { reader.scrollTo(row) }
+                    }
+            }
                 .scrollContentBackground(.hidden)
                 #if DEBUG && os(macOS)
                 .capturableSidebar()
@@ -380,6 +390,7 @@ private struct Sidebar: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sidebar-wanted")
         .tag(Screen.wanted)
+        .id(Screen.wanted)
         .selectionFill(selected)
     }
 
@@ -389,6 +400,7 @@ private struct Sidebar: View {
         let selected = selection == screen
         return SidebarRow(title: title, selected: selected)
             .tag(screen)
+            .id(screen)
             .selectionFill(selected)
     }
 }
@@ -554,6 +566,7 @@ private struct SidebarDecks: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sidebar-deck-\(deck.id)")
         .tag(screen)
+        .id(screen)
         .selectionFill(selected)
     }
 }
