@@ -24,13 +24,13 @@ final class ProfilePhoneTests: EventsPhoneTestCase {
        {"cardKey": "stardust dragon", "name": "Stardust Dragon", "section": "extra", "count": 3}]}]}
     """#
 
-    private func launchProfile(_ json: String?, extra: [String] = []) -> XCUIApplication {
-        launch(extra: ["-screen", "collection"] + extra, fixtures: { $0.appending(path: "fixtures", directoryHint: .isDirectory) },
+    private func launchProfile(_ json: String?, game: String = "riftbound", extra: [String] = [], yugioh: String = yugioh) -> XCUIApplication {
+        launch(game: game, extra: ["-screen", "collection"] + extra, fixtures: { $0.appending(path: "fixtures", directoryHint: .isDirectory) },
                prepare: { root in
                    try self.prepareLegends(in: root)
                    let folder = root.appending(path: "user", directoryHint: .isDirectory)
                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                   try Data(Self.yugioh.utf8).write(to: folder.appending(path: "yu-gi-oh.json"))
+                   try Data(yugioh.utf8).write(to: folder.appending(path: "yu-gi-oh.json"))
                    if let json { try Data(json.utf8).write(to: folder.appending(path: "riftbound.json")) }
                })
     }
@@ -208,6 +208,84 @@ final class ProfilePhoneTests: EventsPhoneTestCase {
             settle(2)
             shot("\(width)-profile-\(game)")
             closeProfile(app)
+        }
+    }
+
+    /// Its file is a newer build's: no number of it is known.
+    func testALockedGame() {
+        let app = launchProfile(Self.file(), game: "yu-gi-oh", yugioh: #"{"version": 99}"#)
+        openProfile(app)
+        XCTAssertTrue(waitUntil(timeout: 10) { self.facts(app) == "Yu-Gi-Oh!" }, facts(app))
+        let note = element(app, "profile-locked")
+        XCTAssertTrue(note.exists && text(note).contains("newer version"), "no reason")
+        settle()
+        shot("402-profile-locked")
+    }
+
+    /// From an event to its deck, another tab, and a deck from the profile: back is the decks.
+    func testADeckOfTheProfileGoesBackToTheDecks() {
+        let app = launchEvents(Self.fullFile)
+        openEvent(app, "up")
+        tapWhenReady(app.buttons["event-deck"], "the event's deck")
+        XCTAssertTrue(app.buttons["deck-list-back"].waitForExistence(timeout: 10), "no deck page")
+        XCTAssertEqual(app.buttons["deck-list-back"].label, "Events")
+        app.tabBars.buttons["Collection"].tap()
+        openProfile(app)
+        let deck = app.buttons["profile-deck-rb1"]
+        reveal(app, deck, "the deck")
+        deck.tap()
+        XCTAssertTrue(app.buttons["deck-list-back"].waitForExistence(timeout: 10), "no deck page")
+        XCTAssertEqual(app.buttons["deck-list-back"].label, "Decks")
+        app.buttons["deck-list-back"].tap()
+        XCTAssertTrue(element(app, "decks-screen").waitForExistence(timeout: 10), "not the deck list")
+    }
+
+    /// A swipe closes Edit only while nothing is typed.
+    func testASwipeKeepsWhatIsTyped() {
+        let app = launchProfile(Self.file())
+        openProfile(app)
+        tapWhenReady(app.buttons["profile-edit"], "Edit")
+        let name = app.textFields["profile-edit-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10), "no form")
+        XCTAssertTrue(app.buttons["profile-edit-card-721337"].waitForExistence(timeout: 20), "none of his cards")
+        name.tap()
+        name.typeText("uel")
+        swipeAway(app)
+        XCTAssertFalse(waitUntil(timeout: 2) { !name.exists }, "the swipe took what was typed")
+        XCTAssertEqual(name.value as? String, "Samuel")
+        // Cleared, another game's name would show, not the old one.
+        name.tap()
+        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6))
+        XCTAssertNotEqual(name.value as? String, "Sam", "its own old name as the hint")
+        name.typeText("Sam")
+        swipeAway(app)
+        XCTAssertTrue(waitUntil(timeout: 5) { !name.exists }, "nothing is changed, but the swipe does not close it")
+    }
+
+    private func swipeAway(_ app: XCUIApplication) {
+        let title = app.staticTexts["Edit profile"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        title.press(forDuration: 0.05, thenDragTo: title.withOffset(CGVector(dx: 0, dy: 600)), withVelocity: .fast, thenHoldForDuration: 0)
+    }
+
+    /// The bar's picture: the card he chose in Riftbound, a person in Yu-Gi-Oh!.
+    func testThePictureInTheBar() { checkBar([], name: "402") }
+
+    func testThePictureInTheBarOfANarrowerIPhone() { checkBar(["-phoneWidth", "375"], name: "375") }
+
+    private func checkBar(_ extra: [String], name: String) {
+        let app = launchProfile(Self.file(), extra: extra)
+        let button = app.buttons["profile-button"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 20), "no profile")
+        for game in ["riftbound", "yu-gi-oh"] {
+            if game != "riftbound" {
+                tapWhenReady(element(app, "game-menu"), "the game menu")
+                tapWhenReady(app.buttons["game-menu-\(game)"].firstMatch, game)
+            }
+            settle(3)
+            XCTAssertGreaterThanOrEqual(min(button.frame.width, button.frame.height), 43.9)
+            XCTAssertEqual(button.label, "Profile")
+            assertInside(button, "the profile's picture")
+            shot("\(name)-bar-\(game)")
         }
     }
 

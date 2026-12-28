@@ -36,9 +36,9 @@ struct ProfileTests {
 
     private static func facts(_ game: String, profile: GameProfile = .all, me: Me = .init(), name: String? = "Sam",
                               events: [GameEvent] = events, decks: [Deck] = [burn], legends: [Legend] = [jinx], cards: Int = 0,
-                              missing: [String: Int] = [:]) -> ProfileFacts {
+                              missing: [String: Int] = [:], locked: String? = nil) -> ProfileFacts {
         ProfileFacts(game: Games.game(game)!, profile: profile, me: me, name: name, events: events, decks: decks, legends: legends,
-                     cards: cards, missing: missing, today: today, zone: zone)
+                     cards: cards, missing: missing, today: today, zone: zone, locked: locked)
     }
 
     @Test func aPlayersRiftboundHasItsEvents() {
@@ -99,6 +99,25 @@ struct ProfileTests {
         let collector = Self.facts("yu-gi-oh", profile: GameProfile(player: false), decks: [mix], cards: 312)
         #expect(collector.line.map(\.text) == ["Yu-Gi-Oh!", "312 cards"])
         #expect(collector.ownDecks.isEmpty)
+    }
+
+    /// Its counts are not known: "0 cards" would not be true.
+    @Test func aLockedGameHasNoNumbers() {
+        let locked = Self.facts("yu-gi-oh", locked: "Reading your collection…")
+        #expect(locked.line.map(\.text) == ["Yu-Gi-Oh!"])
+        #expect(locked.ownDecks.isEmpty)
+        #expect(locked.locked == "Reading your collection…")
+        #expect(Self.facts("yu-gi-oh").locked == nil)
+        // Riftbound says it in place of "No events yet."
+        let riftbound = Self.facts("riftbound", events: [], locked: "Reading your collection…")
+        #expect(riftbound.locked == nil && riftbound.saysNoEvents)
+    }
+
+    /// Another game or no Player role: an open matchup is gone, a page of Settings stays.
+    @Test func whatStaysOpenInTheProfile() {
+        #expect(ProfileRoute.kept([.matchup(MatchupRoute(id: "jinx", deck: nil))]).isEmpty)
+        #expect(ProfileRoute.kept([.settings(.games)]) == [.settings(.games)])
+        #expect(ProfileRoute.kept([]).isEmpty)
     }
 
     @Test func withoutANameItSaysProfile() {

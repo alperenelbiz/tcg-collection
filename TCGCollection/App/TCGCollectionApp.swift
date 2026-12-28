@@ -70,6 +70,12 @@ struct TCGCollectionApp: App {
                         if model.options.catalogReport { await Self.printCatalogReport(model) }
                         #endif
                     }
+                    // Midnight in an app left open; the other days are noted when the app becomes active.
+                    .task {
+                        for await _ in NotificationCenter.default.notifications(named: .NSCalendarDayChanged).map({ _ in }) {
+                            model.library.noteDay()
+                        }
+                    }
                     .task {
                         #if DEBUG && os(macOS)
                         await DebugSnapshot.runIfAsked(model.options)
@@ -105,6 +111,10 @@ struct TCGCollectionApp: App {
             let library = model.library
             Task { await library.flush() }
             #endif
+        }
+        // An app opened again on another day.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { model?.library.noteDay() }
         }
         .commands {
             #if os(macOS)

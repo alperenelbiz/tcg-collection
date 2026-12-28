@@ -27,34 +27,55 @@ nonisolated struct MeDraft: Sendable, Equatable {
 }
 
 #if os(iOS)
-/// "Edit profile", over the profile: name, player ID and the picture, a card he owns in this game. Nothing is saved before "Save".
+/// What is typed and chosen in "Edit profile". An object, so that a view follows only the field it reads: the cards are not
+/// sorted again at every keystroke of the name.
+@Observable
+private final class MeForm {
+    /// As it was when the form opened.
+    @ObservationIgnored let opened: MeDraft
+    var name: String
+    var picture: Int?
+    var playerID: String
+
+    init(_ me: Me) {
+        opened = MeDraft(me)
+        name = opened.name
+        picture = opened.picture
+        playerID = opened.playerID
+    }
+
+    var draft: MeDraft {
+        var draft = opened
+        draft.name = name
+        draft.picture = picture
+        draft.playerID = playerID
+        return draft
+    }
+}
+
+/// "Edit profile", over the profile: name, player ID and the picture, a card he owns in this game. Nothing is saved before
+/// "Save"; once something is changed only "Cancel" drops it, no swipe.
 struct ProfileEdit: View {
     let gameID: String
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    /// As it was when this opened. State, as the draft: the view is made again with every change of the library.
-    @State private var opened: MeDraft
-    /// What is typed: a reload of the game's file leaves it alone.
-    @State private var draft: MeDraft
-    @State private var search = ""
+    /// State: the view is made again with every change of the library, and a reload of the game's file leaves this alone.
+    @State private var form: MeForm
     @State private var product: ProductRecord?
-    @State private var join = RowsJoin()
 
     init(me: Me, gameID: String) {
         self.gameID = gameID
-        _opened = State(initialValue: MeDraft(me))
-        _draft = State(initialValue: MeDraft(me))
+        _form = State(initialValue: MeForm(me))
     }
 
     var body: some View {
-        let library = model.library, locked = library.countsLocked(game: gameID)
-        let key = RowsJoin.key(game: gameID, model: model)
+        let locked = model.meLocked(game: gameID)
         VStack(spacing: 0) {
-            EventSheetHeader(title: "Edit profile", save: save, canSave: library.canChange(game: gameID)) { dismiss() }
+            EventSheetHeader(title: "Edit profile", save: save, canSave: locked == nil) { dismiss() }
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    AvatarPicture(product: product?.productID == draft.picture ? product : nil, size: Theme.profileEditPicture)
-                        .productRead(draft.picture, game: gameID, into: $product)
+                    AvatarPicture(product: product?.productID == form.picture ? product : nil, size: Theme.profileEditPicture)
+                        .productRead(form.picture, game: gameID, into: $product)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, Theme.sheetSpacing)
                     if let locked {
@@ -64,19 +85,19 @@ struct ProfileEdit: View {
                             .accessibilityIdentifier("profile-edit-note")
                     }
                     // Another game's name is what shows until he gives one here.
-                    field("Name", $draft.name, prompt: library.shownName(game: gameID) ?? "", id: "name")
+                    field("Name", $form.name, prompt: model.library.otherName(game: gameID) ?? "", id: "name")
                         .textContentType(.name)
-                    field(ProfileFacts.idLabel(game: gameID, inForm: true), $draft.playerID, prompt: "", id: "id")
+                    field(ProfileFacts.idLabel(game: gameID, inForm: true), $form.playerID, prompt: "", id: "id")
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    pictures
+                    ProfilePictures(form: form, gameID: gameID)
                 }
                 .padding(.horizontal, Theme.margin)
                 .padding(.bottom, Theme.margin)
             }
             .scrollDismissesKeyboard(.interactively)
         }
-        .task(id: key) { await join.run(key, model: model) }
+        .interactiveDismissDisabled(form.draft != form.opened)
         .presentationDetents([.large])
         .presentationBackground(Theme.ground)
         .accessibilityElement(children: .contain)
@@ -84,7 +105,7 @@ struct ProfileEdit: View {
     }
 
     private func save() {
-        if model.saveMe(draft, from: opened, game: gameID) { dismiss() }
+        if model.saveMe(form.draft, from: form.opened, game: gameID) { dismiss() }
     }
 
     private func field(_ label: String, _ text: Binding<String>, prompt: String, id: String) -> some View {
@@ -99,8 +120,18 @@ struct ProfileEdit: View {
                 .accessibilityIdentifier("profile-edit-\(id)")
         }
     }
+}
 
-    private var pictures: some View {
+/// His cards to choose from. It reads the search text and the cards; which one is chosen only the cells know.
+private struct ProfilePictures: View {
+    let form: MeForm
+    let gameID: String
+    @Environment(AppModel.self) private var model
+    @State private var search = ""
+    @State private var join = RowsJoin()
+
+    var body: some View {
+        let key = RowsJoin.key(game: gameID, model: model)
         let owned = CollectionList.sorted(join.entries ?? [], by: .name).filter { $0.product != nil }
         let found = CollectionList.filtered(owned, text: search, groupID: nil, rarity: nil, price: .any, playset: .any, playsetSize: 1)
         // One picture for all finishes of a printing.
@@ -110,10 +141,7 @@ struct ProfileEdit: View {
             HStack(spacing: Theme.controlGap) {
                 Text("Picture").font(Theme.panelLineFont).foregroundStyle(Theme.muted)
                 Spacer(minLength: 0)
-                Button("No picture") { draft.picture = nil }
-                    .buttonStyle(.messageLink)
-                    .disabled(draft.picture == nil)
-                    .accessibilityIdentifier("profile-edit-no-picture")
+                NoPictureButton(form: form)
             }
             .frame(minHeight: Theme.toolHeight)
             TextField("Search your cards", text: $search, prompt: Text("Search your cards").foregroundStyle(Theme.faint))
@@ -130,19 +158,13 @@ struct ProfileEdit: View {
             }
             GalleryGrid(padded: false) {
                 ForEach(products, id: \.productID) { product in
-                    let isChosen = draft.picture == product.productID
-                    Button { draft.picture = product.productID } label: {
-                        CardImage(product: product, size: .cell).selectionRing(isChosen)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(product.name)
-                    .accessibilityAddTraits(isChosen ? .isSelected : [])
-                    .accessibilityIdentifier("profile-edit-card-\(product.productID)")
+                    PictureChoice(form: form, product: product)
                 }
             }
             .padding(.top, Theme.controlGap)
         }
         .padding(.top, Theme.phoneHeadingGap)
+        .task(id: key) { await join.run(key, model: model) }
     }
 
     private func sentence(isEmpty: Bool, found: Int) -> String? {
@@ -150,6 +172,33 @@ struct ProfileEdit: View {
         guard join.joined != nil else { return nil }
         if isEmpty { return "The cards you own in this game are shown here." }
         return found == 0 ? "No card matches \"\(search)\"." : nil
+    }
+}
+
+private struct NoPictureButton: View {
+    let form: MeForm
+
+    var body: some View {
+        Button("No picture") { form.picture = nil }
+            .buttonStyle(.messageLink)
+            .disabled(form.picture == nil)
+            .accessibilityIdentifier("profile-edit-no-picture")
+    }
+}
+
+private struct PictureChoice: View {
+    let form: MeForm
+    let product: ProductRecord
+
+    var body: some View {
+        let isChosen = form.picture == product.productID
+        Button { form.picture = product.productID } label: {
+            CardImage(product: product, size: .cell).selectionRing(isChosen)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(product.name)
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+        .accessibilityIdentifier("profile-edit-card-\(product.productID)")
     }
 }
 #endif

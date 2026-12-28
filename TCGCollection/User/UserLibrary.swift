@@ -169,10 +169,22 @@ final class UserLibrary {
         self.now = now
         self.timeZone = timeZone
         self.newID = newID
+        notedDay = EventRules.day(now(), in: timeZone)
     }
 
     /// The device's day, `yyyy-MM-dd`.
-    var today: String { EventRules.day(now(), in: timeZone) }
+    var today: String {
+        _ = notedDay
+        return EventRules.day(now(), in: timeZone)
+    }
+    /// The day last noted (`noteDay`): what reads `today` follows it.
+    private var notedDay = ""
+
+    /// The day may have changed: what reads `today` is drawn again if it has. Nothing is written.
+    func noteDay() {
+        let day = EventRules.day(now(), in: timeZone)
+        if day != notedDay { notedDay = day }
+    }
 
     // MARK: Reading
 
@@ -248,10 +260,14 @@ final class UserLibrary {
     /// How the user shows himself in the game.
     func me(game: String) -> Me { shown(game).me }
 
-    /// The game's own name, else the first one in the other games, in the games' order. A blank name is none.
-    func shownName(game: String) -> String? {
-        ([game] + Games.all.map(\.id)).lazy.compactMap { self.me(game: $0).name }
-            .first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// The game's own name, else another game's. A blank name is none.
+    func shownName(game: String) -> String? { firstName(in: [game]) ?? otherName(game: game) }
+
+    /// The first name in the other games, in the games' order: what shows until the game has one of its own.
+    func otherName(game: String) -> String? { firstName(in: Games.all.map(\.id).filter { $0 != game }) }
+
+    private func firstName(in games: [String]) -> String? {
+        games.lazy.compactMap { self.me(game: $0).name }.first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 
     /// The game's profile (G1, G2): whether the user follows it and his roles in it. All on for a game without a file, a

@@ -2436,6 +2436,61 @@ struct AppModelTests {
         #expect(model.showsFolderSheet && ran == 1)
     }
 
+    /// A deck's back button leads to the event only when the event's page opened it last.
+    @MainActor @Test func aDeckOfTheProfileGoesBackToTheDecks() async throws {
+        let model = try await eventsModel(tempRoot())
+        let id = try #require(model.library.addDeck(game: "riftbound", name: "Burn", format: "standard"))
+        model.openEventDeck(id)
+        #expect(model.screen == .deck(id) && model.deckFromEvent == id)
+        // Another tab and back.
+        model.screen = .collection
+        model.screen = .deck(id)
+        #expect(model.deckFromEvent == id)
+
+        model.screen = .collection
+        model.openProfile()
+        model.profileOnScreen = true
+        model.openProfileDeck(id)
+        model.profileClosed()
+        #expect(model.screen == .deck(id) && model.deckFromEvent == nil, "back to an event left long ago")
+
+        // Nor when it is opened from the deck list.
+        model.openEventDeck(id)
+        model.screen = .events
+        model.screen = .decks
+        #expect(model.deckFromEvent == nil)
+    }
+
+    /// What it opens is looked at again once the profile has gone.
+    @MainActor @Test func aDeckGoneWithTheProfileOpensNothing() async throws {
+        let model = try await eventsModel(tempRoot())
+        let id = try #require(model.library.addDeck(game: "riftbound", name: "Burn", format: "standard"))
+        func open(_ meanwhile: () -> Void) {
+            model.screen = .wanted
+            model.openProfile()
+            model.profileOnScreen = true
+            model.openProfileDeck(id)
+            meanwhile()
+            model.profileClosed()
+        }
+        open { model.library.setProfile(GameProfile(player: false), game: "riftbound") }
+        #expect(model.screen == .wanted, "a deck without the Player role")
+        model.library.setProfile(.all, game: "riftbound")
+        open {}
+        #expect(model.screen == .deck(id))
+        open { model.library.removeDeck(game: "riftbound", id: id) }
+        #expect(model.screen == .wanted, "a deck that is gone")
+    }
+
+    /// "Save" and what it does have one condition.
+    @MainActor @Test func aGameTurnedOffSaysWhyItsProfileIsNotSaved() async throws {
+        let model = try await eventsModel(tempRoot()), opened = MeDraft(model.library.me(game: "riftbound"))
+        #expect(model.meLocked(game: "riftbound") == nil)
+        model.library.setProfile(GameProfile(followed: false), game: "riftbound")
+        #expect(model.meLocked(game: "riftbound") == "This game is turned off in Settings.")
+        #expect(!model.saveMe(opened, from: opened, game: "riftbound"))
+    }
+
     /// The profile's "Edit": one change, undone once the profile is closed; nothing changed writes nothing.
     @MainActor @Test func editingTheProfileIsOneChange() async throws {
         let root = tempRoot(), model = try await eventsModel(root)

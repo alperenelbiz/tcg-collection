@@ -1,5 +1,19 @@
 import SwiftUI
 
+/// The pages inside the iPhone's profile.
+nonisolated enum ProfileRoute: Hashable, Sendable {
+    case matchup(MatchupRoute)
+    case settings(SettingsPage)
+
+    /// What stays open when the game or its Player role changes: a matchup was the old game's. The pages of Settings are no
+    /// game's, and it is there that a game and a role are turned off.
+    static func kept(_ path: [ProfileRoute]) -> [ProfileRoute] {
+        path.contains { if case .matchup = $0 { true } else { false } } ? [] : path
+    }
+}
+
+nonisolated enum SettingsPage: String, Hashable, Sendable { case games, folder, catalog }
+
 /// What the profile of one game shows. Events are Riftbound's, and a player's (`GameSections.showsEvents`); every other game has
 /// what he owns and his decks.
 nonisolated struct ProfileFacts: Sendable {
@@ -41,13 +55,16 @@ nonisolated struct ProfileFacts: Sendable {
     /// Neither a name nor an ID.
     let asksForMe: Bool
 
+    /// Why a game without events shows no number and no deck: its file cannot be read, or not yet.
+    let locked: String?
+
     private let played: [GameEvent]
     private let legends: [Legend]
 
     /// `name`: the one to show (`UserLibrary.shownName`). `legends` empty: the catalog is not read yet, and there are no matchups.
-    /// `missing`: the copies each deck misses, by its id.
+    /// `missing`: the copies each deck misses, by its id. `locked`: `UserLibrary.countsLocked`.
     init(game: GameDefinition, profile: GameProfile, me: Me, name: String?, events: [GameEvent], decks: [Deck], legends: [Legend],
-         cards: Int, missing: [String: Int], today: String, zone: TimeZone) {
+         cards: Int, missing: [String: Int], today: String, zone: TimeZone, locked: String? = nil) {
         let hasEvents = GameSections.showsEvents(profile, game: game.id), isRiftbound = GameSections.showsEvents(.all, game: game.id)
         let sorted = EventRules.sorted(hasEvents ? events : [], today: today, in: zone)
         self.name = name ?? "Profile"
@@ -60,8 +77,9 @@ nonisolated struct ProfileFacts: Sendable {
         best = EventStats.best(played)
         matchups = legends.isEmpty ? [] : EventStats.matchups(played, legends: legends)
         playedDecks = EventStats.decks(played, live: decks)
-        ownDecks = isRiftbound ? [] : GameSections.decks(decks, profile: profile).map { OwnDeck(deck: $0, missing: missing[$0.id] ?? 0) }
+        ownDecks = isRiftbound || locked != nil ? [] : GameSections.decks(decks, profile: profile).map { OwnDeck(deck: $0, missing: missing[$0.id] ?? 0) }
         saysNoEvents = hasEvents && events.isEmpty
+        self.locked = isRiftbound ? nil : locked
         asksForMe = name == nil && me.playerID == nil
 
         var line: [Fact] = []
@@ -72,8 +90,9 @@ nonisolated struct ProfileFacts: Sendable {
                                  after: best.players.map { "of \($0)" }))
             }
         } else if !isRiftbound {
-            line = [Fact(before: game.name), Fact(cards, "card", "cards")]
-            if GameSections.showsDecks(profile) { line.append(Fact(decks.count, "deck", "decks")) }
+            line = [Fact(before: game.name)]
+            if locked == nil { line.append(Fact(cards, "card", "cards")) }
+            if locked == nil, GameSections.showsDecks(profile) { line.append(Fact(decks.count, "deck", "decks")) }
         }
         self.line = line
     }

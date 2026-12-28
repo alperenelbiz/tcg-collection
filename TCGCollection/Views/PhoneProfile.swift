@@ -9,6 +9,7 @@ struct PhoneProfile: View {
     let activeDecks: DeckJoin
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var path: [ProfileRoute] = []
     /// The deck whose matchups are shown; nil: all.
     @State private var deck: String?
     @State private var cover: ProductRecord?
@@ -20,23 +21,24 @@ struct PhoneProfile: View {
     var body: some View {
         @Bindable var model = model
         let game = model.game, facts = facts(game)
-        NavigationStack {
+        NavigationStack(path: $path) {
             page(facts, game: game)
-                .navigationDestination(for: MatchupRoute.self) { route in
-                    MatchupView(matchup: facts.matchups(deck: route.deck).first { $0.id == route.id })
-                }
-                .navigationDestination(for: SettingsPage.self) { page in
-                    switch page {
-                    case .games: GamesSettingsPage()
-                    case .folder: FolderSettingsPage()
-                    case .catalog: CatalogSettingsPage(confirmRebuild: $confirmRebuild)
+                .navigationDestination(for: ProfileRoute.self) { route in
+                    switch route {
+                    case .matchup(let matchup): MatchupView(matchup: facts.matchups(deck: matchup.deck).first { $0.id == matchup.id })
+                    case .settings(.games): GamesSettingsPage()
+                    case .settings(.folder): FolderSettingsPage()
+                    case .settings(.catalog): CatalogSettingsPage(confirmRebuild: $confirmRebuild)
                     }
                 }
         }
         .tint(Theme.text)
         .productRead(model.library.me(game: game.id).picture, game: game.id, into: $cover)
         .task(id: model.catalogVersion) { await model.readLegends() }
-        .onChange(of: game.id) { deck = nil }
+        .onChange(of: [game.id, "\(model.profile(of: game.id).player)"]) {
+            deck = nil
+            path = ProfileRoute.kept(path)
+        }
         .presentationDetents([.large])
         .presentationBackground(Theme.ground)
         .sheet(item: $editing) { edited in
@@ -68,7 +70,8 @@ struct PhoneProfile: View {
         return ProfileFacts(game: game, profile: model.profile(of: game.id), me: library.me(game: game.id),
                             name: library.shownName(game: game.id), events: library.events(game: game.id), decks: decks,
                             legends: model.legends, cards: library.rows(game: game.id).reduce(0) { $0 + $1.count },
-                            missing: Dictionary(missing, uniquingKeysWith: { first, _ in first }), today: library.today, zone: library.timeZone)
+                            missing: Dictionary(missing, uniquingKeysWith: { first, _ in first }), today: library.today, zone: library.timeZone,
+                            locked: library.countsLocked(game: game.id))
     }
 
     private func page(_ facts: ProfileFacts, game: GameDefinition) -> some View {
@@ -96,7 +99,7 @@ struct PhoneProfile: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Edit") { edit(game.id) }
-                    .disabled(!model.library.canChange(game: game.id))
+                    .disabled(model.meLocked(game: game.id) != nil)
                     .accessibilityIdentifier("profile-edit")
             }
         }
@@ -121,6 +124,13 @@ struct PhoneProfile: View {
                 }
             }
         }
+        if let locked = facts.locked {
+            Text(locked)
+                .font(Theme.panelFont)
+                .foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("profile-locked")
+        }
         if !facts.ownDecks.isEmpty {
             PhoneSectionHeading(title: "Decks")
             ForEach(facts.ownDecks) { own in deckButton(own.id) { ProfileDeckRow(own, gameID: game) } }
@@ -128,7 +138,7 @@ struct PhoneProfile: View {
     }
 
     private func deckButton(_ id: String, @ViewBuilder _ row: () -> some View) -> some View {
-        Button { model.afterProfile { model.showRoot(of: .deck(id)) } } label: { row() }
+        Button { model.openProfileDeck(id) } label: { row() }
             .buttonStyle(.plain)
             .accessibilityIdentifier("profile-deck-\(id)")
     }
@@ -201,7 +211,7 @@ struct PhoneProfile: View {
             .lineLimit(1)
         }
         ForEach(Array(shown.enumerated()), id: \.element.id) { index, matchup in
-            NavigationLink(value: MatchupRoute(id: matchup.id, deck: chosen?.id)) { MatchupRow(matchup: matchup) }
+            NavigationLink(value: ProfileRoute.matchup(MatchupRoute(id: matchup.id, deck: chosen?.id))) { MatchupRow(matchup: matchup) }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("profile-matchup-\(index + 1)")
         }
@@ -228,7 +238,7 @@ struct PhoneProfile: View {
     }
 
     private func link(_ title: String, _ value: String, to page: SettingsPage) -> some View {
-        NavigationLink(value: page) { SettingsRow(title: title, value: value) }
+        NavigationLink(value: ProfileRoute.settings(page)) { SettingsRow(title: title, value: value) }
             .buttonStyle(.plain)
             .accessibilityIdentifier("profile-settings-\(page.rawValue)")
     }
@@ -257,8 +267,6 @@ private struct SettingsRow: View {
 }
 
 // MARK: The pages of Settings
-
-nonisolated enum SettingsPage: String, Hashable, Sendable { case games, folder, catalog }
 
 private extension View {
     func settingsPage(_ title: String) -> some View {

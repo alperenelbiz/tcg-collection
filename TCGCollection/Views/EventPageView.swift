@@ -197,7 +197,7 @@ private struct EventDeckCard: View {
     var body: some View {
         Group {
             if let shown, shown.isLive {
-                Button { model.screen = .deck(shown.deck.id) } label: { card(shown) }
+                Button { model.openEventDeck(shown.deck.id) } label: { card(shown) }
             } else if let shown {
                 NavigationLink(value: EventDeckRoute(event: event.id)) { card(shown) }
             } else {

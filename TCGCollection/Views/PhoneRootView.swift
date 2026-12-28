@@ -23,8 +23,6 @@ struct PhoneRootView: View {
     @State private var decks = DeckMemory()
     /// The events' pages (in the Decks tab).
     @State private var events = ScreenMemory<EventsScreenState>()
-    /// The deck page was opened from an event: its back button returns there.
-    @State private var deckIsFromEvent = false
     /// The catalog read of every active deck of the game, for the deck list's missing counts and E8's pending count: one
     /// join for all rows, as the Mac's sidebar keeps one.
     @State private var activeDecks = DeckJoin()
@@ -69,8 +67,7 @@ struct PhoneRootView: View {
             }
         }
         .launchPhoneWidth(model)
-        .onChange(of: model.screen, initial: true) { old, screen in
-            if case .deck = screen, PhoneTabs.tab(of: old) == .decks { deckIsFromEvent = old == .events }
+        .onChange(of: model.screen, initial: true) { _, screen in
             last[PhoneTabs.tab(of: screen)] = screen
             model.markDeckScreen()
         }
@@ -206,6 +203,7 @@ struct PhoneRootView: View {
                         // The deck page is the Decks tab's second level: its leading button returns to the list, or to the
                         // event whose page opened it.
                         ToolbarItem(placement: .topBarLeading) {
+                            let deckIsFromEvent = model.deckFromEvent == id
                             Button {
                                 model.screen = deckIsFromEvent ? .events : .decks
                             } label: {

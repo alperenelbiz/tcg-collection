@@ -455,6 +455,30 @@ import Testing
         #expect(found.isEmpty, "\(found.count) of \(sequences) sequences; the shortest: \(found.min { $0.count < $1.count } ?? "")")
     }
 
+    // MARK: Midnight
+
+    /// An app left open: what reads the day is drawn again once it is another one, and nothing is written.
+    @Test func aNewDayIsSeen() async throws {
+        let (lib, _, event) = await library()
+        await lib.flush()
+        let file = try #require(lib.folder).appending(path: "riftbound.json"), before = try Data(contentsOf: file), version = lib.version
+        nonisolated(unsafe) var drawn = 0
+        func isPlayed() -> Bool {
+            withObservationTracking {
+                lib.event(game: Self.rift, id: event).map { EventRules.isPlayed($0, today: lib.today, in: lib.timeZone) } ?? false
+            } onChange: { drawn += 1 }
+        }
+        #expect(!isPlayed())
+        lib.noteDay()
+        #expect(drawn == 0, "drawn again on the same day")
+        clock.nextDay()
+        lib.noteDay()
+        #expect(drawn == 1, "the day changed and nothing was drawn")
+        #expect(isPlayed())
+        await lib.flush()
+        #expect(try Data(contentsOf: file) == before); #expect(lib.version == version)
+    }
+
     // MARK: The profile
 
     @Test func theShownNameComesFromTheOtherGames() async {
@@ -467,6 +491,9 @@ import Testing
         #expect(lib.me(game: Self.rift) == Me())
         lib.setMe(Me(name: "Eren"), game: Self.rift)
         #expect(lib.shownName(game: Self.rift) == "Eren")
+        // Never its own: the hint of an empty name in "Edit".
+        #expect(lib.otherName(game: Self.rift) == "Alp")
+        #expect(lib.otherName(game: "yu-gi-oh") == "Eren")
         #expect(undoName(lib) == "Change Profile")
         #expect(undo(lib) && lib.shownName(game: Self.rift) == "Alp")
     }

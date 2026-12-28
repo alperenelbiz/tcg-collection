@@ -203,6 +203,7 @@ final class AppModel {
         didSet {
             defaults.set(screen.storedValue, forKey: Self.screenKey)
             guard screen != oldValue else { return }
+            if screen == .decks { deckFromEvent = nil }
             if cardSheet != nil { cardSheet = nil }
             panelOpener = nil
             // A deck always opens without its card search.
@@ -1157,6 +1158,7 @@ final class AppModel {
     /// A switch made by code ("Search a card", "Open the collection", the import, `-card`): `screen` opens on its root, not
     /// on a page kept from an earlier visit; only the sidebar returns to kept pages.
     func showRoot(of screen: Screen) {
+        if case .deck = screen { deckFromEvent = nil }
         rootShown.insert(screen)
         self.screen = screen
     }
@@ -1165,6 +1167,15 @@ final class AppModel {
     /// marked as showing its root: nothing would ever clear the mark.
     func showDeckList() {
         screen = .decks
+    }
+
+    /// The deck an event's page opened: its page's back button returns to the event.
+    private(set) var deckFromEvent: String?
+
+    /// The deck an event follows, from the event's page.
+    func openEventDeck(_ id: String) {
+        deckFromEvent = id
+        screen = .deck(id)
     }
 
     /// True while `screen` shows its root after a switch made by code (`showRoot(of:)`).
@@ -1440,9 +1451,23 @@ final class AppModel {
         }
     }
 
+    /// A deck of the profile: its page, once the profile has gone.
+    func openProfileDeck(_ id: String) {
+        afterProfile {
+            // Looked at when it runs: the role or the deck may have gone meanwhile.
+            guard self.decksInPlay(game: self.gameID).contains(where: { $0.id == id }) else { return }
+            self.showRoot(of: .deck(id))
+        }
+    }
+
+    /// Why the profile's "Edit" cannot save; nil when it can.
+    func meLocked(game: String) -> String? {
+        isFollowed(game) ? library.countsLocked(game: game) : ImportModel.turnedOff
+    }
+
     /// The profile's "Edit": only what was changed since the form was `opened`. False when nothing could be written.
     func saveMe(_ draft: MeDraft, from opened: MeDraft, game: String) -> Bool {
-        guard library.canChange(game: game), isFollowed(game) else { return false }
+        guard meLocked(game: game) == nil else { return false }
         library.setMe(draft.changing(library.me(game: game), from: opened), game: game)
         return true
     }
