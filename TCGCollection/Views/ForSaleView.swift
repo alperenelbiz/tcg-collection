@@ -67,6 +67,9 @@ struct ForSaleView: View {
     @Bindable var state: ForSaleScreenState
     /// The Sold dialog (C7, A1): the one on show, and the generation its choices and reopens are checked against.
     @State private var sold = SoldDialogState()
+    #if os(macOS)
+    @State private var place = WindowPlace()
+    #endif
 
     var body: some View {
         let library = model.library
@@ -96,6 +99,7 @@ struct ForSaleView: View {
             }
             #if os(macOS)
             .environment(\.reachesWindowTop, true)
+            .background { WindowPlaceMark(place: place).accessibilityHidden(true) }
             #endif
             .launchPDF(state.export, screen: .forSale, ready: launchReady, model: model) { pdfJob(all) }
             // Plain buttons: selling is what the dialog is for, not a mistake to warn about (the system's destructive red
@@ -186,8 +190,9 @@ struct ForSaleView: View {
     /// that moment after `reopenPause`; at 0 it only closes. A cancel, a choice or another dialog during the pause, or a
     /// sheet open at its end, means no reopen (`SoldDialogState.reopen`).
     private func follow(_ live: Int?) {
-        guard let live, let token = sold.follow(live: live) else { return }
+        guard let live, let shown = sold.dialog?.count, shown != live else { return }
         Task { @MainActor in
+            guard let token = closeForNewCount() else { return }
             try? await Task.sleep(for: Self.reopenPause)
             let sheetOpen = model.showsSheet || state.export.made != nil
             let entries = state.content(sale: model.library.forSale(game: state.gameID))?.entries ?? []
@@ -196,6 +201,20 @@ struct ForSaleView: View {
                                 entries.first { $0.id == key }.flatMap { soldMessage($0, forSale: count) }
                             })
         }
+    }
+
+    /// Closes the dialog when its count is not the live one any more; the generation a reopen needs, nil for none. In a turn
+    /// of the main loop of its own (`DialogClosing`).
+    private func closeForNewCount() -> Int? {
+        guard let key = sold.dialog?.key else { return nil }
+        let live = model.library.forSaleCount(game: state.gameID, key: key)
+        var token: Int?
+        #if os(macOS)
+        place.drawnNow { token = sold.follow(live: live) }
+        #else
+        token = sold.follow(live: live)
+        #endif
+        return token
     }
 
     /// E9: the Sold dialog's message for `entry` with `count` copies for sale: the active decks of the game that the sale

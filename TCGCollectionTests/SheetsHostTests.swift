@@ -41,6 +41,117 @@ import Testing
         return host
     }
 
+    private struct Asking: View {
+        @Bindable var shown: Shown
+        let place: WindowPlace
+        var body: some View {
+            Theme.ground
+                .background { WindowPlaceMark(place: place) }
+                .confirmationDialog("Sold 2?", isPresented: $shown.isShown) { Button("Sold 1") {} }
+        }
+    }
+
+    /// A dialog the app closes itself is gone in that turn of the main loop, not in a later step of AppKit's update cycle,
+    /// where closing it can crash (`DialogClosing`).
+    @Test func aDialogTheAppClosesIsGoneAtOnce() async throws {
+        let shown = Shown(), place = WindowPlace(), model = try await riftboundModel()
+        let host = Host(Asking(shown: shown, place: place), model: model)
+        #expect(await soon { host.window.attachedSheet != nil })
+        #expect(place.window === host.window)
+        try await Task.sleep(for: .milliseconds(600))
+        place.drawnNow { shown.isShown = false }
+        #expect(host.window.attachedSheet == nil)
+        #expect(!shown.isShown)
+    }
+
+    private static let forSale = """
+        {"version":1,"collection":[{"productID":721334,"finish":"Normal","count":3,"condition":"","name":"Dockside Lock-Up"}],
+         "forSale":[{"productID":721334,"finish":"Normal","count":2,"name":"Dockside Lock-Up"}],
+         "decks":[{"id":"d","name":"Wind","format":"standard","active":false,"cards":[]}]}
+        """
+
+    /// Presses the "Sold" of the one card for sale.
+    private func askSold(_ host: Host) async throws {
+        let cell = "for-sale-cell-721334-Normal", button = "for-sale-sold-721334-Normal"
+        try #require(await soon { host.frame(cell) != nil && host.frame(button) != nil }, "no cell")
+        try await Task.sleep(for: .milliseconds(600))
+        await host.wake()
+        let place = try #require(host.frame(cell)), sold = try #require(host.frame(button))
+        await host.point(place.midX, place.midY)
+        await host.click(sold.midX, sold.midY)
+        try #require(await soon { host.window.attachedSheet != nil }, "no dialog")
+        try await Task.sleep(for: .milliseconds(600))
+    }
+
+    /// The Sold dialog whose count changed closes inside `drawNow`, not in a layout of AppKit's own, and comes back.
+    @Test func theSoldDialogClosesInItsOwnTurn() async throws {
+        let model = try await model("riftbound", category: 89, screen: "for-sale", user: Self.forSale)
+        let state = ForSaleScreenState(gameID: "riftbound")
+        let host = Host(stack(Bindable(state).path, on: .forSale) { ForSaleView(state: state) }, model: model)
+        defer { host.closeSheet() }
+        try await askSold(host)
+        var closes: [Bool] = []
+        let observer = NotificationCenter.default.addObserver(forName: NSWindow.didEndSheetNotification, object: host.window, queue: nil) { _ in
+            let isDrawn = Thread.callStackSymbols.contains { $0.contains("drawNow") }
+            MainActor.assumeIsolated { closes.append(isDrawn) }
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        let key = PrintingKey(productID: 721334, finish: "Normal")
+        model.library.setForSale(1, game: "riftbound", key: key, name: "Dockside Lock-Up")
+        #expect(await soon { !closes.isEmpty }, "it did not close")
+        #expect(await soon { host.window.attachedSheet != nil }, "it did not open again")
+        #expect(closes == [true])
+    }
+
+    /// A game or the Player role turned off in Settings takes the dialog of the screen it leaves with it, before the switch's
+    /// own code has ended.
+    @Test(arguments: [ProfileRows.Member.followed, .player]) func aDialogGoesWithItsScreen(off member: ProfileRows.Member) async throws {
+        let model = try await model("riftbound", category: 89, screen: member == .player ? "deck:d" : "for-sale", user: Self.forSale)
+        let state = DeckScreenState(gameID: "riftbound", deckID: "d")
+        let host = member == .player ? Host(DeckOrNot(state: state), model: model) : Host(RootView(), model: model, height: 800)
+        defer { host.closeSheet() }
+        if member == .player {
+            try await Task.sleep(for: .seconds(1))
+            state.confirmsDelete = true
+            try #require(await soon { host.window.attachedSheet != nil }, "no dialog")
+            try await Task.sleep(for: .milliseconds(600))
+        } else {
+            try await askSold(host)
+        }
+        let rendered = GamesSettingsPane.profiles(model.library)
+        GamesSettingsPane.binding(model: model, rendered: rendered).wrappedValue
+            = ProfileRows.toggled(rendered, game: "riftbound", member: member)
+        #expect(host.window.attachedSheet == nil)
+        #expect(model.screen == .collection)
+        #expect((model.gameID == "riftbound") == (member == .player))
+    }
+
+    /// The deck's page while it is the screen, as `RootView` shows it.
+    private struct DeckOrNot: View {
+        @Bindable var state: DeckScreenState
+        @Environment(AppModel.self) private var model
+        var body: some View {
+            HostStack(path: $state.path, screen: .deck("d")) {
+                if case .deck = model.screen { DeckView(state: state) } else { Theme.ground }
+            }
+        }
+    }
+
+    /// Quick Add from the menu bar, on a screen it would leave: not under a dialog, as Undo.
+    @Test func quickAddWaitsForADialog() async throws {
+        let model = try await model("riftbound", category: 89, screen: "sets", user: Self.riftbound)
+        let shown = Shown(), place = WindowPlace(), host = Host(Asking(shown: shown, place: place), model: model)
+        defer { host.closeSheet() }
+        try #require(await soon { host.window.attachedSheet != nil })
+        let asked = model.quickAddAsked
+        model.openQuickAdd()
+        #expect(model.screen == .sets && model.quickAddAsked == asked && host.window.attachedSheet != nil)
+        try await Task.sleep(for: .milliseconds(600))
+        place.drawnNow { shown.isShown = false }
+        model.openQuickAdd()
+        #expect(model.screen == .collection && model.quickAddAsked == asked + 1)
+    }
+
     /// On the screen, whose y runs upwards.
     private func frame(_ identifier: String, _ host: Host) throws -> CGRect {
         let element = try #require(host.accessible(identifier), "no \(identifier)")
