@@ -115,7 +115,10 @@ struct EventPageReaderTests {
         expected.format = nil
         expected.bestOf = nil
         expected.plannedRounds = nil
+        // Without a bullet no row is known, so its type is not read either.
+        expected.type = nil
         #expect(try page(Self.plain, (row, ""), (games, "<span>\(fee)</span>")) == expected)
+        expected.type = "Nexus Nights"
         expected.format = "Constructed, 1v1"
         #expect(try page(Self.plain, (row, ""), (games, "<span>Constructed</span><span>•</span><span>1v1</span><span>•</span><span>\(fee)</span>")) == expected)
     }
@@ -125,6 +128,44 @@ struct EventPageReaderTests {
         let row = #"<span>€7</span>"#
         #expect(try page(Self.plain, (row, row + #"<a href="/map">Map</a><span>Best of 3</span>"#)) == expectedPlain())
         #expect(try page(Self.described, ("Jeder Spieler bekommt eine Kleinigkeit\n", #"<a href="/map">Preise</a>"# + "\n")) == page(Self.described))
+    }
+
+    private static let formatRow = #"<span>Constructed</span><span aria-hidden="true">•</span><span>1v1</span><span aria-hidden="true">•</span><span>Swiss</span>"#
+    private static let gamesRow = #"<span>Best of 1</span><span aria-hidden="true">•</span><span>3 Rounds</span><span aria-hidden="true">•</span>"#
+
+    @Test func withoutABulletNoRowIsRead() throws {
+        var expected = try expectedPlain()
+        (expected.type, expected.format, expected.bestOf, expected.plannedRounds) = (nil, nil, nil, nil)
+        #expect(try page(Self.plain, (Self.formatRow, "<span>Constructed</span>"), (Self.gamesRow, "")) == expected)
+    }
+
+    /// The address row is gone: a link in the organiser's text does not stand for it.
+    @Test func aLinkOfTheOrganiserIsNotTheAddressRow() throws {
+        let row = ">Lange Beispielstraße 267, 54321 Musterstadt am Bach-Innenstadt II, Germany</a>"
+        #expect(try page(Self.described, (row, "></a>"), ("Jeder Spieler bekommt eine Kleinigkeit\n", #"<a href="/map">Preise</a> und mehr"# + "\n"))
+                == page(Self.described))
+    }
+
+    /// The heading that ends the block is another one: no word of the contacts (made up here) comes into a field.
+    @Test(arguments: ["h3", "div", "p"]) func theContactsAreNotReadUnderAnotherHeading(tag: String) throws {
+        let heading = #"<h2 class="textStyle_title/sm c_unifiedText.primary tt_uppercase m_0">Contact</h2>"#
+        let contacts = "<\(tag)>Reach us</\(tag)><span>shop.example</span><a href=\"#\">shop.example</a><span>by post</span>"
+        let expected = try expectedPlain()
+        #expect(try page(Self.plain, (heading, contacts)) == expected)
+        // Rows missing in front of them.
+        var bare = expected
+        (bare.type, bare.format, bare.bestOf, bare.plannedRounds) = (nil, nil, nil, nil)
+        let games = Self.gamesRow + "<span>€7</span>"
+        #expect(try page(Self.plain, (heading, contacts), (Self.formatRow, ""), (games, "")) == bare)
+        #expect(try page(Self.plain, (heading, contacts), (Self.formatRow, "<span>Constructed</span>"), (games, "")) == bare)
+        bare.type = expected.type
+        bare.format = expected.format
+        #expect(try page(Self.plain, (heading, contacts), (games, "")) == bare)
+        // Contacts with bullets of their own.
+        let bulleted = "<\(tag)>Reach us</\(tag)><span>shop.example</span><span>•</span><span>by post</span>"
+        let read = try #require(try page(Self.plain, (heading, bulleted), (Self.formatRow, ""), (games, "")))
+        #expect(read.type == nil || read.type == expected.type)
+        #expect(read.format == nil && read.bestOf == nil && read.plannedRounds == nil)
     }
 
     @Test func aFieldOver300CharactersIsEmpty() throws {

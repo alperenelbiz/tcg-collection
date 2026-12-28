@@ -8,7 +8,7 @@ nonisolated struct EventDraft: Sendable, Equatable {
     /// The text of the link field.
     var link = ""
     var linkID: String?
-    /// One sentence under the link field: why the link gave nothing.
+    /// One sentence under the link field: why the link gave nothing, or that its event is there already.
     var note: String?
     var name = ""
     /// Nil: not chosen. Then there is nothing to add.

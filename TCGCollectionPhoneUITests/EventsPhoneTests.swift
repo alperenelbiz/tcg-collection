@@ -615,10 +615,42 @@ final class EventsPhoneTests: PhoneUITestCase {
         XCTAssertTrue(app.staticTexts["Edit event"].waitForExistence(timeout: 10), "the typed name is lost")
         XCTAssertTrue(waitUntil(timeout: 5) { name.value as? String == "Typed" }, "\(name.value ?? "")")
         XCTAssertEqual(app.textFields["event-form-store"].value as? String, "Demo Cards")
+        XCTAssertEqual(text(element(app, "event-form-note")), Self.alreadyThere)
         XCTAssertEqual(storedEvents().first?["name"] as? String, "Nexus Night")
-        shot("link-04-existing")
         app.buttons["event-sheet-cancel"].tap()
         XCTAssertTrue(element(app, "event-page").waitForExistence(timeout: 10), "the event did not open")
+    }
+
+    private static let alreadyThere = "This event is already in your list. What you typed is not saved yet."
+
+    func testAPlayedEventsLink() throws { try checkPlayed([], name: "402") }
+
+    func testAPlayedEventsLinkAtTheLargestText() throws { try checkPlayed(Self.largestText, name: "largest") }
+
+    /// The link of an event that was played, over a typed name: the sentence says so, and its deck stays.
+    private func checkPlayed(_ extra: [String], name shots: String) throws {
+        let app = launchEvents(Self.fullFile, extra: extra)
+        tapWhenReady(app.buttons["events-new"], "+")
+        let name = app.textFields["event-form-name"], link = app.textFields["event-form-link"]
+        tapWhenReady(name, "Name")
+        name.typeText("Typed")
+        tapWhenReady(link, "the link")
+        link.typeText("playriftbound.com/en-US/events/117\n")
+        XCTAssertTrue(app.staticTexts["Edit event"].waitForExistence(timeout: 10), "the typed name is lost")
+        let note = element(app, "event-form-note")
+        XCTAssertTrue(waitUntil(timeout: 5) { note.exists && self.text(note) == Self.alreadyThere })
+        assertInside(note, "the note")
+        _ = waitUntil(timeout: 1) { false }
+        shot("\(shots)-link-04-existing")
+        XCTAssertTrue(waitUntil(timeout: 5) { name.value as? String == "Typed" }, "\(name.value ?? "")")
+        let deck = app.buttons["event-form-deck"]
+        reveal(app, deck, "Deck")
+        XCTAssertEqual(deck.value as? String, "Kai'Sa Burn")
+        shot("\(shots)-link-04-existing-end")
+        app.buttons["event-sheet-cancel"].tap()
+        XCTAssertTrue(element(app, "event-page").waitForExistence(timeout: 10), "the event did not open")
+        XCTAssertTrue(storedEvents().contains { $0["name"] as? String == "Nexus Night" })
+        XCTAssertFalse(storedEvents().contains { $0["name"] as? String == "Typed" })
     }
 
     func testALinkThatGivesNothing() throws {

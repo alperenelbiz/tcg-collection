@@ -10,6 +10,8 @@ final class EventFormModel {
     let opened: EventDraft
     var draft: EventDraft
     private(set) var isReading = false
+    /// Saved or cancelled: the form is on its way out and does nothing more.
+    private(set) var isClosed = false
 
     /// What the app put into the fields: one that differs is his.
     @ObservationIgnored private var base: EventDraft
@@ -44,18 +46,18 @@ final class EventFormModel {
         draft.link = link
         draft.linkID = EventLink.id(in: link)
         draft.note = nil
+        // What a page said does not stay beside another event's number.
+        if let filled, filled != draft.linkID {
+            draft.fill(from: opened, base: &base)
+            self.filled = nil
+        }
         if EventLink.isPaste(link, over: old) { read(model) }
     }
 
     /// Return in the link's field, or a paste. The task ends once the answer is in the form or dropped (for the tests).
     @discardableResult
     func read(_ model: AppModel) -> Task<Void, Never>? {
-        guard eventID == nil, !isReading, EventDraft.text(draft.link) != nil else { return nil }
-        // What another event's page said does not stay beside this one's number.
-        if let id = draft.linkID, let filled, filled != id {
-            draft.fill(from: opened, base: &base)
-            self.filled = nil
-        }
+        guard eventID == nil, !isClosed, !isReading, EventDraft.text(draft.link) != nil else { return nil }
         draft.note = nil
         isReading = true
         let link = draft.link
@@ -76,7 +78,13 @@ final class EventFormModel {
         return task
     }
 
-    /// The form closes, or the link changes: an answer still to come is dropped.
+    /// "Cancel", or it is saved. The sheet goes only after its animation: an answer that comes meanwhile is dropped.
+    func close() {
+        isClosed = true
+        stop()
+    }
+
+    /// An answer still to come is dropped.
     func stop() {
         reading?.cancel()
         reading = nil
@@ -92,13 +100,20 @@ final class EventFormModel {
 
     /// "Add event" or "Save". False when nothing could be written.
     func save(_ model: AppModel) -> Bool {
-        if let eventID { return model.saveEvent(draft, from: opened, id: eventID, game: gameID) }
+        guard !isClosed else { return false }
+        if let eventID {
+            guard model.saveEvent(draft, from: opened, id: eventID, game: gameID) else { return false }
+            close()
+            return true
+        }
         // Typed, not read: the event may be there already.
         if let link = draft.linkID, let id = model.event(ofLink: link, game: gameID) {
             stop()
             model.openExistingEvent(id, typed: draft, over: base, from: opened, game: gameID)
             return false
         }
-        return model.addEvent(draft, from: opened, game: gameID)
+        guard model.addEvent(draft, from: opened, game: gameID) else { return false }
+        close()
+        return true
     }
 }

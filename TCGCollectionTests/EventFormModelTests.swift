@@ -8,6 +8,7 @@ import Testing
     private static let plain = "100000000000000001", described = "200000000000000002"
     private static let notFound = "This event was not found."
     private static let notRead = "The page could not be read. You can fill in the event by hand."
+    private static let alreadyThere = "This event is already in your list. What you typed is not saved yet."
     private static let notALink = "This is not a playriftbound.com event link."
 
     private let root = FileManager.default.temporaryDirectory.appending(path: "tcg-link-\(UUID().uuidString)")
@@ -19,7 +20,7 @@ import Testing
     private func model(_ events: String = "[]", offline: Bool = false, profile: String = "{}") async throws -> AppModel {
         let file = AppPaths.userTestRoot(root).appending(path: "riftbound.json")
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(#"{"version":1,"collection":[],"events":\#(events),"profile":\#(profile)}"#.utf8).write(to: file)
+        try Data(#"{"version":1,"collection":[],"decks":\#(Self.decks),"events":\#(events),"profile":\#(profile)}"#.utf8).write(to: file)
         // Not started: nothing but the event's page is asked for.
         let model = AppModel(options: .init(arguments: ["app", "-store", root.path, "-game", Self.rift] + (offline ? ["-offline", "YES"] : [])),
                              catalogClient: NoNetwork(), archiveClient: NoNetwork(), fetcher: NoNetwork(), eventFetcher: pages)
@@ -29,6 +30,13 @@ import Testing
     }
 
     private static let saved = #"[{"id":"old","name":"Mine","date":"2026-12-28T17:00:00Z","store":"Here","linkID":"\#(plain)","rounds":[]}]"#
+
+    private static let decks = #"[{"id":"d","name":"Tonight","format":"standard","active":true,"cards":[]},{"id":"e","name":"Other","format":"standard","active":true,"cards":[]}]"#
+
+    /// `day` decides whether it is played: the tests do not depend on today.
+    private static func withDeck(_ day: String, _ more: String = "") -> String {
+        #"[{"id":"old","name":"Mine","date":"\#(day)T17:00:00Z","linkID":"\#(plain)","rounds":[],"deck":{"id":"e","name":"Other","format":"standard","cards":[]}\#(more)}]"#
+    }
 
     /// The form as the list opens it with a link.
     private func form(_ link: String, _ edit: (inout EventDraft) -> Void = { _ in }) -> EventFormModel {
@@ -210,6 +218,51 @@ import Testing
         }
     }
 
+    /// "Add event" while the page is still read: the answer finds the event that was just added, and must not open it again.
+    @Test func anAnswerAfterAddEventIsDropped() async throws {
+        let model = try await model()
+        await pages.hold()
+        let form = form(link(Self.plain))
+        model.newEvent(form.draft)
+        let reading = try #require(form.read(model))
+        for _ in 0..<2_000 where await pages.waiting == 0 { try await Task.sleep(for: .milliseconds(1)) }
+        form.draft.name = "By hand"
+        form.draft.date = try instant("2099-01-01T17:00:00Z")
+        form.draft.deck = .deck("d")
+        #expect(form.save(model))
+        model.eventSheet = nil
+        let added = model.library.events(game: Self.rift)
+        #expect(added.count == 1 && added.first?.deck?.id == "d")
+        #expect(!form.isReading)
+        await pages.release()
+        await reading.value
+        #expect(model.eventSheet == nil)
+        #expect(model.library.events(game: Self.rift) == added)
+        // The closing form asks and adds no more.
+        #expect(form.read(model) == nil && !form.save(model))
+        #expect(model.library.events(game: Self.rift) == added)
+    }
+
+    /// A digit typed or deleted, without Return: what the page said does not stay under another number.
+    @Test func anotherNumberClearsThePagesFieldsAtOnce() async throws {
+        let model = try await model()
+        for text in [link(Self.plain + "0"), link(String(Self.plain.dropLast())), ""] {
+            let form = form(link(Self.plain))
+            form.begin(model)
+            try await settled(form)
+            form.draft.store = "My store"
+            // The same event in another language.
+            form.setLink("https://playriftbound.com/en-US/events/\(Self.plain)", model: model)
+            #expect(form.draft.name == "Nexus Night")
+            try await settled(form)
+            form.setLink(text, model: model)
+            form.stop()
+            #expect(form.draft.name.isEmpty && form.draft.date == nil && form.draft.type.isEmpty && form.draft.fee.isEmpty, "\(text)")
+            #expect(form.draft.store == "My store")
+            #expect(!form.save(model) && model.library.events(game: Self.rift).isEmpty)
+        }
+    }
+
     /// Typing makes a link of another event with every digit.
     @Test func typingAsksForNothingUntilReturn() async throws {
         let model = try await model(), form = form("")
@@ -265,6 +318,42 @@ import Testing
             #expect(model.library.event(game: Self.rift, id: "old")?.fee == "€7")
             #expect(model.library.events(game: Self.rift).count == 1)
             await model.library.flush()
+        }
+    }
+
+    /// Tonight's deck chosen, last week's link pasted: the deck as it was played stays.
+    @Test(arguments: [("2020-01-01", ""), ("2099-01-01", #","place":3"#)])
+    func aDeckIsNotLaidOverAPlayedEvent(day: String, more: String) async throws {
+        let model = try await model(Self.withDeck(day, more))
+        let deckOnly = form(link(Self.plain)) { $0.link = "" }
+        deckOnly.draft.deck = .deck("d")
+        deckOnly.setLink(link(Self.plain), model: model)
+        try await settled(deckOnly)
+        #expect(model.eventSheet == nil && model.pendingEvent == "old")
+        let named = form("")
+        named.draft.deck = .deck("d")
+        named.draft.name = "Typed"
+        named.setLink(link(Self.plain), model: model)
+        try await settled(named)
+        guard case .form(let draft, "old", _, let opened?)? = model.eventSheet else { Issue.record("no form"); return }
+        #expect(draft.deck == .kept && draft.name == "Typed" && draft.note == Self.alreadyThere)
+        #expect(EventFormModel(draft: draft, opened: opened, eventID: "old", gameID: Self.rift).save(model))
+        #expect(model.library.event(game: Self.rift, id: "old")?.deck?.id == "e")
+    }
+
+    @Test func aDeckIsLaidOverAnUpcomingEvent() async throws {
+        let model = try await model(Self.withDeck("2099-01-01"))
+        for (deck, id) in [("d", "d"), ("e", nil)] {
+            model.eventSheet = nil
+            let form = form("")
+            form.draft.deck = .deck(deck)
+            form.setLink(link(Self.plain), model: model)
+            try await settled(form)
+            // The deck it follows already is no change.
+            guard let id else { #expect(model.eventSheet == nil); continue }
+            guard case .form(let draft, "old", _, _?)? = model.eventSheet else { Issue.record("no form"); return }
+            #expect(draft.deck == .deck(id) && draft.note == Self.alreadyThere)
+            #expect(model.library.event(game: Self.rift, id: "old")?.deck?.id == "e", "saved without a press")
         }
     }
 

@@ -96,13 +96,22 @@ extension AppModel {
     }
 
     /// The form's link is an event that is there: its page opens. What he typed in the form (`typed` over `base`) lies over
-    /// the event in its own form, not saved yet. `opened`: as for `addEvent`.
+    /// the event in its own form, not saved yet, and the form says so. A deck does not take the place of one that was
+    /// played: only "Change deck…" does. `opened`: as for `addEvent`.
     func openExistingEvent(_ id: String, typed: EventDraft, over base: EventDraft, from opened: EventDraft, game: String) {
         guard game == gameID, let event = library.event(game: game, id: id) else { return }
         if [typed.link, opened.link].contains(eventLink) { eventLink = "" }
         openEvent(id)
-        let now = EventDraft(event), draft = typed.laid(on: now, from: base)
-        eventSheet = draft == now ? nil : .form(draft, event: id, game: game, opened: now)
+        var typed = typed
+        // Nor is the deck the event follows already a change.
+        if !EventRules.followsDeck(event, today: library.today, in: library.timeZone) || typed.deck == event.deck.map({ .deck($0.id) }) {
+            typed.deck = base.deck
+        }
+        let now = EventDraft(event)
+        var draft = typed.laid(on: now, from: base)
+        guard draft != now else { eventSheet = nil; return }
+        draft.note = "This event is already in your list. What you typed is not saved yet."
+        eventSheet = .form(draft, event: id, game: game, opened: now)
     }
 
     // MARK: Writing

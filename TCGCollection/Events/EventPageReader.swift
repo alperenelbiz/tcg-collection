@@ -67,21 +67,21 @@ nonisolated enum EventPageReader {
         var bestOf, plannedRounds: Int?
     }
 
-    /// The organiser's own text and the times are `<p>`, the address is the last link before the bullets (his text may have
-    /// links too), everything else is `<span>`.
+    /// The organiser's own text and the times are `<p>`, the address is a link, everything else is `<span>`. The bullets say
+    /// where the rows are: without one nothing is read, since the store's contacts may stand here under another heading.
     private static func details(_ block: [Element]) -> Details {
         var details = Details()
-        // The format's line comes right after the address; without one it is the line with the first bullet.
-        let firstBullet = block.firstIndex { $0.tag == "span" && $0.text == bullet }
-        let address = block[..<(firstBullet ?? block.count)].lastIndex { $0.tag == "a" }
-        guard var next = address.map({ $0 + 1 }) ?? firstBullet.map({ max($0 - 1, 0) })
-        else { return details }
+        guard let firstBullet = block.firstIndex(where: { $0.tag == "span" && $0.text == bullet }) else { return details }
+        // The format's line comes right after the address. A link with other text after it is the organiser's or a contact:
+        // then the line with the first bullet is the format's, if the games' line is there too.
+        let address = block[..<firstBullet].lastIndex { $0.tag != "span" }.flatMap { block[$0].tag == "a" ? $0 : nil }
+        var next = address.map { $0 + 1 } ?? max(firstBullet - 1, 0)
         details.type = block[..<(address ?? next)].last { $0.tag == "span" }?.text
 
         /// The texts of one line, which bullets hold together.
         func line() -> [String] {
             var texts: [String] = []
-            while next < block.count {
+            while next < block.count, block[next].tag == "span" {
                 texts.append(block[next].text)
                 next += 1
                 guard next + 1 < block.count, block[next].text == bullet else { break }
@@ -94,6 +94,7 @@ nonisolated enum EventPageReader {
         let format = texts.prefix { bestOf($0) == nil && rounds($0) == nil && !isFee($0) }
         if !format.isEmpty { details.format = format.joined(separator: ", ") }
         if format.count == texts.count { texts = line() } else { texts.removeFirst(format.count) }
+        guard address != nil || texts.contains(where: { bestOf($0) != nil || rounds($0) != nil }) else { return Details() }
         for text in texts {
             if let games = bestOf(text) {
                 details.bestOf = [1, 3].contains(games) ? games : nil

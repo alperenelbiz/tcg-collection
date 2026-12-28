@@ -31,7 +31,6 @@ struct EventForm: View {
     @State private var form: EventFormModel
     /// The picker open under its row.
     @State private var picks: Pick?
-    @State private var done = false
 
     private enum Pick { case date, time }
 
@@ -47,15 +46,19 @@ struct EventForm: View {
     var body: some View {
         let library = model.library
         let isGone = eventID.map { library.event(game: gameID, id: $0) == nil } ?? false
-        let canSave = !done && !isGone && library.canChange(game: gameID) && model.eventsWritable(game: gameID)
+        let canSave = !form.isClosed && !isGone && library.canChange(game: gameID) && model.eventsWritable(game: gameID)
             && draft.event(id: "", deck: nil) != nil
         VStack(spacing: 0) {
-            EventSheetHeader(title: eventID == nil ? "New event" : "Edit event") { model.eventSheet = nil }
+            EventSheetHeader(title: eventID == nil ? "New event" : "Edit event") {
+                form.close()
+                model.eventSheet = nil
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if eventID == nil { link }
-                    if let note = isGone ? "This event was removed." : library.countsLocked(game: gameID)
-                        ?? (form.isReading ? "Reading the page…" : draft.note) {
+                    let note = isGone ? "This event was removed." : library.countsLocked(game: gameID)
+                        ?? (form.isReading ? "Reading the page…" : draft.note)
+                    if let note {
                         Text(note)
                             .font(Theme.panelLineFont)
                             .foregroundStyle(Theme.muted)
@@ -63,7 +66,7 @@ struct EventForm: View {
                             .padding(.top, Theme.controlGap)
                             .accessibilityIdentifier("event-form-note")
                     }
-                    if eventID == nil { Color.clear.frame(height: Theme.controlGap) }
+                    if eventID == nil || note != nil { Color.clear.frame(height: Theme.controlGap) }
                     rows
                 }
                 .padding(.horizontal, Theme.margin)
@@ -85,8 +88,7 @@ struct EventForm: View {
     }
 
     private func save() {
-        guard !done, form.save(model) else { return }
-        done = true
+        guard form.save(model) else { return }
         model.eventSheet = nil
     }
 
