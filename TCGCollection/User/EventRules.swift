@@ -4,12 +4,11 @@ import Foundation
 nonisolated enum EventRules {
     /// `yyyy-MM-dd` of `date` in `zone`, in the Gregorian calendar. Two of them compare as their days do.
     static func day(_ date: Date, in zone: TimeZone) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = zone
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: date)
+        // Not a `DateFormatter`: making one is slow, and `sorted` asks for every event.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
     /// It has a round, or its day is over.

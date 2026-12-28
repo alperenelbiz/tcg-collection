@@ -45,11 +45,12 @@ nonisolated struct PlayedDeck: Sendable, Identifiable {
 /// What the events add up to. Every function takes the events it counts: the caller chooses them.
 nonisolated enum EventStats {
     static func matchups(_ played: [GameEvent], legends: [Legend], deck: String? = nil) -> [Matchup] {
+        let folded = Legends.Folded(legends)
         var order: [String] = []
         var groups: [String: (opponent: Met, rounds: [(event: GameEvent, round: EventRound)])] = [:]
         for event in newestFirst(played) where deck == nil || event.deck?.id == deck {
             for round in event.rounds.reversed() {
-                guard let met = met(round, legends: legends) else { continue }
+                guard let met = met(round, legends: legends, folded: folded) else { continue }
                 if groups[met.id] == nil {
                     order.append(met.id)
                     groups[met.id] = (met, [])
@@ -60,9 +61,12 @@ nonisolated enum EventStats {
         return order.compactMap { id in
             groups[id].map { group in
                 let rounds = group.rounds.map(\.round)
+                let saved = group.opponent.opponent
+                // A card the catalog lacks, saved without a name: its key.
+                let unnamed = saved.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 return Matchup(id: id,
-                               title: group.opponent.legend.map { Legends.shortName($0, among: legends) }
-                                   ?? group.opponent.opponent.name,
+                               title: group.opponent.legend.map(folded.shortName)
+                                   ?? (unnamed ? saved.cardKey ?? saved.name : saved.name),
                                legend: group.opponent.legend, record: EventRecord(rounds),
                                first: EventRecord(rounds.filter { $0.wentFirst == true }),
                                second: EventRecord(rounds.filter { $0.wentFirst == false }),
@@ -96,11 +100,12 @@ nonisolated enum EventStats {
 
     /// The opponents met, most recent first, 6 at most; one that joins a legend carries its key and name.
     static func recentOpponents(_ events: [GameEvent], legends: [Legend]) -> [Opponent] {
+        let folded = Legends.Folded(legends)
         var seen: Set<String> = []
         var recent: [Opponent] = []
         for event in newestFirst(events) {
             for round in event.rounds.reversed() {
-                guard let met = met(round, legends: legends), seen.insert(met.id).inserted else { continue }
+                guard let met = met(round, legends: legends, folded: folded), seen.insert(met.id).inserted else { continue }
                 recent.append(met.legend.map { Opponent(cardKey: $0.id, name: $0.name) } ?? met.opponent)
                 if recent.count == 6 { return recent }
             }
@@ -122,17 +127,17 @@ nonisolated enum EventStats {
     private typealias Met = (id: String, opponent: Opponent, legend: Legend?)
 
     /// Whom a round counts against; nil for a bye and for a round without an opponent.
-    private static func met(_ round: EventRound, legends: [Legend]) -> Met? {
+    private static func met(_ round: EventRound, legends: [Legend], folded: Legends.Folded) -> Met? {
         guard round.result != .bye, let opponent = round.opponent else { return nil }
         if let key = opponent.cardKey {
             return ("card:\(key)", opponent, legends.first { $0.id == key })
         }
         let name = opponent.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return nil }
-        if let legend = Legends.match(name, in: legends) { return ("card:\(legend.id)", opponent, legend) }
+        if let legend = folded.match(name) { return ("card:\(legend.id)", opponent, legend) }
         // A name of signs only folds to nothing; it stands as typed.
-        let folded = CardName.searchKey(name)
-        return ("text:\(folded.isEmpty ? name : folded)", Opponent(name: name), nil)
+        let key = CardName.searchKey(name)
+        return ("text:\(key.isEmpty ? name : key)", Opponent(name: name), nil)
     }
 
     /// By date; of one date the later in the file first.

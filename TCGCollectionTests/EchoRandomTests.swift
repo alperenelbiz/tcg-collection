@@ -3,7 +3,7 @@ import Testing
 @testable import TCGCollection2
 
 /// SplitMix64: the same numbers for the same seed on every run.
-private struct SeededGenerator: RandomNumberGenerator {
+struct SeededGenerator: RandomNumberGenerator {
     var state: UInt64
 
     mutating func next() -> UInt64 {

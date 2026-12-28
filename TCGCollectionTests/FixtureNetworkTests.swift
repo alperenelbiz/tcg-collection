@@ -55,6 +55,17 @@ struct FixtureNetworkTests {
         #expect(s2 == 200); #expect(picture.count > 1000)
     }
 
+    /// `…/events/<n>` is `event-<n>.html`; an event without a file is not found, as on the site.
+    @Test func fetcherServesAnEventsPage() async throws {
+        let fetcher = FileFetcher(directory: fixturesDirectory(), picturesDelay: .seconds(60))
+        let (page, status) = try await fetcher.data(from: EventLink.url("100000000000000001"))
+        #expect(status == 200)
+        #expect(EventPageReader.page(page)?.name == "Nexus Night")
+        let (nothing, missing) = try await fetcher.data(from: EventLink.url("1"))
+        #expect(missing == 404)
+        #expect(nothing.isEmpty)
+    }
+
     @MainActor @Test func aModelOnTheFixtureNetworkFillsAllFourGames() async throws {
         let model = AppModel(options: .init(arguments: ["app", "-store", tempRoot().path, "-fixtures", fixturesDirectory().path]),
                              catalogClient: FileCatalogClient(directory: fixturesDirectory()),

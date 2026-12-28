@@ -275,6 +275,151 @@ import Testing
         #expect(undoName(lib) == "Add Nexus Night")
     }
 
+    /// Deleted after the deck's change, both undone once its day is over: it comes back and stays with what it was
+    /// deleted with, also under the older step about something else.
+    @Test func anEventDeletedAfterTheDeckChangeComesBackAsPlayed() async {
+        let (lib, deck, event) = await library()
+        let first = live(lib, deck)
+        lib.setCount(1, game: Self.rift, key: Self.key, name: "Anger")
+        addCalm(lib, to: deck)
+        let played = copy(lib, event)
+        lib.removeEvent(game: Self.rift, id: event)
+        clock.nextDay()
+        #expect(undo(lib) && copy(lib, event) == played)
+        #expect(undo(lib) && live(lib, deck) == first && copy(lib, event) == played)
+        #expect(undo(lib) && copy(lib, event) == played)
+        #expect(lib.count(game: Self.rift, key: Self.key) == 0)
+        #expect(redo(lib) && redo(lib) && copy(lib, event) == played)
+        #expect(redo(lib) && lib.event(game: Self.rift, id: event) == nil)
+        #expect(undo(lib) && copy(lib, event) == played)
+    }
+
+    // MARK: Random sequences
+
+    private struct State: Equatable {
+        var decks: [Deck]
+        var rows: [CollectionRow]
+    }
+
+    /// The simple model: what was there before each step, and the event whose deck the step chose ("Change deck…").
+    private struct ModelStep {
+        var state: State
+        var chosen: String?
+    }
+
+    /// One seeded sequence of changes, days, undos and redos; its first broken rule, with what led to it.
+    private static func brokenRule(seed: UInt64) async -> String? {
+        var random = SeededGenerator(state: seed), log: [String] = []
+        let clock = EventsClock(), zone = TimeZone(identifier: "Europe/Istanbul")!
+        var made = 0
+        let folder = tempDir()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let lib = UserLibrary(folder: folder, watcher: nil, now: { clock.date }, timeZone: zone,
+                              newID: { made += 1; return "id\(made)" })
+        await lib.load()
+
+        var undoable: [ModelStep] = [], redoable: [ModelStep] = []
+        var gone: [String: EventDeck?] = [:]
+        func state() -> State { State(decks: lib.decks(game: rift), rows: lib.rows(game: rift)) }
+        func broken(_ rule: String) -> String { "seed \(seed), \(rule): \(log.joined(separator: " | "))" }
+
+        // Changes, then a day that ends, then mostly undoing and redoing across it.
+        let dayEnds = Int.random(in: 6..<16, using: &random)
+        for turn in 0..<28 {
+            clock.date += 2                                                  // no two changes are joined into one step
+            // Mostly deck changes, steps about something else and undos; with no deck or no event, one is made first.
+            var kind = Int.random(in: turn < dayEnds ? 0..<22 : 8..<34, using: &random)
+            if turn == dayEnds { kind = 18 }
+            if lib.events(game: rift).isEmpty, kind < 20 { kind = 9 }
+            if lib.decks(game: rift).isEmpty, kind < 20 { kind = 0 }
+            let number = Int.random(in: 0...3, using: &random)
+            let card = ["anger", "calm"].randomElement(using: &random)!
+            let deck = lib.decks(game: rift).randomElement(using: &random)
+            let event = lib.events(game: rift).randomElement(using: &random)
+            let before = state(), events = lib.events(game: rift), version = lib.version
+            func edit(_ change: (inout GameEvent) -> Void) {
+                guard let event else { return }
+                lib.changeEvent(game: rift, id: event.id) { var event = $0; change(&event); return event }
+            }
+            var chosen: String?
+            var took: ModelStep?
+            switch kind {
+            case 0: lib.addDeck(game: rift, name: "Deck", format: "standard", cards: [anger])
+            case 1..<6:
+                if let deck {
+                    lib.changeDeck(game: rift, id: deck.id) {
+                        DeckRules.setting($0, count: number + 1, cardKey: card, name: card, section: "main")
+                    }
+                }
+            case 6:
+                if let deck, number == 0 { lib.removeDeck(game: rift, id: deck.id) }
+            case 7, 8: lib.setCount(number, game: rift, key: key, name: "Anger")
+            case 9:
+                lib.addEvent(GameEvent(id: "draft", name: "Night", date: clock.date + Double(number) * 21_600,
+                                       deck: deck.map { EventDeck($0) }, rounds: []), game: rift)
+            case 10:
+                if let event, number < 2 { lib.removeEvent(game: rift, id: event.id) }
+            case 11: edit { $0 = EventRules.setting($0, round: EventRound(id: "r\(number)", result: .won)) }
+            case 12: edit { $0.rounds = Array($0.rounds.dropLast()) }
+            case 13: edit { $0.place = number == 0 ? nil : number }
+            case 14, 15:
+                chosen = event?.id
+                edit { $0.deck = deck.map { EventDeck($0) } }
+            case 16, 17: edit { $0.name = "Night \(number)" }
+            case 18:
+                clock.nextDay()
+            case 19..<28:
+                guard lib.undoName(game: rift) != nil else { break }
+                guard lib.undo(game: rift) else { return broken("an undo with a name failed") }
+                guard let step = undoable.popLast() else { return broken("an undo the model lacks") }
+                redoable.append(ModelStep(state: before, chosen: step.chosen))
+                took = step
+            default:
+                guard lib.redoName(game: rift) != nil else { break }
+                guard lib.redo(game: rift) else { return broken("a redo with a name failed") }
+                guard let step = redoable.popLast() else { return broken("a redo the model lacks") }
+                undoable.append(ModelStep(state: before, chosen: step.chosen))
+                took = step
+            }
+            log.append("\(kind) \(number) \(card) \(deck?.id ?? "-") \(event?.id ?? "-")")
+
+            if let took {
+                chosen = took.chosen
+                if state() != took.state { return broken("decks or owned rows are not the model's") }
+            } else if lib.version != version {
+                undoable.append(ModelStep(state: before, chosen: chosen))
+                redoable = []
+            }
+
+            let after = lib.events(game: rift)
+            func isPlayed(_ event: GameEvent) -> Bool { !EventRules.followsDeck(event, today: lib.today, in: zone) }
+            for old in events {
+                guard let new = after.first(where: { $0.id == old.id }) else {
+                    gone[old.id] = old.deck
+                    continue
+                }
+                if isPlayed(old), old.deck != new.deck, chosen != old.id { return broken("\(old.id)'s played deck changed") }
+            }
+            for new in after where !events.contains(where: { $0.id == new.id }) {
+                if let had = gone[new.id], isPlayed(new), new.deck != had {
+                    return broken("\(new.id) came back with another deck")
+                }
+            }
+        }
+        await lib.flush()
+        return nil
+    }
+
+    /// `TEST_RUNNER_TCG_UNDO_SEQUENCES=<n>` runs more of them.
+    @Test func randomChangesUndosAndDaysLeavePlayedDecks() async {
+        let sequences = ProcessInfo.processInfo.environment["TCG_UNDO_SEQUENCES"].flatMap(UInt64.init) ?? 300
+        var found: [String] = []
+        for seed in 0..<sequences {
+            if let broken = await Self.brokenRule(seed: seed) { found.append(broken) }
+        }
+        #expect(found.isEmpty, "\(found.count) of \(sequences) sequences; the shortest: \(found.min { $0.count < $1.count } ?? "")")
+    }
+
     // MARK: The profile
 
     @Test func theShownNameComesFromTheOtherGames() async {

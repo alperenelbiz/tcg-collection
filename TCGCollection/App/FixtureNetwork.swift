@@ -69,13 +69,19 @@ nonisolated struct FileArchiveClient: ArchiveFetching {
     }
 }
 
-/// Plain GET requests from files: `cardinfo.php` is `cardinfo-sample.json`; every other URL is `picture.jpg`.
+/// Plain GET requests from files: `cardinfo.php` is `cardinfo-sample.json`, `…/events/<n>` is `event-<n>.html` (404 when
+/// there is no such file); every other URL is `picture.jpg`.
 nonisolated struct FileFetcher: DataFetching {
     let directory: URL
     /// `-pictureDelay`: each picture answer waits this long first.
     var picturesDelay: Duration = .zero
 
     func data(from url: URL) async throws -> (Data, Int) {
+        if url.deletingLastPathComponent().lastPathComponent == "events" {
+            let page = directory.appending(path: "event-\(url.lastPathComponent).html")
+            guard FileManager.default.fileExists(atPath: page.path) else { return (Data(), 404) }
+            return (try Data(contentsOf: page), 200)
+        }
         let index = url.lastPathComponent == "cardinfo.php"
         if !index, picturesDelay > .zero { try await Task.sleep(for: picturesDelay) }
         return (try Data(contentsOf: directory.appending(path: index ? "cardinfo-sample.json" : "picture.jpg")), 200)

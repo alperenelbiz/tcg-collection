@@ -163,6 +163,19 @@ struct EventStatsTests {
         #expect(all.first?.legend == nil)
     }
 
+    @Test func aCardKeyTheCatalogLacksWithoutASavedNameGoesByItsKey() {
+        let events = [event("a", 7, [round(1, .won, "  ", key: "azir emperor")])]
+        #expect(EventStats.matchups(events, legends: legends).map(\.title) == ["azir emperor"])
+    }
+
+    @Test func ofOneDateTheLaterInTheFileIsNewer() throws {
+        let events = [event("z", 7, deck: deck("x", "Old"), [round(1, .won, jinx.name, key: jinx.id)]),
+                      event("a", 7, deck: deck("x", "New"), [round(2, .lost, jinx.name, key: jinx.id)])]
+        let matchup = try #require(EventStats.matchups(events, legends: legends).first)
+        #expect(matchup.last == [.won, .lost])
+        #expect(EventStats.decks(events, live: []).first?.newest == deck("x", "New"))
+    }
+
     @Test func theBestPlaceGoesToMorePlayersOnATie() {
         #expect(EventStats.best(season)?.place == 3)
         #expect(EventStats.best(season)?.players == 22)

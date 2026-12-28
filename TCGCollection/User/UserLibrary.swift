@@ -651,6 +651,7 @@ final class UserLibrary {
     /// Takes the game's last change back, in one write under the rules of every change. The profile stays as it is now.
     /// False (nothing changes) when `undoName` is nil.
     /// `steps`: that many at once, in one write, called `name`.
+    /// A played event's deck is then judged by the two end states only, so such steps must not hold deck changes.
     @discardableResult
     func undo(game: String, steps: Int = 1, name: ChangeName? = nil) -> Bool {
         guard let name = putBack(game, { $0.undo(from: $1, steps: steps, name: name) }) else { return false }
