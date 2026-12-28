@@ -60,12 +60,12 @@ private struct EventRoundRow: View {
                         who(opponent).lineLimit(1)
                         turn?.fixedSize()
                         Spacer(minLength: 0)
-                        result
+                        RoundResultText(round: round)
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         who(opponent)
                         turn
-                        result
+                        RoundResultText(round: round)
                     }
                 }
                 if let note = round.note {
@@ -96,19 +96,7 @@ private struct EventRoundRow: View {
     }
 
     private var turn: Text? {
-        round.wentFirst.map { Text($0 ? "went first" : "went second").font(Theme.panelLineFont).foregroundStyle(Theme.muted) }
-    }
-
-    /// "2–1  **Won**".
-    private var result: some View {
-        let isWon = round.result == .won || round.result == .bye
-        return HStack(alignment: .firstTextBaseline, spacing: Theme.deckRowSpacing) {
-            if let won = round.gamesWon, let lost = round.gamesLost {
-                Text("\(won)–\(lost)").font(Theme.panelLineFont).foregroundStyle(Theme.muted)
-            }
-            Text(EventTexts.result(round)).fontWeight(.semibold).foregroundStyle(isWon ? Theme.text : Theme.muted)
-        }
-        .fixedSize()
+        EventTexts.turn(round).map { Text($0).font(Theme.panelLineFont).foregroundStyle(Theme.muted) }
     }
 }
 #endif

@@ -145,6 +145,23 @@ private struct EventLinkField: View {
     }
 }
 
+/// "JAN" over "**9**".
+struct EventDateColumn: View {
+    let date: Date
+    @Environment(AppModel.self) private var model
+    @ScaledMetric(relativeTo: .headline) private var width = Theme.eventDateWidth
+
+    var body: some View {
+        let zone = model.library.timeZone
+        VStack(spacing: 0) {
+            Text(EventTexts.month(date, in: zone)).font(Theme.labelFont).foregroundStyle(Theme.muted)
+            Text(EventTexts.dayNumber(date, in: zone)).font(Theme.eventDayFont).foregroundStyle(Theme.text)
+        }
+        .fixedSize()
+        .frame(width: width)
+    }
+}
+
 /// One event of the list: its day, its name over the deck and the store, and at the right the time and the fee, or once it is
 /// played the record and the place. At the accessibility text sizes these stand under each other.
 private struct EventRow: View {
@@ -152,7 +169,6 @@ private struct EventRow: View {
     let isPlayed: Bool
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .headline) private var dateWidth = Theme.eventDateWidth
 
     var body: some View {
         let zone = model.library.timeZone
@@ -174,12 +190,7 @@ private struct EventRow: View {
                 .padding(.vertical, 8)
             } else {
                 HStack(spacing: Theme.eventDateGap) {
-                    VStack(spacing: 0) {
-                        Text(EventTexts.month(event.date, in: zone)).font(Theme.labelFont).foregroundStyle(Theme.muted)
-                        Text(EventTexts.dayNumber(event.date, in: zone)).font(Theme.eventDayFont).foregroundStyle(Theme.text)
-                    }
-                    .fixedSize()
-                    .frame(width: dateWidth)
+                    EventDateColumn(date: event.date)
                     VStack(alignment: .leading, spacing: 2) {
                         name.lineLimit(1)
                         if !about.isEmpty { line(about).lineLimit(1) }

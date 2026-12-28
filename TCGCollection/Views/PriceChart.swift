@@ -226,7 +226,7 @@ nonisolated struct PriceChart: Equatable, Sendable {
     private static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
     /// `2026-10-03` → `Oct 3`, without the device's locale or time zone.
-    private static func label(_ day: String) -> String {
+    static func label(_ day: String) -> String {
         let parts = day.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3, (1...12).contains(parts[1]) else { return day }
         return "\(months[parts[1] - 1]) \(parts[2])"

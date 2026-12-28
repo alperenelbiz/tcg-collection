@@ -32,7 +32,7 @@ extension View {
         modifier(SetPageChrome(state: state, name: name, facts: phase == .list ? ListFacts.set(numbers) : []))
     }
 
-    /// `confirmRebuild` is the Mac's: here the catalog's actions are in Settings.
+    /// `confirmRebuild` is the Mac's: here the catalog's actions are in the profile.
     func catalogChrome(_ state: CatalogScreenState, deckID: String?, sets: [SetRecord], confirmRebuild: Binding<Bool>?) -> some View {
         modifier(CatalogChrome(state: state, deckID: deckID, sets: sets))
     }
@@ -336,10 +336,10 @@ struct MoreMenu<Items: View>: View {
 }
 
 /// "**Rounds**  2 of 3      Swiss, best of 1", on a line.
-struct PhoneSectionHeading: View {
+struct PhoneSectionHeading<Trailing: View>: View {
     let title: String
     var count: String?
-    var trailing: String?
+    @ViewBuilder let trailing: Trailing
 
     var body: some View {
         let title = Text("\(Text(title).fontWeight(.semibold).foregroundStyle(Theme.text))  \(Text(count ?? "").foregroundStyle(Theme.faint))")
@@ -347,23 +347,39 @@ struct PhoneSectionHeading: View {
             HStack(spacing: Theme.deckRowSpacing) {
                 title.lineLimit(1)
                 Spacer(minLength: 0)
-                trailingText?.fixedSize()
+                trailing.fixedSize()
             }
             VStack(alignment: .leading, spacing: 0) {
                 title
-                trailingText
+                trailing
             }
         }
         .font(Theme.panelFont)
         .monospacedDigit()
         .frame(maxWidth: .infinity, minHeight: Theme.phoneRowHeight, alignment: .leading)
         .overlay(alignment: .bottom) { Theme.ruleStrong.frame(height: 1) }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
+        .modifier(OneHeader(applies: Trailing.self == Text?.self))
         .padding(.top, Theme.phoneHeadingGap)
     }
+}
 
-    private var trailingText: Text? { trailing.map { Text($0).foregroundStyle(Theme.muted) } }
+extension PhoneSectionHeading where Trailing == Text? {
+    init(title: String, count: String? = nil, trailing: String? = nil) {
+        self.init(title: title, count: count) { trailing.map { Text($0).foregroundStyle(Theme.muted) } }
+    }
+}
+
+/// A heading of texts is read as one; a tool in it stays a control of its own.
+private struct OneHeader: ViewModifier {
+    let applies: Bool
+
+    func body(content: Content) -> some View {
+        if applies {
+            content.accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+        } else {
+            content.accessibilityElement(children: .contain)
+        }
+    }
 }
 
 /// "Store   Sample Game Shop" on a hairline; at the accessibility text sizes the value stands under its label.

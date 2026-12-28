@@ -201,7 +201,7 @@ private struct EventDeckCard: View {
             } else if let shown {
                 NavigationLink(value: EventDeckRoute(event: event.id)) { card(shown) }
             } else {
-                Button { model.openEventSheet(.deck(event: event.id, game: gameID)) } label: { frame { title("Choose a deck") } }
+                Button { model.openEventSheet(.deck(event: event.id, game: gameID)) } label: { EventCard { title("Choose a deck") } }
                     .disabled(!model.library.canChange(game: gameID))
             }
         }
@@ -212,7 +212,7 @@ private struct EventDeckCard: View {
     private func card(_ shown: EventDeckShown) -> some View {
         let cards = EventTexts.cards(shown.deck.cards.reduce(0) { $0 + $1.count })
         let isPlayed = !EventRules.followsDeck(event, today: model.library.today, in: model.library.timeZone)
-        return frame {
+        return EventCard {
             CardImage(product: cover, size: .tile)
                 .frame(width: Theme.eventPictureWidth)
                 .accessibilityHidden(true)
@@ -234,10 +234,15 @@ private struct EventDeckCard: View {
     private func title(_ text: String) -> some View {
         Text(text).font(Theme.panelFont.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(2)
     }
+}
 
-    private func frame(@ViewBuilder _ content: () -> some View) -> some View {
+/// A card that opens something: its content on `surface`, with an arrow.
+struct EventCard<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
         HStack(spacing: Theme.deckRowGap) {
-            content()
+            content
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(Theme.panelLineFont.weight(.semibold)).foregroundStyle(Theme.muted)
         }

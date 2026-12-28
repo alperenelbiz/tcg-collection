@@ -121,8 +121,8 @@ struct CatalogStack: View {
 
     var body: some View {
         NavigationStack(path: $state.path.kept(on: .allCards, in: model)) {
-            // Phase 6A: on the iPhone the Catalog menu's actions are in Settings (A54), so the bar keeps room for the filters
-            // and the gear.
+            // Phase 6A: on the iPhone the Catalog menu's actions are in the profile, so the bar keeps room for the filters
+            // and the profile's picture.
             CatalogSearchView(state: state, confirmRebuild: $confirmRebuild)
                 .cardInspector($state.selected)
                 #if os(macOS)
@@ -131,7 +131,7 @@ struct CatalogStack: View {
                 // The library's lines are in the Mac's sidebar here.
                 .cardDestinations(lines: false)
                 #if os(iOS)
-                // Phase 6A: the game menu and the gear, as on every tab's root.
+                // Phase 6A: the game menu and the profile's picture, as on every tab's root.
                 .phoneRootToolbar()
                 // Review Focus 5: the library's problem, which the Mac's sidebar shows beside All cards.
                 .safeAreaInset(edge: .top, spacing: 0) { LibraryLines(inSidebar: false, allGames: true) }

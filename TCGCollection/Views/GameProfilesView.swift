@@ -56,9 +56,10 @@ nonisolated enum ProfileRows {
     }
 
     /// The one line under the Settings pane's table: the note, or while onboarding is due or open, where to go first.
-    static func settingsNote(onboarding: Bool) -> String {
+    /// `events`: with the word that there are events, as the iPhone's page says it.
+    static func settingsNote(onboarding: Bool, events: Bool = false) -> String {
         onboarding ? "Finish the first-run question in the main window first."
-            : "A game or a role you turn off is hidden. Its cards, lists and decks stay in your folder."
+            : "A game or a role you turn off is hidden. Its cards, lists\(events ? ", decks and events" : " and decks") stay in your folder."
     }
 
     /// The members of `new` that differ from `old` (the profile a view rendered), set onto `current` (the profile of this

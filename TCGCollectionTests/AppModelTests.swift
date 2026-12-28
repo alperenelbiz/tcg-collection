@@ -1643,7 +1643,7 @@ struct AppModelTests {
             #expect(isOpen(), "\(name) did not open")
             close()
         }
-        waits("Settings", model.openSettings, isOpen: { model.showsSettings }) { model.showsSettings = false }
+        waits("The profile", model.openProfile, isOpen: { model.showsProfile }) { model.showsProfile = false }
         waits("New Deck", { model.openNewDeck(game: "riftbound") }, isOpen: { model.showsNewDeck }) { model.showsNewDeck = false }
         waits("Paste", { model.pasteDeck(into: nil) }, isOpen: { model.pasting != nil }) { model.pasting = nil }
         waits("Import CSV", model.chooseCSVFile, isOpen: { model.choosesCSVFile }) { model.choosesCSVFile = false }
@@ -1668,8 +1668,8 @@ struct AppModelTests {
         #expect(model.eventSheet == nil && model.cardSheet == nil)
         model.cardSheetClosed()
         #expect(model.eventSheet != nil && model.showsSheet)
-        model.openSettings()
-        #expect(!model.showsSettings)
+        model.openProfile()
+        #expect(!model.showsProfile)
         model.eventSheet = nil
         #expect(!model.showsSheet)
         // A sheet without a view would only block the others.
@@ -2360,45 +2360,104 @@ struct AppModelTests {
         #expect(model.showsFolderSheet)
     }
 
-    /// Phase 6A (review m5): the iPhone's Settings sheet is one of the window's sheets. It does not open under another
+    /// Phase 6A (review m5): the iPhone's profile, with Settings at its foot, is one of the window's sheets. It does not open under another
     /// sheet; "Choose a folder…" closes it first and the folder sheet opens once it has gone; a first-run question that
     /// becomes due closes it and opens once it has gone.
-    @MainActor @Test func theSettingsSheetNeverSharesTheWindow() async throws {
+    @MainActor @Test func theProfileNeverSharesTheWindow() async throws {
         let root = tempRoot()
         let model = model(["app", "-store", root.path, "-offline", "YES", "-askUserFolder", "YES", "-onboarding", "YES"])
         await model.start()
         #expect(model.needsUserFolder)
-        model.openSettings()
-        #expect(!model.showsSettings, "Settings opened under the first-run folder sheet")
+        model.openProfile()
+        #expect(!model.showsProfile, "the profile opened under the first-run folder sheet")
         try await model.useICloudDrive()
         model.folderSheetClosed()
         #expect(model.showsOnboarding)
-        model.openSettings()
-        #expect(!model.showsSettings, "Settings opened under the first-run question")
+        model.openProfile()
+        #expect(!model.showsProfile, "the profile opened under the first-run question")
         await model.finishOnboarding(ProfileRows.toggled(Onboarding.draft(games: Games.all), game: "riftbound", member: .followed))
         model.onboardingSheetClosed()
         #expect(!model.showsSheet)
 
-        model.openSettings()
-        #expect(model.showsSettings)
-        model.settingsOnScreen = true
+        model.openProfile()
+        #expect(model.showsProfile)
+        model.profileOnScreen = true
         model.askForFolder()
-        #expect(!model.showsSettings); #expect(!model.showsFolderSheet, "the folder sheet opened before Settings went")
-        model.settingsClosed()
+        #expect(!model.showsProfile); #expect(!model.showsFolderSheet, "the folder sheet opened before the profile went")
+        model.profileClosed()
         #expect(model.showsFolderSheet)
         model.showsFolderSheet = false                                         // Cancel
         model.folderSheetClosed()
         #expect(!model.showsSheet)
 
-        // A new folder chosen elsewhere while Settings is open: the question waits until Settings has gone.
-        model.openSettings()
-        model.settingsOnScreen = true
+        // A new folder chosen elsewhere while the profile is open: the question waits until the profile has gone.
+        model.openProfile()
+        model.profileOnScreen = true
         let empty = root.appending(path: "empty")
         try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
         try await model.useFolder(empty)
-        #expect(model.onboardingDue); #expect(!model.showsSettings); #expect(!model.showsOnboarding)
-        model.settingsClosed()
+        #expect(model.onboardingDue); #expect(!model.showsProfile); #expect(!model.showsOnboarding)
+        model.profileClosed()
         #expect(model.showsOnboarding)
+    }
+
+    /// A deck or an event of the profile, "New event…": each opens once the profile has gone.
+    @MainActor @Test func whatTheProfileOpensWaitsUntilItHasGone() async throws {
+        let model = try await eventsModel(tempRoot())
+        var ran = 0
+        model.afterProfile { ran += 1 }
+        #expect(ran == 1, "nothing to wait for")
+
+        model.openProfile()
+        model.profileOnScreen = true
+        model.afterProfile { model.newEvent() }
+        #expect(!model.showsProfile && model.eventSheet == nil, "the form opened under the profile")
+        model.profileClosed()
+        #expect(model.eventSheet != nil)
+        model.eventSheet = nil
+
+        // Another game meanwhile: it was asked for there.
+        model.openProfile()
+        model.profileOnScreen = true
+        model.afterProfile { ran += 1 }
+        model.gameID = "yu-gi-oh"
+        model.profileClosed()
+        #expect(ran == 1)
+        model.gameID = "riftbound"
+        model.profileClosed()
+        #expect(ran == 1, "it ran later")
+
+        // Not under the folder sheet either, whichever was asked for first.
+        model.openProfile()
+        model.profileOnScreen = true
+        model.afterProfile { ran += 1 }
+        model.askForFolder()
+        model.profileClosed()
+        #expect(model.showsFolderSheet && ran == 1)
+    }
+
+    /// The profile's "Edit": one change, undone once the profile is closed; nothing changed writes nothing.
+    @MainActor @Test func editingTheProfileIsOneChange() async throws {
+        let root = tempRoot(), model = try await eventsModel(root)
+        let file = AppPaths.userTestRoot(root).appending(path: "riftbound.json")
+        let before = try Data(contentsOf: file), opened = MeDraft(model.library.me(game: "riftbound"))
+        #expect(model.saveMe(opened, from: opened, game: "riftbound"))
+        await model.library.flush()
+        #expect(try Data(contentsOf: file) == before)
+        #expect(model.library.undoName(game: "riftbound") == nil)
+
+        var draft = opened
+        draft.name = "Sam"; draft.playerID = "Sam#0000"; draft.picture = 721337
+        model.openProfile()
+        #expect(model.saveMe(draft, from: opened, game: "riftbound"))
+        #expect(model.library.me(game: "riftbound") == Me(name: "Sam", picture: 721337, playerID: "Sam#0000"))
+        #expect(model.changeMessage == nil, "the message shows under the profile")
+        model.showsProfile = false
+        model.profileClosed()
+        #expect(model.changeMessage?.text == "Changed profile")
+        model.undo()
+        #expect(model.library.me(game: "riftbound") == Me())
+        #expect(!model.saveMe(draft, from: opened, game: "nothing"))
     }
 
     // MARK: Onboarding, fix round 1 (the owner's folder arriving late)

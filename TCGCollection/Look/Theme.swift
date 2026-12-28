@@ -305,6 +305,20 @@ nonisolated enum Theme {
     static let pageRowInset: CGFloat = 8
     static let pageTextLineSpacing: CGFloat = 3
     static let pageDetailsMaxWidth: CGFloat = 640
+    /// The profile: a row, between its parts, the label of the player's ID, a deck's picture; between two facts under the name;
+    /// a round's square in a matchup.
+    #if os(iOS)
+    static let profileRowHeight: CGFloat = 48
+    #else
+    static let profileRowHeight: CGFloat = 36
+    #endif
+    static let profileRowGap: CGFloat = 12
+    static let profileLabelWidth: CGFloat = 90
+    static let profileDeckPicture: CGFloat = 34
+    static let profileFactGap: CGFloat = 18
+    static let resultSquare: CGFloat = 10
+    static let resultSquareRadius: CGFloat = 2
+    static let resultSquareGap: CGFloat = 4
     static let chartLineWidth: CGFloat = 2
     static let chartDot: CGFloat = 6
 

@@ -324,15 +324,17 @@ final class AppModel {
     private(set) var needsUserFolder: Bool
     /// "Collection Folder…" asked for the folder sheet.
     var showsFolderSheet = false
-    /// Phase 6A (A54): the iPhone's gear asked for Settings (a sheet; the Mac has its Settings window). Opened only by
-    /// `openSettings` (never under another sheet); closed by Done, a swipe, "Choose a folder…" (`askForFolder`) and a
-    /// first-run question that becomes due (`decideOnboarding`).
-    var showsSettings = false
-    /// Set by the iPhone's window while the Settings sheet is on screen, from its appearance until its `onDismiss`
-    /// (`settingsClosed`): the folder sheet and the onboarding sheet wait for it (two sheets never change places at once).
-    @ObservationIgnored var settingsOnScreen = false
-    /// "Choose a folder…" in Settings: the folder sheet opens once Settings has gone (`settingsClosed`).
-    @ObservationIgnored private var folderAfterSettings = false
+    /// The iPhone's profile, a sheet, with Settings at its foot (the Mac has its Settings window). Opened only by
+    /// `openProfile` (never under another sheet); closed by its ✕, a swipe, "Choose a folder…" (`askForFolder`), what opens
+    /// outside it (`afterProfile`) and a first-run question that becomes due (`decideOnboarding`).
+    var showsProfile = false
+    /// Set by the iPhone's window while the profile is on screen, from its appearance until its `onDismiss`
+    /// (`profileClosed`): the folder sheet and the onboarding sheet wait for it (two sheets never change places at once).
+    @ObservationIgnored var profileOnScreen = false
+    /// "Choose a folder…" in the profile: the folder sheet opens once the profile has gone (`profileClosed`).
+    @ObservationIgnored private var folderAfterProfile = false
+    /// What waits for the profile to go (`afterProfile`), and the game it was asked for in.
+    @ObservationIgnored private var afterProfileSheet: (game: String, action: @MainActor () -> Void)?
     /// The iPhone: the card whose sheet lies over the list; nil while it is closed. No part of `showsSheet`: the list above
     /// it stays in use.
     var cardSheet: CardSelection?
@@ -440,7 +442,7 @@ final class AppModel {
     /// (final fix B5).
     private var showsOtherSheet: Bool {
         needsUserFolder || showsFolderSheet || showsNewDeck || renamingDeck || pasting != nil || showsSharing
-            || onboardingDue || showsOnboarding || showsSettings || eventSheet != nil
+            || onboardingDue || showsOnboarding || showsProfile || eventSheet != nil
     }
     /// Said once after an import, when for-sale counts followed owned counts down (`UserLibrary.saleNotice`, C8), and when
     /// a Sold or a PDF did not end as asked (refused, not saved, not made): the status line shows it in place of `status`
@@ -1338,8 +1340,8 @@ final class AppModel {
                                    isDebugBuild: Self.isDebugBuild, hasStore: options.storeRoot != nil,
                                    asked: options.onboarding)
         onboardingDue = due
-        // Phase 6A: the iPhone's Settings closes first; the question opens once it has gone (`settingsClosed`).
-        if due, showsSettings { showsSettings = false }
+        // The iPhone's profile closes first; the question opens once it has gone (`profileClosed`).
+        if due, showsProfile { showsProfile = false }
         if due, cardSheet != nil { cardSheet = nil }
         if due { showsQuickAdd = false }
         showsOnboarding = due && !folderSheetUp
@@ -1347,10 +1349,10 @@ final class AppModel {
         onboardingWrote = []
     }
 
-    /// The folder sheet is on screen or asked for (or, on the iPhone, the Settings sheet or a card's sheet is): the
+    /// The folder sheet is on screen or asked for (or, on the iPhone, the profile or a card's sheet is): the
     /// onboarding sheet waits.
     private var folderSheetUp: Bool {
-        folderSheetOnScreen || needsUserFolder || showsFolderSheet || showsSettings || settingsOnScreen || cardSheetOnScreen
+        folderSheetOnScreen || needsUserFolder || showsFolderSheet || showsProfile || profileOnScreen || cardSheetOnScreen
             || showsQuickAdd || quickAddOnScreen
     }
 
@@ -1366,10 +1368,10 @@ final class AppModel {
         if showsOnboarding {
             folderAfterOnboarding = true
             showsOnboarding = false
-        } else if showsSettings || settingsOnScreen {
-            // Phase 6A: "Choose a folder…" in the iPhone's Settings; the folder sheet opens once Settings has gone.
-            folderAfterSettings = true
-            showsSettings = false
+        } else if showsProfile || profileOnScreen {
+            // "Choose a folder…" in the iPhone's profile; the folder sheet opens once that has gone.
+            folderAfterProfile = true
+            showsProfile = false
         } else {
             afterCardSheet { self.showsFolderSheet = true }
         }
@@ -1405,23 +1407,44 @@ final class AppModel {
         if onboardingDue, !folderSheetUp { showsOnboarding = true }
     }
 
-    /// Phase 6A (A54): the iPhone's gear. Settings opens only while no other sheet is open or due (the folder sheet, the
-    /// first-run question, an import, a deck sheet…): two sheets of one window never show at once.
-    func openSettings() {
+    // MARK: The iPhone's profile
+
+    /// The profile opens only while no other sheet is open or due (the folder sheet, the first-run question, an import, a
+    /// deck sheet…): two sheets of one window never show at once.
+    func openProfile() {
         guard !showsSheet else { return }
-        afterCardSheet { self.showsSettings = true }
+        afterCardSheet { self.showsProfile = true }
     }
 
-    /// The iPhone's Settings sheet has gone (its `onDismiss`): the folder sheet "Choose a folder…" asked for opens now,
-    /// else the first-run question when it became due meanwhile.
-    func settingsClosed() {
-        settingsOnScreen = false
-        if folderAfterSettings {
-            folderAfterSettings = false
+    /// Runs what opens a page or a sheet outside the profile: at once without it, else the profile closes and it runs once
+    /// that has gone, if the game is still the same. The action asked for last.
+    func afterProfile(_ action: @escaping @MainActor () -> Void) {
+        guard showsProfile || profileOnScreen else { return action() }
+        afterProfileSheet = (gameID, action)
+        showsProfile = false
+    }
+
+    /// The profile has gone (its `onDismiss`): the folder sheet "Choose a folder…" asked for opens now, else the first-run
+    /// question when it became due meanwhile, else what waited for this.
+    func profileClosed() {
+        profileOnScreen = false
+        let waiting = afterProfileSheet
+        afterProfileSheet = nil
+        if folderAfterProfile {
+            folderAfterProfile = false
             showsFolderSheet = true
-        } else if onboardingDue, !folderSheetUp {
-            showsOnboarding = true
+        } else if onboardingDue {
+            if !folderSheetUp { showsOnboarding = true }
+        } else if let waiting, waiting.game == gameID {
+            waiting.action()
         }
+    }
+
+    /// The profile's "Edit": only what was changed since the form was `opened`. False when nothing could be written.
+    func saveMe(_ draft: MeDraft, from opened: MeDraft, game: String) -> Bool {
+        guard library.canChange(game: game), isFollowed(game) else { return false }
+        library.setMe(draft.changing(library.me(game: game), from: opened), game: game)
+        return true
     }
 
     /// The onboarding sheet has gone (its `onDismiss`): the folder sheet "Collection Folder…" asked for opens now.

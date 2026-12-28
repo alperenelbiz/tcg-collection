@@ -66,7 +66,7 @@ nonisolated enum PhoneTabs {
 nonisolated enum PhoneStatus {
     /// True while a sync runs, after a failure, while a notice is on (`AppModel.statusNotice`), or while the 90-day
     /// download runs (`downloading`: `AppModel.backfillProgress` is set). An idle status alone ("Catalog up to date") is
-    /// said in Settings only.
+    /// said in the profile only.
     static func shows(status: Status, notice: String?, downloading: Bool = false) -> Bool {
         if notice != nil || downloading { return true }
         switch status {

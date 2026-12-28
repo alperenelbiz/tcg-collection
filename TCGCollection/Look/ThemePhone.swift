@@ -73,6 +73,11 @@ extension Theme {
     static let formLabelWidth: CGFloat = 106
     static let formRowHeight: CGFloat = 50
 
+    /// The profile: his picture in the bar, in "Edit", and the person where there is none.
+    static let avatarSize: CGFloat = 34
+    static let profileEditPicture: CGFloat = 96
+    static let profilePersonSize: CGFloat = 72
+
     /// Quick Add: the typed number's field, the set button beside the finish (with less the finish goes under it), the found
     /// card's picture and the room around it, and above and below an added card's row.
     static let quickAddNumberHeight: CGFloat = 52

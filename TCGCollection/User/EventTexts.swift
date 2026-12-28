@@ -9,6 +9,8 @@ nonisolated enum EventTexts {
 
     static func fullDay(_ date: Date, in zone: TimeZone) -> String { text(date, "MMM d, yyyy", in: zone) }
     static func time(_ date: Date, in zone: TimeZone) -> String { text(date, "HH:mm", in: zone) }
+    /// "Saturday 15:00".
+    static func weekday(_ date: Date, in zone: TimeZone) -> String { text(date, "EEEE HH:mm", in: zone) }
     static func month(_ date: Date, in zone: TimeZone) -> String { text(date, "MMM", in: zone).uppercased() }
     static func dayNumber(_ date: Date, in zone: TimeZone) -> String { text(date, "d", in: zone) }
 
@@ -62,6 +64,8 @@ nonisolated enum EventTexts {
         guard let legend else { return (EventDraft.text(opponent.name), []) }
         return (Legends.shortName(legend, among: legends), legend.domains)
     }
+
+    static func turn(_ round: EventRound) -> String? { round.wentFirst.map { $0 ? "went first" : "went second" } }
 
     static func result(_ round: EventRound) -> String {
         switch round.result {

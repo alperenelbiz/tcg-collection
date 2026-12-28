@@ -14,7 +14,7 @@ struct RootSheets: ViewModifier {
     @Environment(AppModel.self) private var model
     @Binding var confirmRebuild: Bool
 
-    /// "Rebuild catalog…"'s question (the Catalog menu, and the iPhone's Settings, which asks it itself).
+    /// "Rebuild catalog…"'s question (the Catalog menu, and the iPhone's profile, which asks it itself).
     static let rebuildQuestion =
         "Download every set again? Sets already downloaded today are skipped. About 1,100 requests and 190 MB."
 
@@ -23,9 +23,9 @@ struct RootSheets: ViewModifier {
         content
         // Phase 5B task 5 (A33, K12): the 90-day download's confirmation, from the chart's line and the Catalog menu.
         // Its text is the count when it opened (`backfillDialog`); "Download" with nothing missing by then does nothing.
-        // The iPhone's Settings sheet asks it itself while it is open (a dialog of the root cannot show over a sheet).
+        // The iPhone's profile asks it itself while it is open (a dialog of the root cannot show over a sheet).
         .confirmationDialog(model.backfillDialog?.title ?? "",
-                            isPresented: Binding(get: { model.asksBackfill && !model.showsSettings },
+                            isPresented: Binding(get: { model.asksBackfill && !model.showsProfile },
                                                  set: { model.asksBackfill = $0 }),
                             titleVisibility: .visible) {
             Button(MissingDays.confirmTitle) { model.startBackfill() }

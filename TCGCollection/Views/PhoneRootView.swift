@@ -61,7 +61,7 @@ struct PhoneRootView: View {
                 tabContent(.search)
                     // The system draws the field in the tab bar's place. It is All cards' text. In the tab, not on the tab
                     // view: there every page without a field of its own (a deck's, the deck list) got it. While the search is
-                    // presented the bar keeps the game menu, the "…" menu and the gear (`avoidHidingContent`), so the filters
+                    // presented the bar keeps the game menu, the "…" menu and the profile's picture (`avoidHidingContent`), so the filters
                     // stay at hand over the results.
                     .searchable(text: Binding(get: { catalog.state(game: model.gameID, search: model.options.search).text },
                                               set: { catalog.state(game: model.gameID, search: model.options.search).text = $0 }))
@@ -98,15 +98,14 @@ struct PhoneRootView: View {
         .activeDecksJoin(activeDecks, model: model)
         .cardSheet(deck: deckOnShow) { open($0) }
         .quickAddSheet()
-        // A54: Settings, a sheet of this window like the others: it opens only while no other sheet is open or due
-        // (`openSettings`), and the folder sheet or the first-run question it hands over to opens once it has gone
-        // (`settingsClosed`).
-        .sheet(isPresented: $model.showsSettings, onDismiss: { model.settingsClosed() }) {
-            SettingsSheet()
+        // A sheet of this window like the others: it opens only while no other sheet is open or due (`openProfile`), and
+        // what it hands over to opens once it has gone (`profileClosed`).
+        .sheet(isPresented: $model.showsProfile, onDismiss: { model.profileClosed() }) {
+            PhoneProfile(activeDecks: activeDecks)
                 .launchPhoneWidth(model)
                 .environment(model)
                 .preferredColorScheme(.dark)
-                .onAppear { model.settingsOnScreen = true }
+                .onAppear { model.profileOnScreen = true }
         }
         .rootSheets(confirmRebuild: $confirmRebuild)
     }
@@ -193,7 +192,7 @@ struct PhoneRootView: View {
             let state = events.state(game: game)
             ListStack(path: Bindable(state).path.kept(on: .events, in: model)) {
                 EventsView(state: state)
-                    // The inner toolbar's items stand after the gear.
+                    // The inner toolbar's items stand after the profile's picture.
                     .toolbar { ToolbarItem(placement: .topBarTrailing) { NewEventButton(gameID: game) } }
                     .phoneRootToolbar()
             }
@@ -258,7 +257,7 @@ private struct UndoGestureKeeper: View {
 }
 
 extension View {
-    /// The top bar of a tab's root (A54): the game menu leading, the gear trailing; the title inline.
+    /// The top bar of a tab's root (A54): the game menu leading, the profile's picture trailing; the title inline.
     /// `isPicking`: cards are being picked for an image, and the bar has "Cancel" and "Select All" instead.
     func phoneRootToolbar(isPicking: Bool = false) -> some View {
         modifier(PhoneRootToolbar(isPicking: isPicking))
@@ -277,13 +276,17 @@ private struct PhoneRootToolbar: ViewModifier {
                     ToolbarItem(placement: .topBarLeading) { GameMenu() }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
-                            model.openSettings()
+                            model.openProfile()
                         } label: {
-                            Image(systemName: "gearshape")
+                            Avatar(game: model.gameID, size: Theme.avatarSize)
+                                .frame(width: Theme.toolHeight, height: Theme.toolHeight)
+                                .contentShape(Rectangle())
                         }
-                        .accessibilityLabel("Settings")
-                        .accessibilityIdentifier("settings-button")
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Profile")
+                        .accessibilityIdentifier("profile-button")
                     }
+                    .sharedBackgroundVisibility(.hidden)
                 }
             }
     }
@@ -325,7 +328,7 @@ struct GameMenu: View {
 }
 
 /// The status line above the tab bar: one line, only while there is something to say (`PhoneStatus.shows`). Its full
-/// text is always in Settings.
+/// text is always in the profile.
 private struct PhoneStatusLine: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AppModel.self) private var model

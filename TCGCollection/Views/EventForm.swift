@@ -276,22 +276,13 @@ private struct NumberField: View {
 private struct DeckPicture: View {
     let deck: Deck
     let gameID: String
-    @Environment(AppModel.self) private var model
-    @State private var join = DeckJoin()
 
     var body: some View {
-        let game = Games.game(gameID) ?? Games.all[0]
-        let content = join.content(deck, game: game, decks: [], sharing: [:]) {
-            model.prices.cheapest(game: gameID, productIDs: $0.map(\.productID))
+        DeckCoverRead(deck: deck, gameID: gameID) { product in
+            CardImage(product: product, size: .tile)
+                .frame(width: Theme.quickAddPictureWidth)
+                .accessibilityHidden(true)
         }
-        CardImage(product: content.flatMap { DeckCover.product($0.sections) }, size: .tile)
-            .frame(width: Theme.quickAddPictureWidth)
-            .accessibilityHidden(true)
-            .task(id: DeckJoin.deckKey(game: gameID, model: model)) { await read() }
-    }
-
-    private func read() async {
-        await join.run(DeckJoin.deckKey(game: gameID, model: model), cardKeys: Set(deck.cards.map(\.cardKey)), model: model)
     }
 }
 

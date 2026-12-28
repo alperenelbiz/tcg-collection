@@ -65,7 +65,7 @@ nonisolated enum ListFacts {
         return [count, ListFact(number: sum, word: "", note: note)] + foundFact(found)
     }
 
-    private static func fact(_ count: Int, _ one: String, _ many: String) -> ListFact {
+    static func fact(_ count: Int, _ one: String, _ many: String) -> ListFact {
         ListFact(number: grouped(count), word: count == 1 ? one : many)
     }
 

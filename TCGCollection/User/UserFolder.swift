@@ -78,6 +78,14 @@ nonisolated enum UserFolderError: LocalizedError, Equatable {
 /// - `-askUserFolder YES` (Debug, with `-store`): as a Release build, but only a folder inside the store root counts, and
 ///   "Use iCloud Drive" uses `<root>/icloud` instead of iCloud Drive.
 nonisolated enum UserFolder {
+    /// Where a folder is, for a row ("iCloud Drive") and for its page ("iCloud Drive / TCG Collection"; elsewhere the path).
+    static func place(_ path: String?) -> (short: String, long: String)? {
+        guard let path else { return nil }
+        guard let drive = path.range(of: "/com~apple~CloudDocs") else { return ((path as NSString).lastPathComponent, path) }
+        let inside = path[drive.upperBound...].split(separator: "/")
+        return ("iCloud Drive", (["iCloud Drive"] + inside.map(String.init)).joined(separator: " / "))
+    }
+
     #if os(macOS)
     private static let createOptions: URL.BookmarkCreationOptions = [.withSecurityScope]
     private static let resolveOptions: URL.BookmarkResolutionOptions = [.withSecurityScope]

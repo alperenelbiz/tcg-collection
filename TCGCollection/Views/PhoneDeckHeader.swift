@@ -32,6 +32,10 @@ struct PhoneArtPage<Facts: View, Content: View>: View {
     let identifier: String
     /// False: a page that never has art keeps no room for it.
     var keepsArtRoom = true
+    /// After the name.
+    var marks: [CardMark] = []
+    /// A person's page: one without art shows a person over the name.
+    var isPerson = false
     @ViewBuilder let facts: Facts
     @ViewBuilder let content: Content
 
@@ -50,7 +54,7 @@ struct PhoneArtPage<Facts: View, Content: View>: View {
         ScrollView {
             // A lazy stack: a deck has a hundred rows.
             LazyVStack(alignment: .leading, spacing: 0) {
-                PhoneArtHeader(name: name, cover: cover, identifier: identifier, artHeight: artHeight,
+                PhoneArtHeader(name: name, cover: cover, identifier: identifier, marks: marks, isPerson: isPerson, artHeight: artHeight,
                                above: scroll.bars + scroll.pulled) { facts }
                 content
             }
@@ -97,6 +101,8 @@ private struct PhoneArtHeader<Facts: View>: View {
     let name: String
     let cover: ProductRecord?
     let identifier: String
+    let marks: [CardMark]
+    let isPerson: Bool
     let artHeight: CGFloat
     /// How far the art goes on above the header, to the screen's top.
     let above: CGFloat
@@ -125,7 +131,11 @@ private struct PhoneArtHeader<Facts: View>: View {
 
     private var texts: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HeaderName(name: name, identifier: "\(identifier)-header-name")
+            if isPerson, cover == nil { AvatarPicture(product: nil, size: Theme.profilePersonSize).padding(.bottom, 8) }
+            HStack(spacing: Theme.profileRowGap) {
+                HeaderName(name: name, identifier: "\(identifier)-header-name")
+                if !marks.isEmpty { CardMarksView(marks: marks) }
+            }
             facts
         }
     }

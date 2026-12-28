@@ -45,13 +45,7 @@ struct CardCell: View {
         VStack(alignment: .leading, spacing: 0) {
             CardImage(product: content.product, size: .cell)
                 .opacity(opacity)
-                .overlay {
-                    if selected {
-                        RoundedRectangle(cornerRadius: Theme.pictureRadius + Theme.selectionRing)
-                            .strokeBorder(Theme.text, lineWidth: Theme.selectionRing)
-                            .padding(-Theme.selectionRing)
-                    }
-                }
+                .selectionRing(selected)
             Text(content.name)
                 .font(Theme.bodyFont.weight(.semibold))
                 .foregroundStyle(Theme.body)
@@ -108,6 +102,19 @@ struct CardCell: View {
             Text(CardFacts.priceText(content.price))
                 .lineLimit(1)
                 .layoutPriority(1)
+        }
+    }
+}
+
+extension View {
+    /// The ring around the picture of the card that is chosen.
+    func selectionRing(_ isOn: Bool) -> some View {
+        overlay {
+            if isOn {
+                RoundedRectangle(cornerRadius: Theme.pictureRadius + Theme.selectionRing)
+                    .strokeBorder(Theme.text, lineWidth: Theme.selectionRing)
+                    .padding(-Theme.selectionRing)
+            }
         }
     }
 }
