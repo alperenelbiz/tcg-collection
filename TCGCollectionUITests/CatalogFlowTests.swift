@@ -246,7 +246,7 @@ final class CatalogFlowTests: UITestCase {
     func testTheSelectedSidebarRowIsFilledWithAndWithoutFocus() {
         let app = launch(game: "riftbound")
         XCTAssertTrue(element(app, "card-cell-dockside lock up").waitForExistence(timeout: 20))
-        element(app, "sidebar-all-cards").click()                // the sidebar has focus
+        clickInSidebar(app, "sidebar-all-cards")                // the sidebar has focus
         assertSelectedFill(app, row: "sidebar-all-cards")
         searchField(app).click()                                 // focus moves to the search field
         assertSelectedFill(app, row: "sidebar-all-cards")
@@ -267,11 +267,11 @@ final class CatalogFlowTests: UITestCase {
         // a moment with 2 (seen in phase 5B's full run), and a list taken then is no result.
         let found = ["card-cell-calm rune"]
         XCTAssertTrue(waitUntil { self.identifiers(cells) == found }, "\(identifiers(cells)) of \(all)")
-        element(app, "sidebar-collection").click()
+        clickInSidebar(app, "sidebar-collection")
         XCTAssertTrue(element(app, "collection-screen").waitForExistence(timeout: 10))
         XCTAssertTrue(waitUntil { cells.count == 0 }, "catalog cells are visible on the Collection: \(identifiers(cells))")
         shot("20-collection-over-a-search")
-        element(app, "sidebar-all-cards").click()
+        clickInSidebar(app, "sidebar-all-cards")
         XCTAssertTrue(waitUntil { self.identifiers(cells) == found }, "\(identifiers(cells)), before \(found)")
         XCTAssertEqual(text(searchField(app)), "rune")
         shot("21-catalog-search-kept")

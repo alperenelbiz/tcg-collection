@@ -34,7 +34,7 @@ final class ListsFlowTests: UITestCase {
         XCTAssertEqual(text(element(app, "count-value-Normal")), "2")    // the owned count is not touched
         shot("lists-02-card-page-two-for-sale")
 
-        element(app, "sidebar-for-sale").click()
+        clickInSidebar(app, "sidebar-for-sale")
         let saleCell = app.buttons["for-sale-cell-721334-Normal"]
         XCTAssertTrue(saleCell.waitForExistence(timeout: 10))
         XCTAssertEqual(identifiers(forSaleCells(app)), ["for-sale-cell-721334-Normal"])
@@ -133,7 +133,7 @@ final class ListsFlowTests: UITestCase {
                       "\(String(describing: try? storedCollection(game: "riftbound")))")
         XCTAssertEqual(try storedSold(game: "riftbound").map(\.count), [1])
 
-        element(app, "sidebar-collection").click()
+        clickInSidebar(app, "sidebar-collection")
         XCTAssertTrue(waitUntil { self.identifiers(self.collectionCells(app)) == ["collection-cell-722282-Normal"] },
                       "\(identifiers(collectionCells(app)))")
         shot("lists-09-collection-without-the-sold-printing")
@@ -173,7 +173,7 @@ final class ListsFlowTests: UITestCase {
                 == [StoredRow(productID: 721334, finish: "Normal", count: 2, name: "Dockside Lock-Up")] },
                       "\(String(describing: try? storedCollection(game: "riftbound")))")
 
-        element(app, "sidebar-wanted").click()
+        clickInSidebar(app, "sidebar-wanted")
         let cell = app.buttons["wanted-cell-dockside lock up"]
         XCTAssertTrue(cell.waitForExistence(timeout: 10), "the deck's card is not on Wanted")
         XCTAssertTrue(waitUntil { cell.label == "Dockside Lock-Up, ×1, 1 for decks, $5.12" }, cell.label)
@@ -335,7 +335,7 @@ final class ListsFlowTests: UITestCase {
                        "a refused file is not an empty list")
         shot("lists-11-for-sale-refused-file")
 
-        element(app, "sidebar-all-cards").click()
+        clickInSidebar(app, "sidebar-all-cards")
         let card = element(app, "card-cell-dockside lock up")
         XCTAssertTrue(card.waitForExistence(timeout: 20))
         XCTAssertTrue(waitUntilSynced(app))
@@ -386,7 +386,7 @@ final class ListsFlowTests: UITestCase {
         XCTAssertEqual(text(element(app, "card-owned")), "In your collection: 0")
         shot("lists-19-card-page-wanted-two")
 
-        element(app, "sidebar-wanted").click()
+        clickInSidebar(app, "sidebar-wanted")
         let cell = app.buttons["wanted-cell-dockside lock up"]
         XCTAssertTrue(cell.waitForExistence(timeout: 10), "the cell is not a link")
         XCTAssertEqual(identifiers(wantedCells(app)), ["wanted-cell-dockside lock up"])
@@ -438,7 +438,7 @@ final class ListsFlowTests: UITestCase {
                                  pinProductID: 719834, pinFinish: "1st Edition")] },
                       "\(String(describing: try? storedWanted(game: "yu-gi-oh")))")
 
-        element(app, "sidebar-wanted").click()
+        clickInSidebar(app, "sidebar-wanted")
         let cell = app.buttons["wanted-cell-swiftwind panther warrior"]
         XCTAssertTrue(cell.waitForExistence(timeout: 10), "the cell is not a link")
         XCTAssertTrue(waitUntil { cell.label == "Swiftwind Panther Warrior, ×1, Beyond the Brave, $14.50" }, cell.label)
@@ -742,14 +742,14 @@ final class ListsFlowTests: UITestCase {
 
     /// Opens the deck rb1 and flips Deck ▸ Active, then shows Wanted again.
     private func toggleActive(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
-        element(app, "sidebar-deck-rb1").click()
+        clickInSidebar(app, "sidebar-deck-rb1")
         XCTAssertTrue(element(app, "deck-cell-dockside lock up-main").waitForExistence(timeout: 10), "the deck page did not open",
                       file: file, line: line)
         element(app, "deck-more").click()
         let active = app.menuItems["Active"].firstMatch
         XCTAssertTrue(active.waitForExistence(timeout: 5), "no Active item", file: file, line: line)
         active.click()
-        element(app, "sidebar-wanted").click()
+        clickInSidebar(app, "sidebar-wanted")
     }
 
     /// A23: Swiftwind Panther Warrior has two printings; the card's cheapest is 719835 ($3.10).
@@ -811,15 +811,15 @@ final class ListsFlowTests: UITestCase {
         cancel.click()
         XCTAssertTrue(waitUntil { !app.sheets.firstMatch.exists })
 
-        element(app, "sidebar-wanted").click()
+        clickInSidebar(app, "sidebar-wanted")
         XCTAssertTrue(app.buttons["wanted-cell-calm rune"].waitForExistence(timeout: 10))
         moreItem(app, "wanted-pdf", of: "wanted").click()
         let wanted = app.buttons["wanted-pdf"].firstMatch
         XCTAssertTrue(waitUntil(timeout: 3) { wanted.exists && wanted.label.hasPrefix("Making PDF…") }, "no progress in the tools")
-        element(app, "sidebar-collection").click()               // Wanted's stack goes away: its export is cancelled
+        clickInSidebar(app, "sidebar-collection")               // Wanted's stack goes away: its export is cancelled
         XCTAssertTrue(element(app, "collection-screen").waitForExistence(timeout: 5))
         RunLoop.current.run(until: Date().addingTimeInterval(13))   // longer than the picture's delay
-        element(app, "sidebar-wanted").click()
+        clickInSidebar(app, "sidebar-wanted")
         XCTAssertTrue(element(app, "wanted-sort").waitForExistence(timeout: 5))
         XCTAssertFalse(wanted.exists, "the export goes on")
         XCTAssertFalse(app.sheets.firstMatch.exists, "a cancelled export opened the save panel")
@@ -850,7 +850,7 @@ final class ListsFlowTests: UITestCase {
         ]
         let page = element(app, "card-page")
         for (index, screen) in screens.enumerated() {
-            element(app, screen.sidebar).click()
+            clickInSidebar(app, screen.sidebar)
             let cell = app.buttons[screen.cell]
             XCTAssertTrue(cell.waitForExistence(timeout: 10), "\(screen.cell) is not a link")
             openPage(cell)
@@ -858,10 +858,10 @@ final class ListsFlowTests: UITestCase {
             XCTAssertTrue(waitUntil { self.text(element(app, "card-title")) == screen.title }, text(element(app, "card-title")))
 
             let next = screens[(index + 1) % screens.count]
-            element(app, next.sidebar).click()
+            clickInSidebar(app, next.sidebar)
             XCTAssertTrue(app.buttons[next.cell].waitForExistence(timeout: 10), "\(next.sidebar) did not show its gallery")
             XCTAssertFalse(page.exists)
-            element(app, screen.sidebar).click()
+            clickInSidebar(app, screen.sidebar)
             XCTAssertTrue(page.waitForExistence(timeout: 10), "the page of \(screen.sidebar) was lost on a visit to \(next.sidebar)")
             XCTAssertTrue(waitUntil { self.text(element(app, "card-title")) == screen.title }, text(element(app, "card-title")))
             XCTAssertFalse(cell.exists)
@@ -887,12 +887,12 @@ final class ListsFlowTests: UITestCase {
 
         // Fix round 2: also the screens not on show. A Collection page open → All cards → Cyberpunk and back → the
         // Collection shows its gallery.
-        element(app, "sidebar-collection").click()
+        clickInSidebar(app, "sidebar-collection")
         let ownedCell = app.buttons["collection-cell-721334-Normal"]
         XCTAssertTrue(ownedCell.waitForExistence(timeout: 10))
         openPage(ownedCell)
         XCTAssertTrue(page.waitForExistence(timeout: 10))
-        element(app, "sidebar-all-cards").click()
+        clickInSidebar(app, "sidebar-all-cards")
         XCTAssertTrue(app.buttons["card-cell-dockside lock up"].waitForExistence(timeout: 10))
         for name in ["Cyberpunk TCG", "Riftbound"] {
             element(app, "game-picker").click()
@@ -901,7 +901,7 @@ final class ListsFlowTests: UITestCase {
             XCTAssertTrue(waitUntil { self.element(app, "game-picker").value as? String == name },
                           "\(String(describing: element(app, "game-picker").value))")
         }
-        element(app, "sidebar-collection").click()
+        clickInSidebar(app, "sidebar-collection")
         XCTAssertTrue(ownedCell.waitForExistence(timeout: 10), "the Collection kept a page of the old game")
         XCTAssertFalse(page.exists)
     }
@@ -918,7 +918,7 @@ final class ListsFlowTests: UITestCase {
         openPage(card)
         let page = element(app, "card-page")
         XCTAssertTrue(page.waitForExistence(timeout: 10))
-        element(app, "sidebar-wanted").click()
+        clickInSidebar(app, "sidebar-wanted")
         let search = element(app, "wanted-search-catalog")
         XCTAssertTrue(search.waitForExistence(timeout: 10))
         search.click()
@@ -927,16 +927,16 @@ final class ListsFlowTests: UITestCase {
         XCTAssertTrue(searchField(app).exists)
         assertSelectedFill(app, row: "sidebar-all-cards")
         shot("lists-35-search-a-card-shows-the-gallery")
-        element(app, "sidebar-wanted").click()
+        clickInSidebar(app, "sidebar-wanted")
         XCTAssertTrue(search.waitForExistence(timeout: 10))
-        element(app, "sidebar-all-cards").click()
+        clickInSidebar(app, "sidebar-all-cards")
         XCTAssertTrue(card.waitForExistence(timeout: 10))
         XCTAssertFalse(page.exists)
         openPage(card)                                             // a page opened there is kept as before
         XCTAssertTrue(page.waitForExistence(timeout: 10))
-        element(app, "sidebar-wanted").click()
+        clickInSidebar(app, "sidebar-wanted")
         XCTAssertTrue(search.waitForExistence(timeout: 10))
-        element(app, "sidebar-all-cards").click()
+        clickInSidebar(app, "sidebar-all-cards")
         XCTAssertTrue(page.waitForExistence(timeout: 10), "a page opened after the switch was not kept")
     }
 
@@ -954,7 +954,7 @@ final class ListsFlowTests: UITestCase {
         openPage(cell)
         let page = element(app, "card-page")
         XCTAssertTrue(page.waitForExistence(timeout: 10))
-        element(app, "sidebar-all-cards").click()
+        clickInSidebar(app, "sidebar-all-cards")
         XCTAssertTrue(element(app, "card-cell-dockside lock up").waitForExistence(timeout: 10))
         XCTAssertFalse(app.sheets.firstMatch.exists, "the import sheet came before the page was left: raise -importCSVDelay")
         let apply = element(app, "import-apply")

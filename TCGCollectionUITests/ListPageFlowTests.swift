@@ -35,7 +35,7 @@ final class ListPageFlowTests: UITestCase {
         // `all-cards`: its field is the catalog's.
         for (screen, list, typed) in [("collection", "collection", "calm"), ("wanted", "wanted", "calm"), ("for-sale", "for-sale", "calm"),
                                       ("sets", "sets", "radiance"), ("all-cards", "catalog", "calm")] {
-            element(app, "sidebar-\(screen)").click()
+            clickInSidebar(app, "sidebar-\(screen)")
             XCTAssertTrue(field(app, list).waitForExistence(timeout: 10), "no field on \(screen)")
             let facts = element(app, "list-header-facts")
             XCTAssertTrue(waitUntil { facts.exists }, "no facts on \(screen)")
@@ -62,7 +62,7 @@ final class ListPageFlowTests: UITestCase {
         pressInCell(element(app, "wanted-cell-plus-calm rune"))
         XCTAssertTrue(waitUntil { wanted.label.hasPrefix("Calm Rune, ×2") }, wanted.label)
 
-        element(app, "sidebar-for-sale").click()
+        clickInSidebar(app, "sidebar-for-sale")
         let sale = app.buttons["for-sale-cell-721334-Normal"]
         XCTAssertTrue(sale.waitForExistence(timeout: 10))
         sale.hover()
@@ -90,7 +90,7 @@ final class ListPageFlowTests: UITestCase {
             XCTAssertTrue(app.buttons["collection-cell-721334-Normal"].waitForExistence(timeout: 20))
             XCTAssertTrue(waitUntilSynced(app))
             for list in ["collection", "wanted", "for-sale"] {
-                element(app, "sidebar-\(list)").click()
+                clickInSidebar(app, "sidebar-\(list)")
                 XCTAssertTrue(field(app, list).waitForExistence(timeout: 10))
                 XCTAssertTrue(waitUntil { self.element(app, "list-header-facts").exists }, "\(list) is not read")
                 element(app, "\(list)-more").click()
@@ -104,7 +104,7 @@ final class ListPageFlowTests: UITestCase {
                 XCTAssertTrue(waitUntil { !app.menuItems.matching(identifier: items[list]?.first ?? "").firstMatch.exists })
                 if !panel { for tool in narrow[list] ?? [] { XCTAssertTrue(element(app, tool).isHittable, "\(tool) is not in the tools") } }
             }
-            element(app, "sidebar-all-cards").click()
+            clickInSidebar(app, "sidebar-all-cards")
             let menu = element(app, "catalog-menu")
             XCTAssertTrue(menu.waitForExistence(timeout: 10))
             XCTAssertTrue(waitUntil { menu.isEnabled })

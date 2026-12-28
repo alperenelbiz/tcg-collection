@@ -290,13 +290,13 @@ final class RealCollectionTests: UITestCase {
         }
         XCTAssertEqual(try storedCollection(game: "riftbound"), before, "marking and wanting changed the collection")
 
-        element(app, "sidebar-for-sale").click()
+        clickInSidebar(app, "sidebar-for-sale")
         var saleCells = forSaleCells(app)
         XCTAssertTrue(waitUntil { Set(self.identifiers(saleCells)) == Set(marked.map { "for-sale-cell-\($0)" }) },
                       "\(identifiers(saleCells))")
         assertListSubtitle(app, copies: 3, items: 3, item: "printing", unpriced: unpriced)
         shot("real-lists-2-for-sale")
-        element(app, "sidebar-wanted").click()
+        clickInSidebar(app, "sidebar-wanted")
         let wantedIDs = Set(wanted.map { "wanted-cell-\($0["cardKey"] as? String ?? "")" })
         XCTAssertTrue(waitUntil { Set(self.identifiers(app, .wantedCells)) == wantedIDs },
                       "\(identifiers(app, .wantedCells)), not \(wantedIDs)")
@@ -357,7 +357,7 @@ final class RealCollectionTests: UITestCase {
         XCTAssertEqual(record["day"] as? String, Self.today())
         XCTAssertEqual(record["priceIsLow"] as? Bool, false)
         if unpriced { XCTAssertNil(record["price"], "a price without a price file: \(record)") }
-        element(app, "sidebar-collection").click()
+        clickInSidebar(app, "sidebar-collection")
         XCTAssertTrue(waitUntil(timeout: 30) { app.windows.firstMatch.title.hasSuffix(" " + self.totals(expected)) },
                       "\(app.windows.firstMatch.title), not \(totals(expected))")
         shot("real-lists-6-collection-after-sold")
@@ -545,7 +545,7 @@ final class RealCollectionTests: UITestCase {
         if tracksCards {
             times.append("a card not owned: skipped (riftbound.json has a Wanted entry or a deck: run this test alone on a fresh copy)")
         } else {
-            element(app, "sidebar-all-cards").click()
+            clickInSidebar(app, "sidebar-all-cards")
             let notOwned = try notOwnedChart(app, picture: "real-history-3-not-owned")
             times.append("a card not owned: \(notOwned)")
         }
@@ -1634,7 +1634,7 @@ final class RealCollectionTests: UITestCase {
                 XCTFail("\(id) is not in the file")
                 continue
             }
-            element(app, "sidebar-deck-\(id)").click()
+            clickInSidebar(app, "sidebar-deck-\(id)")
             XCTAssertTrue(waitUntil { app.windows.firstMatch.title == name && self.element(app, "deck-screen").exists },
                           "the deck page of \(id) did not open: \(app.windows.firstMatch.title)")
             XCTAssertTrue(chooseActive(app), "no Active item")

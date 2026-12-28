@@ -54,10 +54,10 @@ final class CollectionFlowTests: UITestCase {
         assertSelectedFill(app, row: "sidebar-collection")
         shot("collection-03-empty-collection")
 
-        element(app, "sidebar-all-cards").click()
+        clickInSidebar(app, "sidebar-all-cards")
         XCTAssertTrue(element(app, "card-cell-dockside lock up").waitForExistence(timeout: 10))
         XCTAssertFalse(collection.exists)
-        element(app, "sidebar-collection").click()
+        clickInSidebar(app, "sidebar-collection")
         XCTAssertTrue(collection.waitForExistence(timeout: 10))
         XCTAssertFalse(element(app, "gallery").exists)
         assertSelectedFill(app, row: "sidebar-collection")
@@ -65,12 +65,12 @@ final class CollectionFlowTests: UITestCase {
     }
 
     /// Task 4 fix 1: the drawn selection fill sits on the list's own selection, so the arrow keys still move it and the
-    /// screen follows. The rows are Collection, Wanted, For Sale (phase 2C), Sets (phase 4A), All cards.
+    /// screen follows. The rows are Collection, Wanted, For Sale (phase 2C), Sets (phase 4A), Events, All cards.
     func testTheArrowKeysMoveTheSidebarSelection() {
         let app = launch(game: "riftbound", extra: ["-screen", "collection"])
         XCTAssertTrue(element(app, "collection-screen").waitForExistence(timeout: 20))
-        element(app, "sidebar-collection").click()
-        // Lists: Collection, Wanted, For Sale, Sets; then Catalog: All cards.
+        clickInSidebar(app, "sidebar-collection")
+        // Lists: Collection, Wanted, For Sale, Sets, Events; then Catalog: All cards.
         app.typeKey(.downArrow, modifierFlags: [])
         XCTAssertTrue(element(app, "wanted-screen").waitForExistence(timeout: 10))
         assertSelectedFill(app, row: "sidebar-wanted")
@@ -81,15 +81,15 @@ final class CollectionFlowTests: UITestCase {
         XCTAssertTrue(element(app, "sets-screen").waitForExistence(timeout: 10))
         assertSelectedFill(app, row: "sidebar-sets")
         app.typeKey(.downArrow, modifierFlags: [])
+        XCTAssertTrue(element(app, "events-link").waitForExistence(timeout: 10))
+        assertSelectedFill(app, row: "sidebar-events")
+        app.typeKey(.downArrow, modifierFlags: [])
         XCTAssertTrue(element(app, "card-cell-dockside lock up").waitForExistence(timeout: 10))
         assertSelectedFill(app, row: "sidebar-all-cards")
         // VoiceOver reads the selection from the row (the static text inside it is never "selected").
         let row = app.outlineRows.containing(.any, identifier: "sidebar-all-cards").firstMatch
         XCTAssertTrue(row.exists && row.isSelected, "the All cards row is not the list's selection")
-        app.typeKey(.upArrow, modifierFlags: [])
-        app.typeKey(.upArrow, modifierFlags: [])
-        app.typeKey(.upArrow, modifierFlags: [])
-        app.typeKey(.upArrow, modifierFlags: [])
+        for _ in 0..<5 { app.typeKey(.upArrow, modifierFlags: []) }
         XCTAssertTrue(element(app, "collection-screen").waitForExistence(timeout: 10))
         assertSelectedFill(app, row: "sidebar-collection")
         shot("collection-05-arrow-up-to-collection")
@@ -118,7 +118,7 @@ final class CollectionFlowTests: UITestCase {
         XCTAssertEqual(text(element(app, "count-value-Normal")), "0")
         shot("collection-07-card-page-two-foils")
 
-        element(app, "sidebar-collection").click()
+        clickInSidebar(app, "sidebar-collection")
         let cell = element(app, "collection-cell-721334-Foil")
         XCTAssertTrue(cell.waitForExistence(timeout: 10))
         XCTAssertEqual(identifiers(collectionCells(app)), ["collection-cell-721334-Foil"])
@@ -132,7 +132,7 @@ final class CollectionFlowTests: UITestCase {
                        [StoredRow(productID: 721334, finish: "Foil", count: 2, name: "Dockside Lock-Up")])
         app.launch()                                             // the same root and flags: All cards first
         XCTAssertTrue(element(app, "sidebar-collection").waitForExistence(timeout: 20))
-        element(app, "sidebar-collection").click()
+        clickInSidebar(app, "sidebar-collection")
         XCTAssertTrue(element(app, "collection-cell-721334-Foil").waitForExistence(timeout: 20))
         XCTAssertEqual(identifiers(collectionCells(app)), ["collection-cell-721334-Foil"])
         shot("collection-09-after-relaunch")
@@ -226,9 +226,9 @@ final class CollectionFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { app.windows.firstMatch.title.hasSuffix("4 of 8 copies · 2 of 5 printings") }, app.windows.firstMatch.title)
         shot("collection-15-rarity-showcase")
         // The search text, the filter and the sort survive a visit to All cards.
-        element(app, "sidebar-all-cards").click()
+        clickInSidebar(app, "sidebar-all-cards")
         XCTAssertTrue(element(app, "card-cell-dockside lock up").waitForExistence(timeout: 10))
-        element(app, "sidebar-collection").click()
+        clickInSidebar(app, "sidebar-collection")
         XCTAssertTrue(waitUntil { shown() == ids(["722282-Normal", "722282-Foil"]) }, "\(shown())")
         XCTAssertTrue(app.windows.firstMatch.title.hasSuffix("4 of 8 copies · 2 of 5 printings"), app.windows.firstMatch.title)
         filter(app, "collection-filter-rarity", "All")
@@ -262,10 +262,10 @@ final class CollectionFlowTests: UITestCase {
         }
         shot("collection-17-search-rune")
         // The search text survives a visit to All cards, which has a search field of its own.
-        element(app, "sidebar-all-cards").click()
+        clickInSidebar(app, "sidebar-all-cards")
         XCTAssertTrue(element(app, "card-cell-dockside lock up").waitForExistence(timeout: 10))
         XCTAssertEqual(text(searchField(app)), "")
-        element(app, "sidebar-collection").click()
+        clickInSidebar(app, "sidebar-collection")
         XCTAssertTrue(waitUntil { shown() == ids(["722282-Foil", "722282-Normal"]) }, "\(shown())")
         XCTAssertEqual(text(searchField(app)), "rune")
     }
@@ -364,7 +364,7 @@ final class CollectionFlowTests: UITestCase {
         XCTAssertFalse(app.staticTexts.matching(empty).firstMatch.exists, "a refused file is not an empty collection")
         shot("collection-22-refused-file")
 
-        element(app, "sidebar-all-cards").click()
+        clickInSidebar(app, "sidebar-all-cards")
         let card = element(app, "card-cell-dockside lock up")
         XCTAssertTrue(card.waitForExistence(timeout: 20))
         XCTAssertTrue(waitUntilSynced(app))

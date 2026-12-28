@@ -109,7 +109,7 @@ final class UndoFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { self.searchField(app).exists && self.text(self.searchField(app)) == "dockside" },
                       "the typed text went with the card")
 
-        element(app, "sidebar-deck-rb1").click()
+        clickInSidebar(app, "sidebar-deck-rb1")
         searchInDeck(app, "dockside")
         let field = deckSearchField(app)
         let plus = element(app, "deck-add-plus-\(Self.dockside)")
@@ -170,8 +170,10 @@ final class UndoFlowTests: UITestCase {
         undo(app)
         let row = element(app, "sidebar-deck-rb1")
         XCTAssertTrue(row.waitForExistence(timeout: 10), "the deck did not come back")
-        XCTAssertLessThan(row.frame.minY, element(app, "sidebar-deck-rb2").frame.minY, "it lost its place")
-        row.click()
+        // Rows out of sight all have one frame: the lower of the two in sight, then the one above it is too.
+        let next = revealInSidebar(app, "sidebar-deck-rb2")
+        XCTAssertLessThan(row.frame.minY, next.frame.minY, "it lost its place")
+        clickInSidebar(app, "sidebar-deck-rb1")
         waitForText(app, "deck-cell-value-kai sa rebel-main", "3")
         XCTAssertTrue(waitUntil {
             let decks = (try? self.storedUserFile(game: "riftbound"))?["decks"] as? [[String: Any]]

@@ -223,9 +223,9 @@ final class SetsFlowTests: UITestCase {
         showCells(app, "missing")
         XCTAssertTrue(waitUntil { !self.cell(app, Self.docksideID).exists }, "Missing still shows the owned printing")
 
-        element(app, "sidebar-collection").click()
+        clickInSidebar(app, "sidebar-collection")
         XCTAssertTrue(element(app, "collection-screen").waitForExistence(timeout: 10))
-        element(app, "sidebar-sets").click()
+        clickInSidebar(app, "sidebar-sets")
         XCTAssertTrue(page.waitForExistence(timeout: 10), "the set's page was not kept")
         XCTAssertTrue(waitUntil { self.title.hasPrefix("Radiance") }, title)
         XCTAssertEqual(toolValue(app, "set-filter"), "Missing", "the page's filter was not kept")

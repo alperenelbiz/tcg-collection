@@ -497,6 +497,29 @@ class UITestCase: XCTestCase {
         return value.isEmpty ? shown.label : value
     }
 
+    /// Clicks a row of the sidebar, scrolled into sight first (`revealInSidebar`).
+    func clickInSidebar(_ app: XCUIApplication, _ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
+        revealInSidebar(app, identifier, file: file, line: line).click()
+    }
+
+    /// Scrolls the sidebar until its row `identifier` is whole between the window's bar and the profile's row. In the 450 pt
+    /// window its last rows are below the edge once a game has events and decks.
+    @discardableResult
+    func revealInSidebar(_ app: XCUIApplication, _ identifier: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let window = app.windows.firstMatch, row = element(app, identifier), foot = element(app, "sidebar-profile")
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "no \(identifier)", file: file, line: line)
+        func inSight() -> Bool {
+            let frame = row.frame
+            return frame.height > 0 && frame.minY >= window.frame.minY + 50 && frame.maxY <= foot.frame.minY + 1
+        }
+        guard !inSight() else { return row }
+        let list = window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 115, dy: 200))
+        list.scroll(byDeltaX: 0, deltaY: 2000)
+        for _ in 0..<20 where !waitUntil(timeout: 0.5, { inSight() }) { list.scroll(byDeltaX: 0, deltaY: -60) }
+        XCTAssertTrue(inSight(), "\(identifier) does not come into sight: \(row.frame)", file: file, line: line)
+        return row
+    }
+
     /// Fails unless the sidebar row `identifier` is drawn on the selection's fill (`Theme.raised`, #3A3A3D): the window's
     /// pixel 180 pt from its left edge, in the row's middle, right of the row's title. Polls for 3 s, so a selection
     /// animation can end.

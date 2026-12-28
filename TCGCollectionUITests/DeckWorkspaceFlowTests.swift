@@ -212,11 +212,18 @@ final class DeckWorkspaceFlowTests: UITestCase {
         let row = element(app, "deck-cell-\(Self.kaisa)-main"), pane = element(app, "deck-add-screen")
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         XCTAssertFalse(pane.exists, "the search hides the deck")
-        // The narrow page: the menus stay, without their grey names.
+        // The narrow page (366 pt): View stays, without its grey name; since the menus have a chevron Group and Sort have no room
+        // beside it and are in "…" (`DeckTools`).
         shot("workspace-14-narrow-tools")
-        for menu in ["deck-tools-view", "deck-tools-group", "deck-tools-sort", "deck-more"] {
+        for menu in ["deck-tools-view", "deck-more"] {
             XCTAssertTrue(element(app, menu).isHittable, "\(menu) has no room")
         }
+        element(app, "deck-more").click()
+        for menu in ["Group", "Sort"] {
+            XCTAssertTrue(app.menuItems[menu].firstMatch.waitForExistence(timeout: 5), "\(menu) is not in …")
+        }
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(waitUntil { !app.menuItems["Group"].firstMatch.exists || !app.menuItems["Group"].firstMatch.isHittable })
 
         searchInDeck(app, "calm")
         XCTAssertFalse(row.exists && row.isHittable, "the deck shows through")
@@ -230,7 +237,7 @@ final class DeckWorkspaceFlowTests: UITestCase {
         // Another deck does not open behind the search of this one.
         app.typeKey("f", modifierFlags: .command)
         XCTAssertTrue(pane.waitForExistence(timeout: 5))
-        element(app, "sidebar-deck-rb2").click()
+        clickInSidebar(app, "sidebar-deck-rb2")
         XCTAssertTrue(element(app, "deck-cell-\(Self.rune)-runes").waitForExistence(timeout: 10))
         XCTAssertFalse(pane.exists)
     }

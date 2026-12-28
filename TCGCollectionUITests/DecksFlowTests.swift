@@ -280,7 +280,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(waitUntil { !sheet.exists }, "Done left the sheet open")
         XCTAssertEqual(try userFileData(game: "yu-gi-oh"), before, "Export wrote the file")
 
-        element(app, "sidebar-deck-yg2").click()
+        clickInSidebar(app, "sidebar-deck-yg2")
         XCTAssertTrue(waitUntil { self.title.hasPrefix("Empty") }, title)
         element(app, "deck-more").click()
         XCTAssertTrue(export.waitForExistence(timeout: 5))
@@ -527,7 +527,7 @@ final class DecksFlowTests: UITestCase {
 
         let sidebarNewDeck = element(app, "sidebar-new-deck")
         XCTAssertTrue(waitUntil { sidebarNewDeck.isEnabled })
-        sidebarNewDeck.click()
+        clickInSidebar(app, "sidebar-new-deck")
         XCTAssertTrue(sheet.waitForExistence(timeout: 5))
         XCTAssertTrue(element(app, "new-deck-paste").exists, "the sidebar's sheet lacks Paste a deck…: it took the card")
         element(app, "new-deck-create").click()
@@ -589,7 +589,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertEqual(text(newLine), "1")
         shot("decks-24-card-page-deck-lines")
 
-        element(app, "sidebar-deck-rb6").click()
+        clickInSidebar(app, "sidebar-deck-rb6")
         let deckCell = reveal(app, "deck-cell-\(key)-main")
         XCTAssertTrue(deckCell.label.hasPrefix("Dockside Lock-Up, ×2"), deckCell.label)
     }
@@ -617,7 +617,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertEqual(decks.map(\.name), ["Rift"], "Return made \(decks.count) decks")
 
         XCTAssertTrue(waitUntil { newDeck.isEnabled })
-        newDeck.click()
+        clickInSidebar(app, "sidebar-new-deck")                  // under the new deck's row, below the window's edge
         XCTAssertTrue(sheet.waitForExistence(timeout: 5))
         element(app, "new-deck-create").doubleClick()
         XCTAssertTrue(waitUntil { !sheet.exists }, "the sheet stayed open")
@@ -645,10 +645,10 @@ final class DecksFlowTests: UITestCase {
         let page = element(app, "card-page")
         XCTAssertTrue(page.waitForExistence(timeout: 10), "a deck cell opens no card page")
         XCTAssertEqual(text(element(app, "card-title")), "Kai'Sa, Rebel")
-        element(app, "sidebar-collection").click()
+        clickInSidebar(app, "sidebar-collection")
         XCTAssertTrue(element(app, "collection-screen").waitForExistence(timeout: 10))
         XCTAssertFalse(page.exists)
-        element(app, "sidebar-deck-rb3").click()
+        clickInSidebar(app, "sidebar-deck-rb3")
         XCTAssertTrue(page.waitForExistence(timeout: 10), "the card page was not kept")
         XCTAssertEqual(text(element(app, "card-title")), "Kai'Sa, Rebel")
         shot("decks-26-card-page-kept")
@@ -662,7 +662,7 @@ final class DecksFlowTests: UITestCase {
         XCTAssertTrue(element(app, "deck-screen").exists)
     }
 
-    /// C2: the arrow keys in the sidebar go from the Collection down over Wanted, For Sale, Sets, each deck row and All cards; the
+    /// C2: the arrow keys in the sidebar go from the Collection down over Wanted, For Sale, Sets, Events, each deck row and All cards; the
     /// unreadable-decks line and "New Deck…" are not selectable, so they are passed over.
     func testTheArrowKeysCrossTheDeckRows() throws {
         let app = try launch(game: "riftbound", extra: ["-screen", "collection"]) { _ in
@@ -670,9 +670,9 @@ final class DecksFlowTests: UITestCase {
         }
         XCTAssertTrue(element(app, "collection-screen").waitForExistence(timeout: 20))
         XCTAssertTrue(element(app, "sidebar-decks-unreadable").waitForExistence(timeout: 10))
-        element(app, "sidebar-collection").click()
+        clickInSidebar(app, "sidebar-collection")
         let steps: [(row: String, title: String)] = [("sidebar-wanted", "Wanted"), ("sidebar-for-sale", "For Sale"),
-                                                     ("sidebar-sets", "Sets"), ("sidebar-deck-rb1", "Kai'Sa"), ("sidebar-deck-rb9", "Second"),
+                                                     ("sidebar-sets", "Sets"), ("sidebar-events", "Events"), ("sidebar-deck-rb1", "Kai'Sa"), ("sidebar-deck-rb9", "Second"),
                                                      ("sidebar-all-cards", "Riftbound")]
         for step in steps {
             app.typeKey(.downArrow, modifierFlags: [])
@@ -961,7 +961,7 @@ final class DecksFlowTests: UITestCase {
                       "\(String(describing: try? storedDecks(game: "yu-gi-oh")))")
         XCTAssertTrue(revealOnCardPage(app, "deck-line-value-yg1-side").exists, "no Side Deck line on the card page")
 
-        element(app, "sidebar-deck-yg1").click()
+        clickInSidebar(app, "sidebar-deck-yg1")
         reveal(app, "deck-cell-\(w)-main").rightClick()
         let addOne = app.menuItems["Add one to"].firstMatch
         XCTAssertTrue(addOne.waitForExistence(timeout: 5))
@@ -1046,14 +1046,14 @@ final class DecksFlowTests: UITestCase {
         XCTAssertEqual(app.windows.firstMatch.frame.width, 900, accuracy: 1, "the long deck name widened the window")
         shot("decks-40-card-page-printing-buttons")
 
-        element(app, "sidebar-deck-yg1").click()
+        clickInSidebar(app, "sidebar-deck-yg1")
         let windCell = reveal(app, "deck-cell-\(Self.warrior)-main")
         XCTAssertTrue(waitUntil { windCell.label.hasPrefix("Swiftwind Panther Warrior, ×1 · 1 missing, $9.00") }, windCell.label)
         shot("decks-41-deck-cell-chosen-printing")
         openPage(windCell)
         assertPageRarity(app, "Super Rare")
 
-        element(app, "sidebar-deck-yg2").click()
+        clickInSidebar(app, "sidebar-deck-yg2")
         let cheapCell = reveal(app, "deck-cell-\(Self.warrior)-main")
         XCTAssertTrue(waitUntil { cheapCell.label.hasPrefix("Swiftwind Panther Warrior, ×1 · 1 missing, $3.10") }, cheapCell.label)
         openPage(cheapCell)
@@ -1355,7 +1355,7 @@ final class DecksFlowTests: UITestCase {
         assertInWindow(app, element(app, "card-sharing-change"))
         shot("decks-56-card-page-each")
 
-        element(app, "sidebar-wanted").click()
+        clickInSidebar(app, "sidebar-wanted")
         let wanted = app.buttons["wanted-cell-\(key)"]
         XCTAssertTrue(wanted.waitForExistence(timeout: 10), "the card is not on Wanted again")
         XCTAssertTrue(waitUntil { wanted.label.hasPrefix("Kai'Sa, Rebel, ×2, 2 for decks, ") }, wanted.label)
@@ -1486,7 +1486,7 @@ final class DecksFlowTests: UITestCase {
 
         XCTAssertFalse(app.searchFields.firstMatch.exists, "a search field in the deck's toolbar")
         // Review Focus 5: one choice for every deck.
-        element(app, "sidebar-deck-rb9").click()
+        clickInSidebar(app, "sidebar-deck-rb9")
         XCTAssertTrue(waitUntil { self.title.hasPrefix("Second") }, title)
         let second = element(app, "deck-cell-dockside lock up-main")
         XCTAssertTrue(waitUntil { self.isRow(second) }, "the second deck is no list: \(second.frame)")
