@@ -11,6 +11,14 @@ enum EventSheet: Identifiable {
     /// The Mac's; the iPhone's stands in the profile.
     case editMe(game: String)
 
+    /// The round's and the profile's own sheet have no view yet: they must not be opened.
+    var hasView: Bool {
+        switch self {
+        case .form, .place, .deck: true
+        case .round, .editMe: false
+        }
+    }
+
     var id: String {
         switch self {
         case .form(_, let event, _): "form|\(event ?? "")"
@@ -50,26 +58,27 @@ extension AppModel {
 
     func openEventSheet(_ sheet: EventSheet) {
         let game = gameID
-        guard eventsWritable(game: game) else { return }
+        guard sheet.hasView, eventsWritable(game: game) else { return }
         afterCardSheet { self.eventSheet = sheet }
     }
 
     // MARK: Writing
 
-    /// "Add event": the event with its deck as it is now, and its page. False when nothing was written.
-    func addEvent(_ draft: EventDraft, game: String) -> Bool {
+    /// "Add event": the event with its deck as it is now, and its page. False when nothing was written. `opened`: the draft
+    /// the form began with; its link, when it came from the list's field, is done with.
+    func addEvent(_ draft: EventDraft, from opened: EventDraft = .init(), game: String) -> Bool {
         guard eventsWritable(game: game), let event = draft.event(id: "", deck: chosenDeck(draft.deck, game: game)),
               let id = library.addEvent(event, game: game) else { return false }
-        if draft.link == eventLink { eventLink = "" }
+        if [draft.link, opened.link].contains(eventLink) { eventLink = "" }
         if game == gameID { openEvent(id) }
         return true
     }
 
-    /// The form's "Save". False when nothing could be written: the event is gone, or the game cannot change.
-    func saveEvent(_ draft: EventDraft, id: String, game: String) -> Bool {
+    /// The form's "Save": only what was changed since the form was `opened`. False when nothing could be written: the event is gone, or the game cannot change.
+    func saveEvent(_ draft: EventDraft, from opened: EventDraft, id: String, game: String) -> Bool {
         guard eventsWritable(game: game) else { return false }
         let deck = chosenDeck(draft.deck, game: game)
-        return library.changeEvent(game: game, id: id) { draft.changing($0, deck: deck) ?? $0 }
+        return library.changeEvent(game: game, id: id) { draft.changing($0, from: opened, deck: deck) ?? $0 }
     }
 
     /// "Change deck…": a copy of the deck as it is now takes the place of the event's, also in a played event. Nil: no deck.
@@ -100,6 +109,12 @@ extension AppModel {
         guard eventsWritable(game: game) else { return }
         saveNotes(of: id, game: game)
         library.removeEvent(game: game, id: id)
+        guard let draft = eventDrafts[notes: id] else { return }
+        Task {
+            await library.flush()
+            guard library.isSaved(game: game), library.event(game: game, id: id) == nil, eventDrafts[notes: id] == draft else { return }
+            forgetNotes(of: id)
+        }
     }
 
     private func chosenDeck(_ choice: EventDraft.DeckChoice, game: String) -> Deck? {
@@ -109,30 +124,62 @@ extension AppModel {
     // MARK: Notes
 
     /// The notes to show in the field: the saved ones, or what was typed and never saved.
-    func shownNotes(of id: String, game: String) -> String {
-        let stored = library.event(game: game, id: id)?.notes ?? ""
-        return eventDrafts[notes: id]?.notes(over: stored) ?? stored
+    func shownNotes(of id: String, game: String) -> String { unsavedNotes(of: id, game: game) ?? storedNotes(of: id, game: game) }
+
+    /// What `saveNotes` would write; nil when the event has everything that was typed.
+    func unsavedNotes(of id: String, game: String) -> String? {
+        eventDrafts[notes: id]?.notes(over: storedNotes(of: id, game: game))
     }
 
-    /// A keystroke in the notes: kept on this device until `saveNotes`.
+    private func storedNotes(of id: String, game: String) -> String { library.event(game: game, id: id)?.notes ?? "" }
+
+    /// A keystroke in the notes: kept on this device until they are in the file (`saveNotes`).
     func typed(_ text: String, notesOf id: String, game: String) {
-        let base = eventDrafts[notes: id]?.base ?? library.event(game: game, id: id)?.notes ?? ""
+        let stored = storedNotes(of: id, game: game)
+        // A draft that is saved but not dropped yet is no base: the event's notes have moved on.
+        let base = unsavedNotes(of: id, game: game) == nil ? stored : eventDrafts[notes: id]?.base ?? stored
+        notesInWork.insert(id)
         eventDrafts[notes: id] = NotesDraft(base: base, text: text)
     }
 
-    /// Writes what was typed into the event. While that cannot be, it stays kept.
-    func saveNotes(of id: String, game: String) {
-        guard let draft = eventDrafts[notes: id], eventsWritable(game: game),
-              let event = library.event(game: game, id: id) else { return }
-        if let notes = draft.notes(over: event.notes ?? "") {
-            let saved = library.changeEvent(game: game, id: id) { event in
+    /// Puts what was typed into the event. The draft stays until the file has it: a refused write takes the notes out of
+    /// memory again. The task ends once that is known (for the tests).
+    @discardableResult
+    func saveNotes(of id: String, game: String) -> Task<Void, Never>? {
+        guard var draft = eventDrafts[notes: id], eventsWritable(game: game), library.event(game: game, id: id) != nil else { return nil }
+        notesInWork.insert(id)
+        let stored = storedNotes(of: id, game: game)
+        if let notes = draft.notes(over: stored) {
+            // As it is saved, so that a second save adds nothing.
+            draft = NotesDraft(base: stored, text: EventDraft.text(notes) == nil ? "" : notes)
+            eventDrafts[notes: id] = draft
+            library.changeEvent(game: game, id: id) { event in
                 var event = event
-                event.notes = EventDraft.text(notes) == nil ? nil : notes
+                event.notes = draft.text.isEmpty ? nil : draft.text
                 return event
             }
-            guard saved else { return }
         }
+        return Task {
+            await library.flush()
+            guard library.isSaved(game: game), library.event(game: game, id: id) != nil, eventDrafts[notes: id] == draft,
+                  unsavedNotes(of: id, game: game) == nil else { return }
+            forgetNotes(of: id)
+        }
+    }
+
+    private func forgetNotes(of id: String) {
         eventDrafts[notes: id] = nil
+        notesInWork.remove(id)
+    }
+
+    /// Runs an undo or a redo with the notes being typed saved first, as the change they are. A draft whose text it took
+    /// back goes with it, else the field would bring the text back.
+    func withNotesSaved(_ step: () -> Void) {
+        let game = gameID
+        for id in notesInWork { saveNotes(of: id, game: game) }
+        let saved = notesInWork.filter { library.event(game: game, id: $0) != nil && unsavedNotes(of: $0, game: game) == nil }
+        step()
+        for id in saved where unsavedNotes(of: id, game: game) != nil { forgetNotes(of: id) }
     }
 
     // MARK: Legends

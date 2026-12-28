@@ -5,14 +5,6 @@ import SwiftUI
 struct EventSheetView: View {
     let sheet: EventSheet
 
-    /// Whether the sheet has a view. One without must not be asked for.
-    static func shows(_ sheet: EventSheet) -> Bool {
-        switch sheet {
-        case .form, .place, .deck: true
-        case .round, .editMe: false
-        }
-    }
-
     var body: some View {
         Group {
             switch sheet {
@@ -62,6 +54,8 @@ struct EventForm: View {
     let gameID: String
     @Environment(AppModel.self) private var model
     @State private var draft: EventDraft
+    /// The draft the form began with: "Save" writes what differs from it.
+    @State private var opened: EventDraft
     /// The picker open under its row.
     @State private var picks: Pick?
     @State private var done = false
@@ -72,6 +66,7 @@ struct EventForm: View {
         self.eventID = eventID
         self.gameID = gameID
         _draft = State(initialValue: draft)
+        _opened = State(initialValue: draft)
     }
 
     var body: some View {
@@ -112,7 +107,8 @@ struct EventForm: View {
 
     private func save() {
         guard !done else { return }
-        let saved = eventID.map { model.saveEvent(draft, id: $0, game: gameID) } ?? model.addEvent(draft, game: gameID)
+        let saved = eventID.map { model.saveEvent(draft, from: opened, id: $0, game: gameID) }
+            ?? model.addEvent(draft, from: opened, game: gameID)
         guard saved else { return }
         done = true
         model.eventSheet = nil
@@ -271,15 +267,23 @@ private struct NumberField: View {
     @Binding var number: Int?
     let most: Int
     let identifier: String
+    /// What the field shows. Not made from `number` alone: a refused text leaves that as it was, and the field would keep
+    /// showing the text.
+    @State private var typed = ""
 
     var body: some View {
-        TextField(label, text: Binding(get: { number.map { "\($0)" } ?? "" },
-                                       set: { number = EventDraft.number($0, most: most, else: number) }),
-                  prompt: Text(verbatim: ""))
+        TextField(label, text: $typed, prompt: Text(verbatim: ""))
+            .onChange(of: number, initial: true) { typed = text }
+            .onChange(of: typed) {
+                number = EventDraft.number(typed, most: most, else: number)
+                if typed != text { typed = text }
+            }
             .keyboardType(.numberPad)
             .foregroundStyle(Theme.text)
             .accessibilityIdentifier(identifier)
     }
+
+    private var text: String { number.map { "\($0)" } ?? "" }
 }
 
 /// The card a deck's cover is made of, small.
@@ -376,13 +380,13 @@ private struct EventDeckSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if isPlayed {
-                        Text("The event keeps the deck as it is now.")
+                        Text("The deck as it is today replaces the one played.")
                             .font(Theme.panelLineFont)
                             .foregroundStyle(Theme.muted)
                             .padding(.bottom, Theme.controlGap)
                     }
                     ForEach(library.decks(game: gameID)) { deck in
-                        row(deck.name, EventTexts.cards(deck.cards.reduce(0) { $0 + $1.count }), isOn: event?.deck?.id == deck.id,
+                        row(deck.name, EventTexts.cards(deck.cards.reduce(0) { $0 + $1.count }), isOn: event?.deck == EventDeck(deck),
                             id: deck.id) { model.setEventDeck(deck.id, of: eventID, game: gameID) }
                     }
                     row("No deck", nil, isOn: event != nil && event?.deck == nil, id: "none") {

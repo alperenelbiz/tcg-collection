@@ -470,7 +470,8 @@ final class UserLibrary {
 
     /// The one way to change an event, as `changeDeck` is for a deck: `edit` gets the event as it is in memory at this
     /// moment, and the id is kept. False when the event is gone, or when refused as `setCount` is; true for an edit that
-    /// changes nothing (nothing is written).
+    /// changes nothing (nothing is written). An event that is upcoming again gets its deck as it is now
+    /// (`EventRules.followingAgain`).
     @discardableResult
     func changeEvent(game: String, id: String, _ edit: (GameEvent) -> GameEvent) -> Bool {
         var found = false
@@ -479,7 +480,8 @@ final class UserLibrary {
             found = true
             var event = edit(file.events[i])
             event.id = id
-            file.events[i] = event
+            file.events[i] = EventRules.followingAgain(event, from: file.events[i], live: file.decks.first { $0.id == event.deck?.id },
+                                                       today: today, in: timeZone)
         }
         return found
     }
@@ -1062,6 +1064,11 @@ final class UserLibrary {
     }
 
     // MARK: The serial path
+
+    /// Whether the file has the game's state in memory: no write waits, and the last one ended well.
+    func isSaved(game: String) -> Bool {
+        refused[game] == nil && writeFailures[game] == nil && changes[game, default: 0] == written[game, default: 0]
+    }
 
     /// Waits until every queued write and read is done (the tests, and before the app quits).
     func flush() async {

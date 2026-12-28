@@ -334,4 +334,58 @@ struct MoreMenu<Items: View>: View {
         .accessibilityIdentifier(identifier)
     }
 }
+
+/// "**Rounds**  2 of 3      Swiss, best of 1", on a line.
+struct PhoneSectionHeading: View {
+    let title: String
+    var count: String?
+    var trailing: String?
+
+    var body: some View {
+        let title = Text("\(Text(title).fontWeight(.semibold).foregroundStyle(Theme.text))  \(Text(count ?? "").foregroundStyle(Theme.faint))")
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Theme.deckRowSpacing) {
+                title.lineLimit(1)
+                Spacer(minLength: 0)
+                trailingText?.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                title
+                trailingText
+            }
+        }
+        .font(Theme.panelFont)
+        .monospacedDigit()
+        .frame(maxWidth: .infinity, minHeight: Theme.phoneRowHeight, alignment: .leading)
+        .overlay(alignment: .bottom) { Theme.ruleStrong.frame(height: 1) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+        .padding(.top, Theme.phoneHeadingGap)
+    }
+
+    private var trailingText: Text? { trailing.map { Text($0).foregroundStyle(Theme.muted) } }
+}
+
+/// "Store   Sample Game Shop" on a hairline; at the accessibility text sizes the value stands under its label.
+struct LabelledRow<Value: View>: View {
+    let label: String
+    @ViewBuilder let value: Value
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .subheadline) private var width = Theme.formLabelWidth
+
+    var body: some View {
+        let isLarge = typeSize.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: Theme.deckRowSpacing))
+        layout {
+            Text(label)
+                .foregroundStyle(Theme.muted)
+                .frame(width: isLarge ? nil : width, alignment: .leading)
+                .padding(.top, isLarge ? 8 : 0)
+            value.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .font(Theme.panelFont)
+        .frame(maxWidth: .infinity, minHeight: Theme.formRowHeight, alignment: .leading)
+        .overlay(alignment: .bottom) { Theme.rule.frame(height: 1).accessibilityHidden(true) }
+    }
+}
 #endif

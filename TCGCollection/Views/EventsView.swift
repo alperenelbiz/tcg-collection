@@ -136,37 +136,6 @@ private struct EventLinkField: View {
     }
 }
 
-/// "**Rounds**  2 of 3      Swiss, best of 1", on a line.
-struct PhoneSectionHeading: View {
-    let title: String
-    var count: String?
-    var trailing: String?
-
-    var body: some View {
-        let title = Text("\(Text(title).fontWeight(.semibold).foregroundStyle(Theme.text))  \(Text(count ?? "").foregroundStyle(Theme.faint))")
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: Theme.deckRowSpacing) {
-                title.lineLimit(1)
-                Spacer(minLength: 0)
-                trailingText?.fixedSize()
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                title
-                trailingText
-            }
-        }
-        .font(Theme.panelFont)
-        .monospacedDigit()
-        .frame(maxWidth: .infinity, minHeight: Theme.phoneRowHeight, alignment: .leading)
-        .overlay(alignment: .bottom) { Theme.ruleStrong.frame(height: 1) }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-        .padding(.top, Theme.phoneHeadingGap)
-    }
-
-    private var trailingText: Text? { trailing.map { Text($0).foregroundStyle(Theme.muted) } }
-}
-
 /// One event of the list: its day, its name over the deck and the store, and at the right the time and the fee, or once it is
 /// played the record and the place. At the accessibility text sizes these stand under each other.
 private struct EventRow: View {

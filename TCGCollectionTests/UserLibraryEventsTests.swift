@@ -180,6 +180,33 @@ import Testing
         #expect(before != nil && copy(lib, event) == before)
     }
 
+    /// The deck went on while the event did not follow it. Upcoming again, the event has the deck of now, in one step.
+    @Test func anEventThatIsUpcomingAgainGetsTheDeckOfNow() async {
+        let edits: [(String, (inout GameEvent) -> Void, (inout GameEvent) -> Void)] = [
+            ("place", { $0.place = 1 }, { $0.place = nil }),
+            ("round", { $0.rounds = [EventRound(id: "r", result: .won)] }, { $0.rounds = [] }),
+            ("date", { $0.date -= 86_400 * 3 }, { $0.date += 86_400 * 3 }),
+        ]
+        for (name, play, unplay) in edits {
+            let (lib, deck, event) = await library()
+            func edit(_ change: (inout GameEvent) -> Void) {
+                lib.changeEvent(game: Self.rift, id: event) { var event = $0; change(&event); return event }
+            }
+            edit(play)
+            let played = copy(lib, event)
+            addCalm(lib, to: deck)
+            #expect(copy(lib, event) == played, "\(name)")
+            edit(unplay)
+            #expect(copy(lib, event) == live(lib, deck) && copy(lib, event) != played, "\(name)")
+            #expect(undoName(lib) == "Change Nexus Night", "\(name)")
+            #expect(undo(lib) && copy(lib, event) == played, "\(name)")
+            #expect(redo(lib) && copy(lib, event) == live(lib, deck), "\(name)")
+            // It follows again.
+            setAnger(5, lib, in: deck)
+            #expect(copy(lib, event) == live(lib, deck), "\(name)")
+        }
+    }
+
     // MARK: Undo once the event is played
 
     @Test func anUndoTheNextDayLeavesThePlayedDeck() async {
@@ -301,7 +328,8 @@ import Testing
         var rows: [CollectionRow]
     }
 
-    /// The simple model: what was there before each step, and the event whose deck the step chose ("Change deck…").
+    /// The simple model: what was there before each step, and the event whose deck the step may change though it was
+    /// played: chosen ("Change deck…"), or upcoming again.
     private struct ModelStep {
         var state: State
         var chosen: String?
@@ -365,7 +393,8 @@ import Testing
             case 14, 15:
                 chosen = event?.id
                 edit { $0.deck = deck.map { EventDeck($0) } }
-            case 16, 17: edit { $0.name = "Night \(number)" }
+            case 16: edit { $0.name = "Night \(number)" }
+            case 17: edit { $0.date = clock.date + Double(number - 1) * 86_400 }
             case 18:
                 clock.nextDay()
             case 19..<28:
@@ -393,6 +422,12 @@ import Testing
 
             let after = lib.events(game: rift)
             func isPlayed(_ event: GameEvent) -> Bool { !EventRules.followsDeck(event, today: lib.today, in: zone) }
+            if [11, 12, 13, 17].contains(kind), let event, isPlayed(event), let new = after.first(where: { $0.id == event.id }),
+               !isPlayed(new), let live = lib.decks(game: rift).first(where: { $0.id == event.deck?.id }) {
+                if new.deck != EventDeck(live) { return broken("\(event.id) is upcoming again with an old deck") }
+                chosen = event.id
+                if lib.version != version { undoable[undoable.count - 1].chosen = chosen }
+            }
             for old in events {
                 guard let new = after.first(where: { $0.id == old.id }) else {
                     gone[old.id] = old.deck

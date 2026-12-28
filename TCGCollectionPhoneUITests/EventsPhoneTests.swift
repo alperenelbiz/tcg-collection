@@ -162,7 +162,9 @@ final class EventsPhoneTests: PhoneUITestCase {
         let rounds = app.textFields["event-form-rounds"]
         reveal(app, rounds, "Rounds")
         rounds.tap()
-        rounds.typeText("4")
+        rounds.typeText("21")
+        XCTAssertTrue(waitUntil(timeout: 5) { rounds.value as? String == "2" }, "the field shows \(rounds.value ?? "")")
+        rounds.typeText(XCUIKeyboardKey.delete.rawValue + "4")
         let deck = app.buttons["event-form-deck"]
         reveal(app, deck, "Deck")
         deck.tap()
@@ -249,6 +251,12 @@ final class EventsPhoneTests: PhoneUITestCase {
         XCTAssertTrue(app.buttons["event-notes-done"].waitForExistence(timeout: 5), "the field has no way out")
         notes.typeText(" Bring more answers.")
         shot("events-14-notes")
+        // Undo takes the typing back, in the field too.
+        let typed = notes.value as? String
+        app.buttons["event-undo"].tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { notes.value as? String == "Half the room was on Jinx." }, "\(notes.value ?? "")")
+        XCTAssertNotEqual(typed, notes.value as? String)
+        notes.typeText(" Bring more answers.")
         app.terminate()
         app.launch()
         openEvent(app, "done")

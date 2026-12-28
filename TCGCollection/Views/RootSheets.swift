@@ -84,9 +84,7 @@ struct RootSheets: ViewModifier {
                 .preferredColorScheme(.dark)
         }
         #if os(iOS)
-        // The events' sheets: the round's and the profile's own have no view yet.
-        .sheet(item: Binding(get: { model.eventSheet.flatMap { EventSheetView.shows($0) ? $0 : nil } },
-                             set: { model.eventSheet = $0 })) { sheet in
+        .sheet(item: $model.eventSheet) { sheet in
             EventSheetView(sheet: sheet)
                 .launchPhoneWidth(model)
                 .environment(model)

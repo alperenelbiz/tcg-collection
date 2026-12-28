@@ -91,7 +91,7 @@ extension AppModel {
     /// made from what the game holds now. The dialog is looked for here: the message's button calls this too.
     func undo() {
         guard !showsSheet, !dialogIsOpen() else { return }
-        library.undo(game: gameID)
+        withNotesSaved { library.undo(game: gameID) }
     }
 
     /// The message's button: `undo`, or every step the message stands for at once (`LibraryChange.steps`).
@@ -104,7 +104,7 @@ extension AppModel {
     /// Makes the change taken back last again, as `undo`.
     func redo() {
         guard !showsSheet, !dialogIsOpen() else { return }
-        library.redo(game: gameID)
+        withNotesSaved { library.redo(game: gameID) }
     }
 
     /// What the iPhone's undo gesture would take back, and make again. Nothing under a sheet or a dialog: it must not change

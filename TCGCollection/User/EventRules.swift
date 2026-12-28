@@ -44,6 +44,17 @@ nonisolated enum EventRules {
         return file
     }
 
+    /// `after`, an edit of `before` that is upcoming again (a later date, its place or its last round gone): it follows its
+    /// deck again, so it gets that deck as it is now, `live`. Not when the edit chose the deck itself, or the deck is gone.
+    static func followingAgain(_ after: GameEvent, from before: GameEvent, live: Deck?, today: String, in zone: TimeZone)
+        -> GameEvent {
+        guard let live, live.id == after.deck?.id, after.deck == before.deck,
+              !followsDeck(before, today: today, in: zone), followsDeck(after, today: today, in: zone) else { return after }
+        var event = after
+        event.deck = EventDeck(live)
+        return event
+    }
+
     /// `step`, a file an undo or a redo puts back over `current`, without what it would do to a deck already played: when
     /// the two differ in their decks, each event that no longer follows its deck keeps its copy of now. With equal decks
     /// the step may be "Change deck…" on an event, which it takes back.

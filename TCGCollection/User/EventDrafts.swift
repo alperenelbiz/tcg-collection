@@ -46,26 +46,31 @@ nonisolated struct EventDraft: Sendable, Equatable {
         return changing(GameEvent(id: id, name: "", date: Self.minute(date), rounds: []), deck: deck)
     }
 
-    /// `event` with what the form shows; the rest of it stays. `deck`: the one chosen, as it is now. Nil without a name or a
-    /// date.
-    func changing(_ event: GameEvent, deck chosen: Deck?) -> GameEvent? {
+    /// `event` with what was changed in the form since it was `opened`; the rest stays as it is now, also what another
+    /// device wrote meanwhile. `deck`: the one chosen, as it is now; nil when it is gone, and the event keeps its own. Nil
+    /// without a name or a date.
+    func changing(_ event: GameEvent, from opened: EventDraft = .init(), deck chosen: Deck?) -> GameEvent? {
         guard let name = Self.text(name), let date else { return nil }
         var event = event
-        event.name = name
-        // An event's date may have seconds that the form does not show.
-        if date != event.date { event.date = Self.minute(date) }
-        event.store = Self.text(store)
-        event.address = Self.text(address)
-        event.type = Self.text(type)
-        event.format = Self.text(format)
-        event.fee = Self.text(fee)
-        event.linkID = linkID
-        event.bestOf = bestOf
-        event.plannedRounds = plannedRounds.flatMap { (1...Self.mostRounds).contains($0) ? $0 : nil }
-        switch deck {
-        case .kept: break
-        case .none: event.deck = nil
-        case .deck: event.deck = chosen.map { EventDeck($0) }
+        if self.name != opened.name { event.name = name }
+        // The form does not show seconds.
+        if date != opened.date { event.date = Self.minute(date) }
+        if store != opened.store { event.store = Self.text(store) }
+        if address != opened.address { event.address = Self.text(address) }
+        if type != opened.type { event.type = Self.text(type) }
+        if format != opened.format { event.format = Self.text(format) }
+        if fee != opened.fee { event.fee = Self.text(fee) }
+        if linkID != opened.linkID { event.linkID = linkID }
+        if bestOf != opened.bestOf { event.bestOf = bestOf }
+        if plannedRounds != opened.plannedRounds {
+            event.plannedRounds = plannedRounds.flatMap { (1...Self.mostRounds).contains($0) ? $0 : nil }
+        }
+        if deck != opened.deck {
+            switch deck {
+            case .kept: break
+            case .none: event.deck = nil
+            case .deck: if let chosen { event.deck = EventDeck(chosen) }
+            }
         }
         return event
     }

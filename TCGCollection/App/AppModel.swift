@@ -416,6 +416,8 @@ final class AppModel {
     @ObservationIgnored var legendsVersion: Int?
     /// What was typed for an event and not saved yet.
     @ObservationIgnored private(set) lazy var eventDrafts = EventDrafts(defaults)
+    /// The events whose notes were typed in this run and may not be in the file yet.
+    @ObservationIgnored var notesInWork: Set<String> = []
     /// The dialogs and sheets open whose state is a view's own (`View.coversUndo`), one id each.
     var coveringDialogs: Set<UUID> = []
     /// Something is presented over the root, so the iPhone's undo gesture must not change what lies under it. Wider than

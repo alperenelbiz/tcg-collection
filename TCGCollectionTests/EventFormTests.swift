@@ -56,18 +56,38 @@ struct EventFormTests {
         let copy = EventDeck(id: "d", name: "As played", format: "standard", cards: [])
         let event = GameEvent(id: "e", name: "Old", date: try date("2026-12-28T17:00:42Z"), type: "Nexus Night", linkID: "9", notes: "N",
                               place: 4, players: 16, deck: copy, rounds: [EventRound(id: "r", result: .won)])
-        var draft = EventDraft(event)
+        let opened = EventDraft(event)
+        var draft = opened
         #expect(draft.deck == .kept)
-        #expect(draft.changing(event, deck: nil) == event, "nothing changed, not even the seconds")
+        #expect(draft.changing(event, from: opened, deck: nil) == event, "nothing changed, not even the seconds")
         draft.name = "New"
         var renamed = event
         renamed.name = "New"
-        #expect(draft.changing(event, deck: nil) == renamed)
+        #expect(draft.changing(event, from: opened, deck: nil) == renamed)
         draft.deck = .none
-        #expect(draft.changing(event, deck: nil)?.deck == nil)
+        #expect(draft.changing(event, from: opened, deck: nil)?.deck == nil)
         let live = Deck(id: "d", name: "Live", format: "standard", active: true, cards: [])
         draft.deck = .deck("d")
-        #expect(draft.changing(event, deck: live)?.deck == EventDeck(live))
+        #expect(draft.changing(event, from: opened, deck: live)?.deck == EventDeck(live))
+        #expect(draft.changing(event, from: opened, deck: nil)?.deck == copy, "the chosen deck is gone")
+    }
+
+    /// What another device wrote while the form was open stays, but for the fields changed here.
+    @Test func anEditWritesOnlyWhatWasChanged() throws {
+        var event = GameEvent(id: "e", name: "Night", date: try date("2026-12-28T17:00:00Z"), plannedRounds: 30, rounds: [])
+        let opened = EventDraft(event)
+        var draft = opened
+        draft.fee = "€7"
+        event.deck = EventDeck(id: "d", name: "Theirs", format: "standard", cards: [])
+        event.address = "Musterdorf"
+        event.date += 3_600
+        var paid = event
+        paid.fee = "€7"
+        #expect(draft.changing(event, from: opened, deck: nil) == paid)
+        draft.fee = ""
+        draft.plannedRounds = nil
+        #expect(draft.changing(paid, from: EventDraft(paid), deck: nil)?.fee == nil)
+        #expect(draft.changing(event, from: opened, deck: nil)?.plannedRounds == nil)
     }
 
     @Test func theNextFullHourIsToday() throws {

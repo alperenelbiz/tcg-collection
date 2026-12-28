@@ -55,6 +55,32 @@ struct EventRulesTests {
         #expect(!isPlayed(withPlace) && !follows(withPlace))
     }
 
+    /// Upcoming again: the copy is the deck of today, unless the edit chose one or the deck is gone.
+    @Test func anEventThatFollowsAgainGetsTheDeckOfNow() throws {
+        let old = EventDeck(id: "d", name: "Old", format: "standard", cards: [])
+        let live = Deck(id: "d", name: "Now", format: "standard", active: true, cards: [])
+        func again(_ before: GameEvent, _ after: GameEvent, live: Deck?) -> EventDeck? {
+            EventRules.followingAgain(after, from: before, live: live, today: Self.today, in: Self.zone).deck
+        }
+        var upcoming = try event("2026-12-28T17:00:00Z")
+        upcoming.deck = old
+        var (over, placed, withRound) = (upcoming, upcoming, upcoming)
+        over.date = try date("2026-12-20T17:00:00Z")
+        placed.place = 1
+        withRound.rounds = [EventRound(id: "r", result: .won)]
+        for before in [over, placed, withRound] {
+            #expect(again(before, upcoming, live: live) == EventDeck(live))
+            #expect(again(before, upcoming, live: nil) == old)
+            #expect(again(before, before, live: live) == old)
+            var other = upcoming
+            other.deck = EventDeck(id: "x", name: "Other", format: "standard", cards: [])
+            #expect(again(before, other, live: Deck(id: "x", name: "Now", format: "standard", active: true, cards: [])) == other.deck)
+            other.deck = nil
+            #expect(again(before, other, live: live) == nil)
+        }
+        #expect(again(upcoming, upcoming, live: live) == old, "it followed before too")
+    }
+
     @Test func upcomingIsSoonestFirstAndPlayedNewestFirst() throws {
         let round = [EventRound(id: "r", result: .won)]
         let events = [

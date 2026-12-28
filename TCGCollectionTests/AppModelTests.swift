@@ -1672,6 +1672,9 @@ struct AppModelTests {
         #expect(!model.showsSettings)
         model.eventSheet = nil
         #expect(!model.showsSheet)
+        // A sheet without a view would only block the others.
+        model.openEventSheet(.round(event: "e1", round: nil, game: "riftbound"))
+        #expect(model.eventSheet == nil && !model.showsSheet)
     }
 
     @MainActor @Test func anEventsSheetClosesWithTheRoleOrTheGame() async throws {
@@ -1739,6 +1742,85 @@ struct AppModelTests {
         let event = try #require(model.library.events(game: "riftbound").first)
         #expect(event.deck?.name == "Gale" && event.deck?.cards.count == 1)
         #expect(model.eventLink.isEmpty && model.pendingEvent == event.id)
+
+        // The link was corrected in the form: the list's field is done with too. One that never was in the form stays.
+        model.eventLink = "a lnk"
+        var opened = EventDraft()
+        opened.link = "a lnk"
+        #expect(model.addEvent(draft, from: opened, game: "riftbound") && model.eventLink.isEmpty)
+        model.eventLink = "another"
+        #expect(model.addEvent(draft, from: opened, game: "riftbound") && model.eventLink == "another")
+    }
+
+    /// The form's deck was deleted before "Save": the played event keeps its copy.
+    @MainActor @Test func savingADeletedDeckKeepsTheCopy() async throws {
+        let model = try await eventsModel(tempRoot()), library = model.library
+        let played = library.addDeck(game: "riftbound", name: "Wind", format: "standard", cards: []) ?? ""
+        let other = library.addDeck(game: "riftbound", name: "Cheap", format: "standard", cards: []) ?? ""
+        model.setEventDeck(played, of: "e1", game: "riftbound")
+        model.setPlace(PlaceDraft(place: 1, players: nil), of: "e1", game: "riftbound")
+        let opened = EventDraft(try #require(library.event(game: "riftbound", id: "e1")))
+        var draft = opened
+        (draft.deck, draft.fee) = (.deck(other), "€7")
+        library.removeDeck(game: "riftbound", id: other)
+        #expect(model.saveEvent(draft, from: opened, id: "e1", game: "riftbound"))
+        let event = library.event(game: "riftbound", id: "e1")
+        #expect(event?.deck?.id == played && event?.fee == "€7")
+    }
+
+    /// A write that is refused takes the notes out of memory: the text is still on the device, and is saved later.
+    @MainActor @Test func notesOutliveARefusedWrite() async throws {
+        let root = tempRoot(), model = try await eventsModel(root)
+        let file = AppPaths.userTestRoot(root).appending(path: "riftbound.json"), good = try Data(contentsOf: file)
+        model.typed("Old and new", notesOf: "e1", game: "riftbound")
+        try Data(#"{"version":99}"#.utf8).write(to: file)
+        await model.saveNotes(of: "e1", game: "riftbound")?.value
+        #expect(!model.library.canChange(game: "riftbound"))
+        #expect(model.eventDrafts[notes: "e1"]?.text == "Old and new")
+        try good.write(to: file)
+        await model.library.fileChanged(file)?.value
+        #expect(model.library.event(game: "riftbound", id: "e1")?.notes == "Old")
+        #expect(model.shownNotes(of: "e1", game: "riftbound") == "Old and new")
+        await model.saveNotes(of: "e1", game: "riftbound")?.value
+        #expect(model.library.event(game: "riftbound", id: "e1")?.notes == "Old and new")
+        #expect(model.eventDrafts[notes: "e1"] == nil)
+    }
+
+    /// Saved again, or typed on, before the file has them: no text is doubled.
+    @MainActor @Test func notesAreNotDoubledWhileTheyAreWritten() async throws {
+        let model = try await eventsModel(tempRoot())
+        func notes() -> String? { model.library.event(game: "riftbound", id: "e1")?.notes }
+        func theirs(_ text: String) {
+            model.library.changeEvent(game: "riftbound", id: "e1") { var event = $0; event.notes = text; return event }
+        }
+        model.typed("Mine", notesOf: "e1", game: "riftbound")
+        theirs("Theirs")
+        model.saveNotes(of: "e1", game: "riftbound")
+        model.saveNotes(of: "e1", game: "riftbound")
+        #expect(notes() == "Theirs\n\nMine" && model.eventDrafts[notes: "e1"] != nil)
+        #expect(model.unsavedNotes(of: "e1", game: "riftbound") == nil)
+        model.typed("Theirs\n\nMine too", notesOf: "e1", game: "riftbound")
+        await model.saveNotes(of: "e1", game: "riftbound")?.value
+        #expect(notes() == "Theirs\n\nMine too" && model.eventDrafts[notes: "e1"] == nil)
+    }
+
+    /// Undo while notes are typed takes the typing back, whole, and nothing of it comes back later.
+    @MainActor @Test func undoTakesBackTheNotesBeingTyped() async throws {
+        let model = try await eventsModel(tempRoot())
+        func notes() -> String? { model.library.event(game: "riftbound", id: "e1")?.notes }
+        model.typed("One", notesOf: "e1", game: "riftbound")
+        model.saveNotes(of: "e1", game: "riftbound")
+        model.typed("One two", notesOf: "e1", game: "riftbound")
+        model.undo()
+        #expect(notes() == "One" && model.shownNotes(of: "e1", game: "riftbound") == "One")
+        await model.library.flush()
+        model.saveNotes(of: "e1", game: "riftbound")
+        #expect(notes() == "One")
+        model.redo()
+        #expect(notes() == "One two")
+        model.undo()
+        model.undo()
+        #expect(notes() == "Old" && model.shownNotes(of: "e1", game: "riftbound") == "Old")
     }
 
     /// Notes typed and not left yet are on the device; saving them keeps what another device wrote meanwhile.
@@ -1748,7 +1830,7 @@ struct AppModelTests {
         #expect(model.library.event(game: "riftbound", id: "e1")?.notes == "Old")
         let later = try await eventsModel(root)
         #expect(later.shownNotes(of: "e1", game: "riftbound") == "Old and new")
-        later.saveNotes(of: "e1", game: "riftbound")
+        await later.saveNotes(of: "e1", game: "riftbound")?.value
         #expect(later.library.event(game: "riftbound", id: "e1")?.notes == "Old and new")
         #expect(later.eventDrafts[notes: "e1"] == nil)
         later.typed("  ", notesOf: "e1", game: "riftbound")
