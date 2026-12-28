@@ -92,4 +92,9 @@ struct GameDefinitionTests {
         #expect(Games.game(productLine: "magic")?.id == "magic-the-gathering"); #expect(Games.game(productLine: "Pokemon") == nil)
         #expect(Games.game(productLine: "Cyberpunk TCG")?.id == "cyberpunk")
     }
+
+    @Test func onlyRiftboundHasEventsAndARiotID() {
+        #expect(Games.all.filter { $0.hasEvents }.map(\.id) == ["riftbound"])
+        #expect(Games.all.map(\.playerIDName) == ["ID", "ID", "Riot ID", "ID"])
+    }
 }

@@ -74,6 +74,11 @@ nonisolated struct GameDefinition: Sendable, Identifiable, Hashable {
     static func == (a: GameDefinition, b: GameDefinition) -> Bool { a.id == b.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
 
+    /// Tournament results are kept for Riftbound only.
+    var hasEvents: Bool { id == "riftbound" }
+    /// What the game's maker calls a player's ID.
+    var playerIDName: String { id == "riftbound" ? "Riot ID" : "ID" }
+
     /// The width of a card's picture to its height.
     var cardShape: Double { pictures == .ygoprodeck ? 59.0 / 86.0 : 63.0 / 88.0 }
 

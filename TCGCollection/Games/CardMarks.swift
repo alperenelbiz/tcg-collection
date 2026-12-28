@@ -27,6 +27,12 @@ nonisolated enum Domain: String, CaseIterable, Sendable {
         case .order: .yellow
         }
     }
+
+    /// The domains a card's `Domain` field names, in its order.
+    static func of(_ product: ProductRecord) -> [Domain] {
+        (product.fields["Domain"] ?? "").split(separator: ";")
+            .compactMap { Domain(rawValue: $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) }
+    }
 }
 
 /// What a row shows of a card besides its name. A value in a form this does not know gives no mark; a Yu-Gi-Oh! card
@@ -123,8 +129,7 @@ nonisolated enum CardMarks {
     /// One symbol per power. With two domains the data does not say which pays what: each shows at least once, then they
     /// take turns.
     private static func domains(_ product: ProductRecord, types: [String]) -> [Domain] {
-        let domains = field("Domain", of: product).split(separator: ";")
-            .compactMap { Domain(rawValue: $0.trimmingCharacters(in: .whitespaces).lowercased()) }
+        let domains = Domain.of(product)
         let text = field("Power Cost", of: product)
         guard !domains.isEmpty, let power = text.isEmpty ? 0 : number(text), power <= mostPower else { return [] }
         // A Rune or a Legend costs no power: its domain is the mark.
