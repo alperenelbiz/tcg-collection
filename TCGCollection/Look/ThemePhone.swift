@@ -54,10 +54,6 @@ extension Theme {
     static let sheetStepWidth: CGFloat = 44
     static let sheetStepHeight: CGFloat = 36
     static let sheetButtonRadius: CGFloat = 8
-    /// Above its first line: the grabber's room.
-    static let sheetTop: CGFloat = 14
-    /// Under its buttons, also on a phone without a home indicator.
-    static let sheetBottom: CGFloat = 12
 
     /// iOS draws a switch this much wider than its frame, on each side.
     static let switchOverhang: CGFloat = 2

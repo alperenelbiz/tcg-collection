@@ -22,6 +22,21 @@ extension Theme {
     static let sheetSpacing: CGFloat = 14
     static let controlGap: CGFloat = 8
     static let sheetRowPadding: CGFloat = 7
+    #if os(iOS)
+    /// Above a sheet's first line: the grabber's room.
+    static let sheetTop: CGFloat = 14
+    /// Under its buttons, also on a phone without a home indicator.
+    static let sheetBottom: CGFloat = 12
+    #else
+    static let sheetTop = sheetSpacing
+    static let sheetBottom = sheetSpacing
+    #endif
+    /// Between a label and its control, and between two controls with labels; inside a choice, around the chosen one's fill;
+    /// a note's least height.
+    static let roundLabelGap: CGFloat = 8
+    static let roundGap: CGFloat = 18
+    static let choiceInset: CGFloat = 4
+    static let roundNoteHeight: CGFloat = 62
     /// Around the text of a sheet's text box.
     static let textBoxPadding: CGFloat = 10
 }

@@ -130,6 +130,137 @@ nonisolated struct NotesDraft: Codable, Sendable, Equatable {
     }
 }
 
+/// The games of a round, the user's first.
+nonisolated struct RoundScore: Codable, Sendable, Hashable {
+    var won: Int
+    var lost: Int
+
+    var text: String { "\(won)–\(lost)" }
+}
+
+/// The sheet of a round: what is typed, before anything of it is saved.
+nonisolated struct RoundDraft: Codable, Sendable, Equatable {
+    /// The text of the field.
+    var opponent = ""
+    /// The legend the text means.
+    var cardKey: String?
+    var result: RoundResult? {
+        didSet { if let games, !Self.games(for: result, bestOf: 3).contains(games) { self.games = nil } }
+    }
+    var games: RoundScore?
+    var wentFirst: Bool?
+    var note = ""
+
+    init() {}
+
+    init(_ opponent: Opponent) { choose(opponent) }
+
+    init(_ round: EventRound) {
+        result = round.result
+        if let met = round.opponent { choose(met) }
+        if let won = round.gamesWon, let lost = round.gamesLost { games = RoundScore(won: won, lost: lost) }
+        wentFirst = round.wentFirst
+        note = round.note ?? ""
+    }
+
+    /// The scores a result can have; none for a best of 1.
+    static func games(for result: RoundResult?, bestOf: Int?) -> [RoundScore] {
+        guard bestOf == 3 else { return [] }
+        return switch result {
+        case .won: [.init(won: 2, lost: 0), .init(won: 2, lost: 1), .init(won: 1, lost: 0)]
+        case .lost: [.init(won: 0, lost: 2), .init(won: 1, lost: 2), .init(won: 0, lost: 1)]
+        case .draw: [.init(won: 1, lost: 1)]
+        case .bye, nil: []
+        }
+    }
+
+    // MARK: The opponent
+
+    /// The field also writes its own text back: that changes nothing.
+    mutating func type(_ text: String, legends: [Legend]) {
+        guard text != opponent else { return }
+        opponent = text
+        cardKey = Legends.match(text, in: legends)?.id
+    }
+
+    mutating func choose(_ met: Opponent) {
+        cardKey = met.cardKey
+        // A card saved without a name shows its key.
+        opponent = EventDraft.text(met.name) ?? met.cardKey ?? ""
+    }
+
+    /// The legends to show under the field: those that begin with the text first.
+    static func found(_ text: String, in legends: [Legend], most: Int = 6) -> [Legend] {
+        let key = CardName.searchKey(text)
+        guard !key.isEmpty else { return [] }
+        let found = Legends.found(text, in: legends).map { (legend: $0, begins: CardName.searchKey($0.name).hasPrefix(key)) }
+        return Array((found.filter(\.begins) + found.filter { !$0.begins }).map(\.legend).prefix(most))
+    }
+
+    private func met(_ legends: [Legend]) -> Opponent? {
+        // Without a card the text may have been typed before the legends were read.
+        if cardKey == nil, let legend = Legends.match(opponent, in: legends) { return Opponent(cardKey: legend.id, name: legend.name) }
+        guard let name = EventDraft.text(opponent) else { return nil }
+        return Opponent(cardKey: cardKey, name: cardKey.flatMap { key in legends.first { $0.id == key }?.name } ?? name)
+    }
+
+    // MARK: The round
+
+    /// A new round; nil without a result.
+    func round(id: String, legends: [Legend] = []) -> EventRound? {
+        result.flatMap { changing(EventRound(id: id, result: $0), from: RoundDraft(), legends: legends) }
+    }
+
+    /// `round` with what was changed in the sheet since it was `opened`; the rest stays as it is now. The result and the games
+    /// are changed as one. Nil without a result.
+    func changing(_ round: EventRound, from opened: RoundDraft, legends: [Legend] = []) -> EventRound? {
+        guard let result else { return nil }
+        var round = round
+        let isOther = opponent != opened.opponent || cardKey != opened.cardKey, hasOtherTurn = wentFirst != opened.wentFirst
+        let isScored = result != opened.result || games != opened.games
+        // A round that became a bye elsewhere has no place for an opponent chosen here.
+        if isScored || round.result == .bye && (isOther || hasOtherTurn) { round.result = result }
+        if isOther { round.opponent = met(legends) }
+        if games != opened.games { (round.gamesWon, round.gamesLost) = (games?.won, games?.lost) }
+        if isScored {
+            let fits = Self.games(for: result, bestOf: 3).contains { $0.won == round.gamesWon && $0.lost == round.gamesLost }
+            if !fits { (round.gamesWon, round.gamesLost) = (nil, nil) }
+        }
+        if hasOtherTurn { round.wentFirst = wentFirst }
+        if note != opened.note { round.note = EventDraft.text(note) }
+        // The sheet keeps them, in case "Bye" was a slip.
+        if round.result == .bye { (round.opponent, round.gamesWon, round.gamesLost, round.wentFirst) = (nil, nil, nil, nil) }
+        return round
+    }
+}
+
+/// Which round's sheet; `round` nil: a new one.
+nonisolated struct RoundKey: Sendable, Hashable {
+    let event: String
+    let round: String?
+}
+
+/// A round's sheet as it lies on the device.
+nonisolated struct KeptRound: Codable, Sendable, Equatable {
+    /// Of the round; a new one gets it before it is saved, so that no second save adds it again.
+    let id: String
+    let isNew: Bool
+    /// What the sheet began with: only what differs from it is written.
+    let opened: RoundDraft
+    var draft: RoundDraft
+
+    /// What saving gives over the event's round of now; nil without a result.
+    func round(over now: EventRound?, legends: [Legend]) -> EventRound? {
+        now.map { draft.changing($0, from: opened, legends: legends) } ?? draft.round(id: id, legends: legends)
+    }
+
+    /// Whether the event of now already has it all.
+    func isIn(_ rounds: [EventRound], legends: [Legend]) -> Bool {
+        guard let now = rounds.first(where: { $0.id == id }) else { return false }
+        return isNew || round(over: now, legends: legends) == now
+    }
+}
+
 /// What was typed for an event and not saved yet, kept on this device until it is.
 nonisolated struct EventDrafts {
     private let defaults: UserDefaults
@@ -137,9 +268,21 @@ nonisolated struct EventDrafts {
     init(_ defaults: UserDefaults) { self.defaults = defaults }
 
     subscript(notes event: String) -> NotesDraft? {
-        get { defaults.data(forKey: Self.notesKey(event)).flatMap { try? JSONDecoder().decode(NotesDraft.self, from: $0) } }
-        nonmutating set { defaults.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.notesKey(event)) }
+        get { read("eventNotes-\(event)") }
+        nonmutating set { write(newValue, "eventNotes-\(event)") }
     }
 
-    private static func notesKey(_ event: String) -> String { "eventNotes-\(event)" }
+    /// The rounds of an event, new and stored ones, one entry each.
+    subscript(rounds event: String) -> [KeptRound] {
+        get { read("eventRounds-\(event)") ?? [] }
+        nonmutating set { write(newValue.isEmpty ? nil : newValue, "eventRounds-\(event)") }
+    }
+
+    private func read<Value: Decodable>(_ key: String) -> Value? {
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(Value.self, from: $0) }
+    }
+
+    private func write<Value: Encodable>(_ value: Value?, _ key: String) {
+        defaults.set(value.flatMap { try? JSONEncoder().encode($0) }, forKey: key)
+    }
 }

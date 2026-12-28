@@ -11,39 +11,12 @@ struct EventSheetView: View {
             case .form(let draft, let event, let game): EventForm(draft: draft, eventID: event, gameID: game)
             case .place(let event, let game): EventPlaceSheet(eventID: event, gameID: game)
             case .deck(let event, let game): EventDeckSheet(eventID: event, gameID: game)
-            case .round, .editMe: EmptyView()
+            case .round(let event, let round, let game): RoundSheet(key: RoundKey(event: event, round: round), gameID: game)
+            case .editMe: EmptyView()
             }
         }
         .tint(Theme.text)
         .presentationBackground(Theme.surface)
-    }
-}
-
-/// "Cancel", and the sheet's title in the middle.
-private struct EventSheetHeader: View {
-    let title: String
-    @Environment(AppModel.self) private var model
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        let cancel = Button("Cancel") { model.eventSheet = nil }
-            .buttonStyle(.messageLink)
-            .accessibilityIdentifier("event-sheet-cancel")
-        let name = Text(title).font(Theme.panelTitleFont).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
-        Group {
-            if typeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 0) {
-                    cancel
-                    name
-                }
-            } else {
-                name.frame(maxWidth: .infinity).overlay(alignment: .leading) { cancel }
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: Theme.controlHeight, alignment: .leading)
-        .padding(.horizontal, Theme.margin)
-        .padding(.top, Theme.sheetTop)
-        .padding(.bottom, Theme.controlGap)
     }
 }
 
@@ -75,7 +48,7 @@ struct EventForm: View {
         let canSave = !done && !isGone && library.canChange(game: gameID) && model.eventsWritable(game: gameID)
             && draft.event(id: "", deck: nil) != nil
         VStack(spacing: 0) {
-            EventSheetHeader(title: eventID == nil ? "New event" : "Edit event")
+            EventSheetHeader(title: eventID == nil ? "New event" : "Edit event") { model.eventSheet = nil }
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if eventID == nil { link }
@@ -330,7 +303,7 @@ private struct EventPlaceSheet: View {
         let shown = typed ?? PlaceDraft(place: event?.place, players: event?.players)
         let draft = Binding(get: { typed ?? shown }, set: { typed = $0 })
         VStack(spacing: 0) {
-            EventSheetHeader(title: "Place")
+            EventSheetHeader(title: "Place") { model.eventSheet = nil }
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.sheetSpacing) {
                     SheetButtons {
@@ -381,7 +354,7 @@ private struct EventDeckSheet: View {
         let library = model.library, event = library.event(game: gameID, id: eventID)
         let isPlayed = event.map { !EventRules.followsDeck($0, today: library.today, in: library.timeZone) } ?? false
         VStack(spacing: 0) {
-            EventSheetHeader(title: event?.deck == nil ? "Choose a deck" : "Change deck")
+            EventSheetHeader(title: event?.deck == nil ? "Choose a deck" : "Change deck") { model.eventSheet = nil }
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if isPlayed {

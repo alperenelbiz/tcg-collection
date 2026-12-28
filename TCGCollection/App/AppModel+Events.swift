@@ -11,11 +11,11 @@ enum EventSheet: Identifiable {
     /// The Mac's; the iPhone's stands in the profile.
     case editMe(game: String)
 
-    /// The round's and the profile's own sheet have no view yet: they must not be opened.
+    /// The profile's own sheet has no view yet: it must not be opened.
     var hasView: Bool {
         switch self {
-        case .form, .place, .deck: true
-        case .round, .editMe: false
+        case .form, .round, .place, .deck: true
+        case .editMe: false
         }
     }
 
@@ -196,6 +196,74 @@ extension AppModel {
         let saved = notesInWork.filter { library.event(game: game, id: $0) != nil && unsavedNotes(of: $0, game: game) == nil }
         step()
         for id in saved where unsavedNotes(of: id, game: game) != nil { forgetNotes(of: id) }
+    }
+
+    // MARK: Rounds
+
+    /// What the sheet of a round begins with: what was typed there and never saved, else the round as it is, or nothing.
+    func openRound(_ key: RoundKey, game: String) -> KeptRound {
+        let rounds = library.event(game: game, id: key.event)?.rounds ?? []
+        let kept = eventDrafts[rounds: key.event].filter { !$0.isIn(rounds, legends: legends) }
+        guard let id = key.round else {
+            return kept.first(where: \.isNew) ?? KeptRound(id: UUID().uuidString, isNew: true, opened: .init(), draft: .init())
+        }
+        let now = rounds.first { $0.id == id }.map { RoundDraft($0) } ?? .init()
+        return kept.first { $0.id == id } ?? KeptRound(id: id, isNew: false, opened: now, draft: now)
+    }
+
+    /// A change in the sheet: kept on this device until it is in the file (`saveRound`) or cancelled.
+    func typed(_ round: KeptRound, roundOf event: String) {
+        var kept = eventDrafts[rounds: event]
+        let place = kept.firstIndex { $0.id == round.id }
+        if round.draft == round.opened {
+            if let place { kept.remove(at: place) }
+        } else if let place {
+            kept[place] = round
+        } else {
+            kept.append(round)
+        }
+        eventDrafts[rounds: event] = kept
+    }
+
+    func cancelRound(_ round: KeptRound, of event: String) { eventDrafts[rounds: event].removeAll { $0.id == round.id } }
+
+    /// "Save round": what was changed, written onto the round as it is now; a round that is not there is the last one. What
+    /// was typed stays on the device until the file has it, as notes do. Nil when nothing could be written: no result, the
+    /// event is gone, or the game cannot change. The task ends once the outcome is known (for the tests).
+    @discardableResult
+    func saveRound(_ round: KeptRound, of event: String, game: String) -> Task<Void, Never>? {
+        guard round.draft.result != nil, eventsWritable(game: game) else { return nil }
+        let legends = legends
+        let saved = library.changeEvent(game: game, id: event) { event in
+            let now = event.rounds.first { $0.id == round.id }
+            return round.round(over: now, legends: legends).map { EventRules.setting(event, round: $0) } ?? event
+        }
+        return saved ? forgetSavedRounds(of: event, game: game) : nil
+    }
+
+    /// Nil when nothing could be written, as `saveRound`.
+    @discardableResult
+    func deleteRound(_ round: KeptRound, of event: String, game: String) -> Task<Void, Never>? {
+        guard eventsWritable(game: game),
+              library.changeEvent(game: game, id: event, { EventRules.removing($0, round: round.id) }) else { return nil }
+        return Task {
+            await library.flush()
+            guard library.isSaved(game: game), let event = library.event(game: game, id: event),
+                  !event.rounds.contains(where: { $0.id == round.id }) else { return }
+            cancelRound(round, of: event.id)
+        }
+    }
+
+    /// Drops what the file has. A refused write takes a round out of memory again: then it is still typed.
+    @discardableResult
+    func forgetSavedRounds(of id: String, game: String) -> Task<Void, Never> {
+        Task {
+            await library.flush()
+            guard library.isSaved(game: game), let event = library.event(game: game, id: id) else { return }
+            let kept = eventDrafts[rounds: id]
+            let left = kept.filter { !$0.isIn(event.rounds, legends: legends) }
+            if left != kept { eventDrafts[rounds: id] = left }
+        }
     }
 
     // MARK: Legends

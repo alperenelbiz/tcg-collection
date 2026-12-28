@@ -1673,7 +1673,7 @@ struct AppModelTests {
         model.eventSheet = nil
         #expect(!model.showsSheet)
         // A sheet without a view would only block the others.
-        model.openEventSheet(.round(event: "e1", round: nil, game: "riftbound"))
+        model.openEventSheet(.editMe(game: "riftbound"))
         #expect(model.eventSheet == nil && !model.showsSheet)
     }
 

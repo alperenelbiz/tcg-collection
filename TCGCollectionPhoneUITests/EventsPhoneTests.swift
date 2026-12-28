@@ -103,8 +103,9 @@ final class EventsPhoneTests: PhoneUITestCase {
     /// Swipes the page up until the element can be pressed.
     private func reveal(_ app: XCUIApplication, _ element: XCUIElement, _ message: String, line: UInt = #line) {
         for _ in 0..<12 where !(element.exists && element.isHittable) {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
-                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
+            // Above a sheet's button where the keyboard lifts it.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)))
         }
         XCTAssertTrue(element.exists && element.isHittable, "\(message) is out of reach", line: line)
     }
@@ -269,6 +270,233 @@ final class EventsPhoneTests: PhoneUITestCase {
             self.storedEvents().contains { ($0["notes"] as? String ?? "").contains("Bring more answers.") }
         }, "the notes are not in the file")
     }
+
+    // MARK: Rounds
+
+    /// An event of today without rounds, after one with three opponents met.
+    private static func roundsFile(bestOf: Int = 3) -> String {
+        let met = #"[{"id": "m1", "result": "won", "opponent": {"name": "Somebody"}}, {"id": "m2", "result": "lost", "opponent": {"cardKey": "jinx loose cannon", "name": "Jinx, Loose Cannon"}}, {"id": "m3", "result": "won", "opponent": {"cardKey": "viktor herald of the arcane", "name": "Viktor, Herald of the Arcane"}}]"#
+        let events = [event("now", "Nexus Night", days: 0, #", "format": "Constructed, Swiss", "bestOf": \#(bestOf), "plannedRounds": 3"# + copy()),
+                      event("then", "Last Week", days: -7, rounds: met)]
+        return #"{"version": 1, "collection": [], "events": [\#(events.joined(separator: ","))]}"#
+    }
+
+    private func storedRounds(_ id: String = "now") -> [[String: Any]] {
+        storedEvents().first { $0["id"] as? String == id }?["rounds"] as? [[String: Any]] ?? []
+    }
+
+    private func addRound(_ app: XCUIApplication, line: UInt = #line) {
+        let add = element(app, "event-add-round")
+        reveal(app, add, "Add round", line: line)
+        add.tap()
+        XCTAssertTrue(app.buttons["round-save"].waitForExistence(timeout: 10), "no round's sheet", line: line)
+        XCTAssertTrue(waitUntil(timeout: 5) { app.buttons["round-result-Won"].isHittable }, line: line)
+    }
+
+    private func assertClosed(_ app: XCUIApplication, line: UInt = #line) {
+        XCTAssertTrue(waitUntil(timeout: 10) { !app.buttons["round-save"].exists }, "the sheet did not go", line: line)
+    }
+
+    private func swipeSheetDown(_ app: XCUIApplication, title: String) {
+        app.staticTexts[title].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+    }
+
+    func testThreeRounds() throws {
+        let app = launchEvents(Self.roundsFile())
+        openEvent(app, "now")
+        addRound(app)
+        XCTAssertTrue(app.staticTexts["Round 1"].exists)
+        XCTAssertFalse(app.buttons["round-save"].isEnabled, "a round without a result can be saved")
+        XCTAssertTrue(waitUntil(timeout: 10) { app.buttons["round-met-1"].label == "Viktor" }, app.buttons["round-met-1"].label)
+        XCTAssertEqual(app.buttons["round-met-3"].label, "Somebody")
+        shot("rounds-01-empty")
+        // Three taps: an opponent met before, the result, Save.
+        app.buttons["round-met-1"].tap()
+        app.buttons["round-result-Won"].tap()
+        app.buttons["round-save"].tap()
+        assertClosed(app)
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedRounds().count == 1 }, "round 1 is not in the file")
+        XCTAssertEqual((storedRounds()[0]["opponent"] as? [String: Any])?["cardKey"] as? String, "viktor herald of the arcane")
+
+        addRound(app)
+        XCTAssertTrue(app.staticTexts["Round 2"].exists)
+        XCTAssertFalse(app.buttons["round-save"].isEnabled, "the last result is still chosen")
+        let opponent = app.textFields["round-opponent"]
+        opponent.tap()
+        opponent.typeText("jin")
+        let found = app.buttons["round-found-jinx loose cannon"]
+        XCTAssertTrue(found.waitForExistence(timeout: 5), "Jinx is not found")
+        shot("rounds-02-search")
+        found.tap()
+        XCTAssertEqual(opponent.value as? String, "Jinx, Loose Cannon")
+        tapWhenReady(app.buttons["round-result-Lost"], "Lost")
+        app.buttons["round-games-1–2"].tap()
+        app.buttons["round-went-Second"].tap()
+        let note = element(app, "round-note")
+        reveal(app, note, "Note")
+        note.tap()
+        note.typeText("Lost both early battlefields and never came back.")
+        XCTAssertTrue(app.buttons["round-save"].isHittable, "Save round is out of reach under the keyboard")
+        _ = waitUntil(timeout: 0.6) { false }
+        shot("rounds-03-filled")
+        app.staticTexts["Round 2"].firstMatch.tap()
+        app.buttons["round-save"].tap()
+        assertClosed(app)
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedRounds().count == 2 }, "round 2 is not in the file")
+        let lost = storedRounds()[1]
+        XCTAssertEqual(lost["gamesWon"] as? Int, 1)
+        XCTAssertEqual(lost["gamesLost"] as? Int, 2)
+        XCTAssertEqual(lost["wentFirst"] as? Bool, false)
+        XCTAssertEqual(lost["note"] as? String, "Lost both early battlefields and never came back.")
+
+        addRound(app)
+        app.buttons["round-result-Draw"].tap()
+        app.buttons["round-save"].tap()
+        assertClosed(app)
+        XCTAssertTrue(waitUntil(timeout: 10) { self.text(self.element(app, "event-record")) == "1–1–1" }, text(element(app, "event-record")))
+        shot("rounds-04-page")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        _ = waitUntil(timeout: 2) { false }
+        shot("rounds-09-list")
+        XCTAssertTrue(waitUntil(timeout: 10) { app.buttons["event-row-now"].firstMatch.label.contains("1–1–1") }, app.buttons["event-row-now"].firstMatch.label)
+    }
+
+    /// Swiped away half filled, then the app ends: "Add round" has it again, until "Cancel".
+    func testAHalfFilledRoundIsKept() throws {
+        let app = launchEvents(Self.roundsFile())
+        openEvent(app, "now")
+        addRound(app)
+        let opponent = app.textFields["round-opponent"]
+        opponent.tap()
+        opponent.typeText("A stranger from the next table with a deck I do not know\n")
+        XCTAssertEqual(opponent.value as? String, "A stranger from the next table with a deck I do not know", "fast typing lost letters")
+        tapWhenReady(app.buttons["round-result-Lost"], "Lost")
+        swipeSheetDown(app, title: "Round 1")
+        assertClosed(app)
+        XCTAssertTrue(storedRounds().isEmpty, "the round was saved")
+        app.terminate()
+        app.launch()
+        openEvent(app, "now")
+        addRound(app)
+        XCTAssertEqual(opponent.value as? String, "A stranger from the next table with a deck I do not know")
+        XCTAssertTrue(app.buttons["round-result-Lost"].isSelected)
+        shot("rounds-05-kept")
+        app.buttons["event-sheet-cancel"].tap()
+        assertClosed(app)
+        addRound(app)
+        XCTAssertFalse((opponent.value as? String ?? "").contains("A stranger"))
+        XCTAssertFalse(app.buttons["round-save"].isEnabled)
+    }
+
+    func testChangeUndoAndDeleteARound() throws {
+        let app = launchEvents(Self.roundsFile(bestOf: 1))
+        openEvent(app, "now")
+        addRound(app)
+        app.buttons["round-result-Won"].tap()
+        XCTAssertFalse(app.buttons["round-games-2–0"].exists, "a best of 1 has games")
+        app.buttons["round-save"].tap()
+        assertClosed(app)
+        let undo = app.buttons["change-message-undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "no Undo")
+        // The message takes no press right after the change.
+        _ = waitUntil(timeout: 1.2) { false }
+        undo.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { !app.buttons["event-round-1"].exists && self.storedRounds().isEmpty }, "the round is still there")
+
+        addRound(app)
+        app.buttons["round-bye"].tap()
+        XCTAssertFalse(app.textFields["round-opponent"].exists, "a bye has an opponent")
+        _ = waitUntil(timeout: 0.6) { false }
+        shot("rounds-06-bye")
+        app.buttons["round-save"].tap()
+        assertClosed(app)
+        let row = app.buttons["event-round-1"]
+        XCTAssertTrue(waitUntil(timeout: 10) { row.exists && self.storedRounds().first?["result"] as? String == "bye" })
+        reveal(app, row, "round 1")
+        row.tap()
+        tapWhenReady(app.buttons["round-result-Draw"], "Draw")
+        app.buttons["round-met-3"].tap()
+        _ = waitUntil(timeout: 0.6) { false }
+        shot("rounds-07-edit")
+        app.buttons["round-save"].tap()
+        assertClosed(app)
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedRounds().first?["result"] as? String == "draw" })
+        XCTAssertEqual(storedRounds().count, 1)
+        XCTAssertEqual((storedRounds()[0]["opponent"] as? [String: Any])?["name"] as? String, "Somebody")
+        reveal(app, row, "round 1")
+        row.tap()
+        XCTAssertTrue(app.buttons["round-save"].waitForExistence(timeout: 10))
+        let delete = app.buttons["round-delete"]
+        reveal(app, delete, "Delete round")
+        delete.tap()
+        assertClosed(app)
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedRounds().isEmpty && !row.exists }, "not deleted")
+    }
+
+    /// The event goes away on another device while its round is typed: the sheet says it and keeps everything.
+    func testARoundOfARemovedEvent() throws {
+        let app = launchEvents(Self.roundsFile())
+        openEvent(app, "now")
+        addRound(app)
+        app.buttons["round-result-Won"].tap()
+        try changeUserFile(game: "riftbound", json: #"{"version": 1, "collection": []}"#)
+        XCTAssertTrue(element(app, "round-locked").waitForExistence(timeout: 15), "the sheet does not say that the event is gone")
+        XCTAssertFalse(app.buttons["round-save"].isEnabled)
+        XCTAssertTrue(app.buttons["round-result-Won"].isSelected)
+        shot("rounds-08-gone")
+    }
+
+    func testARoundAtTheLargestText() throws { try checkRound(Self.largestText, name: "largest") }
+
+    func testARoundOverTheKeyboard() throws { try checkRound([], name: "402") }
+
+    func testARoundOnANarrowerIPhone() throws { try checkRound(["-phoneWidth", "375"], name: "375") }
+
+    private func checkRound(_ extra: [String], name: String) throws {
+        let app = launchEvents(Self.roundsFile(), extra: extra)
+        openEvent(app, "now")
+        let add = element(app, "event-add-round"), save = app.buttons["round-save"]
+        reveal(app, add, "Add round")
+        add.tap()
+        XCTAssertTrue(save.waitForExistence(timeout: 10), "no round's sheet")
+        XCTAssertTrue(waitUntil(timeout: 10) { app.buttons["round-met-1"].exists }, "no opponents met")
+        shot("\(name)-rounds-01")
+        for id in ["round-met-2", "round-result-Lost", "round-games-1–2", "round-went-Second"] {
+            let button = app.buttons[id]
+            reveal(app, button, id)
+            assertInside(button, id)
+            XCTAssertGreaterThanOrEqual(button.frame.height, 43.9, id)
+            button.tap()
+            XCTAssertTrue(waitUntil(timeout: 5) { button.isSelected }, "\(id) is not chosen")
+        }
+        _ = waitUntil(timeout: 0.6) { false }
+        shot("\(name)-rounds-02-filled")
+        let note = element(app, "round-note")
+        reveal(app, note, "Note")
+        note.tap()
+        // `typeText` counts as a hardware keyboard and hides the one on the screen; its keys do not.
+        if app.keyboards.keys["space"].waitForExistence(timeout: 3) {
+            for letter in "lost both early fields and never came back from it" {
+                let key = letter == " " ? "space" : String(letter)
+                let small = app.keyboards.keys[key], large = app.keyboards.keys[key.uppercased()]
+                XCTAssertTrue(waitUntil(timeout: 5) { small.exists || large.exists }, "no key \(key)")
+                (small.exists ? small : large).tap()
+            }
+            XCTAssertTrue(save.isHittable, "Save round is out of reach over the keyboard")
+            XCTAssertTrue(waitUntil(timeout: 5) { note.frame.maxY <= save.frame.minY }, "the note's last line is under Save round")
+            _ = waitUntil(timeout: 0.6) { false }
+            shot("\(name)-rounds-03-keyboard")
+        }
+        note.typeText("Lost both early battlefields and never came back.")
+        XCTAssertTrue(save.isHittable, "Save round is out of reach")
+        XCTAssertTrue(waitUntil(timeout: 5) { note.frame.maxY <= save.frame.minY }, "the note's last line is under Save round")
+        assertInside(save, "Save round")
+        _ = waitUntil(timeout: 0.6) { false }
+        shot("\(name)-rounds-04-note")
+    }
+
+    // MARK: Deleting
 
     func testDeleteAndUndo() throws {
         let app = launchEvents(Self.fullFile)

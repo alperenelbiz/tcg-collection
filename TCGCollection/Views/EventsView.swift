@@ -74,6 +74,8 @@ struct EventsView: View {
                 NavigationLink(value: EventRoute(id: event.id)) { EventRow(event: event, isPlayed: isPlayed) }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("event-row-\(event.id)")
+                    // With one id in both sections the lazy stack keeps the upcoming row of an event that is played now.
+                    .id("\(title) \(event.id)")
             }
         }
     }
