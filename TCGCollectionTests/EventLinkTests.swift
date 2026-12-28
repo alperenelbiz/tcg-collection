@@ -14,6 +14,8 @@ struct EventLinkTests {
         "https://playriftbound.com/en-US/events/100000000000000001/",
         "https://playriftbound.com/en-US/events/100000000000000001#players",
         "https://playriftbound.com/en-US/events/100000000000000001?tab=my-events&back=https://example.org/",
+        "playriftbound.com/en-US/events/100000000000000001?back=https://example.org/",
+        "playriftbound.com/en-US/events/100000000000000001#https://example.org/",
         "  \n https://playriftbound.com/en-US/events/100000000000000001\t ",
     ])
     func aLinkGivesItsNumber(text: String) {
@@ -35,6 +37,7 @@ struct EventLinkTests {
         "https://playriftbound.com.example.org/en-US/events/123",
         "https://example.org/en-US/events/123",
         "https://example.org/?to=https://playriftbound.com/en-US/events/123",
+        "example.org?to=https://playriftbound.com/en-US/events/123",
         "https://playriftbound.com@example.org/en-US/events/123",
         "https://events.playriftbound.com/en-US/events/123",
         "https://playriftbound.com:8080/en-US/events/123",
@@ -63,6 +66,10 @@ struct EventLinkTests {
         #expect(configuration.httpCookieAcceptPolicy == .never)
         #expect(configuration.urlCache == nil)
         #expect(configuration.urlCredentialStorage == nil)
+    }
+
+    @Test func theSessionRefusesRedirectsToOtherSites() {
+        #expect(EventLink.session.delegate is EventLink.OwnSiteOnly)
     }
 
     /// The redirect goes through a URLSession, with a protocol that answers in its place: no network.

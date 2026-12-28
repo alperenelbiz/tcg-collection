@@ -105,6 +105,40 @@ struct EventPageReaderTests {
         #expect(try page(Self.plain, (row, "<span>Constructed</span>")) == expected)
     }
 
+    @Test(arguments: ["€7", "€12.50", "7 SEK", "SEK 7", "Free"]) func aFeeAloneIsNoFormat(fee: String) throws {
+        let row = #"<span>Constructed</span><span aria-hidden="true">•</span><span>1v1</span><span aria-hidden="true">•</span><span>Swiss</span>"#
+        let games = #"<span>Best of 1</span><span aria-hidden="true">•</span><span>3 Rounds</span><span aria-hidden="true">•</span><span>€7</span>"#
+        var expected = try expectedPlain()
+        expected.format = nil
+        expected.bestOf = nil
+        expected.plannedRounds = nil
+        #expect(try page(Self.plain, (row, ""), (games, "<span>\(fee)</span>")) == expected)
+        expected.format = "Constructed, 1v1"
+        #expect(try page(Self.plain, (row, ""), (games, "<span>Constructed</span><span>•</span><span>1v1</span><span>•</span><span>\(fee)</span>")) == expected)
+    }
+
+    /// The address is the last link before the first line with bullets.
+    @Test func otherLinksAreNotTheAddress() throws {
+        let row = #"<span>€7</span>"#
+        #expect(try page(Self.plain, (row, row + #"<a href="/map">Map</a><span>Best of 3</span>"#)) == expectedPlain())
+        #expect(try page(Self.described, ("Jeder Spieler bekommt eine Kleinigkeit\n", #"<a href="/map">Preise</a>"# + "\n")) == page(Self.described))
+    }
+
+    @Test func aFieldOver300CharactersIsEmpty() throws {
+        let long = String(repeating: "a", count: 301), full = String(long.dropLast())
+        func read(_ text: String) throws -> EventPage? {
+            try page(Self.plain, (">Demo Cards<", ">\(text)<"), (">Nexus Nights<", ">\(text)<"), (">Swiss<", ">\(text.dropLast(18))<"),
+                     (#"\"address\":\"Musterstraße 16C, 12345 Beispielstadt, Germany"#, #"\"address\":\""# + text))
+        }
+        var expected = try expectedPlain()
+        (expected.store, expected.type, expected.address) = (full, full, full)
+        expected.format = "Constructed, 1v1, " + full.dropLast(18)
+        #expect(try read(full) == expected)
+        (expected.store, expected.type, expected.address, expected.format) = (nil, nil, nil, nil)
+        #expect(try read(long) == expected)
+        #expect(try page(Self.plain, (">Nexus Night</h1>", ">\(long)</h1>")) == nil)
+    }
+
     /// The organiser's text is never taken for the type.
     @Test func withoutTheType() throws {
         let read = try #require(try page(Self.described, ("Nexus Nights", "")))

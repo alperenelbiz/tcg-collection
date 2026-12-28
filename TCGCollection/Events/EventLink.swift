@@ -7,7 +7,9 @@ nonisolated enum EventLink {
     /// The event's number, or nil when `text` is anything but one event's link. The scheme may be missing.
     static func id(in text: String) -> String? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let link = URLComponents(string: text.contains("://") ? text : "https://" + text),
+        // A query may hold a whole address.
+        let hasScheme = text.prefix { !"?#".contains($0) }.contains("://")
+        guard let link = URLComponents(string: hasScheme ? text : "https://" + text),
               ["http", "https"].contains(link.scheme?.lowercased()), isOwnSite(link) else { return nil }
         // "" before the first slash, the language, "events", the number, and "" after a trailing slash.
         var parts = link.percentEncodedPath.split(separator: "/", omittingEmptySubsequences: false)

@@ -18,6 +18,8 @@ nonisolated struct EventPage: Sendable, Equatable {
 nonisolated enum EventPageReader {
     /// The pages seen have about 230 KB; one over this is not read.
     static let largestPage = 2_000_000
+    /// A longer text is not what its field is for, and counts as missing.
+    static let longestField = 300
 
     /// nil: no event on this page.
     static func page(_ data: Data) -> EventPage? {
@@ -25,14 +27,15 @@ nonisolated enum EventPageReader {
         // Through a String: bytes that are not UTF-8 become a replacement character, which the JSON reader takes.
         let html = Array(String(decoding: data, as: UTF8.self).utf8)
         guard let title = find("<h1", in: html[...]), let titleEnd = find("</h1>", in: html[title.upperBound...]),
-              let name = clean(elements(html[title.lowerBound..<titleEnd.upperBound]).map(\.text).joined(separator: " "))
-        else { return nil }
+              let name = clean(elements(html[title.lowerBound..<titleEnd.upperBound]).map(\.text).joined(separator: " ")),
+              name.count <= longestField else { return nil }
         let block = detailsBlock(html, from: titleEnd.upperBound), facts = Self.facts(scriptData(html))
         guard block != nil || facts != nil else { return nil }
         let details = Self.details(block ?? [])
-        return EventPage(name: name, store: Self.store(html[..<title.lowerBound]), address: facts?.address, type: details.type,
-                         format: details.format, fee: facts?.fee, date: facts?.date, bestOf: details.bestOf,
-                         plannedRounds: details.plannedRounds)
+        func field(_ text: String?) -> String? { text.flatMap { $0.count <= longestField ? $0 : nil } }
+        return EventPage(name: name, store: field(Self.store(html[..<title.lowerBound])), address: field(facts?.address),
+                         type: field(details.type), format: field(details.format), fee: facts?.fee, date: facts?.date,
+                         bestOf: details.bestOf, plannedRounds: details.plannedRounds)
     }
 
     // MARK: The visible text
@@ -64,12 +67,14 @@ nonisolated enum EventPageReader {
         var bestOf, plannedRounds: Int?
     }
 
-    /// The organiser's own text and the times are `<p>`, the address is the block's only link, everything else is `<span>`.
+    /// The organiser's own text and the times are `<p>`, the address is the last link before the bullets (his text may have
+    /// links too), everything else is `<span>`.
     private static func details(_ block: [Element]) -> Details {
         var details = Details()
         // The format's line comes right after the address; without one it is the line with the first bullet.
-        let address = block.lastIndex { $0.tag == "a" }
-        guard var next = address.map({ $0 + 1 }) ?? block.firstIndex(where: { $0.text == bullet }).map({ max($0 - 1, 0) })
+        let firstBullet = block.firstIndex { $0.tag == "span" && $0.text == bullet }
+        let address = block[..<(firstBullet ?? block.count)].lastIndex { $0.tag == "a" }
+        guard var next = address.map({ $0 + 1 }) ?? firstBullet.map({ max($0 - 1, 0) })
         else { return details }
         details.type = block[..<(address ?? next)].last { $0.tag == "span" }?.text
 
@@ -86,7 +91,7 @@ nonisolated enum EventPageReader {
         }
 
         var texts = line()
-        let format = texts.prefix { bestOf($0) == nil && rounds($0) == nil }
+        let format = texts.prefix { bestOf($0) == nil && rounds($0) == nil && !isFee($0) }
         if !format.isEmpty { details.format = format.joined(separator: ", ") }
         if format.count == texts.count { texts = line() } else { texts.removeFirst(format.count) }
         for text in texts {
@@ -110,6 +115,15 @@ nonisolated enum EventPageReader {
     private static func rounds(_ text: String) -> Int? {
         for word in [" Rounds", " Round"] where text.hasSuffix(word) { return Int(text.dropLast(word.count)) }
         return nil
+    }
+
+    /// "€7", "7 SEK", "Free".
+    private static func isFee(_ text: String) -> Bool {
+        if text == "Free" || text.unicodeScalars.contains(where: { $0.properties.generalCategory == .currencySymbol }) { return true }
+        let parts = text.split(separator: " ")
+        func isCode(_ part: Substring) -> Bool { part.utf8.count == 3 && part.utf8.allSatisfy { (0x41...0x5A).contains($0) } }
+        func isAmount(_ part: Substring) -> Bool { part.utf8.allSatisfy { (0x30...0x39).contains($0) || $0 == 0x2E || $0 == 0x2C } }
+        return parts.count == 2 && (isCode(parts[0]) && isAmount(parts[1]) || isAmount(parts[0]) && isCode(parts[1]))
     }
 
     /// The texts between the tags, without the blank ones. A comment does not end a text.
