@@ -700,7 +700,7 @@ import Testing
         #expect(foot.maxY <= status.minY && foot.minY >= table.enclosingScrollView!.frame.height - 1, "\(foot) \(status)")
         // Every row of the list is still there to choose.
         let rows = try await rows(host, model)
-        #expect(rows.filter { $0 != .profile } == [.collection, .wanted, .forSale, .sets, .events, .deck("rb1"), .allCards], "\(rows)")
+        #expect(rows == [.collection, .wanted, .forSale, .sets, .events, .deck("rb1"), .allCards], "\(rows)")
         #expect(host.isSelected("sidebar-profile") != true)
     }
 

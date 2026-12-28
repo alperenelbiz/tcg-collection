@@ -575,8 +575,9 @@ private struct SidebarDecks: View {
 }
 
 private extension View {
-    /// A row that chooses a screen: a click on its content (the table gives it none on the 6 pt at either end of the fill), and the fill of the selected one (`raised`, 10 pt in from each
-    /// side, the row's full height). The click leaves the row's drag alone (a deck's place).
+    /// A row that chooses a screen by a click on its content (the table gives it none on the 6 pt at either end of the fill).
+    /// The selected one's fill is `raised`, 10 pt in from each side, the row's full height. The click leaves the row's drag
+    /// alone (a deck's place).
     func sidebarRow(_ selected: Bool, choose: @escaping () -> Void) -> some View {
         frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .background {
@@ -584,11 +585,11 @@ private extension View {
                     RoundedRectangle(cornerRadius: Theme.sidebarRowRadius)
                         .fill(Theme.raised)
                         // The content stands 16 pt in, and a title alone is 8 pt short of the row.
-                        .padding(.horizontal, -6.5)
+                        .padding(.horizontal, -6)
                         .padding(.vertical, -4)
                 }
             }
-            .contentShape(Rectangle().inset(by: -6.5))
+            .contentShape(Rectangle().inset(by: -6))
             .simultaneousGesture(TapGesture().onEnded(choose))
             // Also the click that brings the window to the front, as a list's own selection takes it.
             .allowsWindowActivationEvents()

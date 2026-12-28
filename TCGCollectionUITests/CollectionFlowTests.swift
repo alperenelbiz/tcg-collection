@@ -64,7 +64,8 @@ final class CollectionFlowTests: UITestCase {
         shot("collection-04-sidebar-collection-selected")
     }
 
-    /// Task 4 fix 1: the arrow keys move the drawn selection and the screen follows. The rows are Collection, Wanted, For Sale (phase 2C), Sets (phase 4A), Events, All cards.
+    /// Task 4 fix 1: the arrow keys move the drawn selection and the screen follows. The rows are Collection, Wanted, For Sale
+    /// (phase 2C), Sets (phase 4A), Events, All cards.
     func testTheArrowKeysMoveTheSidebarSelection() {
         let app = launch(game: "riftbound", extra: ["-screen", "collection"])
         XCTAssertTrue(element(app, "collection-screen").waitForExistence(timeout: 20))

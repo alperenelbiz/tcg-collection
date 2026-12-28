@@ -61,7 +61,6 @@ import Testing
         try await Task.sleep(for: .milliseconds(600))
         place.drawnNow { shown.isShown = false }
         #expect(host.window.attachedSheet == nil)
-        #expect(!shown.isShown)
     }
 
     private static let forSale = """

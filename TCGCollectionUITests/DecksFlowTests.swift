@@ -1117,10 +1117,31 @@ final class DecksFlowTests: UITestCase {
                     "cards": [{"cardKey": "kai sa rebel", "name": "Kai'Sa, Rebel", "section": "main", "count": 2}]}]}
         """
 
+    /// A row that takes a click is still dragged (`onMove`), and a drag chooses no screen.
+    func testADeckIsDraggedToAnotherPlace() throws {
+        let app = try launch(game: "riftbound", extra: ["-screen", "collection"]) { _ in
+            try self.writeUserFile(game: "riftbound", json: Self.twoDecksOneKaisa)
+        }
+        XCTAssertTrue(element(app, "collection-screen").waitForExistence(timeout: 20))
+        XCTAssertTrue(waitUntilSynced(app))
+        revealInSidebar(app, "sidebar-deck-rb2")
+        let first = element(app, "sidebar-deck-rb1"), second = element(app, "sidebar-deck-rb2")
+        XCTAssertEqual(identifiersInOrder(app, Self.deckRowMatch), ["sidebar-deck-rb1", "sidebar-deck-rb2"])
+        // To just under the first row's upper edge: the place before it.
+        second.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+            .click(forDuration: 0.3, thenDragTo: first.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.1)),
+                   withVelocity: .slow, thenHoldForDuration: 0.5)
+        XCTAssertTrue(waitUntil { (try? self.storedDecks(game: "riftbound"))?.map(\.id) == ["rb2", "rb1"] },
+                      "\(String(describing: try? storedDecks(game: "riftbound")))")
+        XCTAssertTrue(waitUntil { self.identifiersInOrder(app, Self.deckRowMatch) == ["sidebar-deck-rb2", "sidebar-deck-rb1"] })
+        XCTAssertTrue(element(app, "collection-screen").exists, "the drag chose a screen")
+        shot("decks-47-dragged-in-the-sidebar")
+    }
+
     /// E4, E6: the second deck's row shows 2 and its cell `×2 · 2 missing`; Deck ▸ "Move Up" on it makes it the first:
     /// the counts swap (the first row none, the moved one served first), its cell has no "missing", the file's `decks`
-    /// order changed, and on the first deck "Move Up" is off while "Move Down" is on. (The sidebar's drag, `onMove`, has no
-    /// UI test: XCUITest's drags did not move a row on macOS 27, phase 3B task 4.)
+    /// order changed, and on the first deck "Move Up" is off while "Move Down" is on. The sidebar's drag is
+    /// `testADeckIsDraggedToAnotherPlace`.
     func testDecksAreServedInDeckOrder() throws {
         let app = try launch(game: "riftbound", extra: ["-screen", "deck:rb2"]) { _ in
             try self.writeUserFile(game: "riftbound", json: Self.twoDecksOneKaisa)

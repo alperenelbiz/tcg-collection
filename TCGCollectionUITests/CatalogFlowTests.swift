@@ -241,8 +241,7 @@ final class CatalogFlowTests: UITestCase {
         shot("18-after-reset")
     }
 
-    /// Task 4 fix 1: the selected sidebar row is on its own fill with and without focus in the sidebar (the system's
-    /// own selection is a grey pill while another control has focus).
+    /// Task 4 fix 1: the selected sidebar row is on its own fill with and without focus in the sidebar.
     func testTheSelectedSidebarRowIsFilledWithAndWithoutFocus() {
         let app = launch(game: "riftbound")
         XCTAssertTrue(element(app, "card-cell-dockside lock up").waitForExistence(timeout: 20))
