@@ -55,13 +55,29 @@ struct RoundDraftTests {
         #expect(draft.games == nil)
     }
 
-    /// What was typed is still in the draft: a press on "Bye" by mistake loses nothing.
-    @Test func aByeHasOnlyANote() {
+    /// Of what was typed only the note is saved with a bye; the draft still has the rest.
+    @Test func aByeIsSavedWithItsNoteOnly() {
         var draft = draft(.won) { $0.opponent = "Jinx"; $0.games = RoundScore(won: 2, lost: 0); $0.wentFirst = true; $0.note = "Lunch" }
         draft.result = .bye
         #expect(draft.round(id: "r") == EventRound(id: "r", result: .bye, note: "Lunch"))
         draft.result = .won
-        #expect(draft.round(id: "r")?.opponent == Opponent(name: "Jinx"))
+        #expect(draft.round(id: "r")?.opponent == Opponent(name: "Jinx") && draft.games == RoundScore(won: 2, lost: 0))
+    }
+
+    @Test func byePressedTwiceChangesNothing() {
+        let won = draft(.won) { $0.opponent = "Jinx"; $0.games = RoundScore(won: 2, lost: 1) }
+        var draft = won
+        draft.toggleBye()
+        #expect(draft.result == .bye && draft.round(id: "r") == EventRound(id: "r", result: .bye))
+        draft.toggleBye()
+        #expect(draft == won)
+        // Another result chosen from there is a choice like any other.
+        draft.toggleBye()
+        draft.result = .lost
+        #expect(draft.games == nil)
+        draft.toggleBye()
+        draft.toggleBye()
+        #expect(draft.result == .lost)
     }
 
     // MARK: The opponent
@@ -152,7 +168,7 @@ struct RoundDraftTests {
     @Test func draftsAreKeptInThePreferences() throws {
         let name = "rounds-\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
-        let kept = KeptRound(id: "r", isNew: true, opened: .init(), draft: draft(.lost) {
+        let kept = KeptRound(id: "r", opened: .init(), draft: draft(.lost) {
             $0.choose(Opponent(cardKey: jinx.id, name: jinx.name))
             $0.games = RoundScore(won: 1, lost: 2)
             $0.wentFirst = false
@@ -321,5 +337,127 @@ struct RoundDraftTests {
         #expect(model.eventDrafts[rounds: "a"].isEmpty)
         model.undo()
         #expect(rounds(model).map(\.id) == ["r1", "r2"])
+    }
+
+    // MARK: Saved, and not in the file
+
+    /// Every write fails while `body` runs; the file stays as it was.
+    private func withoutWrites(_ body: () async throws -> Void) async throws {
+        let folder = file.deletingLastPathComponent().path
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
+        try await body()
+    }
+
+    private func save(_ model: AppModel, _ kept: KeptRound) async {
+        await model.saveRound(kept, of: "a", game: Self.rift)?.value
+        #expect(!model.library.isSaved(game: Self.rift), "the write did not fail")
+    }
+
+    @Test(arguments: [true, false]) func aLookAtAnUnwrittenRoundKeepsIt(cancels: Bool) async throws {
+        try write()
+        try await withoutWrites {
+            let model = await model()
+            let kept = type(model) { $0.result = .won; $0.note = "First" }
+            await save(model, kept)
+            if cancels {
+                model.cancelRound(open(model, kept.id), of: "a")
+            } else {
+                _ = type(model, kept.id) { $0.note = "First!" }
+                _ = type(model, kept.id) { $0.note = "First" }
+            }
+            let later = await self.model()
+            #expect(rounds(later).count == 2)
+            #expect(open(later).id == kept.id && open(later).draft == kept.draft)
+        }
+    }
+
+    @Test func aCorrectionOfAnUnwrittenRoundKeepsTheRound() async throws {
+        try write()
+        try await withoutWrites {
+            let model = await model()
+            let kept = type(model) { $0.result = .won; $0.note = "First" }
+            await save(model, kept)
+            _ = type(model, kept.id) { $0.result = .lost; $0.note = "" }
+            #expect(open(model, kept.id).draft.note == "")
+            let later = await self.model()
+            #expect(open(later).id == kept.id && open(later).draft.result == .lost && open(later).draft.note == "")
+        }
+    }
+
+    /// The note that is taken out again is taken out of the round too, in memory and in the file.
+    @Test func aCorrectionOfAnUnwrittenRoundIsSaved() async throws {
+        try write()
+        let model = await model()
+        let kept = type(model) { $0.result = .won; $0.note = "First" }
+        try await withoutWrites { await save(model, kept) }
+        let corrected = type(model, kept.id) { $0.note = "" }
+        await model.saveRound(corrected, of: "a", game: Self.rift)?.value
+        #expect(rounds(model).last == EventRound(id: kept.id, result: .won))
+        #expect(model.library.isSaved(game: Self.rift) && model.eventDrafts[rounds: "a"].isEmpty)
+    }
+
+    @Test func aNoteOnAnUnwrittenEditKeepsTheEdit() async throws {
+        try write()
+        try await withoutWrites {
+            let model = await model()
+            await save(model, type(model, "r1") { $0.result = .lost })
+            _ = type(model, "r1") { $0.note = "Slow" }
+            let later = await self.model()
+            #expect(rounds(later)[0].result == .won)
+            let kept = open(later, "r1")
+            #expect(kept.draft.result == .lost && kept.draft.note == "Slow")
+            _ = later.saveRound(kept, of: "a", game: Self.rift)
+            #expect(rounds(later)[0] == EventRound(id: "r1", result: .lost, note: "Slow"))
+        }
+    }
+
+    /// The write comes through while the round's sheet is open again: what is typed there is an edit of the stored round.
+    @Test func aWriteUnderAnOpenSheetIsNotForgotten() async throws {
+        try write()
+        let model = await model()
+        let kept = type(model) { $0.result = .won; $0.note = "First" }
+        try await withoutWrites { await save(model, kept) }
+        var sheet = open(model, kept.id)
+        // Another change takes the round into the file.
+        await model.saveRound(type(model, "r1") { $0.note = "Also" }, of: "a", game: Self.rift)?.value
+        #expect(model.library.isSaved(game: Self.rift))
+        sheet.draft.note = "Second"
+        model.typed(sheet, roundOf: "a")
+        #expect(open(model, kept.id).draft.note == "Second")
+        model.cancelRound(sheet, of: "a")
+        #expect(model.eventDrafts[rounds: "a"].isEmpty)
+    }
+
+    // MARK: Another device
+
+    @Test func addRoundOffersAnEditOfARoundThatIsGone() async throws {
+        try write()
+        let model = await model()
+        let new = type(model) { $0.note = "New" }
+        let edit = type(model, "r1") { $0.note = "Mine" }
+        try write(#"[{"id":"r2","result":"lost","note":"Old"}]"#)
+        await model.library.fileChanged(file)?.value
+        #expect(open(model).id == new.id)
+        model.cancelRound(open(model), of: "a")
+        #expect(open(model).id == edit.id && open(model).draft == edit.draft)
+        await model.saveRound(open(model), of: "a", game: Self.rift)?.value
+        #expect(rounds(model).last == EventRound(id: "r1", result: .won, note: "Mine"))
+        #expect(open(model).draft == RoundDraft())
+    }
+
+    @Test func aKeptEditIsShownOnTheRoundOfNow() async throws {
+        try write()
+        let model = await model()
+        _ = type(model, "r1") { $0.note = "Mine" }
+        try write(#"[{"id":"r1","result":"lost","gamesWon":1,"gamesLost":2},{"id":"r2","result":"lost","note":"Old"}]"#)
+        await model.library.fileChanged(file)?.value
+        let kept = open(model, "r1")
+        #expect(kept.draft.result == .lost && kept.draft.games == RoundScore(won: 1, lost: 2) && kept.draft.note == "Mine")
+        // "Won" again is now a change of his.
+        var won = kept
+        won.draft.result = .won
+        await model.saveRound(won, of: "a", game: Self.rift)?.value
+        #expect(rounds(model)[0] == EventRound(id: "r1", result: .won, note: "Mine"))
     }
 }

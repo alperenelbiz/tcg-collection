@@ -89,7 +89,8 @@ private struct RoundForm: View {
                 } label: {
                     Text("Save round").frame(maxWidth: .infinity)
                 }
-                .sheetDefaultButton()
+                // Return belongs to the text fields.
+                .sheetDefaultButton(onReturn: false)
                 .disabled(draft.result == nil || locked != nil)
                 .accessibilityIdentifier("round-save")
             }
@@ -135,7 +136,7 @@ private struct RoundForm: View {
                 Spacer(minLength: 0)
                 Button {
                     field = nil
-                    edit { $0.result = isBye ? nil : .bye }
+                    edit { $0.toggleBye() }
                 } label: {
                     Text("Bye")
                         .font(Theme.panelLineFont.weight(.semibold))

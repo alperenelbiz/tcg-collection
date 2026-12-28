@@ -200,32 +200,48 @@ extension AppModel {
 
     // MARK: Rounds
 
-    /// What the sheet of a round begins with: what was typed there and never saved, else the round as it is, or nothing.
+    /// What the sheet of a round begins with: what was typed there, over the round as it is now, or nothing. A new round's
+    /// sheet also has, one after the other, what was typed for rounds the event has no more: no row opens those.
     func openRound(_ key: RoundKey, game: String) -> KeptRound {
-        let rounds = library.event(game: game, id: key.event)?.rounds ?? []
-        let kept = eventDrafts[rounds: key.event].filter { !$0.isIn(rounds, legends: legends) }
-        guard let id = key.round else {
-            return kept.first(where: \.isNew) ?? KeptRound(id: UUID().uuidString, isNew: true, opened: .init(), draft: .init())
-        }
-        let now = rounds.first { $0.id == id }.map { RoundDraft($0) } ?? .init()
-        return kept.first { $0.id == id } ?? KeptRound(id: id, isNew: false, opened: now, draft: now)
+        let rounds = library.event(game: game, id: key.event)?.rounds ?? [], kept = eventDrafts[rounds: key.event]
+        let now = rounds.first { $0.id == key.round }
+        let entry = key.round.map { id in kept.first { $0.id == id } }
+            ?? kept.first { entry in !rounds.contains { $0.id == entry.id } }
+        if let entry { return entry.opening(on: now, isWritten: library.isSaved(game: game), legends: legends) }
+        let draft = now.map { RoundDraft($0) } ?? .init()
+        return KeptRound(id: key.round ?? UUID().uuidString, opened: draft, draft: draft)
     }
 
     /// A change in the sheet: kept on this device until it is in the file (`saveRound`) or cancelled.
     func typed(_ round: KeptRound, roundOf event: String) {
+        let round = asKept(round, of: event)
+        keep(round, of: event, if: round.saved != nil || round.draft != round.opened)
+    }
+
+    /// Drops what was typed. What was saved and is not known to be in the file stays, as it was saved.
+    func cancelRound(_ round: KeptRound, of event: String) {
+        var round = asKept(round, of: event)
+        if let saved = round.saved { round.draft = saved }
+        keep(round, of: event, if: round.saved != nil)
+    }
+
+    /// The sheet's round, with what became known about the file since the sheet opened (`forgetSavedRounds`).
+    private func asKept(_ round: KeptRound, of event: String) -> KeptRound {
+        let isWaiting = eventDrafts[rounds: event].contains { $0.id == round.id && $0.saved != nil }
+        return isWaiting ? round : round.written
+    }
+
+    private func keep(_ round: KeptRound, of event: String, if isKept: Bool) {
         var kept = eventDrafts[rounds: event]
         let place = kept.firstIndex { $0.id == round.id }
-        if round.draft == round.opened {
-            if let place { kept.remove(at: place) }
-        } else if let place {
-            kept[place] = round
-        } else {
-            kept.append(round)
+        switch (place, isKept) {
+        case (let place?, true): kept[place] = round
+        case (let place?, false): kept.remove(at: place)
+        case (nil, true): kept.append(round)
+        case (nil, false): return
         }
         eventDrafts[rounds: event] = kept
     }
-
-    func cancelRound(_ round: KeptRound, of event: String) { eventDrafts[rounds: event].removeAll { $0.id == round.id } }
 
     /// "Save round": what was changed, written onto the round as it is now; a round that is not there is the last one. What
     /// was typed stays on the device until the file has it, as notes do. Nil when nothing could be written: no result, the
@@ -238,7 +254,12 @@ extension AppModel {
             let now = event.rounds.first { $0.id == round.id }
             return round.round(over: now, legends: legends).map { EventRules.setting(event, round: $0) } ?? event
         }
-        return saved ? forgetSavedRounds(of: event, game: game) : nil
+        guard saved else { return nil }
+        var kept = asKept(round, of: event)
+        kept.draft.settleOpponent(from: kept.opened, legends: legends)
+        kept.saved = kept.draft
+        keep(kept, of: event, if: true)
+        return forgetSavedRounds(of: event, game: game)
     }
 
     /// Nil when nothing could be written, as `saveRound`.
@@ -250,7 +271,7 @@ extension AppModel {
             await library.flush()
             guard library.isSaved(game: game), let event = library.event(game: game, id: event),
                   !event.rounds.contains(where: { $0.id == round.id }) else { return }
-            cancelRound(round, of: event.id)
+            keep(round, of: event.id, if: false)
         }
     }
 
@@ -261,7 +282,10 @@ extension AppModel {
             await library.flush()
             guard library.isSaved(game: game), let event = library.event(game: game, id: id) else { return }
             let kept = eventDrafts[rounds: id]
-            let left = kept.filter { !$0.isIn(event.rounds, legends: legends) }
+            let left = kept.filter { !$0.isIn(event.rounds, legends: legends) }.map { entry in
+                let now = event.rounds.first { $0.id == entry.id }
+                return now.map { entry.hasSaved(in: $0, legends: legends) } == true ? entry.written : entry
+            }
             if left != kept { eventDrafts[rounds: id] = left }
         }
     }

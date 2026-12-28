@@ -336,7 +336,8 @@ final class EventsPhoneTests: PhoneUITestCase {
         let note = element(app, "round-note")
         reveal(app, note, "Note")
         note.tap()
-        note.typeText("Lost both early battlefields and never came back.")
+        note.typeText("Lost both early battlefields\n")
+        note.typeText("and never came back.")
         XCTAssertTrue(app.buttons["round-save"].isHittable, "Save round is out of reach under the keyboard")
         _ = waitUntil(timeout: 0.6) { false }
         shot("rounds-03-filled")
@@ -348,7 +349,7 @@ final class EventsPhoneTests: PhoneUITestCase {
         XCTAssertEqual(lost["gamesWon"] as? Int, 1)
         XCTAssertEqual(lost["gamesLost"] as? Int, 2)
         XCTAssertEqual(lost["wentFirst"] as? Bool, false)
-        XCTAssertEqual(lost["note"] as? String, "Lost both early battlefields and never came back.")
+        XCTAssertEqual(lost["note"] as? String, "Lost both early battlefields\nand never came back.", "Return saved the round")
 
         addRound(app)
         app.buttons["round-result-Draw"].tap()

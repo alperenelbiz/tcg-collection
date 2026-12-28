@@ -138,15 +138,23 @@ nonisolated struct RoundScore: Codable, Sendable, Hashable {
     var text: String { "\(won)–\(lost)" }
 }
 
-/// The sheet of a round: what is typed, before anything of it is saved.
+/// The sheet of a round: what is typed, before anything of it is saved. Kept on the device as JSON, in `KeptRound`: a new
+/// field of either must be optional, or decoded with a default, else no draft that waits there can be read any more.
 nonisolated struct RoundDraft: Codable, Sendable, Equatable {
     /// The text of the field.
     var opponent = ""
     /// The legend the text means.
     var cardKey: String?
     var result: RoundResult? {
-        didSet { if let games, !Self.games(for: result, bestOf: 3).contains(games) { self.games = nil } }
+        didSet {
+            // A bye keeps them, in case "Bye" was a slip; they are not saved with it.
+            guard result != .bye else { return }
+            beforeBye = nil
+            if let games, !Self.games(for: result, bestOf: 3).contains(games) { self.games = nil }
+        }
     }
+    /// What "Bye" took the place of, for its second press.
+    private var beforeBye: RoundResult?
     var games: RoundScore?
     var wentFirst: Bool?
     var note = ""
@@ -171,6 +179,16 @@ nonisolated struct RoundDraft: Codable, Sendable, Equatable {
         case .lost: [.init(won: 0, lost: 2), .init(won: 1, lost: 2), .init(won: 0, lost: 1)]
         case .draw: [.init(won: 1, lost: 1)]
         case .bye, nil: []
+        }
+    }
+
+    /// "Bye", on and off.
+    mutating func toggleBye() {
+        if result == .bye {
+            result = beforeBye
+        } else {
+            beforeBye = result
+            result = .bye
         }
     }
 
@@ -228,9 +246,30 @@ nonisolated struct RoundDraft: Codable, Sendable, Equatable {
         }
         if hasOtherTurn { round.wentFirst = wentFirst }
         if note != opened.note { round.note = EventDraft.text(note) }
-        // The sheet keeps them, in case "Bye" was a slip.
         if round.result == .bye { (round.opponent, round.gamesWon, round.gamesLost, round.wentFirst) = (nil, nil, nil, nil) }
         return round
+    }
+
+    /// What was changed since `opened`, laid on another state of the round: `changing` for the sheet, as it was typed.
+    func laid(on now: RoundDraft, from opened: RoundDraft) -> RoundDraft {
+        var draft = now
+        let isOther = opponent != opened.opponent || cardKey != opened.cardKey, hasOtherTurn = wentFirst != opened.wentFirst
+        if isOther { (draft.opponent, draft.cardKey) = (opponent, cardKey) }
+        if hasOtherTurn { draft.wentFirst = wentFirst }
+        if note != opened.note { draft.note = note }
+        if games != opened.games { draft.games = games }
+        // Last: it drops games that do not fit.
+        if result != opened.result || games != opened.games || now.result == .bye && (isOther || hasOtherTurn) {
+            draft.result = result
+            draft.beforeBye = beforeBye
+        }
+        return draft
+    }
+
+    /// The opponent as it is saved, if it was changed: a later look needs no legends to know it again.
+    mutating func settleOpponent(from opened: RoundDraft, legends: [Legend]) {
+        guard opponent != opened.opponent || cardKey != opened.cardKey, let met = met(legends) else { return }
+        choose(met)
     }
 }
 
@@ -244,21 +283,49 @@ nonisolated struct RoundKey: Sendable, Hashable {
 nonisolated struct KeptRound: Codable, Sendable, Equatable {
     /// Of the round; a new one gets it before it is saved, so that no second save adds it again.
     let id: String
-    let isNew: Bool
-    /// What the sheet began with: only what differs from it is written.
-    let opened: RoundDraft
+    /// What the file has of it, empty for a new round: only what differs from it is written.
+    var opened: RoundDraft
     var draft: RoundDraft
+    /// What "Save round" wrote last, while the file is not known to have it. This may be its only copy on the device.
+    var saved: RoundDraft?
 
     /// What saving gives over the event's round of now; nil without a result.
     func round(over now: EventRound?, legends: [Legend]) -> EventRound? {
-        now.map { draft.changing($0, from: opened, legends: legends) } ?? draft.round(id: id, legends: legends)
+        now.map { draft.changing($0, from: base(for: $0, legends: legends), legends: legends) } ?? draft.round(id: id, legends: legends)
     }
 
     /// Whether the event of now already has it all.
     func isIn(_ rounds: [EventRound], legends: [Legend]) -> Bool {
         guard let now = rounds.first(where: { $0.id == id }) else { return false }
-        return isNew || round(over: now, legends: legends) == now
+        return round(over: now, legends: legends) == now
     }
+
+    /// Whether what was saved is still in the event: a refused write takes it out of memory, and so does an undo.
+    func hasSaved(in now: EventRound, legends: [Legend]) -> Bool {
+        saved.map { $0.changing(now, from: opened, legends: legends) == now } ?? false
+    }
+
+    private func base(for now: EventRound, legends: [Legend]) -> RoundDraft {
+        hasSaved(in: now, legends: legends) ? saved ?? opened : opened
+    }
+
+    /// For the sheet to open with: what was typed, over the round as it is now. Only a round whose file is up to date
+    /// (`isWritten`) is the new `opened`: else the changes the file lacks would no longer be known as changes.
+    func opening(on now: EventRound?, isWritten: Bool, legends: [Legend]) -> KeptRound {
+        var kept = self
+        guard let now else {
+            kept.saved = nil
+            return kept
+        }
+        let current = RoundDraft(now)
+        kept.draft = draft.laid(on: current, from: base(for: now, legends: legends))
+        if isWritten { kept.opened = current }
+        if isWritten || !hasSaved(in: now, legends: legends) { kept.saved = nil }
+        return kept
+    }
+
+    /// The file has what was saved: what was typed since is an edit of that.
+    var written: KeptRound { KeptRound(id: id, opened: saved ?? opened, draft: draft) }
 }
 
 /// What was typed for an event and not saved yet, kept on this device until it is.
