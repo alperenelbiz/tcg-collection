@@ -151,7 +151,8 @@ extension HostTesting {
     }
 
     /// The model on the fixtures of one game, synced; `user` is its game file.
-    func model(_ game: String, category: Int, screen: String, user: String, products: Data? = nil) async throws -> AppModel {
+    func model(_ game: String, category: Int, screen: String, user: String, products: Data? = nil,
+               eventFetcher: any DataFetching = NoNetwork()) async throws -> AppModel {
         let root = tempRoot()
         let folder = AppPaths.userTestRoot(root)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -160,7 +161,7 @@ extension HostTesting {
                                                                 "-inspector", "NO"]),
                              catalogClient: FakeCatalog(groups: try fixture("groups-\(category).json"),
                                                         products: try products ?? fixture("products-\(category).json"), category: category),
-                             archiveClient: FakeArchive(files: [:]), fetcher: FakeFetcher(body: try fixture("cardinfo-sample.json")))
+                             archiveClient: FakeArchive(files: [:]), fetcher: FakeFetcher(body: try fixture("cardinfo-sample.json")), eventFetcher: eventFetcher)
         await model.start()
         return model
     }

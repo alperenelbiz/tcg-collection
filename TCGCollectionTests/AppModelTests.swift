@@ -1700,6 +1700,22 @@ struct AppModelTests {
         }
     }
 
+    /// A sheet goes with its window, else nothing could be opened over a sheet nobody sees.
+    @MainActor @Test func anEventsSheetBelongsToTheWindowWithTheKeys() async throws {
+        let model = try await eventsModel(tempRoot()), first = UUID(), second = UUID()
+        model.newEvent()
+        #expect(model.showsEvents(in: nil) && model.showsEvents(in: first), "nobody has the keys")
+        model.windowTookKeys(first)
+        model.newEvent()
+        model.windowTookKeys(second)
+        model.openEvent("e1")
+        #expect(model.showsEvents(in: first) && !model.showsEvents(in: second))
+        model.windowClosed(second)
+        #expect(model.eventSheet != nil && model.pendingEvent == "e1")
+        model.windowClosed(first)
+        #expect(model.eventSheet == nil && model.pendingEvent == nil && !model.showsSheet)
+    }
+
     @MainActor @Test func aGameSwitchLeavesTheEvents() async throws {
         let model = try await eventsModel(tempRoot())
         model.openEvent("e1")

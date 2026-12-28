@@ -119,6 +119,13 @@ struct RoundDraftTests {
         #expect(RoundDraft.found("vi", in: many).count == 6)
     }
 
+    @Test func returnTakesOnlyALegendThatBeginsWithTheText() {
+        #expect(RoundDraft.taken("JIN", in: legends) == jinx && RoundDraft.taken("jinx, loose", in: legends) == jinx)
+        #expect(RoundDraft.taken("cannon", in: legends) == nil && RoundDraft.taken(" ", in: legends) == nil)
+        // It is the first one shown.
+        #expect(RoundDraft.taken("vi", in: legends) == RoundDraft.found("vi", in: legends).first)
+    }
+
     // MARK: Editing
 
     private let stored = EventRound(id: "r", result: .won, opponent: Opponent(cardKey: "k", name: "K"), gamesWon: 2, gamesLost: 0,

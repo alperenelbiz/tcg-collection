@@ -265,6 +265,11 @@ nonisolated struct RoundDraft: Codable, Sendable, Equatable {
         return Array((found.filter(\.begins) + found.filter { !$0.begins }).map(\.legend).prefix(most))
     }
 
+    /// The one Return takes: its name begins with the text. It is the first of `found`.
+    static func taken(_ text: String, in legends: [Legend]) -> Legend? {
+        found(text, in: legends, most: 1).first { CardName.searchKey($0.name).hasPrefix(CardName.searchKey(text)) }
+    }
+
     private func met(_ legends: [Legend]) -> Opponent? {
         // Without a card the text may have been typed before the legends were read.
         if cardKey == nil, let legend = Legends.match(opponent, in: legends) { return Opponent(cardKey: legend.id, name: legend.name) }

@@ -89,7 +89,7 @@ struct EventForm: View {
             #else
             EventSheetFooter(cancel: cancel) {
                 Button(eventID == nil ? "Add event" : "Save", action: save)
-                    // In the link's field Return reads the link.
+                    // In the link's field Return is the field's (`onSubmit`).
                     .sheetDefaultButton(onReturn: !typesLink || EventDraft.text(draft.link) == nil)
                     .disabled(!canSave)
                     .accessibilityIdentifier("event-form-add")
@@ -137,7 +137,13 @@ struct EventForm: View {
                 .focused($typesLink)
                 #endif
                 .autocorrectionDisabled()
-                .onSubmit { form.read(model) }
+                .onSubmit {
+                    #if os(macOS)
+                    // Its page is in the form: Return is the white button's.
+                    if form.hasPage { return save() }
+                    #endif
+                    form.read(model)
+                }
                 .font(Theme.panelFont)
                 .foregroundStyle(Theme.text)
                 .frame(minHeight: Theme.controlHeight)
@@ -454,38 +460,39 @@ private struct EventDeckSheet: View {
     var body: some View {
         let library = model.library, event = library.event(game: gameID, id: eventID)
         let isPlayed = event.map { !EventRules.followsDeck($0, today: library.today, in: library.timeZone) } ?? false
+        let decks = ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if isPlayed {
+                    Text("The deck as it is today replaces the one played.")
+                        .font(Theme.panelLineFont)
+                        .foregroundStyle(Theme.muted)
+                        .padding(.bottom, Theme.controlGap)
+                }
+                ForEach(library.decks(game: gameID)) { deck in
+                    row(deck.name, EventTexts.cards(deck.cards.reduce(0) { $0 + $1.count }), isOn: event?.deck == EventDeck(deck),
+                        id: deck.id) { model.setEventDeck(deck.id, of: eventID, game: gameID) }
+                }
+                row("No deck", nil, isOn: event != nil && event?.deck == nil, id: "none") {
+                    model.setEventDeck(nil, of: eventID, game: gameID)
+                }
+            }
+            .padding(.horizontal, Theme.eventSheetMargin)
+            #if os(iOS)
+            .padding(.bottom, Theme.margin)
+            #endif
+        }
+        .disabled(event == nil || !library.canChange(game: gameID))
         VStack(spacing: 0) {
             EventSheetHeader(title: event?.deck == nil ? "Choose a deck" : "Change deck") { model.eventSheet = nil }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if isPlayed {
-                        Text("The deck as it is today replaces the one played.")
-                            .font(Theme.panelLineFont)
-                            .foregroundStyle(Theme.muted)
-                            .padding(.bottom, Theme.controlGap)
-                    }
-                    ForEach(library.decks(game: gameID)) { deck in
-                        row(deck.name, EventTexts.cards(deck.cards.reduce(0) { $0 + $1.count }), isOn: event?.deck == EventDeck(deck),
-                            id: deck.id) { model.setEventDeck(deck.id, of: eventID, game: gameID) }
-                    }
-                    row("No deck", nil, isOn: event != nil && event?.deck == nil, id: "none") {
-                        model.setEventDeck(nil, of: eventID, game: gameID)
-                    }
-                }
-                .padding(.horizontal, Theme.eventSheetMargin)
-                #if os(iOS)
-                .padding(.bottom, Theme.margin)
-                #endif
-            }
-            .disabled(event == nil || !library.canChange(game: gameID))
             #if os(macOS)
             // As high as its decks, up to a limit.
-            .frame(maxHeight: Theme.eventDecksMaxHeight)
-            .fixedSize(horizontal: false, vertical: true)
-            .scrollBounceBehavior(.basedOnSize)
-            #endif
-            #if os(macOS)
+            decks
+                .frame(maxHeight: Theme.eventDecksMaxHeight)
+                .fixedSize(horizontal: false, vertical: true)
+                .scrollBounceBehavior(.basedOnSize)
             EventSheetFooter { model.eventSheet = nil } confirm: { EmptyView() }
+            #else
+            decks
             #endif
         }
         #if os(iOS)

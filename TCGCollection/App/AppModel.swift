@@ -409,6 +409,10 @@ final class AppModel {
     var showsSharing = false
     /// The sheet of the events that is open (`RootSheets`); set through `openEventSheet`.
     var eventSheet: EventSheet?
+    /// The Mac's window with the keys, and the one that asked for `eventSheet` and `pendingEvent`: no other shows them. Nil on the
+    /// iPhone.
+    @ObservationIgnored private var keyWindow: UUID?
+    private(set) var eventWindow: UUID?
     /// Reads the page of an event's link (`readEventLink`), and nothing else.
     @ObservationIgnored let eventFetcher: any DataFetching
     /// The event whose page the events' list opens next (`openEvent`).
@@ -1161,6 +1165,22 @@ final class AppModel {
         if case .deck = screen { deckFromEvent = nil }
         rootShown.insert(screen)
         self.screen = screen
+    }
+
+    func windowTookKeys(_ window: UUID) { keyWindow = window }
+
+    /// The event sheet asked for now belongs to the window with the keys.
+    func takeEventWindow() { eventWindow = keyWindow }
+
+    func showsEvents(in window: UUID?) -> Bool { eventWindow == nil || eventWindow == window }
+
+    /// What it asked for goes with it.
+    func windowClosed(_ window: UUID) {
+        if keyWindow == window { keyWindow = nil }
+        guard eventWindow == window else { return }
+        eventSheet = nil
+        pendingEvent = nil
+        eventWindow = nil
     }
 
     /// The iPhone's deck list after Delete Deck (final fix wave item 4). The deck list has no kept path, so it is not

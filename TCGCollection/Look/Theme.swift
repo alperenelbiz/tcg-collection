@@ -76,6 +76,9 @@ nonisolated enum Theme {
     static let markFrameHeight: CGFloat = 14
     static let markFrameRadius: CGFloat = 2
     static let markSpacing: CGFloat = 3
+    /// A domain before a legend's name (`DomainDots`).
+    static let dotSize: CGFloat = 10
+    static let dotSpacing: CGFloat = 4
     static let markNumberFont = Font.system(size: 11, weight: .bold, design: .serif)
     static let markSymbolFont = Font.system(size: 9, weight: .bold)
 

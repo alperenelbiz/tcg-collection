@@ -20,6 +20,10 @@ struct RootView: View {
     /// Whether the sidebar shows: the message after a change stands in it.
     @State private var columns = NavigationSplitViewVisibility.automatic
 
+    #if os(macOS)
+    @State private var windowID = UUID()
+    #endif
+
     var body: some View {
         #if os(iOS)
         // Phase 6A: the iPhone has its own root (a tab bar); it calls `rootSheets` itself.
@@ -27,6 +31,8 @@ struct RootView: View {
         #else
         splitView
             .rootSheets(confirmRebuild: $confirmRebuild)
+            .background { WindowKeys(window: windowID) }
+            .environment(\.windowID, windowID)
         #endif
     }
 
@@ -105,6 +111,27 @@ struct RootView: View {
         }
     }
 }
+
+extension EnvironmentValues {
+    /// The Mac's window a view is in (`AppModel.eventWindow`).
+    @Entry var windowID: UUID?
+}
+
+#if os(macOS)
+/// Tells the model which window has the keys. A view of its own: the root is not drawn again for it.
+private struct WindowKeys: View {
+    let window: UUID
+    @Environment(AppModel.self) private var model
+    @Environment(\.controlActiveState) private var activeState
+
+    var body: some View {
+        Color.clear
+            .accessibilityHidden(true)
+            .onChange(of: activeState, initial: true) { if activeState == .key { model.windowTookKeys(window) } }
+            .onDisappear { model.windowClosed(window) }
+    }
+}
+#endif
 
 /// Drops the kept state of a deck that is gone (`DeckMemory.keep(decks:)`) as soon as the game's deck ids change.
 struct DeckMemoryKeeper: View {

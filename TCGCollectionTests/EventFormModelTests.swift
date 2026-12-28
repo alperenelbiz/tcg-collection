@@ -124,6 +124,23 @@ import Testing
         #expect(model.library.events(game: Self.rift).first?.type == "Nexus Nights")
     }
 
+    /// A page that is in the form is not asked for again; one that did not come is, once a press.
+    @Test func aPageInTheFormIsNotAskedForAgain() async throws {
+        let model = try await model(), form = form(link(Self.plain))
+        form.begin(model)
+        try await settled(form)
+        #expect(form.read(model) == nil && !form.isReading)
+        // The same event under another address.
+        form.setLink("playriftbound.com/en-US/events/\(Self.plain)", model: model)
+        try await settled(form)
+        #expect(await pages.asked.count == 1 && form.draft.name == "Nexus Night")
+        form.setLink(link("500"), model: model)
+        try await settled(form)
+        #expect(await pages.asked.count == 2 && form.draft.note == Self.notRead)
+        await form.read(model)?.value
+        #expect(await pages.asked.count == 3, "a failed page is not asked for again")
+    }
+
     @Test func nothingIsAskedWithoutALinkOrForASavedEvent() async throws {
         let model = try await model(Self.saved)
         form("").begin(model)

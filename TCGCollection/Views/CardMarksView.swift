@@ -39,3 +39,18 @@ struct CardMarksView: View {
             .background(Theme.mark(tint), in: Circle())
     }
 }
+
+/// A legend's domains before its name in the events and the profile: smaller than a card's marks. Hidden from VoiceOver.
+struct DomainDots: View {
+    let domains: [Domain]
+
+    var body: some View {
+        HStack(spacing: Theme.dotSpacing) {
+            ForEach(domains.indices, id: \.self) { index in
+                Circle().fill(Theme.mark(domains[index].tint)).frame(width: Theme.dotSize, height: Theme.dotSize)
+            }
+        }
+        .fixedSize()
+        .accessibilityHidden(true)
+    }
+}

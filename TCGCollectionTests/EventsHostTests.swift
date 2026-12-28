@@ -46,13 +46,13 @@ import Testing
         return #"{"version": 1, "collection": [], "decks": [{"id": "rb1", "name": "Kai'Sa Burn", "format": "standard", "active": true, "cards": \#(deckCards)}], "events": [\#(events.joined(separator: ","))], "profile": \#(profile)}"#
     }
 
-    /// The fixtures with three legends.
-    private static func products() throws -> Data {
+    /// The fixtures with three legends, and `more`.
+    private static func products(more: Int = 0) throws -> Data {
         var products = try #require(JSONSerialization.jsonObject(with: fixture("products-89.json")) as? [String: Any])
         var results = try #require(products["results"] as? [[String: Any]])
         let pattern = try #require(results.first { $0["productId"] as? Int == 721337 })
         for (index, legend) in [("Kai'Sa, Daughter of the Void", "Fury;Mind"), ("Viktor, Herald of the Arcane", "Mind;Order"),
-                                ("Jinx, Loose Cannon", "Fury;Chaos")].enumerated() {
+                                ("Jinx, Loose Cannon", "Fury;Chaos")].enumerated() + (0..<more).map({ ($0 + 3, ("Legend \(["One", "Two", "Three", "Four", "Five", "Six"][$0]), Of the Test", "Mind")) }) {
             var card = pattern
             card["productId"] = 799101 + index
             card["name"] = legend.0
@@ -71,9 +71,9 @@ import Testing
     // MARK: The window
 
     private func open(_ user: String = file(), game: String = "riftbound", category: Int = 89, screen: String = "events",
-                      width: CGFloat = 900, height: CGFloat = 600) async throws -> (model: AppModel, host: Host) {
+                      width: CGFloat = 900, height: CGFloat = 600, legends: Int = 0, page: any DataFetching = NoNetwork()) async throws -> (model: AppModel, host: Host) {
         let model = try await model(game, category: category, screen: screen, user: user,
-                                    products: game == "riftbound" ? Self.products() : nil)
+                                    products: game == "riftbound" ? Self.products(more: legends) : nil, eventFetcher: page)
         let host = Host(RootView().environment(\.controlActiveState, .key), model: model, height: height)
         host.window.setFrame(CGRect(x: -3000, y: -3000, width: width, height: height), display: true)
         try await Task.sleep(for: .milliseconds(900))
@@ -122,17 +122,13 @@ import Testing
         #expect(host.text("list-header-name") == "Events")
         #expect(host.text("list-header-facts") == "2 played · 3–1–1 record")
         #expect(host.window.frame.width == width, "the window grew")
-        let parts = try ["date", "name", "deck", "store", "place", "record"].map { try frame("event-\($0)-done", host) }
-        for part in parts { #expect(part.minX >= 0 && part.maxX <= width - 15 && part.width > 8, "\(part)") }
-        for (part, next) in zip(parts, parts.dropFirst()) {
-            // In a narrow list the deck and the store stand under the name.
-            let comes = part.maxX <= next.minX + 1 || (width < 900 && part.maxY <= next.minY + 1)
-            #expect(comes, "\(part) \(next)")
-        }
-        #expect(host.text("event-record-done") == "2–1–0")
-        #expect(host.text("event-place-done") == "4th of 16")
-        #expect(host.text("event-store-up") == "Sample Game Shop, 15:00")
-        #expect(host.text("event-place-up") == "€10")
+        let row = try frame("event-row-done", host)
+        #expect(row.minX >= 230 && row.maxX <= width - 15, "\(row)")
+        // VoiceOver reads a row once: its link says all, in the order of its parts.
+        #expect(host.label("event-row-done")?.hasPrefix("Nexus Night, ") == true)
+        #expect(host.label("event-row-done")?.hasSuffix(", Kai'Sa Burn, Demo Cards, 4th of 16, 2–1–0") == true, "\(host.label("event-row-done") ?? "")")
+        #expect(host.label("event-row-up")?.hasSuffix(", Kai'Sa Burn, Sample Game Shop, 15:00, €10") == true, "\(host.label("event-row-up") ?? "")")
+        for part in ["date", "name", "deck", "store", "place", "record"] { #expect(host.accessible("event-\(part)-done") == nil, "\(part) is read too") }
         let field = try frame("events-link", host), new = try frame("events-new", host)
         #expect(field.maxX <= new.minX && abs(field.midY - new.midY) < 2, "New event… is not beside the field")
     }
@@ -251,8 +247,84 @@ import Testing
         _ = try await notes(host)
         await host.tap("x", code: 7)
         await host.click(host.window.frame.width - 60, 760)
-        let isSaved = await soon { stored(model) == "Half the room was on Jinx.x" }
-        inFront(host) { #expect(isSaved, "\(stored(model) ?? "")") }
+        #expect(await soon { stored(model) == "Half the room was on Jinx.x" }, "\(stored(model) ?? "")")
+    }
+
+    /// So does a press on a text of the page or on its header.
+    @Test(arguments: ["event-header-name", "event-details", "event-round-1"]) func aPressOnATextLeavesTheNotes(_ place: String) async throws {
+        let (model, host) = try await open(height: 800)
+        defer { host.window.close() }
+        try await openPage("done", host)
+        await host.wake()
+        _ = try await notes(host)
+        await host.tap("x", code: 7)
+        let frame = try frame(place, host)
+        await host.click(frame.minX + 12, frame.minY + (place == "event-header-name" ? 12 : place == "event-details" ? 30 : -20))
+        #expect(await soon { stored(model) == "Half the room was on Jinx.x" }, "\(place) \(frame)")
+    }
+
+    // MARK: Two windows
+
+    /// Two of the app's windows on one model; `front` says which one has the keys.
+    @Observable final class Front { var window = 0 }
+
+    private struct OneOfTwo: View {
+        let index: Int
+        let front: Front
+        var body: some View { RootView().environment(\.controlActiveState, front.window == index ? .key : .inactive) }
+    }
+
+    private func openTwo(page: any DataFetching = NoNetwork()) async throws -> (AppModel, Front, [Host]) {
+        let model = try await model("riftbound", category: 89, screen: "events", user: Self.file(), products: Self.products(), eventFetcher: page)
+        let front = Front()
+        let hosts = [0, 1].map { Host(OneOfTwo(index: $0, front: front), model: model, height: 800) }
+        try await Task.sleep(for: .milliseconds(900))
+        return (model, front, hosts)
+    }
+
+    @Test func anEventsSheetAndPageBelongToTheWindowThatAsked() async throws {
+        let page = FakeFetcher(body: try fixture("event-100000000000000001.html"))
+        let (model, front, hosts) = try await openTwo(page: page)
+        defer { hosts.forEach { $0.closeSheet() } }
+        for index in [0, 1] {
+            front.window = index
+            try await Task.sleep(for: .milliseconds(300))
+            model.eventLink = "playriftbound.com/en-US/events/100000000000000001"
+            let asking = hosts[index], other = hosts[1 - index]
+            #expect(asking.pressAccessible("events-new"))
+            try #require(await soon { asking.window.attachedSheet != nil && asking.text("event-form-name") == "Nexus Night" }, "\(index): no form")
+            #expect(other.window.attachedSheet == nil, "\(index): the other window has the form too")
+            // The other window is looked at meanwhile.
+            front.window = 1 - index
+            try await Task.sleep(for: .milliseconds(300))
+            let calls = await page.calls
+            #expect(calls == index + 1, "asked \(calls) times")
+            #expect(asking.window.attachedSheet != nil && other.window.attachedSheet == nil, "\(index): the form changed its window")
+            #expect(asking.pressAccessible("event-form-add"))
+            #expect(await soon { asking.accessible("event-page") != nil }, "\(index): no page")
+            try await Task.sleep(for: .milliseconds(500))
+            #expect(other.accessible("event-page") == nil || index == 1, "\(index): the page opened in the other window")
+            let id = try #require(model.library.events(game: "riftbound").first { $0.linkID == "100000000000000001" }?.id)
+            model.deleteEvent(id, game: "riftbound")
+        }
+    }
+
+    /// The notes one window has go into the event when another one gets the keys, and that one types into them.
+    @Test func twoWindowsLoseNoNotes() async throws {
+        let (model, front, hosts) = try await openTwo()
+        defer { hosts.forEach { $0.window.close() } }
+        for host in hosts { try await openPage("done", host) }
+        await hosts[0].wake()
+        _ = try await notes(hosts[0])
+        await hosts[0].tap("x", code: 7)
+        front.window = 1
+        #expect(await soon { stored(model) == "Half the room was on Jinx.x" }, "not saved: \(stored(model) ?? "")")
+        let second = try await notes(hosts[1])
+        #expect(second.string == "Half the room was on Jinx.x", "\(second.string)")
+        await hosts[1].tap("y", code: 16)
+        front.window = 0
+        #expect(await soon { stored(model) == "Half the room was on Jinx.xy" }, "\(stored(model) ?? "")")
+        #expect(await soon { hosts[0].text("event-notes") == "Half the room was on Jinx.xy" })
     }
 
     /// While the field has the keys Cmd-Z is the typing's; after it was left, the change's.
@@ -370,6 +442,24 @@ import Testing
         #expect(model.library.events(game: "riftbound").count == count)
     }
 
+    /// Once the page is in the form Return adds the event, also in the link's field: one request, one event.
+    @Test func returnAfterThePageAddsTheEvent() async throws {
+        let page = FakeFetcher(body: try fixture("event-100000000000000001.html"))
+        let (model, host) = try await open(page: page)
+        defer { host.closeSheet() }
+        let count = model.library.events(game: "riftbound").count
+        var draft = EventDraft()
+        draft.link = "playriftbound.com/en-US/events/100000000000000001"
+        model.newEvent(draft)
+        try #require(await soon { host.text("event-form-name") == "Nexus Night" }, "the page is not in the form")
+        try await Task.sleep(for: .milliseconds(900))
+        #expect(typed(try #require(host.window.attachedSheet)) == draft.link, "the link has not the keys")
+        await enter(host)
+        #expect(await closed(host), "Return did not add it")
+        #expect(await page.calls == 1)
+        #expect(model.library.events(game: "riftbound").count == count + 1)
+    }
+
     @Test func theLinkBesideTheListOpensTheForm() async throws {
         let (model, host) = try await open()
         defer { host.closeSheet() }
@@ -393,6 +483,7 @@ import Testing
         await type("jin", host)
         #expect(await soon { host.accessible("round-found-jinx loose cannon") != nil }, "Jinx is not found")
         host.lookAtSheet("sheet-round-search")
+        #expect(host.isSelected("round-found-jinx loose cannon") == true, "nothing says what Return takes")
         await enter(host)
         #expect(await soon { host.text("round-opponent") == "Jinx, Loose Cannon" }, "\(host.text("round-opponent") ?? "")")
         #expect(rounds(model).count == 2 && host.window.attachedSheet != nil, "Return saved the round from the opponent's field")
@@ -434,6 +525,45 @@ import Testing
         #expect(rounds(model).last?.opponent?.name == "qqq")
     }
 
+    /// Only a legend whose name begins with the text is taken: any other found one was not meant.
+    @Test func returnTakesNoLegendThatOnlyHasTheText() async throws {
+        let (model, host) = try await open()
+        defer { host.closeSheet() }
+        await model.readLegends()
+        try await openPage("open", host)
+        let sheet = try await sheet("event-add-round", host, has: "round-save")
+        await type("cannon", host)
+        #expect(await soon { host.accessible("round-found-jinx loose cannon") != nil })
+        #expect(host.isSelected("round-found-jinx loose cannon") != true)
+        await enter(host)
+        #expect(await soon { typed(sheet) == nil }, "Return did not leave the field")
+        #expect(host.text("round-opponent") == "cannon", "\(host.text("round-opponent") ?? "")")
+    }
+
+    /// Everything open at once: Cancel and "Save round" stay on a screen of 600 pt.
+    @Test func aLongRoundScrollsOverItsButtons() async throws {
+        let (model, host) = try await open(legends: 6)
+        defer { host.closeSheet() }
+        await model.readLegends()
+        try await openPage("open", host)
+        let sheet = try await sheet("event-add-round", host, has: "round-save")
+        #expect(host.pressAccessible("round-result-Won"))
+        host.accessible("round-note")?.setValue(true, forKey: "accessibilityFocused")
+        try #require(await soon { typed(sheet) == "" })
+        for _ in 0..<12 { await type("n", host); await enter(host) }
+        host.accessible("round-opponent")?.setValue(true, forKey: "accessibilityFocused")
+        try await Task.sleep(for: .milliseconds(300))
+        await type("legend", host)
+        try #require(await soon { host.accessible("round-found-legend six of the test") != nil }, "not six")
+        try await Task.sleep(for: .milliseconds(500))
+        host.lookAtSheet("sheet-round-long")
+        #expect(sheet.frame.height <= 600, "\(sheet.frame)")
+        for button in ["event-sheet-cancel", "round-save"] {
+            let frame = try #require(host.accessible(button)?.value(forKey: "accessibilityFrame") as? CGRect)
+            #expect(sheet.frame.contains(frame), "\(button) \(frame) \(sheet.frame)")
+        }
+    }
+
     /// Escape is Cancel and drops what was typed, also in the note; a sheet that goes another way has it again.
     @Test func escapeDropsARoundAndClosingKeepsIt() async throws {
         let (model, host) = try await open()
@@ -461,15 +591,18 @@ import Testing
     }
 
     @Test func aStoredRoundShowsTheOpponentsMet() async throws {
-        let (_, host) = try await open()
+        let (model, host) = try await open()
         defer { host.closeSheet() }
         try await openPage("done", host)
         let sheet = try await sheet("event-round-2", host, has: "round-delete")
         host.lookAtSheet("sheet-round-stored")
+        #expect(typed(sheet) == nil, "a key would write over the opponent")
         #expect(host.accessible("round-met-1") != nil && host.accessible("round-found-jinx loose cannon") == nil, "it searches the name it has")
+        // So Return is "Save round".
+        let before = rounds(model, "done")
         await enter(host)
-        try await Task.sleep(for: .milliseconds(400))
-        #expect(host.text("round-opponent") == "Jinx, Loose Cannon" && typed(sheet) == nil, "Return did not leave the field")
+        #expect(await closed(host), "Return did not save")
+        #expect(rounds(model, "done") == before && before.count == 3)
     }
 
     @Test func placeAndDeck() async throws {

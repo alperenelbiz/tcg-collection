@@ -256,7 +256,7 @@ struct MatchupRow: View {
         let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: Theme.profileRowGap))
         layout {
             HStack(spacing: Theme.profileRowGap) {
-                if let domains = matchup.legend?.domains, !domains.isEmpty { CardMarksView(marks: domains.map { .domain($0) }) }
+                if let domains = matchup.legend?.domains, !domains.isEmpty { DomainDots(domains: domains) }
                 Text(matchup.title)
                     .foregroundStyle(Theme.body)
                     .lineLimit(isLarge ? 3 : 1)
@@ -316,7 +316,7 @@ struct ProfileDeckRow: View {
                     let side = Theme.profileDeckPicture
                     ZStack {
                         Theme.raised
-                        if let domains, !domains.isEmpty { CardMarksView(marks: domains.map { .domain($0) }) }
+                        if let domains, !domains.isEmpty { DomainDots(domains: domains) }
                         if let product { CoverPicture(product: product, band: CGSize(width: side * 1.4, height: side)) }
                     }
                     .frame(width: side, height: side)

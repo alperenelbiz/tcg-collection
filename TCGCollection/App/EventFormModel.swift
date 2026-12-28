@@ -16,9 +16,12 @@ final class EventFormModel {
     /// What the app put into the fields: one that differs is his.
     @ObservationIgnored private var base: EventDraft
     /// The event whose page is in the fields.
-    @ObservationIgnored private var filled: String?
+    private var filled: String?
     @ObservationIgnored private var reading: Task<Void, Never>?
     @ObservationIgnored private var hasBegun = false
+
+    /// The page of the link is in the fields: it is not asked for again, and Return adds the event.
+    var hasPage: Bool { filled != nil && filled == draft.linkID }
 
     init(draft: EventDraft, opened: EventDraft? = nil, eventID: String?, gameID: String) {
         self.eventID = eventID
@@ -57,7 +60,7 @@ final class EventFormModel {
     /// Return in the link's field, or a paste. The task ends once the answer is in the form or dropped (for the tests).
     @discardableResult
     func read(_ model: AppModel) -> Task<Void, Never>? {
-        guard eventID == nil, !isClosed, !isReading, EventDraft.text(draft.link) != nil else { return nil }
+        guard eventID == nil, !isClosed, !isReading, !hasPage, EventDraft.text(draft.link) != nil else { return nil }
         draft.note = nil
         isReading = true
         let link = draft.link

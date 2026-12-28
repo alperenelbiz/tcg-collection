@@ -12,6 +12,7 @@ extension View {
 /// The window's sheets and dialogs, in the order `RootView` had them.
 struct RootSheets: ViewModifier {
     @Environment(AppModel.self) private var model
+    @Environment(\.windowID) private var windowID
     @Binding var confirmRebuild: Bool
 
     /// "Rebuild catalog…"'s question (the Catalog menu, and the iPhone's profile, which asks it itself).
@@ -83,7 +84,9 @@ struct RootSheets: ViewModifier {
                 .environment(model)
                 .preferredColorScheme(.dark)
         }
-        .sheet(item: $model.eventSheet) { sheet in
+        // Two windows of the Mac have one model: only the one that asked has the sheet.
+        .sheet(item: Binding(get: { model.showsEvents(in: windowID) ? model.eventSheet : nil },
+                             set: { if model.showsEvents(in: windowID) { model.eventSheet = $0 } })) { sheet in
             EventSheetView(sheet: sheet)
                 .launchPhoneWidth(model)
                 .environment(model)

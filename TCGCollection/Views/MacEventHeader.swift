@@ -10,6 +10,7 @@ struct EventHeader<Facts: View>: View {
     let identifier: String
     /// Room at the right for "…".
     var hasMore = false
+    var press: () -> Void = {}
     @ViewBuilder let facts: Facts
     @Environment(AppModel.self) private var model
     @State private var factsWidth: CGFloat = 0
@@ -59,6 +60,7 @@ struct EventHeader<Facts: View>: View {
         .contentShape(Rectangle())
         // It stands where a title bar would.
         .gesture(WindowDragGesture())
+        .simultaneousGesture(TapGesture().onEnded(press))
         .allowsWindowActivationEvents(true)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("\(identifier)-header")

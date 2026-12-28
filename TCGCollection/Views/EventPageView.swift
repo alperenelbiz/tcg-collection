@@ -27,7 +27,7 @@ struct EventPageView: View {
             .accessibilityIdentifier("event-page")
             #if os(macOS)
             .eventPage((stored ?? leaving).map { event in
-                EventHeader(name: event.name, cover: cover(content), identifier: "event", hasMore: true) { EventFacts(event: event, gameID: gameID) }
+                EventHeader(name: event.name, cover: cover(content), identifier: "event", hasMore: true, press: { hasKeys = true }) { EventFacts(event: event, gameID: gameID) }
             })
             #endif
             .navigationTitle(stored?.name ?? "Event")
@@ -130,8 +130,11 @@ struct EventPageView: View {
                     .padding(.horizontal, Theme.deckMargin)
                     .padding(.bottom, Theme.deckMargin)
                     .frame(minHeight: page.size.height, alignment: .top)
-                    // A press beside the notes leaves them.
-                    .background { Color.clear.contentShape(Rectangle()).onTapGesture { hasKeys = true } }
+                    // A press beside the notes leaves them, also one on a text.
+                    .contentShape(Rectangle())
+                    .onTapGesture { hasKeys = true }
+                    // Else a press that only brings the window to the front does nothing, where a button takes it.
+                    .allowsWindowActivationEvents(true)
                 }
                 // The page has the keys when it opens, not the notes: a key pressed by mistake would be typed there.
                 .background { KeysRest().focused($hasKeys) }
@@ -318,6 +321,9 @@ private struct EventNotes: View {
     let gameID: String
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
+    #if os(macOS)
+    @Environment(\.controlActiveState) private var activeState
+    #endif
     @State private var text = ""
     @FocusState private var focused: Bool
 
@@ -329,6 +335,7 @@ private struct EventNotes: View {
                     if focused {
                         Button("Done") { focused = false }
                             .buttonStyle(.messageLink)
+                            .frame(minHeight: Theme.sectionHeadingHeight)
                             .accessibilityIdentifier("event-notes-done")
                     }
                 }
@@ -358,7 +365,12 @@ private struct EventNotes: View {
         }
         .onAppear(perform: save)
         .onDisappear(perform: save)
-        .onChange(of: focused) { _, focused in if !focused { save() } }
+        // Typed in another window: what is typed here goes on from it.
+        .onChange(of: focused) { _, focused in if focused { take() } else { save() } }
+        #if os(macOS)
+        // The field keeps the focus of its window while another one has the keys.
+        .onChange(of: activeState) { save() }
+        #endif
         .onChange(of: scenePhase) { _, phase in if phase != .active { save() } }
         // Another device's notes, an undo. While something typed waits, the field is the user's. Not `stored`: an undo of
         // what is just being typed leaves that as it was.
@@ -376,6 +388,10 @@ private struct EventNotes: View {
 
     private func save() {
         model.saveNotes(of: eventID, game: gameID)
+        take()
+    }
+
+    private func take() {
         let shown = model.takeNotes(of: eventID, game: gameID)
         if text != shown { text = shown }
     }

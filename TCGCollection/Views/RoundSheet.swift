@@ -11,8 +11,8 @@ struct RoundSheet: View {
 
 /// Every change is kept on the device until the round is saved or cancelled: a sheet swiped away has it again.
 ///
-/// The Mac: Return saves the round, but in the opponent's field it takes the first legend found, or only leaves the field, and in
-/// the note it makes a new line.
+/// The Mac: Return saves the round, but in the opponent's field it takes the legend whose name begins with the text, or
+/// only leaves the field, and in the note it makes a new line.
 private struct RoundForm: View {
     let eventID: String
     let gameID: String
@@ -25,6 +25,8 @@ private struct RoundForm: View {
     #if os(macOS)
     /// The opponent was typed in: the field has the keys when the sheet opens, and a name chosen before is no search.
     @State private var searches = false
+    /// The sheet has given the keys to its first field.
+    @State private var hasOpened = false
     #endif
 
     private enum Field { case opponent, note }
@@ -43,7 +45,7 @@ private struct RoundForm: View {
             EventSheetHeader(title: "Round \(lastNumber ?? number(in: event))", cancel: cancel)
             scrolls { scroll in
                 VStack(alignment: .leading, spacing: Theme.roundGap) {
-                    opponent
+                    opponent.id(Field.opponent)
                     RoundChoice(label: "Result", choices: [(.won, "Won"), (.lost, "Lost"), (.draw, "Draw")], chosen: draft.result,
                                 identifier: "round-result") { result in
                         field = nil
@@ -110,6 +112,11 @@ private struct RoundForm: View {
         }
         #if os(macOS)
         .defaultFocus($field, .opponent)
+        // AppKit gives them to the first field anyway. With an opponent in it a key would write over the name.
+        .onChange(of: field) {
+            if !hasOpened, field == .opponent, !kept.draft.opponent.isEmpty { field = nil }
+            hasOpened = true
+        }
         #endif
         .onAppear { model.forgetSavedRounds(of: eventID, game: gameID) }
         .task(id: model.catalogVersion) { await model.readLegends() }
@@ -140,7 +147,12 @@ private struct RoundForm: View {
             #if os(iOS)
             ScrollView { content(scroll) }.scrollDismissesKeyboard(.interactively)
             #else
-            content(scroll)
+            ScrollView { content(scroll) }
+                .scrollBounceBehavior(.basedOnSize)
+                // As high as the round, up to a limit: the buttons stay on a small screen.
+                .frame(maxHeight: Theme.roundMaxHeight)
+                .fixedSize(horizontal: false, vertical: true)
+                .onChange(of: field) { if let field { scroll.scrollTo(field) } }
             #endif
         }
     }
@@ -198,7 +210,7 @@ private struct RoundForm: View {
                         .submitLabel(.done)
                         #else
                         .onSubmit {
-                            if searches, let legend = RoundDraft.found(kept.draft.opponent, in: model.legends).first {
+                            if searches, let legend = RoundDraft.taken(kept.draft.opponent, in: model.legends) {
                                 choose(Opponent(cardKey: legend.id, name: legend.name))
                             } else {
                                 field = nil
@@ -245,11 +257,16 @@ private struct RoundForm: View {
 
     /// The legends the text finds.
     private var found: some View {
-        VStack(spacing: 0) {
+        #if os(iOS)
+        let taken: String? = nil
+        #else
+        let taken = RoundDraft.taken(kept.draft.opponent, in: model.legends)?.id
+        #endif
+        return VStack(spacing: 0) {
             ForEach(RoundDraft.found(kept.draft.opponent, in: model.legends)) { legend in
                 Button { choose(Opponent(cardKey: legend.id, name: legend.name)) } label: {
                     HStack(spacing: Theme.deckRowSpacing) {
-                        CardMarksView(marks: legend.domains.map { .domain($0) })
+                        DomainDots(domains: legend.domains)
                         Text(legend.name).multilineTextAlignment(.leading)
                     }
                     .font(Theme.panelFont)
@@ -257,9 +274,17 @@ private struct RoundForm: View {
                     .padding(.vertical, Theme.choiceInset)
                     .frame(maxWidth: .infinity, minHeight: Theme.controlHeight, alignment: .leading)
                     .overlay(alignment: .bottom) { Theme.rule.frame(height: 1) }
+                    #if os(macOS)
+                    .background {
+                        if legend.id == taken {
+                            RoundedRectangle(cornerRadius: Theme.controlRadius).fill(Theme.raised).padding(.horizontal, -Theme.choiceInset * 2)
+                        }
+                    }
+                    #endif
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(legend.id == taken ? .isSelected : [])
                 .accessibilityIdentifier("round-found-\(legend.id)")
             }
         }
@@ -274,7 +299,7 @@ private struct RoundForm: View {
                     let isChosen = isChosen(opponent)
                     Button { choose(opponent) } label: {
                         HStack(spacing: Theme.deckRowSpacing) {
-                            if let legend, !legend.domains.isEmpty { CardMarksView(marks: legend.domains.map { .domain($0) }) }
+                            if let legend, !legend.domains.isEmpty { DomainDots(domains: legend.domains) }
                             Text(legend.map { Legends.shortName($0, among: model.legends) } ?? RoundDraft(opponent).opponent)
                                 .multilineTextAlignment(.leading)
                         }

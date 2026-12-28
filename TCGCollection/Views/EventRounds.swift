@@ -99,7 +99,7 @@ private struct EventRoundRow: View {
 
     private func who(_ opponent: (name: String?, domains: [Domain])) -> some View {
         HStack(alignment: .center, spacing: Theme.deckRowSpacing) {
-            if !opponent.domains.isEmpty { CardMarksView(marks: opponent.domains.map { .domain($0) }) }
+            if !opponent.domains.isEmpty { DomainDots(domains: opponent.domains) }
             Text(opponent.name ?? "No opponent")
                 .fontWeight(opponent.name == nil ? nil : .semibold)
                 .foregroundStyle(opponent.name == nil ? Theme.muted : Theme.text)

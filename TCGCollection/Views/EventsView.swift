@@ -20,6 +20,7 @@ typealias EventsMemory = ScreenMemory<EventsScreenState>
 struct EventsView: View {
     @Bindable var state: EventsScreenState
     @Environment(AppModel.self) private var model
+    @Environment(\.windowID) private var windowID
     #if os(macOS)
     @State private var isWide = true
     #endif
@@ -88,7 +89,7 @@ struct EventsView: View {
         .navigationDestination(for: EventDeckRoute.self) { EventDeckView(gameID: game, eventID: $0.event) }
         .task(id: model.pendingEvent) {
             // The stack of the old game is still alive for a moment.
-            guard let id = model.pendingEvent, model.gameID == game else { return }
+            guard let id = model.pendingEvent, model.gameID == game, model.showsEvents(in: windowID) else { return }
             model.pendingEvent = nil
             $state.path.kept(on: .events, in: model).wrappedValue.append(EventRoute(id: id))
         }
@@ -300,31 +301,30 @@ private struct MacEventRow: View {
                 .foregroundStyle(Theme.muted)
                 .fixedSize()
                 .frame(width: Theme.eventDateWidth, alignment: .leading)
-                .accessibilityIdentifier("event-date-\(event.id)")
             if isWide {
                 SharedWidths(parts: [0.42, 0.24, 0.34], spacing: Theme.eventColumnGap) {
                     name.lineLimit(2)
                     deck.lineLimit(2)
-                    text(store, Theme.muted, "store").lineLimit(2)
+                    text(store, Theme.muted).lineLimit(2)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 2) {
                     name.lineLimit(1)
                     HStack(spacing: Theme.eventColumnGap) {
                         deck.lineLimit(1).layoutPriority(1)
-                        text(store, Theme.muted, "store").lineLimit(1)
+                        text(store, Theme.muted).lineLimit(1)
                     }
                     .font(Theme.lineFont)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            text(place ?? "", Theme.muted, "place")
+            text(place ?? "", Theme.muted)
                 .lineLimit(1)
                 .minimumScaleFactor(Theme.setPriceScale)
                 .frame(width: Theme.eventPlaceWidth, alignment: .trailing)
             // In a narrow list its room is the store's as long as there is none.
             if isWide || record != nil {
-                text(record ?? "", Theme.text, "record")
+                text(record ?? "", Theme.text)
                     .fontWeight(.semibold)
                     .fixedSize()
                     .frame(width: Theme.eventRecordWidth, alignment: .trailing)
@@ -336,7 +336,8 @@ private struct MacEventRow: View {
         .overlay(alignment: .bottom) { Theme.rule.frame(height: 1) }
         .padding(.horizontal, Theme.deckRowInset)
         .background { if hovering { RoundedRectangle(cornerRadius: Theme.pictureRadius).fill(Theme.surface) } }
-        // Over the texts, which keep their own identifiers for the tests.
+        // The link says it all, once.
+        .accessibilityHidden(true)
         .overlay {
             NavigationLink(value: EventRoute(id: event.id)) { Color.clear.contentShape(Rectangle()) }
                 .buttonStyle(.plain)
@@ -349,11 +350,11 @@ private struct MacEventRow: View {
         .padding(.horizontal, -Theme.deckRowInset)
     }
 
-    private var name: some View { text(event.name, Theme.text, "name").fontWeight(.semibold) }
-    private var deck: some View { text(event.deck?.name ?? "", Theme.body, "deck") }
+    private var name: some View { text(event.name, Theme.text).fontWeight(.semibold) }
+    private var deck: some View { text(event.deck?.name ?? "", Theme.body) }
 
-    private func text(_ text: String, _ color: Color, _ part: String) -> some View {
-        Text(text).foregroundStyle(color).accessibilityHidden(text.isEmpty).accessibilityIdentifier("event-\(part)-\(event.id)")
+    private func text(_ text: String, _ color: Color) -> some View {
+        Text(text).foregroundStyle(color)
     }
 }
 

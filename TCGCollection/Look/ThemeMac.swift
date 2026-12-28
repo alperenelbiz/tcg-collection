@@ -64,5 +64,7 @@ extension Theme {
     /// The list of decks in "Change deck…", and a note, before they scroll.
     static let eventDecksMaxHeight: CGFloat = 400
     static let roundNoteMaxHeight: CGFloat = 150
+    /// A round between its sheet's title and its buttons.
+    static let roundMaxHeight: CGFloat = 460
 }
 #endif

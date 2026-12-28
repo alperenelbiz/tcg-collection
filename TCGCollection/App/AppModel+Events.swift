@@ -47,7 +47,7 @@ extension AppModel {
         GameSections.showsEvents(profile(of: game), game: game) && decksWritable(game: game)
     }
 
-    /// Opens the event's page on the events' list, whatever page was open there.
+    /// Opens the event's page on the events' list, whatever page was open there; on the Mac in the window whose sheet asked.
     func openEvent(_ id: String) {
         guard GameSections.showsEvents(profile(of: gameID), game: gameID) else { return }
         pendingEvent = id
@@ -64,7 +64,10 @@ extension AppModel {
     func openEventSheet(_ sheet: EventSheet) {
         let game = gameID
         guard sheet.hasView, eventsWritable(game: game) else { return }
-        afterCardSheet { self.eventSheet = sheet }
+        afterCardSheet {
+            self.takeEventWindow()
+            self.eventSheet = sheet
+        }
     }
 
     // MARK: Its link
