@@ -36,7 +36,7 @@ final class RealCatalogTests: UITestCase {
         XCTAssertTrue(waitUntil(timeout: 15) { erase.allSatisfy { self.element(app, $0).exists } }, "\(identifiers(cells))")
         shot("real-02-magic-erase")
 
-        element(app, "game-picker").click()
+        revealInSidebar(app, "game-picker").click()
         XCTAssertTrue(app.menuItems["Yu-Gi-Oh!"].firstMatch.waitForExistence(timeout: 5))
         app.menuItems["Yu-Gi-Oh!"].firstMatch.click()
         XCTAssertTrue(waitUntil { app.windows.firstMatch.title.hasPrefix("Yu-Gi-Oh!") }, app.windows.firstMatch.title)

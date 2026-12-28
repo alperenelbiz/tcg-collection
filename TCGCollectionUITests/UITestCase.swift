@@ -506,7 +506,9 @@ class UITestCase: XCTestCase {
     /// window its last rows are below the edge once a game has events and decks.
     @discardableResult
     func revealInSidebar(_ app: XCUIApplication, _ identifier: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
-        let window = app.windows.firstMatch, row = element(app, identifier), foot = element(app, "sidebar-profile")
+        // Not the Settings window, which may be open too.
+        let window = app.windows.containing(.any, identifier: "sidebar-profile").firstMatch
+        let row = element(app, identifier), foot = element(app, "sidebar-profile")
         XCTAssertTrue(row.waitForExistence(timeout: 10), "no \(identifier)", file: file, line: line)
         func inSight() -> Bool {
             let frame = row.frame

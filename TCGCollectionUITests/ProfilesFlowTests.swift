@@ -14,7 +14,7 @@ final class ProfilesFlowTests: UITestCase {
         XCTAssertTrue(waitUntilSynced(app), text(app.staticTexts["status-line"]))
         let picker = element(app, "game-picker")
         XCTAssertEqual(picker.value as? String, "Riftbound")
-        picker.click()
+        revealInSidebar(app, "game-picker").click()
         XCTAssertTrue(app.menuItems["Cyberpunk TCG"].firstMatch.waitForExistence(timeout: 5))
         shot("profiles-01-picker-without-yugioh")
         // The picker's own menu (not the menu bar's); an open menu may list its items twice: the first of each, in order.
@@ -41,7 +41,7 @@ final class ProfilesFlowTests: UITestCase {
         XCTAssertTrue(element(app, "collection-screen").waitForExistence(timeout: 10))
         XCTAssertTrue(waitUntil { app.windows.firstMatch.title.hasPrefix("Collection") }, app.windows.firstMatch.title)
         shot("profiles-03-turned-off-elsewhere")
-        picker.click()
+        revealInSidebar(app, "game-picker").click()
         XCTAssertTrue(app.menuItems["Cyberpunk TCG"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.menuItems["Riftbound"].firstMatch.exists)
         app.typeKey(.escape, modifierFlags: [])
@@ -199,7 +199,7 @@ final class ProfilesFlowTests: UITestCase {
     /// The game picker's items, the first of each (an open menu may list them twice), then the menu closed.
     private func pickerItems(_ app: XCUIApplication) -> [String] {
         let picker = element(app, "game-picker")
-        picker.click()
+        revealInSidebar(app, "game-picker").click()
         _ = app.menuItems["Riftbound"].firstMatch.waitForExistence(timeout: 5)
         var seen: [String] = []
         for item in picker.menuItems.allElementsBoundByIndex.map(\.title) where !item.isEmpty && !seen.contains(item) {
@@ -250,9 +250,9 @@ final class ProfilesFlowTests: UITestCase {
 
         XCTAssertEqual(pickerItems(app), ["Magic: The Gathering", "Yu-Gi-Oh!", "Riftbound", "Cyberpunk TCG"])
         let picker = element(app, "game-picker")
-        picker.click()
+        revealInSidebar(app, "game-picker").click()
         let yugiohItem = app.menuItems["Yu-Gi-Oh!"].firstMatch
-        if !yugiohItem.waitForExistence(timeout: 3) { picker.click() }
+        if !yugiohItem.waitForExistence(timeout: 3) { revealInSidebar(app, "game-picker").click() }
         XCTAssertTrue(yugiohItem.waitForExistence(timeout: 5), "the picker's menu did not open")
         yugiohItem.click()
         XCTAssertTrue(waitUntil { picker.value as? String == "Yu-Gi-Oh!" }, String(describing: picker.value))

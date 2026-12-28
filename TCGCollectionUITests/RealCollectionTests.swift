@@ -142,7 +142,7 @@ final class RealCollectionTests: UITestCase {
     /// Picks `game` in the game picker while the Collection shows, and waits for the window's subtitle to say `totals`.
     /// Returns how long that took (an upper bound of the join, as the times of `importFile`).
     private func switchGame(_ app: XCUIApplication, to game: String, totals: String) -> String {
-        element(app, "game-picker").click()
+        revealInSidebar(app, "game-picker").click()
         let item = app.menuItems[game].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 5), "no \(game) in the game picker")
         let clicked = Date()
@@ -1027,7 +1027,7 @@ final class RealCollectionTests: UITestCase {
     /// with its open menu, then the menu closed.
     private func gamePickerItems(_ app: XCUIApplication) -> [String] {
         let picker = element(app, "game-picker")
-        picker.click()
+        revealInSidebar(app, "game-picker").click()
         _ = app.menuItems["Riftbound"].firstMatch.waitForExistence(timeout: 5)
         var seen: [String] = []
         let items = (try? picker.snapshot()).map { root -> [String] in
