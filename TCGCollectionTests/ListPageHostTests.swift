@@ -374,12 +374,10 @@ import Testing
         defer { host.window.close() }
         try await Task.sleep(for: .seconds(1))
         host.look("sidebar-wanted")
-        // AppKit's table hides its rows from the search by identifier: the ink at the end of the second row, "5".
+        // AppKit's table hides its rows from the search by identifier: the ink at the end of its row, "5".
         let table = try #require(sidebar(host))
-        let row = try #require((0..<table.numberOfRows).first { row in
-            table.view(atColumn: 0, row: row, makeIfNecessary: false).map { $0.convert($0.bounds, to: nil).midY }
-                .map { abs(host.window.frame.height - $0 - 154) < 14 } == true
-        })
+        let row = try #require(sidebarRow(of: .wanted, table, model))
+        table.scrollRowToVisible(row)
         let frame = table.convert(table.rect(ofRow: row), to: nil)
         let end = CGRect(x: frame.maxX - 50, y: host.window.frame.height - frame.maxY + 4, width: 46, height: frame.height - 8)
         #expect(await soon { host.ink(end) != nil }, "no count at \(end)")
