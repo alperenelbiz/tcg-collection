@@ -96,7 +96,8 @@ struct EchoRandomTests {
                 }
             case 19:                                                            // add a round, or change it
                 guard !files[f].events.isEmpty else { break }
-                let round = EventRound(id: card, result: flag ? .won : .bye, opponent: flag ? Opponent(name: name) : nil)
+                let round = EventRound(id: card, result: flag ? .won : .bye,
+                                       opponent: flag ? Opponent(name: count == 0 ? "X" : name) : nil)
                 if let i = files[f].events[0].rounds.firstIndex(where: { $0.id == card }) {
                     files[f].events[0].rounds[i] = round
                 } else {

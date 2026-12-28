@@ -1245,14 +1245,38 @@ struct GameUserFileTests {
         #expect(Set(try #require(try eventObjects(file).first).keys) == ["id", "name", "date", "rounds"])
     }
 
-    /// A null optional is none, and its next write leaves no key. A fraction of a second is not written.
-    @Test func anEventsNullsAndFractions() throws {
-        var file = try parsed(#"{"events":[{"id":"e","name":"N","date":"2026-12-28T17:00:00Z","store":null,"bestOf":null,"deck":null}]}"#)
+    /// A null optional is none, and its next write leaves no key.
+    @Test func anEventsNullsAreNone() throws {
+        let file = try parsed(#"{"events":[{"id":"e","name":"N","date":"2026-12-28T17:00:00Z","store":null,"bestOf":null,"deck":null}]}"#)
         let event = try #require(file.events.first)
         #expect(event.store == nil && event.bestOf == nil && event.deck == nil && event.rounds.isEmpty)
         #expect(Set(try #require(try eventObjects(file).first).keys) == ["id", "name", "date", "rounds"])
-        file.events[0].date += 0.9
-        #expect(try eventObjects(file)[0]["date"] as? String == "2026-12-28T17:00:00Z")
+    }
+
+    /// The type holds what the file does, so our own write reads back equal.
+    @Test func anEventsDateIsInWholeSeconds() throws {
+        let whole = Date(timeIntervalSince1970: 1_798_477_200)
+        var event = GameEvent(id: "e", name: "N", date: whole + 0.9, rounds: [])
+        #expect(event.date == whole)
+        event.date += 1.5
+        #expect(event.date == whole + 1)
+        event.date = Date(timeIntervalSince1970: -0.5)
+        #expect(event.date == Date(timeIntervalSince1970: -1))
+        var file = GameUserFile()
+        file.events = [event]
+        #expect(try GameUserFile(data: file.data()).events == [event])
+    }
+
+    /// A deck with what the event's reader refuses gives a copy it takes.
+    @Test func aCopiedDeckIsAlwaysReadable() throws {
+        func card(_ key: String, _ count: Int) -> DeckCard { DeckCard(cardKey: key, name: key, section: "main", count: count) }
+        let deck = Deck(id: "d", name: "D", format: "f", active: true,
+                        cards: [card("a", 2), card("b", 0), card("a", 1), card("a", -1)])
+        var file = GameUserFile()
+        file.events = [GameEvent(id: "e", name: "N", date: .distantPast, deck: EventDeck(deck), rounds: [])]
+        let read = try GameUserFile(data: file.data())
+        #expect(read.hasUnreadableEvents() == 0)
+        #expect(read.events.first?.deck?.cards == [card("a", 3)])
     }
 
     @Test func unknownKeysOfAnEventStay() throws {
@@ -1274,6 +1298,20 @@ struct GameUserFileTests {
         #expect(cards[0]["foil"] as? Bool == true)
         #expect(cards[0]["count"] as? Int == 2)
         #expect(cards[1]["foil"] == nil)
+        // Another opponent has nothing of the one it replaces: another card, or without a card another name.
+        func seat(card: Bool, _ after: Opponent) throws -> Int? {
+            var file = try parsed(eventsJSON.replacingOccurrences(of: #""cardKey":"jinx","#, with: card ? #""cardKey":"jinx","# : ""))
+            file.events[0].rounds[0].opponent = after
+            let rounds = try eventObjects(file)[0]["rounds"] as? [[String: Any]]
+            return (rounds?[0]["opponent"] as? [String: Any])?["seat"] as? Int
+        }
+        #expect(try seat(card: true, Opponent(cardKey: "jinx", name: "Other text")) == 4)
+        #expect(try seat(card: true, Opponent(cardKey: "vi", name: "Jinx, Rebel")) == nil)
+        #expect(try seat(card: true, Opponent(name: "Jinx, Rebel")) == nil)
+        let typed = Opponent(name: "Jinx, Rebel")
+        #expect(try seat(card: false, typed) == 4)
+        #expect(try seat(card: false, Opponent(name: "Vi")) == nil)
+        #expect(try seat(card: false, Opponent(cardKey: "jinx", name: "Jinx, Rebel")) == nil)
         // Another deck has nothing of the one it replaces.
         file.events[0].deck?.id = "d2"
         let other = try #require(try eventObjects(file)[0]["deck"] as? [String: Any])
@@ -1408,6 +1446,8 @@ struct GameUserFileTests {
         #expect(try !addsNothing { $0.events = [] })
         #expect(try !addsNothing { $0.events[0].rounds.remove(at: 1) })
         #expect(try !addsNothing { $0.events[0].rounds[0].opponent = nil })
+        #expect(try addsNothing { $0.events[0].rounds[0].opponent?.name = "Jinx" })
+        #expect(try !addsNothing { $0.events[0].rounds[0].opponent = Opponent(name: "Vi") })
         #expect(try !addsNothing { $0.events[0].deck = nil })
         #expect(try !addsNothing { $0.events[0].deck?.id = "d2" })
         #expect(try !addsNothing { $0.events[0].deck?.cards.remove(at: 1) })

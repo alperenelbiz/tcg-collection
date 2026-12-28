@@ -10,6 +10,11 @@ nonisolated struct Opponent: Codable, Sendable, Equatable {
     enum CodingKeys: String, CodingKey, CaseIterable { case cardKey, name }
     /// The JSON keys this type writes; the game file takes them out of the object it read before writing them.
     static let storedKeys = Set(CodingKeys.allCases.map(\.rawValue))
+
+    /// Whether both are the same opponent: the same card, or without a card the same name.
+    func isSame(as other: Opponent) -> Bool {
+        cardKey == other.cardKey && (cardKey != nil || name == other.name)
+    }
 }
 
 /// One round of an event. The order of an event's rounds is their number.
@@ -42,8 +47,11 @@ nonisolated struct EventDeck: Codable, Sendable, Equatable {
 }
 
 extension EventDeck {
+    /// Each (card, section) once and no count under 1, as a deck is read: `GameEvent`'s decoder takes no other.
     nonisolated init(_ deck: Deck) {
-        self.init(id: deck.id, name: deck.name, format: deck.format, cards: deck.cards)
+        var clean = deck
+        clean.cards.removeAll { $0.count < 1 }
+        self.init(id: deck.id, name: deck.name, format: deck.format, cards: DeckMaths.merged(clean).cards)
     }
 }
 
@@ -52,8 +60,10 @@ extension EventDeck {
 nonisolated struct GameEvent: Codable, Sendable, Equatable, Identifiable {
     var id: String
     var name: String
-    /// Stored in whole seconds, `2026-12-28T17:00:00Z`.
-    var date: Date
+    /// In whole seconds however it is set, as the file has it (`2026-12-28T17:00:00Z`): what is written reads back equal.
+    var date: Date {
+        didSet { date = Self.wholeSeconds(date) }
+    }
     var store: String?
     var address: String?
     var type: String?
@@ -75,6 +85,31 @@ nonisolated struct GameEvent: Codable, Sendable, Equatable, Identifiable {
     }
     /// The JSON keys this type writes; the game file takes them out of the object it read before writing them.
     static let storedKeys = Set(CodingKeys.allCases.map(\.rawValue))
+
+    init(id: String, name: String, date: Date, store: String? = nil, address: String? = nil, type: String? = nil,
+         format: String? = nil, fee: String? = nil, linkID: String? = nil, notes: String? = nil, bestOf: Int? = nil,
+         plannedRounds: Int? = nil, place: Int? = nil, players: Int? = nil, deck: EventDeck? = nil, rounds: [EventRound]) {
+        self.id = id
+        self.name = name
+        self.date = Self.wholeSeconds(date)
+        self.store = store
+        self.address = address
+        self.type = type
+        self.format = format
+        self.fee = fee
+        self.linkID = linkID
+        self.notes = notes
+        self.bestOf = bestOf
+        self.plannedRounds = plannedRounds
+        self.place = place
+        self.players = players
+        self.deck = deck
+        self.rounds = rounds
+    }
+
+    private static func wholeSeconds(_ date: Date) -> Date {
+        Date(timeIntervalSinceReferenceDate: date.timeIntervalSinceReferenceDate.rounded(.down))
+    }
 }
 
 nonisolated extension GameEvent {
@@ -84,7 +119,7 @@ nonisolated extension GameEvent {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let text = try c.decode(String.self, forKey: .date)
         // The parser takes other forms too (an offset, a day that does not exist): only the form written is a date.
-        guard let date = try? Date(text, strategy: .iso8601), Self.text(date) == text else {
+        guard let date = try? Date(text, strategy: .iso8601), date.formatted(.iso8601) == text else {
             throw DecodingError.dataCorruptedError(forKey: .date, in: c, debugDescription: "not a date: \(text)")
         }
         let rounds = try c.decodeIfPresent([EventRound].self, forKey: .rounds) ?? []
@@ -115,7 +150,7 @@ nonisolated extension GameEvent {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id)
         try c.encode(name, forKey: .name)
-        try c.encode(Self.text(date), forKey: .date)
+        try c.encode(date.formatted(.iso8601), forKey: .date)
         try c.encodeIfPresent(store, forKey: .store)
         try c.encodeIfPresent(address, forKey: .address)
         try c.encodeIfPresent(type, forKey: .type)
@@ -129,10 +164,6 @@ nonisolated extension GameEvent {
         try c.encodeIfPresent(players, forKey: .players)
         try c.encodeIfPresent(deck, forKey: .deck)
         try c.encode(rounds, forKey: .rounds)
-    }
-
-    private static func text(_ date: Date) -> String {
-        Date(timeIntervalSinceReferenceDate: date.timeIntervalSinceReferenceDate.rounded(.down)).formatted(.iso8601)
     }
 }
 

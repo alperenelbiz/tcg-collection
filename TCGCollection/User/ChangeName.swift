@@ -59,23 +59,13 @@ nonisolated struct ChangeName: Equatable, Sendable {
 
     private static func decks(_ before: [Deck], _ after: [Deck]) -> ChangeName {
         let several = ChangeName(menu: "Change Decks", done: "Changed decks")
-        if after.count == before.count + 1,
-           let i = after.indices.first(where: { i in !before.contains { $0.id == after[i].id } }) {
-            var rest = after
-            let added = rest.remove(at: i)
-            guard rest == before else { return several }
+        if let (_, added) = extra(in: after, over: before) {
             return ChangeName(menu: "Add Deck \(added.name)", done: "Added deck \(added.name)")
         }
-        if before.count == after.count + 1,
-           let i = before.indices.first(where: { i in !after.contains { $0.id == before[i].id } }) {
-            var rest = before
-            let removed = rest.remove(at: i)
-            guard rest == after else { return several }
+        if let (_, removed) = extra(in: before, over: after) {
             return ChangeName(menu: "Delete Deck \(removed.name)", done: "Deleted deck \(removed.name)")
         }
-        guard before.map(\.id) == after.map(\.id) else { return several }
-        let changed = zip(before, after).filter { $0 != $1 }
-        guard changed.count == 1, let (old, new) = changed.first else { return several }
+        guard let (_, old, new) = onlyChange(before, after) else { return several }
         return deck(old, new)
     }
 
@@ -114,9 +104,7 @@ nonisolated struct ChangeName: Equatable, Sendable {
         if let (_, removed) = extra(in: before, over: after) {
             return ChangeName(menu: "Delete \(removed.name)", done: "Deleted \(removed.name)")
         }
-        guard before.map(\.id) == after.map(\.id) else { return several }
-        let changed = zip(before, after).filter { $0 != $1 }
-        guard changed.count == 1, let (old, new) = changed.first else { return several }
+        guard let (_, old, new) = onlyChange(before, after) else { return several }
         return event(old, new)
     }
 
@@ -129,12 +117,9 @@ nonisolated struct ChangeName: Equatable, Sendable {
         if let (i, _) = extra(in: old.rounds, over: new.rounds) {
             return ChangeName(menu: "Delete Round \(i + 1) of \(new.name)", done: "Deleted round \(i + 1) of \(new.name)")
         }
-        var saved = extra(in: new.rounds, over: old.rounds)?.index
-        if saved == nil, old.rounds.map(\.id) == new.rounds.map(\.id) {
-            let changed = new.rounds.indices.filter { old.rounds[$0] != new.rounds[$0] }
-            if changed.count == 1 { saved = changed[0] }
+        guard let saved = extra(in: new.rounds, over: old.rounds)?.index ?? onlyChange(old.rounds, new.rounds)?.index else {
+            return other
         }
-        guard let saved else { return other }
         return ChangeName(menu: "Round \(saved + 1) of \(new.name)", done: "Saved round \(saved + 1) of \(new.name)")
     }
 
@@ -146,6 +131,15 @@ nonisolated struct ChangeName: Equatable, Sendable {
         var rest = longer
         let entry = rest.remove(at: i)
         return rest == shorter ? (i, entry) : nil
+    }
+
+    /// The one entry that differs between two lists of the same ids in the same order.
+    private static func onlyChange<Entry: Identifiable & Equatable>(_ before: [Entry], _ after: [Entry])
+        -> (index: Int, old: Entry, new: Entry)? {
+        guard before.map(\.id) == after.map(\.id) else { return nil }
+        let changed = after.indices.filter { before[$0] != after[$0] }
+        guard changed.count == 1, let i = changed.first else { return nil }
+        return (i, before[i], after[i])
     }
 
     /// Nil when no owned count differs.

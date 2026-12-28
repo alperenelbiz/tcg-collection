@@ -449,7 +449,10 @@ nonisolated struct GameUserFile: Sendable, Equatable {
                 guard let read = raw.events.objects[event.id] else { return true }
                 let rounds = Self.roundObjects(read), deck = read["deck"] as? [String: Any]
                 return allThere(rounds, event.rounds.map(\.id))
-                    && event.rounds.allSatisfy { $0.opponent != nil || !(rounds[$0.id]?["opponent"] is [String: Any]) }
+                    && event.rounds.allSatisfy {
+                        let opponent = rounds[$0.id]?["opponent"] as? [String: Any]
+                        return opponent == nil || Self.isOpponent($0.opponent, readFrom: opponent)
+                    }
                     && (deck == nil || deck?["id"] as? String == event.deck?.id)
                     && allThere(Self.cardObjects(deck), event.deck?.cards.map(\.key) ?? [])
             }
@@ -532,18 +535,22 @@ nonisolated struct GameUserFile: Sendable, Equatable {
     }
 
     /// An event as a JSON object: the event, its deck, the deck's cards, its rounds and their opponents, each over the
-    /// object it was read from. The deck's object is only used while the event has the same deck.
+    /// object it was read from. The deck's object is only used while the event has the same deck, an opponent's while the
+    /// round has the same opponent.
     private func eventObject(_ event: GameEvent, encoder: JSONEncoder) throws -> Any {
         func over<Entry: Encodable>(_ read: [String: Any]?, _ entry: Entry, _ owned: Set<String>) throws -> [String: Any] {
             try Self.objects([(entry, read)], owned: owned, encoder: encoder)[0] as? [String: Any] ?? [:]
         }
+        assert(Set(event.rounds.map(\.id)).count == event.rounds.count, "two rounds of one id: the event would not read back")
         let read = raw.events.objects[event.id] ?? [:], rounds = Self.roundObjects(read)
         var object = try over(read, event, GameEvent.storedKeys)
         object["rounds"] = try event.rounds.map { round in
             let readRound = rounds[round.id]
             var written = try over(readRound, round, EventRound.storedKeys)
             if let opponent = round.opponent {
-                written["opponent"] = try over(readRound?["opponent"] as? [String: Any], opponent, Opponent.storedKeys)
+                let readOpponent = readRound?["opponent"] as? [String: Any]
+                written["opponent"] = try over(Self.isOpponent(opponent, readFrom: readOpponent) ? readOpponent : nil,
+                                               opponent, Opponent.storedKeys)
             }
             return written
         }
@@ -556,6 +563,12 @@ nonisolated struct GameUserFile: Sendable, Equatable {
             object["deck"] = written
         }
         return object
+    }
+
+    /// Whether `opponent` is still the one `object` was read as (`Opponent.isSame`).
+    private static func isOpponent(_ opponent: Opponent?, readFrom object: [String: Any]?) -> Bool {
+        guard let opponent, let object, let name = object["name"] as? String else { return false }
+        return opponent.isSame(as: Opponent(cardKey: object["cardKey"] as? String, name: name))
     }
 
     /// The rounds' objects in the object of a parsed event, by their ids.
