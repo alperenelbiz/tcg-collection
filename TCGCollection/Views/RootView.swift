@@ -159,7 +159,7 @@ private struct WindowKeys: View {
 /// The window a view stands in.
 final class WindowPlace { weak var window: NSWindow? }
 
-private struct WindowPlaceMark: NSViewRepresentable {
+struct WindowPlaceMark: NSViewRepresentable {
     let place: WindowPlace
 
     func makeNSView(context: Context) -> NSView {

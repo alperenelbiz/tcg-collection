@@ -957,7 +957,18 @@ final class AppModel {
         let library = library
         let changes = Observations { (library.version, library.isLoaded) }
         Task { [weak self] in
-            for await _ in changes { self?.profilesChanged() }
+            for await _ in changes {
+                #if os(macOS)
+                let shown = (self?.gameID, self?.screen)
+                self?.profilesChanged()
+                // A dialog of a screen that is left goes with it.
+                if shown != (self?.gameID, self?.screen) {
+                    NSApplication.shared.windows.filter { $0.attachedSheet != nil }.forEach { $0.drawNow() }
+                }
+                #else
+                self?.profilesChanged()
+                #endif
+            }
         }
     }
 

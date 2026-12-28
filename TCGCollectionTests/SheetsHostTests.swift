@@ -41,6 +41,29 @@ import Testing
         return host
     }
 
+    private struct Asking: View {
+        @Bindable var shown: Shown
+        let place: WindowPlace
+        var body: some View {
+            Theme.ground
+                .background { WindowPlaceMark(place: place) }
+                .confirmationDialog("Sold 2?", isPresented: $shown.isShown) { Button("Sold 1") {} }
+        }
+    }
+
+    /// A dialog the app closes itself is gone in that turn of the main loop, not in a later step of AppKit's update cycle,
+    /// where closing it can crash (`DialogClosing`).
+    @Test func aDialogTheAppClosesIsGoneAtOnce() async throws {
+        let shown = Shown(), place = WindowPlace(), model = try await riftboundModel()
+        let host = Host(Asking(shown: shown, place: place), model: model)
+        #expect(await soon { host.window.attachedSheet != nil })
+        #expect(place.window === host.window)
+        try await Task.sleep(for: .milliseconds(600))
+        place.drawnNow { shown.isShown = false }
+        #expect(host.window.attachedSheet == nil)
+        #expect(!shown.isShown)
+    }
+
     /// On the screen, whose y runs upwards.
     private func frame(_ identifier: String, _ host: Host) throws -> CGRect {
         let element = try #require(host.accessible(identifier), "no \(identifier)")
