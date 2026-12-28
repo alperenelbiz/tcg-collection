@@ -13,8 +13,8 @@ nonisolated enum GameSections {
     /// G8: the game's Sets row and screen are shown, and its set index is made.
     static func showsSets(_ profile: GameProfile) -> Bool { profile.collector }
 
-    /// Events are Riftbound's only, and a player's.
-    static func showsEvents(_ profile: GameProfile, game: String) -> Bool { game == "riftbound" && showsDecks(profile) }
+    /// Events are for the games that have them, and a player's.
+    static func showsEvents(_ profile: GameProfile, game: String) -> Bool { Games.game(game)?.hasEvents == true && showsDecks(profile) }
 
     /// B2 (final fix): a deck sheet's write action may write to the game: it is followed and has the player role.
     static func decksWritable(_ profile: GameProfile, followed: Bool) -> Bool { followed && showsDecks(profile) }

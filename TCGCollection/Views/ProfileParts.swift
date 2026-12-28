@@ -67,7 +67,7 @@ nonisolated struct ProfileFacts: Sendable {
     /// `missing`: the copies each deck misses, by its id. `locked`: `UserLibrary.countsLocked`.
     init(game: GameDefinition, profile: GameProfile, me: Me, name: String?, events: [GameEvent], decks: [Deck], legends: [Legend],
          cards: Int, missing: [String: Int], today: String, zone: TimeZone, locked: String? = nil) {
-        let hasEvents = GameSections.showsEvents(profile, game: game.id), isRiftbound = GameSections.showsEvents(.all, game: game.id)
+        let hasEvents = GameSections.showsEvents(profile, game: game.id)
         let sorted = EventRules.sorted(hasEvents ? events : [], today: today, in: zone)
         self.name = name ?? "Profile"
         self.cards = cards
@@ -80,9 +80,9 @@ nonisolated struct ProfileFacts: Sendable {
         best = EventStats.best(played)
         matchups = legends.isEmpty ? [] : EventStats.matchups(played, legends: legends)
         playedDecks = EventStats.decks(played, live: decks)
-        ownDecks = isRiftbound || locked != nil ? [] : GameSections.decks(decks, profile: profile).map { OwnDeck(deck: $0, missing: missing[$0.id] ?? 0) }
+        ownDecks = game.hasEvents || locked != nil ? [] : GameSections.decks(decks, profile: profile).map { OwnDeck(deck: $0, missing: missing[$0.id] ?? 0) }
         saysNoEvents = hasEvents && events.isEmpty
-        self.locked = isRiftbound ? nil : locked
+        self.locked = game.hasEvents ? nil : locked
         asksForMe = name == nil && me.playerID == nil
 
         var line: [Fact] = []
@@ -92,7 +92,7 @@ nonisolated struct ProfileFacts: Sendable {
                 line.append(Fact(before: "best", number: EventStats.placeText(place: best.place, players: nil),
                                  after: best.players.map { "of \($0)" }))
             }
-        } else if !isRiftbound {
+        } else if !game.hasEvents {
             line = [Fact(before: game.name)]
             if locked == nil { line.append(Fact(cards, "card", "cards")) }
             if locked == nil, GameSections.showsDecks(profile) { line.append(Fact(decks.count, "deck", "decks")) }
@@ -118,7 +118,10 @@ nonisolated struct ProfileFacts: Sendable {
     }
 
     /// Under the heading "Player ID" a row says "ID"; in a form that label stands alone.
-    static func idLabel(game: String, inForm: Bool) -> String { game == "riftbound" ? "Riot ID" : inForm ? "Player ID" : "ID" }
+    static func idLabel(game: String, inForm: Bool) -> String {
+        let name = Games.game(game)?.playerIDName ?? "ID"
+        return inForm && name == "ID" ? "Player ID" : name
+    }
 }
 
 extension ProfileFacts {

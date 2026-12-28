@@ -11,8 +11,38 @@ final class EventsFlowTests: UITestCase {
         """#
     }()
 
+    /// `<root>/fixtures`: the fixtures with three legends, which they have none of. Without one there are no matchups.
+    private func prepareLegends(in root: URL) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let fixtures = root.appending(path: "fixtures", directoryHint: .isDirectory)
+        try FileManager.default.copyItem(at: Self.fixturesDirectory, to: fixtures)
+        let file = fixtures.appending(path: "products-89.json")
+        var products = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        var results = try XCTUnwrap(products["results"] as? [[String: Any]])
+        let pattern = try XCTUnwrap(results.first { $0["productId"] as? Int == 721337 })
+        let legends = [("Kai'Sa, Daughter of the Void", "Fury;Mind"), ("Viktor, Herald of the Arcane", "Mind;Order"),
+                       ("Jinx, Loose Cannon", "Fury;Chaos")]
+        for (index, legend) in legends.enumerated() {
+            var card = pattern
+            card["productId"] = 799101 + index
+            card["name"] = legend.0
+            card["cleanName"] = legend.0
+            card["extendedData"] = (card["extendedData"] as? [[String: Any]] ?? []).map { field in
+                let new = ["Number": "20\(index)/167", "Card Type": "Legend", "Domain": legend.1]
+                guard let name = field["name"] as? String, let value = new[name] else { return field }
+                return ["name": name, "displayName": name, "value": value]
+            }
+            results.append(card)
+        }
+        products["results"] = results
+        try JSONSerialization.data(withJSONObject: products).write(to: file)
+    }
+
     private func launchEvents(_ json: String? = nil) throws -> XCUIApplication {
-        let app = try launch(game: "riftbound", extra: ["-screen", "events"]) { root in
+        let app = try launch(game: "riftbound", extra: { root in
+            ["-fixtures", root.appending(path: "fixtures").path, "-screen", "events"]
+        }, fixtures: false) { root in
+            try prepareLegends(in: root)
             try writePinPrices(in: root)
             if let json { try writeUserFile(game: "riftbound", json: json) }
         }

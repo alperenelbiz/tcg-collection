@@ -61,7 +61,7 @@ struct EventLinkTests {
         #expect(EventLink.isPaste(other, over: link))
         #expect(!EventLink.isPaste(link, over: link) && !EventLink.isPaste(link, over: String(link.dropLast())))
         #expect(!EventLink.isPaste("", over: link) && !EventLink.isPaste(String(link.dropLast(20)), over: link))
-        #expect(EventLink.isPaste(String(link.dropLast(3)) + "124", over: link))
+        #expect(EventLink.isPaste(String(link.dropLast(3)) + "121", over: link))
         #expect(EventLink.isPaste("https://example.org/", over: ""))
         #expect(!EventLink.isPaste("playriftbound.com", over: "playriftbound"))
         #expect(!EventLink.isPaste("aaaa", over: "aaaaaaaaaaaa") && !EventLink.isPaste("aaaaaaaaaaaaa", over: "aaaaaaaaaaaa"))

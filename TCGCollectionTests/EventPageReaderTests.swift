@@ -3,7 +3,7 @@ import Testing
 @testable import TCGCollection2
 
 struct EventPageReaderTests {
-    /// The two fixtures are cut from pages saved on 2026-12-28; the organiser's text on the second one is made up.
+    /// The two fixtures are cut from pages of the site; their numbers, stores and addresses, and the organiser's text on the second one, are made up.
     static let plain = "event-100000000000000001.html", described = "event-200000000000000002.html"
 
     private func html(_ name: String = plain) throws -> String {
