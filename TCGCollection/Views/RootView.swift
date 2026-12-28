@@ -281,9 +281,6 @@ private struct Sidebar: View {
     /// The profile has no row in the list: with it on show none is selected.
     private static func row(of screen: Screen) -> Screen? { screen == .profile ? nil : screen }
 
-    /// The list's selection is the model's screen, not a copy that follows it: the split view closes every page of the stack
-    /// beside it when the selection changes, and one that changed after the screen closed the kept pages of the new screen
-    /// (`popAllForSelectionChange`; macOS 27, seen 2026-12-28). Changed together, it leaves the new stack alone.
     private var selection: Screen? { Self.row(of: model.screen) }
 
     var body: some View {
@@ -318,16 +315,13 @@ private struct Sidebar: View {
         .background { PendingWatcher(activeDecks: activeDecks) }
     }
 
+    /// A list without a selection of its own: its rows and the arrow keys set the model's screen. With one, the split view
+    /// closes every page of the stack beside it whenever that selection changes (`popAllForSelectionChange`), at a moment of
+    /// its own: after a change by code, or to none, that was already the new screen's stack, and the empty path looked like
+    /// a Back (macOS 27, seen 2026-12-28).
     private var list: some View {
-        @Bindable var model = model
         let profile = model.profile(of: model.gameID)
-        return List(selection: Binding(get: { selection }, set: { new in
-            guard let new, new != model.screen else { return }
-            model.screen = new
-            // Only after a choice made here, not after a switch by code. A gallery that had the keys leaves with its screen
-            // and takes the focus this list just got along: the arrow keys were dead (macOS 27).
-            Task { focused = true }
-        })) {
+        return List {
             // G4: the followed games only, in the games' order.
             // B8: the selection shown is always one of the items: when the game on screen stops being followed, the first
             // followed game, in this render (the model's own switch follows).
@@ -364,7 +358,7 @@ private struct Sidebar: View {
             }
             // G7: only with the player role; a hidden section leaves no heading.
             if GameSections.showsDecks(profile) {
-                SidebarDecks(selection: selection, activeDecks: activeDecks)
+                SidebarDecks(selection: selection, activeDecks: activeDecks, choose: choose)
             }
             Section {
                 row(.allCards, title: "All cards")
@@ -376,31 +370,41 @@ private struct Sidebar: View {
         // Else the system gives an empty heading the height of a written one.
         .environment(\.defaultMinListHeaderHeight, Theme.sidebarGap)
         .focused($focused)
+        .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { press in
+            guard press.modifiers.isDisjoint(with: [.command, .option, .control, .shift]) else { return .ignored }
+            let model = model, game = model.gameID
+            let rows = GameSections.sidebar(model.profile(of: game), game: game, decks: model.decksInPlay(game: game))
+            if let screen = GameSections.row(press.key == .downArrow ? 1 : -1, from: selection, in: rows) { choose(screen) }
+            return .handled
+        }
+    }
+
+    private func choose(_ screen: Screen) {
+        if screen != model.screen { model.screen = screen }
+        // Only after a choice made here, not after a switch by code. A gallery that had the keys leaves with its screen
+        // and takes the focus this list just got along: the arrow keys were dead (macOS 27).
+        Task { focused = true }
     }
 
     /// "Wanted" with the copies on it, as a deck's row.
     private var wantedRow: some View {
         let selected = selection == .wanted
         return HStack(spacing: 6) {
-            SidebarRow(title: "Wanted", selected: selected)
+            SidebarRow(title: "Wanted", selected: selected) { choose(.wanted) }
             Spacer(minLength: 4)
             WantedCount(activeDecks: activeDecks)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sidebar-wanted")
-        .tag(Screen.wanted)
         .id(Screen.wanted)
-        .selectionFill(selected)
+        .sidebarRow(selected) { choose(.wanted) }
     }
 
-    /// A row of the list's selection. The selected one draws its own fill over the system's (`selectionFill`), so it
-    /// is the same grey in every state; it stays the list's real selection for the arrow keys and VoiceOver.
     private func row(_ screen: Screen, title: String) -> some View {
         let selected = selection == screen
-        return SidebarRow(title: title, selected: selected)
-            .tag(screen)
+        return SidebarRow(title: title, selected: selected) { choose(screen) }
             .id(screen)
-            .selectionFill(selected)
+            .sidebarRow(selected) { choose(screen) }
     }
 }
 
@@ -508,6 +512,7 @@ private struct SidebarDecks: View {
     let selection: Screen?
     /// The sidebar's one join of every active deck (`Sidebar.activeDecks`).
     let activeDecks: DeckJoin
+    let choose: (Screen) -> Void
 
     var body: some View {
         let library = model.library, game = model.gameID
@@ -547,7 +552,7 @@ private struct SidebarDecks: View {
     private func deckRow(_ deck: Deck, missing: String?) -> some View {
         let screen = Screen.deck(deck.id), selected = selection == screen
         return HStack(spacing: 6) {
-            SidebarRow(title: deck.name, selected: selected)
+            SidebarRow(title: deck.name, selected: selected) { choose(screen) }
             Spacer(minLength: 4)
             if let missing {
                 Text(missing)
@@ -564,31 +569,27 @@ private struct SidebarDecks: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sidebar-deck-\(deck.id)")
-        .tag(screen)
         .id(screen)
-        .selectionFill(selected)
+        .sidebarRow(selected) { choose(screen) }
     }
 }
 
 private extension View {
-    /// The selected sidebar row's fill: `raised`, with the size of the system's selection on macOS 27 (measured: 10 pt in
-    /// from each side, the row's full height), so none of the system's own fill shows around it.
-    ///
-    /// Behind the row's content, not its `listRowBackground`: once the selection has moved, the system's fill lies over that
-    /// background (grey without the focus, the user's colour with a system accent other than Multicolor), and the row was
-    /// lighter whenever a card had the keys. The content is over both.
-    func selectionFill(_ selected: Bool) -> some View {
+    /// A row that chooses a screen: a click on any part of it, and the fill of the selected one (`raised`, 10 pt in from each
+    /// side, the row's full height). The click leaves the row's drag alone (a deck's place).
+    func sidebarRow(_ selected: Bool, choose: @escaping () -> Void) -> some View {
         frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .background {
                 if selected {
                     RoundedRectangle(cornerRadius: Theme.sidebarRowRadius)
                         .fill(Theme.raised)
-                        // The content stands 16 pt in, and a title alone is 8 pt short of the row. Half a point more on
-                        // each side and a tighter corner: else the system's blue fill shows as a rim around a grey one.
+                        // The content stands 16 pt in, and a title alone is 8 pt short of the row.
                         .padding(.horizontal, -6.5)
                         .padding(.vertical, -4)
                 }
             }
+            .contentShape(Rectangle().inset(by: -6.5))
+            .simultaneousGesture(TapGesture().onEnded(choose))
     }
 }
 
@@ -598,10 +599,19 @@ private struct SidebarRow: View {
     var selected = false
     /// "New Deck…".
     var muted = false
+    /// For VoiceOver; the row itself has the click. None for a row that is a button already.
+    var choose: (() -> Void)?
 
     var body: some View {
-        Text(title)
+        let title = Text(title)
             .foregroundStyle(selected ? Theme.text : muted ? Theme.muted : Theme.body)
+        if let choose {
+            title
+                .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+                .accessibilityAction { choose() }
+        } else {
+            title
+        }
     }
 }
 

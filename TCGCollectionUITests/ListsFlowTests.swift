@@ -881,6 +881,8 @@ final class ListsFlowTests: UITestCase {
             app.menuItems[name].firstMatch.click()
             XCTAssertTrue(waitUntil { self.element(app, "game-picker").value as? String == name },
                           "\(String(describing: element(app, "game-picker").value))")
+            // A click while the menu still closes opens none.
+            XCTAssertTrue(waitUntil { !app.menuItems[name].firstMatch.exists })
         }
         XCTAssertTrue(saleCell.waitForExistence(timeout: 10), "For Sale did not start afresh after a game switch")
         XCTAssertFalse(page.exists)
@@ -900,6 +902,8 @@ final class ListsFlowTests: UITestCase {
             app.menuItems[name].firstMatch.click()
             XCTAssertTrue(waitUntil { self.element(app, "game-picker").value as? String == name },
                           "\(String(describing: element(app, "game-picker").value))")
+            // A click while the menu still closes opens none.
+            XCTAssertTrue(waitUntil { !app.menuItems[name].firstMatch.exists })
         }
         clickInSidebar(app, "sidebar-collection")
         XCTAssertTrue(ownedCell.waitForExistence(timeout: 10), "the Collection kept a page of the old game")

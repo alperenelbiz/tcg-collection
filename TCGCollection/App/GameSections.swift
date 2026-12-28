@@ -32,6 +32,18 @@ nonisolated enum GameSections {
         }
     }
 
+    /// The screens of the Mac sidebar's rows, from the top; the profile's is not in the list.
+    static func sidebar(_ profile: GameProfile, game: String, decks: [Deck]) -> [Screen] {
+        [.collection, .wanted, .forSale] + (showsSets(profile) ? [.sets] : []) + (showsEvents(profile, game: game) ? [.events] : [])
+            + self.decks(decks, profile: profile).map { .deck($0.id) } + [.allCards]
+    }
+
+    /// The row an arrow key goes to: none past either end; with no row selected, the end it comes from.
+    static func row(_ step: Int, from selected: Screen?, in rows: [Screen]) -> Screen? {
+        guard let selected, let index = rows.firstIndex(of: selected) else { return step > 0 ? rows.first : rows.last }
+        return rows.indices.contains(index + step) ? rows[index + step] : nil
+    }
+
     /// The decks every deck-derived number and view takes (G7): the game's decks with the player role, none without it.
     static func decks(_ decks: [Deck], profile: GameProfile) -> [Deck] {
         showsDecks(profile) ? decks : []

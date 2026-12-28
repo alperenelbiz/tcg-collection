@@ -696,7 +696,6 @@ import Testing
         #expect(model.screen == .profile)
         #expect(host.isSelected("sidebar-profile") == true)
         let table = try #require(sidebar(host))
-        #expect(await soon { table.selectedRow == -1 }, "a row of the list is selected too: \(table.selectedRow)")
         let foot = try frame("sidebar-profile", host), status = try frame("status-line", host)
         #expect(foot.maxY <= status.minY && foot.minY >= table.enclosingScrollView!.frame.height - 1, "\(foot) \(status)")
         // Every row of the list is still there to choose.
@@ -742,23 +741,23 @@ import Testing
         defer { host.window.close() }
         let table = try #require(sidebar(host))
         func selectedInSight() -> Bool {
-            guard table.selectedRow >= 0 else { return false }
-            let row = table.rect(ofRow: table.selectedRow)
+            guard let index = sidebarRow(of: model.screen, table, model) else { return false }
+            let row = table.rect(ofRow: index)
             return row.height > 0 && table.visibleRect.insetBy(dx: -50, dy: -1).contains(row)
         }
         #expect(selectedInSight(), "Wanted")
         #expect(table.frame.height > table.enclosingScrollView!.contentView.bounds.height, "the list has room for all")
         model.showRoot(of: .allCards)
-        #expect(await soon { model.screen == .allCards && selectedInSight() }, "\(table.selectedRow) \(table.visibleRect)")
+        #expect(await soon { model.screen == .allCards && selectedInSight() }, "\(table.visibleRect)")
         model.showRoot(of: .collection)
-        #expect(await soon { table.selectedRow == 2 && selectedInSight() }, "\(table.selectedRow) \(table.visibleRect)")
+        #expect(await soon { selectedInSight() }, "\(table.visibleRect)")
         for name in ["One", "Two", "Three", "Four"] { model.library.addDeck(game: "riftbound", name: name, format: "standard") }
         let deck = try #require(model.library.decks(game: "riftbound").last)
         model.showRoot(of: .deck(deck.id))
         try #require(await soon { host.accessible("change-message") != nil }, "no message")
         try await Task.sleep(for: .milliseconds(900))
         host.look("sidebar-new-deck-in-sight")
-        #expect(selectedInSight(), "\(table.selectedRow) \(table.rect(ofRow: max(table.selectedRow, 0))) \(table.visibleRect)")
+        #expect(selectedInSight(), "\(table.visibleRect)")
     }
 
     /// Two columns from 700 pt of the page on; under it all is in one, "Played" last.
@@ -826,14 +825,10 @@ import Testing
     @Test func pushedPagesStayOpen() async throws {
         let (model, host) = try await openProfile()
         defer { host.window.close() }
-        let table = try #require(sidebar(host))
-        /// By a row of the list, as a click; the profile has its own.
-        func choose(_ screen: Screen) async throws {
-            if screen == .profile { _ = host.pressAccessible("sidebar-profile"); return }
-            for row in 0..<table.numberOfRows where model.screen != screen && table.delegate?.tableView?(table, shouldSelectRow: row) ?? true {
-                table.selectRowIndexes([row], byExtendingSelection: false)
-                try await Task.sleep(for: .milliseconds(150))
-            }
+        await host.wake()
+        /// By a row of the list; the profile has its own.
+        func choose(_ screen: Screen) async {
+            if screen == .profile { _ = host.pressAccessible("sidebar-profile") } else { await clickRow(screen, host, model) }
         }
         let set = "sets-row-24819"
         let pages: [(screen: Screen, presses: [String], page: String)] = [
@@ -850,10 +845,10 @@ import Testing
             try #require(await soon { host.accessible(page) != nil }, "\(page) did not open")
             try await Task.sleep(for: .milliseconds(700))
             for byRow in [false, true] {
-                if byRow { try await choose(.wanted) } else { model.screen = .wanted }
+                if byRow { await choose(.wanted) } else { model.screen = .wanted }
                 try #require(await soon { host.accessible("wanted-screen") != nil })
                 try await Task.sleep(for: .milliseconds(300))
-                if byRow { try await choose(screen) } else { model.screen = screen }
+                if byRow { await choose(screen) } else { model.screen = screen }
                 #expect(await soon { host.accessible(page) != nil }, "\(page) is gone, by a row: \(byRow)")
                 // The split view's own closing comes after the page is there.
                 try await Task.sleep(for: .milliseconds(700))
@@ -989,16 +984,19 @@ import Testing
 
     // MARK: Helpers
 
-    /// The screens of the sidebar's rows, from the top: each is chosen once. (AppKit gives the rows' identifiers only to an
+    /// The screens of the sidebar's rows, from the top, each chosen by a click. (AppKit gives the rows' identifiers only to an
     /// assistive app.)
     private func rows(_ host: Host, _ model: AppModel) async throws -> [Screen] {
         try #require(await soon { (sidebar(host)?.numberOfRows ?? 0) > 4 }, "no sidebar")
-        let table = try #require(sidebar(host))
+        let table = try #require(sidebar(host)), expected = sidebarScreens(model)
+        // The picker, a gap over each group, "New Deck…".
+        let others = GameSections.showsDecks(model.profile(of: model.gameID)) ? 5 : 3
+        #expect(table.numberOfRows == expected.count + others)
+        await host.wake()
         var screens: [Screen] = []
-        for row in 0..<table.numberOfRows where table.delegate?.tableView?(table, shouldSelectRow: row) ?? true {
-            table.selectRowIndexes([row], byExtendingSelection: false)
-            try await Task.sleep(for: .milliseconds(150))
-            if screens.last != model.screen { screens.append(model.screen) }
+        for screen in expected {
+            await clickRow(screen, host, model)
+            screens.append(model.screen)
         }
         return screens
     }

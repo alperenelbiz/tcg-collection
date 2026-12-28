@@ -64,8 +64,7 @@ final class CollectionFlowTests: UITestCase {
         shot("collection-04-sidebar-collection-selected")
     }
 
-    /// Task 4 fix 1: the drawn selection fill sits on the list's own selection, so the arrow keys still move it and the
-    /// screen follows. The rows are Collection, Wanted, For Sale (phase 2C), Sets (phase 4A), Events, All cards.
+    /// Task 4 fix 1: the arrow keys move the drawn selection and the screen follows. The rows are Collection, Wanted, For Sale (phase 2C), Sets (phase 4A), Events, All cards.
     func testTheArrowKeysMoveTheSidebarSelection() {
         let app = launch(game: "riftbound", extra: ["-screen", "collection"])
         XCTAssertTrue(element(app, "collection-screen").waitForExistence(timeout: 20))
@@ -86,9 +85,8 @@ final class CollectionFlowTests: UITestCase {
         app.typeKey(.downArrow, modifierFlags: [])
         XCTAssertTrue(element(app, "card-cell-dockside lock up").waitForExistence(timeout: 10))
         assertSelectedFill(app, row: "sidebar-all-cards")
-        // VoiceOver reads the selection from the row (the static text inside it is never "selected").
-        let row = app.outlineRows.containing(.any, identifier: "sidebar-all-cards").firstMatch
-        XCTAssertTrue(row.exists && row.isSelected, "the All cards row is not the list's selection")
+        let row = element(app, "sidebar-all-cards")
+        XCTAssertTrue(row.exists && row.isSelected, "the All cards row is not selected for VoiceOver")
         for _ in 0..<5 { app.typeKey(.upArrow, modifierFlags: []) }
         XCTAssertTrue(element(app, "collection-screen").waitForExistence(timeout: 10))
         assertSelectedFill(app, row: "sidebar-collection")

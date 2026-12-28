@@ -179,5 +179,27 @@ extension HostTesting {
         }
         return host.window.contentView.flatMap { table(in: $0) }
     }
+
+    func sidebarScreens(_ model: AppModel) -> [Screen] {
+        let game = model.gameID
+        return GameSections.sidebar(model.profile(of: game), game: game, decks: model.library.decks(game: game))
+    }
+
+    /// A screen's row in the sidebar's table: under the picker and a gap; the decks after another gap; All cards last.
+    func sidebarRow(of screen: Screen, _ table: NSTableView, _ model: AppModel) -> Int? {
+        guard let index = sidebarScreens(model).firstIndex(of: screen) else { return nil }
+        return switch screen {
+        case .allCards: table.numberOfRows - 1
+        case .deck: index + 3
+        default: index + 2
+        }
+    }
+
+    func clickRow(_ screen: Screen, _ host: Host, _ model: AppModel) async {
+        guard let table = sidebar(host), let row = sidebarRow(of: screen, table, model) else { return }
+        table.scrollRowToVisible(row)
+        let frame = table.convert(table.rect(ofRow: row), to: nil)
+        await host.click(frame.midX, host.window.frame.height - frame.midY)
+    }
 }
 #endif

@@ -221,6 +221,25 @@ import Testing
         #expect(model.screen == .wanted, "the arrow key was lost")
     }
 
+    /// Any part of a row takes the click, and the list has no selection for the split view to see: it closes every page of the
+    /// stack on show when that changes (`popAllForSelectionChange`).
+    @Test func aRowTakesTheClickInItsCorners() async throws {
+        let model = try await model("riftbound", category: 89, screen: "all-cards", user: Self.fourRows)
+        let host = window(model)
+        defer { host.window.close() }
+        try await Task.sleep(for: .seconds(2))
+        await host.wake()
+        let table = try #require(sidebar(host)), row = try #require(sidebarRow(of: .forSale, table, model))
+        let frame = table.convert(table.rect(ofRow: row), to: nil), top = host.window.frame.height - frame.maxY
+        for (x, y) in [(frame.minX + 12, top + 2), (frame.maxX - 12, top + frame.height - 2)] {
+            await clickRow(.collection, host, model)
+            try #require(model.screen == .collection)
+            await host.click(x, y)
+            #expect(model.screen == .forSale, "\(x), \(y) in \(frame)")
+        }
+        #expect(table.selectedRowIndexes.isEmpty)
+    }
+
     /// A screen changed by code leaves the keys where they are: someone may be typing.
     @Test func aSwitchByCodeDoesNotGiveTheSidebarTheKeys() async throws {
         let model = try await model("riftbound", category: 89, screen: "collection", user: Self.fourRows)
@@ -234,8 +253,7 @@ import Testing
         #expect(host.window.firstResponder !== sidebar(host))
     }
 
-    /// The system's own fill lies over a row's background once the selection has moved, but never over the row's content.
-    @Test func theSelectedRowsFillIsInItsContent() async throws {
+    @Test func theSelectedRowHasItsFill() async throws {
         let model = try await model("riftbound", category: 89, screen: "all-cards", user: Self.fourRows)
         let host = window(model)
         defer { host.window.close() }
@@ -243,7 +261,8 @@ import Testing
         await host.click(120, 132)
         try #require(model.screen == .collection, "the click hit no row")
         let table = try #require(sidebar(host))
-        let content = try #require(table.view(atColumn: 0, row: table.selectedRow, makeIfNecessary: false))
+        let row = try #require(sidebarRow(of: .collection, table, model))
+        let content = try #require(table.view(atColumn: 0, row: row, makeIfNecessary: false))
         let picture = try #require(content.bitmapImageRepForCachingDisplay(in: content.bounds))
         content.cacheDisplay(in: content.bounds, to: picture)
         // Right of the title, in the row's middle.

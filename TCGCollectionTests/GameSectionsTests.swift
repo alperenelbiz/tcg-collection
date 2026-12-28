@@ -117,4 +117,15 @@ struct GameSectionsTests {
         #expect(GameSections.watchedPendingCount(loaded: true, profile: .all, decks: [deck("a", active: false)], sharing: [:],
                                                  read: nil) == 0)
     }
+
+    @Test func theSidebarsRowsAndTheArrowKeys() {
+        let decks = [deck("a"), deck("b", active: false)]
+        let rows = GameSections.sidebar(.all, game: "riftbound", decks: decks)
+        #expect(rows == [.collection, .wanted, .forSale, .sets, .events, .deck("a"), .deck("b"), .allCards])
+        #expect(GameSections.sidebar(playerOff, game: "riftbound", decks: decks) == [.collection, .wanted, .forSale, .sets, .allCards])
+        #expect(GameSections.row(1, from: .events, in: rows) == .deck("a") && GameSections.row(-1, from: .allCards, in: rows) == .deck("b"))
+        #expect(GameSections.row(-1, from: .collection, in: rows) == nil && GameSections.row(1, from: .allCards, in: rows) == nil)
+        // From the profile, which has no row here.
+        #expect(GameSections.row(1, from: nil, in: rows) == .collection && GameSections.row(-1, from: nil, in: rows) == .allCards)
+    }
 }
