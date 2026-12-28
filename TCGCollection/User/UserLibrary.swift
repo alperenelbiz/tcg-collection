@@ -529,20 +529,24 @@ final class UserLibrary {
     /// `edit` changes the game's file in place; a for-sale count it leaves over its owned count is lowered in the same
     /// change (C8). False when refused, or when the edit changed nothing the file holds (nothing is written then).
     /// `records`: the change becomes an undo step, called `name` (nil: from what changed). A changed deck is then written
-    /// into the events that follow it too, in the same step (an undo has its own rule: `putBack`).
+    /// into the events that follow it too, in the same step, and so is one another build changed
+    /// (`EventRules.withDecksOfNow`). An undo has its own rule: `putBack`.
     @discardableResult
     private func change(_ game: String, records: Bool = true, name: ChangeName? = nil,
                         _ edit: (inout GameUserFile) -> Void) -> Bool {
         // Only a known game (`canChange`): its id becomes a file name.
         guard canChange(game: game), let folder else { return false }
-        let current = files[game] ?? GameUserFile()
+        var current = files[game] ?? GameUserFile()
         var file = current
         edit(&file)
+        // Not only the lists: a pin this build cannot read, cleared, changes what is written (B3).
+        guard file != current else { return false }
+        if records, !current.events.isEmpty {
+            (current, file) = EventRules.withDecksOfNow(before: current, after: file, today: today, in: timeZone)
+        }
         if records, !file.events.isEmpty, file.decks != current.decks {
             file = EventRules.following(file, from: current, today: today, in: timeZone)
         }
-        // Not only the lists: a pin this build cannot read, cleared, changes what is written (B3).
-        guard file != current else { return false }
         addToSaleNotice(clampForSale(&file), game: game)
         if files[game] == nil { creates.insert(game) }
         files[game] = file

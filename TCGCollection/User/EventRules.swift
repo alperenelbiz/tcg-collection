@@ -44,6 +44,23 @@ nonisolated enum EventRules {
         return file
     }
 
+    /// `before` and `after`, the files around an edit, with the deck as it is in `before` in every copy it has left behind: a
+    /// build without events changes a deck and not its copies, and the first round would keep the old one. Not where the edit
+    /// chose the event's deck itself. In both files: an undo of the edit does not bring the old copy back.
+    static func withDecksOfNow(before: GameUserFile, after: GameUserFile, today: String, in zone: TimeZone)
+        -> (before: GameUserFile, after: GameUserFile) {
+        var files = (before: before, after: after)
+        for (i, event) in before.events.enumerated() {
+            guard let copy = event.deck, followsDeck(event, today: today, in: zone),
+                  let live = before.decks.first(where: { $0.id == copy.id }).map({ EventDeck($0) }), live != copy else { continue }
+            let place = after.events.firstIndex { $0.id == event.id }
+            if let place, after.events[place].deck != copy { continue }
+            files.before.events[i].deck = live
+            if let place { files.after.events[place].deck = live }
+        }
+        return files
+    }
+
     /// `after`, an edit of `before` that is upcoming again (a later date, its place or its last round gone): it follows its
     /// deck again, so it gets that deck as it is now, `live`. Not when the edit chose the deck itself, or the deck is gone.
     static func followingAgain(_ after: GameEvent, from before: GameEvent, live: Deck?, today: String, in zone: TimeZone)

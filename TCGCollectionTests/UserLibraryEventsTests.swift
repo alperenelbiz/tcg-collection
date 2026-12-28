@@ -207,6 +207,92 @@ import Testing
         }
     }
 
+    // MARK: A copy the deck has left behind
+
+    /// A library whose deck "Wind" a build without events changed on another device: the event's copy is the deck before that.
+    private func staleLibrary() async throws -> (lib: UserLibrary, deck: String, event: String, stale: EventDeck?) {
+        let (lib, deck, event) = await library(), stale = copy(lib, event)
+        try await Self.oldBuildAddsCalm(to: deck, lib)
+        #expect(copy(lib, event) == stale && live(lib, deck) != stale, "the read changed the copy")
+        return (lib, deck, event, stale)
+    }
+
+    /// What a build that keeps `events` as it reads them writes.
+    private static func oldBuildAddsCalm(to deck: String, _ lib: UserLibrary) async throws {
+        await lib.flush()
+        let url = try #require(lib.folder).appending(path: "riftbound.json")
+        var file = try GameUserFile(data: Data(contentsOf: url))
+        let i = try #require(file.decks.firstIndex { $0.id == deck })
+        file.decks[i] = DeckRules.addingOne(file.decks[i], cardKey: "calm", name: "Calm", section: "main", productID: nil)
+        try file.data().write(to: url)
+        await lib.fileChanged(url)?.value
+    }
+
+    @Test func aRoundOrAPlaceFreezesTheDeckOfNowNotAStaleCopy() async throws {
+        let plays: [(String, (inout GameEvent) -> Void)] = [
+            ("round", { $0.rounds = [EventRound(id: "r", result: .won)] }), ("place", { $0.place = 1 }),
+        ]
+        for (name, play) in plays {
+            let (lib, deck, event, stale) = try await staleLibrary(), now = live(lib, deck)
+            lib.changeEvent(game: Self.rift, id: event) { var event = $0; play(&event); return event }
+            #expect(copy(lib, event) == now, "\(name)")
+            #expect(undoName(lib) == (name == "round" ? "Round 1 of Nexus Night" : "Change Nexus Night"))
+            setAnger(5, lib, in: deck)
+            #expect(copy(lib, event) == now, "\(name): a played deck changed")
+            // Taken back the next day, the event is still the one played with that deck.
+            clock.nextDay()
+            #expect(undo(lib) && undo(lib) && copy(lib, event) == now && now != stale, "\(name)")
+        }
+    }
+
+    @Test func anyChangeBringsAStaleCopyUpToDate() async throws {
+        let (lib, deck, event, stale) = try await staleLibrary()
+        lib.setCount(1, game: Self.rift, key: Self.key, name: "Anger")
+        #expect(copy(lib, event) == live(lib, deck))
+        #expect(undoName(lib) == "Add Anger")
+        clock.nextDay()
+        #expect(undo(lib) && copy(lib, event) == live(lib, deck) && copy(lib, event) != stale)
+    }
+
+    /// The deck goes in the very change that would bring the copy up to date.
+    @Test func aDeletedDeckLeavesTheCopyOfItsLastState() async throws {
+        let (lib, deck, event, _) = try await staleLibrary(), now = live(lib, deck)
+        lib.removeDeck(game: Self.rift, id: deck)
+        #expect(copy(lib, event) == now)
+    }
+
+    @Test func aChangeOfNothingLeavesAStaleCopy() async throws {
+        let (lib, _, event, stale) = try await staleLibrary()
+        let file = try #require(lib.folder).appending(path: "riftbound.json"), bytes = try Data(contentsOf: file), version = lib.version
+        lib.setCount(0, game: Self.rift, key: Self.key, name: "Anger")
+        #expect(lib.changeEvent(game: Self.rift, id: event) { $0 })
+        await lib.flush()
+        #expect(lib.version == version && copy(lib, event) == stale)
+        #expect(try Data(contentsOf: file) == bytes)
+    }
+
+    /// "Change deck…", also to the deck the stale copy is of.
+    @Test func aChosenDeckWinsOverTheDeckOfNow() async throws {
+        for chooses in ["live", "other", "none"] {
+            let (lib, deck, event, stale) = try await staleLibrary()
+            let other = EventDeck(id: "d9", name: "Cheap", format: "standard", cards: [Self.calm])
+            let chosen = chooses == "live" ? live(lib, deck) : chooses == "other" ? other : nil
+            lib.changeEvent(game: Self.rift, id: event) { var event = $0; event.deck = chosen; return event }
+            #expect(copy(lib, event) == chosen, "\(chooses)")
+            #expect(undo(lib) && copy(lib, event) == stale, "\(chooses)")
+        }
+    }
+
+    /// Played before the old build changed the deck.
+    @Test func aPlayedCopyIsNotStale() async throws {
+        let (lib, deck, event) = await library()
+        addRound(lib, to: event)
+        let played = copy(lib, event)
+        try await Self.oldBuildAddsCalm(to: deck, lib)
+        lib.setCount(1, game: Self.rift, key: Self.key, name: "Anger")
+        #expect(copy(lib, event) == played && live(lib, deck) != played)
+    }
+
     // MARK: Undo once the event is played
 
     @Test func anUndoTheNextDayLeavesThePlayedDeck() async {
@@ -357,6 +443,14 @@ import Testing
             clock.date += 2                                                  // no two changes are joined into one step
             // Mostly deck changes, steps about something else and undos; with no deck or no event, one is made first.
             var kind = Int.random(in: turn < dayEnds ? 0..<22 : 8..<34, using: &random)
+            // A build without events changes a deck on another device: the copies stay behind, and the steps end.
+            if turn > 2, turn < dayEnds, Int.random(in: 0..<6, using: &random) == 0, let deck = lib.decks(game: rift).randomElement(using: &random) {
+                let events = lib.events(game: rift)
+                do { try await oldBuildAddsCalm(to: deck.id, lib) } catch { return broken("\(error)") }
+                log.append("old build \(deck.id)")
+                if lib.events(game: rift) != events { return broken("a read changed an event") }
+                (undoable, redoable) = ([], [])
+            }
             if turn == dayEnds { kind = 18 }
             if lib.events(game: rift).isEmpty, kind < 20 { kind = 9 }
             if lib.decks(game: rift).isEmpty, kind < 20 { kind = 0 }
@@ -429,9 +523,15 @@ import Testing
                 if lib.version != version { undoable[undoable.count - 1].chosen = chosen }
             }
             for old in events {
+                // What an upcoming event is played with if this change ends its following.
+                let live = before.decks.first { $0.id == old.deck?.id }.map { EventDeck($0) }
                 guard let new = after.first(where: { $0.id == old.id }) else {
-                    gone[old.id] = old.deck
+                    gone[old.id] = isPlayed(old) ? old.deck : live ?? old.deck
                     continue
+                }
+                if took == nil, lib.version != version, chosen != old.id, !isPlayed(old), let live {
+                    let now = lib.decks(game: rift).first { $0.id == old.deck?.id }.map { EventDeck($0) }
+                    if new.deck != (isPlayed(new) ? live : now ?? live) { return broken("\(old.id) has a stale copy") }
                 }
                 if isPlayed(old), old.deck != new.deck, chosen != old.id { return broken("\(old.id)'s played deck changed") }
             }
