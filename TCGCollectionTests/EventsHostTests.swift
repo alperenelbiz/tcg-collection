@@ -814,13 +814,52 @@ import Testing
         #expect(host.pressAccessible("matchup-round-1"))
         #expect(await soon { host.accessible("event-page") != nil }, "no event")
         #expect(host.text("event-header-name") == "Nexus Night" && model.screen == .events)
-        // Another game has no matchup open.
-        // In a host test the pages of a stack made again are lost, of every screen.
+        // The matchup stayed open, and another game has none.
         model.screen = .profile
-        try #require(await soon { host.accessible("profile-settings") != nil })
+        #expect(await soon { host.accessible("matchup-round-1") != nil }, "the matchup is gone")
         model.gameID = "yu-gi-oh"
         #expect(await soon { host.text("profile-facts") != nil || host.label("profile-facts") == "Yu-Gi-Oh!, 0 cards, 0 decks" }, "no Yu-Gi-Oh! profile")
         #expect(host.accessible("matchup-round-1") == nil && model.screen == .profile)
+    }
+
+    /// Every pushed page is open again after a visit to another screen, by code and by the sidebar's rows.
+    @Test func pushedPagesStayOpen() async throws {
+        let (model, host) = try await openProfile()
+        defer { host.window.close() }
+        let table = try #require(sidebar(host))
+        /// By a row of the list, as a click; the profile has its own.
+        func choose(_ screen: Screen) async throws {
+            if screen == .profile { _ = host.pressAccessible("sidebar-profile"); return }
+            for row in 0..<table.numberOfRows where model.screen != screen && table.delegate?.tableView?(table, shouldSelectRow: row) ?? true {
+                table.selectRowIndexes([row], byExtendingSelection: false)
+                try await Task.sleep(for: .milliseconds(150))
+            }
+        }
+        let set = "sets-row-24819"
+        let pages: [(screen: Screen, presses: [String], page: String)] = [
+            (.profile, ["profile-matchup-1"], "matchup-round-1"), (.sets, [set], "set-screen"),
+            (.events, ["event-row-done"], "event-page"), (.events, ["event-deck"], "event-deck-screen"),
+        ]
+        for (screen, presses, page) in pages {
+            model.screen = screen
+            for press in presses {
+                try #require(await soon { host.accessible(press) != nil }, "no \(press)")
+                try await Task.sleep(for: .milliseconds(500))
+                #expect(host.pressAccessible(press))
+            }
+            try #require(await soon { host.accessible(page) != nil }, "\(page) did not open")
+            try await Task.sleep(for: .milliseconds(700))
+            for byRow in [false, true] {
+                if byRow { try await choose(.wanted) } else { model.screen = .wanted }
+                try #require(await soon { host.accessible("wanted-screen") != nil })
+                try await Task.sleep(for: .milliseconds(300))
+                if byRow { try await choose(screen) } else { model.screen = screen }
+                #expect(await soon { host.accessible(page) != nil }, "\(page) is gone, by a row: \(byRow)")
+                // The split view's own closing comes after the page is there.
+                try await Task.sleep(for: .milliseconds(700))
+                #expect(model.screen == screen && host.accessible(page) != nil, "\(page) closed, by a row: \(byRow)")
+            }
+        }
     }
 
     /// The window that asks opens the event.

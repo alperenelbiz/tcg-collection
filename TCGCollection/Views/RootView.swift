@@ -47,7 +47,7 @@ struct RootView: View {
     private var splitView: some View {
         @Bindable var model = model
         return NavigationSplitView(columnVisibility: $columns) {
-            Sidebar(screen: model.screen, activeDecks: activeDecks, showsMessage: columns != .detailOnly)
+            Sidebar(activeDecks: activeDecks, showsMessage: columns != .detailOnly)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
         } detail: {
             // One screen at a time: a hidden screen would still have its shortcuts and the window's title.
@@ -266,9 +266,6 @@ struct ListStack<Content: View>: View {
 
 private struct Sidebar: View {
     @Environment(AppModel.self) private var model
-    /// Optional, as the split view wants it: on the iPhone, going back to the sidebar clears it. The screen itself stays
-    /// in the model, which keeps it.
-    @State private var selection: Screen?
     /// The root's one join of the active decks, for the rows' missing counts.
     private let activeDecks: DeckJoin
     @FocusState private var focused: Bool
@@ -276,14 +273,18 @@ private struct Sidebar: View {
     /// Whether the message after a change stands here (the sidebar shows).
     private let showsMessage: Bool
 
-    init(screen: Screen, activeDecks: DeckJoin, showsMessage: Bool) {
-        _selection = State(initialValue: Self.row(of: screen))
+    init(activeDecks: DeckJoin, showsMessage: Bool) {
         self.activeDecks = activeDecks
         self.showsMessage = showsMessage
     }
 
     /// The profile has no row in the list: with it on show none is selected.
     private static func row(of screen: Screen) -> Screen? { screen == .profile ? nil : screen }
+
+    /// The list's selection is the model's screen, not a copy that follows it: the split view closes every page of the stack
+    /// beside it when the selection changes, and one that changed after the screen closed the kept pages of the new screen
+    /// (`popAllForSelectionChange`; macOS 27, seen 2026-12-28). Changed together, it leaves the new stack alone.
+    private var selection: Screen? { Self.row(of: model.screen) }
 
     var body: some View {
         // The status area has its own room under the list: the list scrolls above it, so with many decks in a short
@@ -320,7 +321,13 @@ private struct Sidebar: View {
     private var list: some View {
         @Bindable var model = model
         let profile = model.profile(of: model.gameID)
-        return List(selection: $selection) {
+        return List(selection: Binding(get: { selection }, set: { new in
+            guard let new, new != model.screen else { return }
+            model.screen = new
+            // Only after a choice made here, not after a switch by code. A gallery that had the keys leaves with its screen
+            // and takes the focus this list just got along: the arrow keys were dead (macOS 27).
+            Task { focused = true }
+        })) {
             // G4: the followed games only, in the games' order.
             // B8: the selection shown is always one of the items: when the game on screen stops being followed, the first
             // followed game, in this render (the model's own switch follows).
@@ -369,14 +376,6 @@ private struct Sidebar: View {
         // Else the system gives an empty heading the height of a written one.
         .environment(\.defaultMinListHeaderHeight, Theme.sidebarGap)
         .focused($focused)
-        .onChange(of: selection) { _, new in
-            guard let new, new != model.screen else { return }
-            model.screen = new
-            // Only after a choice made here, not after a switch by code. A gallery that had the keys leaves with its screen
-            // and takes the focus this list just got along: the arrow keys were dead (macOS 27).
-            Task { focused = true }
-        }
-        .onChange(of: model.screen) { _, new in selection = Self.row(of: new) }
     }
 
     /// "Wanted" with the copies on it, as a deck's row.

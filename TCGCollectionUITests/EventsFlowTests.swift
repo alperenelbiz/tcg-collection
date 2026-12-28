@@ -232,6 +232,31 @@ final class EventsFlowTests: UITestCase {
         XCTAssertTrue(element(app, "collection-screen").waitForExistence(timeout: 5), "the arrows do nothing after the row")
     }
 
+    /// An event's page, and the deck as played over it, are open again after a visit to another screen.
+    func testTheEventsPagesStayOpen() throws {
+        let day = Date(timeIntervalSinceNow: -86400).formatted(.iso8601)
+        let app = try launchEvents(#"""
+        {"version": 1, "collection": [], "events": [{"id": "e1", "name": "Nexus Night", "date": "\#(day)", "rounds": [],
+         "deck": {"id": "d1", "name": "Demo Deck", "format": "standard", "cards":
+          [{"cardKey": "dockside lock up", "name": "Dockside Lock-Up", "section": "main", "count": 3}]}}]}
+        """#)
+        openEvent(app)
+        for page in ["event-page", "event-deck-screen"] {
+            if page == "event-deck-screen" { press(app, "event-deck") }
+            XCTAssertTrue(element(app, page).waitForExistence(timeout: 5), "\(page) did not open")
+            for other in ["sidebar-wanted", "sidebar-profile"] {
+                press(app, other)
+                XCTAssertTrue(waitUntil { !self.element(app, page).exists })
+                press(app, "sidebar-events")
+                XCTAssertTrue(element(app, page).waitForExistence(timeout: 5), "\(page) did not stay open")
+                XCTAssertFalse(waitUntil(timeout: 1) { !self.element(app, page).exists }, "\(page) closed")
+            }
+        }
+        shot("events-pages-kept")
+        app.toolbars.buttons["Back"].firstMatch.click()
+        XCTAssertTrue(element(app, "event-notes").waitForExistence(timeout: 5), "Back did not show the event")
+    }
+
     /// The profile stays through a game switch; another game has no word about events.
     func testTheProfileOfAnotherGame() throws {
         let app = try launchEvents(Self.file)
