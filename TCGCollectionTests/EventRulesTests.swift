@@ -21,6 +21,27 @@ struct EventRulesTests {
         #expect(EventRules.day(late, in: .gmt) == "2026-12-27")
     }
 
+    /// The strings the `DateFormatter` this replaced gave.
+    @Test(arguments: ["Europe/Istanbul", "America/New_York", "Pacific/Kiritimati", "Asia/Kathmandu", "GMT"])
+    func theDayIsTheOneADateFormatterGives(_ name: String) throws {
+        let zone = try #require(TimeZone(identifier: name))
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = zone
+        formatter.dateFormat = "yyyy-MM-dd"
+        let instants = try ["2026-12-27T20:59:59Z", "2026-12-27T21:00:00Z", "2026-12-31T23:59:59Z",
+                            "2027-01-01T04:59:59Z", "2026-03-08T07:00:00Z", "2028-02-29T12:00:00Z"].map(date)
+        for instant in instants + [instants[0] + 0.999, .distantPast, .distantFuture] {
+            #expect(EventRules.day(instant, in: zone) == formatter.string(from: instant), "\(instant) in \(name)")
+        }
+    }
+
+    @Test func shortlyBeforeMidnightInIstanbulIsStillThatDay() throws {
+        #expect(EventRules.day(try date("2026-12-28T20:59:59Z"), in: Self.zone) == "2026-12-28")
+        #expect(EventRules.day(try date("2026-12-28T21:00:00Z"), in: Self.zone) == "2026-12-29")
+    }
+
     @Test func anEventIsPlayedWithARoundOrOnceItsDayIsOver() throws {
         // Half past one in the night of the 28th in Istanbul.
         let night = try event("2026-12-27T22:30:00Z")
