@@ -59,7 +59,7 @@ private struct RoundForm: View {
                         if isStored {
                             Button("Delete round") {
                                 let number = number(in: event)
-                                guard model.deleteRound(kept, of: eventID, game: gameID) != nil else { return }
+                                guard model.deleteRound(kept, of: eventID, game: gameID) else { return }
                                 lastNumber = number
                                 close()
                             }

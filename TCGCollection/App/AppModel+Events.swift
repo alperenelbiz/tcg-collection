@@ -262,17 +262,14 @@ extension AppModel {
         return forgetSavedRounds(of: event, game: game)
     }
 
-    /// Nil when nothing could be written, as `saveRound`.
+    /// What was typed for it goes at once, also when the write fails: "Add round" would offer it again. False when nothing
+    /// could be written, as `saveRound`.
     @discardableResult
-    func deleteRound(_ round: KeptRound, of event: String, game: String) -> Task<Void, Never>? {
+    func deleteRound(_ round: KeptRound, of event: String, game: String) -> Bool {
         guard eventsWritable(game: game),
-              library.changeEvent(game: game, id: event, { EventRules.removing($0, round: round.id) }) else { return nil }
-        return Task {
-            await library.flush()
-            guard library.isSaved(game: game), let event = library.event(game: game, id: event),
-                  !event.rounds.contains(where: { $0.id == round.id }) else { return }
-            keep(round, of: event.id, if: false)
-        }
+              library.changeEvent(game: game, id: event, { EventRules.removing($0, round: round.id) }) else { return false }
+        keep(round, of: event, if: false)
+        return true
     }
 
     /// Drops what the file has. A refused write takes a round out of memory again: then it is still typed.

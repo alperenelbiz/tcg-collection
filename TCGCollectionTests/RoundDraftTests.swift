@@ -331,9 +331,8 @@ struct RoundDraftTests {
         try write()
         let model = await model()
         let kept = type(model, "r1") { $0.note = "Mine" }
-        let deleted = try #require(model.deleteRound(kept, of: "a", game: Self.rift))
+        #expect(model.deleteRound(kept, of: "a", game: Self.rift))
         #expect(rounds(model).map(\.id) == ["r2"])
-        await deleted.value
         #expect(model.eventDrafts[rounds: "a"].isEmpty)
         model.undo()
         #expect(rounds(model).map(\.id) == ["r1", "r2"])
@@ -395,6 +394,23 @@ struct RoundDraftTests {
         await model.saveRound(corrected, of: "a", game: Self.rift)?.value
         #expect(rounds(model).last == EventRound(id: kept.id, result: .won))
         #expect(model.library.isSaved(game: Self.rift) && model.eventDrafts[rounds: "a"].isEmpty)
+    }
+
+    /// "Add round" would offer it again.
+    @Test func aRoundDeletedWithoutAWriteIsNotOffered() async throws {
+        try write()
+        try await withoutWrites {
+            let model = await model()
+            let edit = type(model, "r1") { $0.note = "Mine" }
+            model.deleteRound(edit, of: "a", game: Self.rift)
+            #expect(open(model).id != edit.id && open(model).draft == RoundDraft())
+            let kept = type(model) { $0.result = .won; $0.note = "First" }
+            await save(model, kept)
+            model.deleteRound(open(model, kept.id), of: "a", game: Self.rift)
+            await model.library.flush()
+            #expect(rounds(model).map(\.id) == ["r2"] && !model.library.isSaved(game: Self.rift))
+            #expect(open(model).id != kept.id && open(model).draft == RoundDraft())
+        }
     }
 
     @Test func aNoteOnAnUnwrittenEditKeepsTheEdit() async throws {
