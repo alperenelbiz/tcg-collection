@@ -17,9 +17,10 @@ extension AppModel {
     }
 
     /// The Mac: the inspector's tab, beside the list on show; where none has an inspector (a card's page, the Sets list) on
-    /// the Collection. The iPhone: the sheet.
+    /// the Collection. The iPhone: the sheet. Not while a sheet or a dialog is open, as `undo`: leaving the screen would take
+    /// the dialog away.
     func openQuickAdd() {
-        guard !showsSheet else { return }
+        guard !showsSheet, !dialogIsOpen() else { return }
         #if os(macOS)
         inspectorTab = .quickAdd
         inspectorOpen = true

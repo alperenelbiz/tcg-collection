@@ -912,14 +912,8 @@ final class AppModel {
     func profilesChanged() {
         guard library.isLoaded else { return }
         rememberFollowedGames()
+        leaveUnfollowed()
         let followed = followedGames.map(\.id)
-        if !followed.contains(gameID) {
-            gameID = GameSelection.shown(asked: gameID, followed: followed)
-            showRoot(of: .collection)
-            // A5: the old game's sheets close without writing; none is rebuilt for the new game.
-            closeDeckSheets()
-        }
-        applyRoles()
         // Fix round 1 (e): while the first-run question is due no game is "turned on" (the folder only seems to follow
         // every game); the followed games before it stay the base, and closing the question calls this again.
         guard !onboardingDue else { return }
@@ -951,24 +945,34 @@ final class AppModel {
         }
     }
 
+    /// G4 and the roles: leaves a game or a screen that is off. A dialog open on it goes with it, in this turn of the main
+    /// loop (`DialogClosing`); the loop runs on meanwhile, so what the library holds is read again after this.
+    private func leaveUnfollowed() {
+        #if os(macOS)
+        let shown = (gameID, screen)
+        #endif
+        let followed = followedGames.map(\.id)
+        if !followed.contains(gameID) {
+            gameID = GameSelection.shown(asked: gameID, followed: followed)
+            showRoot(of: .collection)
+            // A5: the old game's sheets close without writing; none is rebuilt for the new game.
+            closeDeckSheets()
+        }
+        applyRoles()
+        #if os(macOS)
+        if shown != (gameID, screen) {
+            NSApplication.shared.windows.filter { $0.attachedSheet != nil }.forEach { $0.drawNow() }
+        }
+        #endif
+    }
+
     /// Calls `profilesChanged` whenever the library's version (a change here, a reload, a load) moves, for as long as the
     /// model lives.
     private func watchProfiles() {
         let library = library
         let changes = Observations { (library.version, library.isLoaded) }
         Task { [weak self] in
-            for await _ in changes {
-                #if os(macOS)
-                let shown = (self?.gameID, self?.screen)
-                self?.profilesChanged()
-                // A dialog of a screen that is left goes with it.
-                if shown != (self?.gameID, self?.screen) {
-                    NSApplication.shared.windows.filter { $0.attachedSheet != nil }.forEach { $0.drawNow() }
-                }
-                #else
-                self?.profilesChanged()
-                #endif
-            }
+            for await _ in changes { self?.profilesChanged() }
         }
     }
 
