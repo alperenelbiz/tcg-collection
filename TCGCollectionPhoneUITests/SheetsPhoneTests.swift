@@ -39,14 +39,17 @@ final class SheetsPhoneTests: PhoneUITestCase {
 
     func testSettingsAndQuickAddOnANarrowPhone() {
         let app = launch(extra: ["-screen", "collection", "-phoneWidth", "375"])
-        tapWhenReady(app, "settings-button")
-        XCTAssertTrue(element(app, "settings-done").waitForExistence(timeout: 10), "no Settings")
+        openProfile(app)
+        openSettingsPage(app, "games")
         let player = app.switches["profile-player-riftbound"].firstMatch, collector = app.switches["profile-collector-riftbound"].firstMatch
         XCTAssertEqual(player.frame.midY, collector.frame.midY, accuracy: 1, "the roles have room side by side")
         shot("narrow-settings")
-        check(app, ["settings-done", "profile-followed-riftbound", "profile-collector-riftbound", "settings-refresh", "settings-rebuild",
-                    "catalog-download-history"], width: 375)
-        element(app, "settings-done").tap()
+        check(app, ["profile-followed-riftbound", "profile-collector-riftbound", "settings-note"], width: 375)
+        goBack(app)
+        openSettingsPage(app, "catalog")
+        check(app, ["settings-refresh", "settings-rebuild", "catalog-download-history"], width: 375)
+        goBack(app)
+        closeProfile(app)
         tapWhenReady(app, "quick-add-open")
         let set = app.buttons["quick-add-set"].firstMatch, foil = app.buttons["quick-add-finish-Foil"].firstMatch
         XCTAssertTrue(waitUntil(timeout: 60) { set.exists && set.isEnabled && foil.exists }, "Quick Add stays off")
@@ -58,17 +61,25 @@ final class SheetsPhoneTests: PhoneUITestCase {
 
     func testSettingsAtTheLargestText() {
         let app = launch(extra: ["-screen", "collection"] + Self.largestText)
-        tapWhenReady(app, "settings-button")
-        XCTAssertTrue(element(app, "settings-done").waitForExistence(timeout: 10), "no Settings")
+        openProfile(app)
+        openSettingsPage(app, "games")
         let player = app.switches["profile-player-magic-the-gathering"].firstMatch
         let collector = app.switches["profile-collector-magic-the-gathering"].firstMatch
         XCTAssertGreaterThanOrEqual(collector.frame.minY, player.frame.maxY - 1, "\(player.frame), \(collector.frame)")
         shot("largest-settings")
-        check(app, ["profile-followed-cyberpunk", "settings-choose-folder", "settings-refresh"])
+        check(app, ["profile-followed-cyberpunk", "settings-note"])
+        goBack(app)
+        openSettingsPage(app, "folder")
+        check(app, ["settings-choose-folder"])
+        goBack(app)
+        openSettingsPage(app, "catalog")
+        check(app, ["settings-refresh"])
         let refresh = element(app, "settings-refresh"), rebuild = element(app, "settings-rebuild")
         XCTAssertGreaterThanOrEqual(rebuild.frame.minY, refresh.frame.maxY, "\(refresh.frame), \(rebuild.frame)")
         shot("largest-settings-catalog")
-        check(app, ["settings-rebuild", "catalog-download-history", "status-line"])
+        check(app, ["settings-rebuild", "catalog-download-history"])
+        goBack(app)
+        check(app, ["status-line"])
     }
 
     func testNewDeckAtTheLargestText() {

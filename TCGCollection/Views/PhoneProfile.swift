@@ -8,6 +8,7 @@ struct PhoneProfile: View {
     /// The root's join of the decks in play, for what they miss.
     let activeDecks: DeckJoin
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// The deck whose matchups are shown; nil: all.
     @State private var deck: String?
     @State private var cover: ProductRecord?
@@ -134,15 +135,20 @@ struct PhoneProfile: View {
 
     private func nextEvent(_ event: GameEvent) -> some View {
         let when = EventTexts.weekday(event.date, in: model.library.timeZone)
+        // At the largest text the day stands over the name, and nothing is cut.
+        let isLarge = typeSize.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: Theme.deckRowGap))
         return Button { model.afterProfile { model.openEvent(event.id) } } label: {
             EventCard {
-                EventDateColumn(date: event.date)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(event.name).font(Theme.panelFont.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(2)
-                    Text([when, event.store].compactMap { $0 }.joined(separator: ", "))
-                        .font(Theme.panelLineFont)
-                        .foregroundStyle(Theme.muted)
-                        .lineLimit(2)
+                layout {
+                    EventDateColumn(date: event.date)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(event.name).font(Theme.panelFont.weight(.semibold)).foregroundStyle(Theme.text)
+                        Text([when, event.store].compactMap { $0 }.joined(separator: ", "))
+                            .font(Theme.panelLineFont)
+                            .foregroundStyle(Theme.muted)
+                    }
+                    .lineLimit(isLarge ? nil : 2)
                 }
                 .multilineTextAlignment(.leading)
             }

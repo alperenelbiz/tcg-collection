@@ -1,22 +1,19 @@
 import XCTest
 
-/// Phase 6A task 4: Settings as a sheet (A54), the folder sheet without iCloud Drive (A55), a folder problem on every
+/// Phase 6A task 4: Settings at the foot of the profile, the folder sheet without iCloud Drive (A55), a folder problem on every
 /// tab (Review Focus 5) and the first-run question on the iPhone (A51).
 final class SettingsPhoneTests: PhoneUITestCase {
     private func tab(_ app: XCUIApplication, _ title: String) -> XCUIElement {
         app.tabBars.buttons[title].firstMatch
     }
 
-    /// Taps the gear and waits for the Settings sheet.
-    private func openSettings(_ app: XCUIApplication) {
-        let gear = element(app, "settings-button")
-        XCTAssertTrue(gear.waitForExistence(timeout: 20), "no gear")
-        XCTAssertTrue(waitUntil(timeout: 10) { gear.isHittable }, "the gear is not hittable")
-        gear.tap()
-        XCTAssertTrue(element(app, "settings-sheet").waitForExistence(timeout: 10), "no Settings sheet")
+    /// The page of Settings at the foot of the profile.
+    private func openSettings(_ app: XCUIApplication, _ page: String, line: UInt = #line) {
+        openProfile(app, line: line)
+        openSettingsPage(app, page, line: line)
     }
 
-    /// Scrolls the Settings sheet until `element` is hittable.
+    /// Scrolls the page until `element` is hittable.
     private func reveal(_ app: XCUIApplication, _ element: XCUIElement) {
         for _ in 0..<8 where !(element.exists && element.isHittable) {
             app.swipeUp()
@@ -46,10 +43,10 @@ final class SettingsPhoneTests: PhoneUITestCase {
         try Data(json.utf8).write(to: folder.appending(path: "\(game).json"))
     }
 
-    /// The gear, Cyberpunk turned off, Done: the game menu lists three games and Cyberpunk's file says it.
+    /// The profile, Cyberpunk turned off, ✕: the game menu lists three games and Cyberpunk's file says it.
     func testSettingsTurnsAGameOff() throws {
         let app = launch()
-        openSettings(app)
+        openSettings(app, "games")
         let followed = app.switches["profile-followed-cyberpunk"].firstMatch
         XCTAssertTrue(followed.waitForExistence(timeout: 10), "no Cyberpunk toggle")
         XCTAssertTrue(app.switches["profile-player-cyberpunk"].exists, "no Player toggle")
@@ -60,10 +57,10 @@ final class SettingsPhoneTests: PhoneUITestCase {
         flip(followed)
         XCTAssertTrue(waitUntil(timeout: 10) { followed.value as? String == "0" }, "the toggle did not turn off")
         shot("settings-01")
-        let done = app.buttons["settings-done"].firstMatch
-        XCTAssertTrue(done.exists, "no Done")
-        done.tap()
-        XCTAssertTrue(waitUntil(timeout: 10) { !self.element(app, "settings-sheet").exists }, "Settings did not close")
+        XCTAssertTrue(text(element(app, "settings-note")).hasSuffix("decks and events stay in your folder."), text(element(app, "settings-note")))
+        goBack(app)
+        XCTAssertTrue(waitUntil(timeout: 5) { app.buttons["profile-settings-games"].firstMatch.label.contains("3 games") })
+        closeProfile(app)
         let menu = element(app, "game-menu")
         XCTAssertTrue(menu.waitForExistence(timeout: 10))
         menu.tap()
@@ -76,14 +73,15 @@ final class SettingsPhoneTests: PhoneUITestCase {
         }, "cyberpunk.json does not say \"followed\": false")
     }
 
-    /// Settings holds the Catalog menu's actions and the full status line.
+    /// The profile's foot has the full status line, "Catalog and prices" the Catalog menu's actions and their dialogs.
     func testTheCatalogActionsAreInSettings() {
         let app = launch()
-        openSettings(app)
+        openProfile(app)
         let status = app.staticTexts["status-line"]
-        XCTAssertTrue(status.waitForExistence(timeout: 10), "no status line in Settings")
+        reveal(app, status)
         XCTAssertTrue(waitUntil(timeout: 30) { self.text(status).hasPrefix("Catalog up to date") },
                       "status line: \(text(status))")
+        openSettingsPage(app, "catalog")
         for (identifier, title) in [("settings-refresh", "Refresh"), ("settings-rebuild", "Rebuild catalog…"),
                                     ("catalog-download-history", "Download Price History…")] {
             let button = app.buttons[identifier].firstMatch
@@ -91,8 +89,19 @@ final class SettingsPhoneTests: PhoneUITestCase {
             XCTAssertEqual(button.label, title)
             XCTAssertGreaterThanOrEqual(button.frame.height, 43.9, title)
         }
-        XCTAssertTrue(element(app, "settings-folder-path").exists, "no folder path")
         shot("settings-03-catalog")
+        // Their questions show over the profile.
+        app.buttons["settings-rebuild"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Rebuild catalog"].firstMatch.waitForExistence(timeout: 5), "no question before a rebuild")
+        shot("settings-03-catalog-rebuild")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        XCTAssertTrue(waitUntil(timeout: 5) { !app.buttons["Rebuild catalog"].firstMatch.exists })
+        let history = app.buttons["catalog-download-history"].firstMatch
+        XCTAssertTrue(waitUntil(timeout: 20) { history.isEnabled }, "the download is off")
+        history.tap()
+        XCTAssertTrue(app.buttons["Download"].firstMatch.waitForExistence(timeout: 5), "no question before the download")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        XCTAssertTrue(waitUntil(timeout: 5) { !app.buttons["Download"].firstMatch.exists })
     }
 
     /// Review Focus 5: a game file this build must not rewrite. The problem is said on the Collection, the Decks list and
@@ -119,10 +128,17 @@ final class SettingsPhoneTests: PhoneUITestCase {
         XCTAssertTrue(plus.waitForExistence(timeout: 10), "no count control")
         XCTAssertFalse(plus.isEnabled, "the count control is on")
         shot("settings-05-problem-card-page")
-        // Back to the search tab's root, where the gear is.
+        // Back to the search tab's root, where the profile is.
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(waitUntil(timeout: 10) { !self.element(app, "card-page").exists }, "the card page stays")
-        openSettings(app)
+        openProfile(app)
+        XCTAssertTrue(element(app, "profile-no-events").waitForExistence(timeout: 5))
+        XCTAssertTrue(text(element(app, "profile-no-events")).contains("riftbound.json"), "a file that cannot be read has no events: \(text(element(app, "profile-no-events")))")
+        XCTAssertFalse(app.buttons["profile-edit"].isEnabled, "a file that cannot be written can be edited")
+        openSettingsPage(app, "folder")
+        XCTAssertTrue(element(app, "settings-problem").exists, "no problem beside the folder")
+        goBack(app)
+        openSettingsPage(app, "games")
         let line = app.staticTexts["profile-problem-riftbound"].firstMatch
         XCTAssertTrue(line.waitForExistence(timeout: 10), "no problem under Riftbound's row")
         XCTAssertFalse(app.switches["profile-followed-riftbound"].firstMatch.isEnabled, "Riftbound's toggle is on")
@@ -152,7 +168,7 @@ final class SettingsPhoneTests: PhoneUITestCase {
         XCTAssertEqual((try userFile("yu-gi-oh")["profile"] as? [String: Any])?["followed"] as? Bool, false)
     }
 
-    /// Review m5: "Choose a folder…" in Settings closes Settings first; the folder sheet opens after it has gone (with
+    /// Review m5: "Choose a folder…" in Settings closes the profile first; the folder sheet opens after it has gone (with
     /// no iCloud Drive button, A55); Cancel closes it and nothing is written.
     func testChooseAFolderFromSettings() throws {
         let app = launch(prepare: { _ in
@@ -163,24 +179,24 @@ final class SettingsPhoneTests: PhoneUITestCase {
         XCTAssertTrue(app.buttons["collection-cell-721334-Normal"].firstMatch.waitForExistence(timeout: 30))
         let before = try userFiles(user)
         let fileBefore = try Data(contentsOf: user.appending(path: "riftbound.json"))
-        openSettings(app)
+        openSettings(app, "folder")
+        shot("settings-07-folder-page")
         let choose = app.buttons["settings-choose-folder"].firstMatch
         XCTAssertTrue(choose.waitForExistence(timeout: 10), "no Choose a folder…")
         reveal(app, choose)
         choose.tap()
         let folderSheet = element(app, "user-folder-sheet")
         XCTAssertTrue(folderSheet.waitForExistence(timeout: 10), "no folder sheet")
-        XCTAssertFalse(element(app, "settings-sheet").exists, "Settings is still open under the folder sheet")
+        XCTAssertFalse(app.buttons["settings-choose-folder"].exists, "the profile is still open under the folder sheet")
         XCTAssertFalse(app.buttons["user-folder-icloud"].exists, "the iPhone shows Use iCloud Drive")
         XCTAssertTrue(app.staticTexts["user-folder-path"].firstMatch.exists, "no current folder")
         shot("settings-07-folder")
         app.buttons["Cancel"].firstMatch.tap()
         XCTAssertTrue(waitUntil(timeout: 10) { !folderSheet.exists }, "the folder sheet did not close")
         XCTAssertTrue(element(app, "collection-screen").waitForExistence(timeout: 10), "no Collection")
-        // The gear works again: no sheet is left half open.
-        openSettings(app)
-        app.buttons["settings-done"].firstMatch.tap()
-        XCTAssertTrue(waitUntil(timeout: 10) { !self.element(app, "settings-sheet").exists })
+        // The profile opens again: no sheet is left half open.
+        openProfile(app)
+        closeProfile(app)
         XCTAssertEqual(try userFiles(user), before)
         XCTAssertEqual(try Data(contentsOf: user.appending(path: "riftbound.json")), fileBefore)
     }

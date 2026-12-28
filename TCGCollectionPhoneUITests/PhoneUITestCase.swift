@@ -87,6 +87,34 @@ class PhoneUITestCase: XCTestCase {
         page.tap()
     }
 
+    /// Opens the profile from the picture in the bar.
+    func openProfile(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let button = app.buttons["profile-button"].firstMatch
+        XCTAssertTrue(waitUntil(timeout: 30) { button.exists && button.isHittable }, "no way to the profile", file: file, line: line)
+        button.tap()
+        XCTAssertTrue(app.buttons["profile-close"].waitForExistence(timeout: 10), "no profile", file: file, line: line)
+    }
+
+    /// From the open profile to a page of Settings at its foot: `games`, `folder` or `catalog`.
+    func openSettingsPage(_ app: XCUIApplication, _ page: String, file: StaticString = #filePath, line: UInt = #line) {
+        let row = app.buttons["profile-settings-\(page)"].firstMatch
+        for _ in 0..<14 where !(row.exists && row.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(row.exists && row.isHittable, "no row \(page)", file: file, line: line)
+        row.tap()
+        let first = ["games": "settings-note", "folder": "settings-folder-path", "catalog": "settings-status"][page] ?? page
+        XCTAssertTrue(element(app, first).waitForExistence(timeout: 10), "no page \(page)", file: file, line: line)
+    }
+
+    /// Back from a page inside the profile.
+    func goBack(_ app: XCUIApplication) { app.navigationBars.buttons.element(boundBy: 0).tap() }
+
+    func closeProfile(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let close = app.buttons["profile-close"].firstMatch
+        XCTAssertTrue(waitUntil(timeout: 10) { close.exists && close.isHittable }, "no ✕", file: file, line: line)
+        close.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { !close.exists }, "the profile did not close", file: file, line: line)
+    }
+
     /// The text of a static text (its `value`; a selectable text keeps it in an inner static text), else its label.
     func text(_ element: XCUIElement) -> String {
         let inner = element.staticTexts.firstMatch

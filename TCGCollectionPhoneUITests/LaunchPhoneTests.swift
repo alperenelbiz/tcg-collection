@@ -9,13 +9,11 @@ import XCTest
 final class LaunchPhoneTests: PhoneUITestCase {
     func testTheAppStartsOnTheFixtures() throws {
         let app = launch()
-        // Phase 6A task 2: the full status line is in Settings (the line above the tab bar shows only while there is
+        // Phase 6A task 2: the full status line is at the profile's foot (the line above the tab bar shows only while there is
         // something to say: a sync, a failure, a notice).
-        let gear = element(app, "settings-button")
-        XCTAssertTrue(gear.waitForExistence(timeout: 20), "no gear")
-        gear.tap()
+        openProfile(app)
         let status = app.staticTexts["status-line"]
-        XCTAssertTrue(status.waitForExistence(timeout: 20), "no status line in Settings")
+        XCTAssertTrue(status.waitForExistence(timeout: 20), "no status line in the profile")
         let upToDate = waitUntil(timeout: 30) { self.text(status).hasPrefix("Catalog up to date") }
         XCTAssertTrue(upToDate, "status line: \(text(status))")
         shot("launch-01")

@@ -89,10 +89,10 @@ struct ProfileEdit: View {
 
     private func field(_ label: String, _ text: Binding<String>, prompt: String, id: String) -> some View {
         LabelledRow(label: label) {
-            TextField(label, text: Binding(get: { text.wrappedValue }, set: { new in
-                // The field also writes its own text back: a longer one from the file stays until it is changed.
-                if new != text.wrappedValue { text.wrappedValue = MeDraft.limited(new) }
-            }), prompt: Text(prompt).foregroundStyle(Theme.faint))
+            TextField(label, text: text, prompt: Text(prompt).foregroundStyle(Theme.faint))
+                // Not in the binding: the field goes on showing a text that its binding refuses. A longer one from the file
+                // stays until it is changed.
+                .onChange(of: text.wrappedValue) { _, new in text.wrappedValue = MeDraft.limited(new) }
                 .foregroundStyle(Theme.text)
                 .frame(minHeight: Theme.formRowHeight)
                 .contentShape(Rectangle())

@@ -44,12 +44,15 @@ final class TabsPhoneTests: PhoneUITestCase {
         let menu = element(app, "game-menu")
         XCTAssertTrue(menu.waitForExistence(timeout: 10), "no game menu")
         XCTAssertTrue(menu.label.contains("Riftbound"), "game menu: \(menu.label)")
-        XCTAssertTrue(element(app, "settings-button").exists, "no gear")
+        let profile = app.buttons["profile-button"].firstMatch
+        XCTAssertEqual(profile.label, "Profile")
+        XCTAssertGreaterThanOrEqual(min(profile.frame.width, profile.frame.height), 43.9, "\(profile.frame)")
         menu.tap()
         for game in ["magic-the-gathering", "yu-gi-oh", "riftbound", "cyberpunk"] {
             XCTAssertTrue(app.buttons["game-menu-\(game)"].firstMatch.waitForExistence(timeout: 5), "no item \(game)")
         }
         shot("tabs-01")
+        XCTAssertFalse(app.buttons["Settings"].exists, "Settings is still at the top")
         app.buttons["game-menu-yu-gi-oh"].firstMatch.tap()
         XCTAssertTrue(waitUntil(timeout: 10) { self.element(app, "game-menu").label.contains("Yu-Gi-Oh") },
                       "game menu: \(element(app, "game-menu").label)")

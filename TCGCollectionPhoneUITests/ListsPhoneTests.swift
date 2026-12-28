@@ -93,7 +93,7 @@ final class ListsPhoneTests: PhoneUITestCase {
     }
 
     /// A50: the Collection tab's switch shows For Sale with its one cell and the Collection with two. Each root has
-    /// the game menu, the "…" menu and the gear.
+    /// the game menu, the "…" menu and the profile's picture.
     func testCollectionAndForSaleShareOneTab() throws {
         let app = launch(prepare: { root in try self.writeUserFile(Self.saleFile, game: "riftbound", root: root) })
         let switcher = element(app, "collection-switch")
@@ -108,7 +108,7 @@ final class ListsPhoneTests: PhoneUITestCase {
         XCTAssertFalse(app.navigationBars.staticTexts["Collection"].firstMatch.exists, "a title that would be cut")
         XCTAssertTrue(element(app, "game-menu").exists, "no game menu")
         XCTAssertTrue(element(app, "collection-more").exists, "no … menu")
-        XCTAssertTrue(element(app, "settings-button").exists, "no gear")
+        XCTAssertTrue(element(app, "profile-button").exists, "no profile")
         assertTotals(app, "collection-totals", "3 cards · 2 printings")
         shot("lists-01-collection")
 
@@ -319,7 +319,7 @@ final class ListsPhoneTests: PhoneUITestCase {
         XCTAssertTrue(pick.waitForExistence(timeout: 5), "nothing to pick")
         XCTAssertFalse(export.isEnabled, "an image of no card")
         XCTAssertFalse(app.tabBars.firstMatch.exists, "the tabs stay")
-        XCTAssertFalse(app.buttons["settings-button"].exists, "Settings stays")
+        XCTAssertFalse(app.buttons["profile-button"].exists, "the profile stays")
         pick.tap()
         XCTAssertTrue(waitUntil(timeout: 5) { export.isEnabled })
         assertTotals(app, "wanted-totals", "1 selected")

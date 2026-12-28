@@ -114,10 +114,16 @@ struct GameProfilesView: View {
             // The game; then "Player" and "Collector", side by side where they fit.
             checkbox(row.name, isOn: row.profile.followed, enabled: row.canFollow, member: .followed, game: row.gameID)
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: Theme.columnGap) { roles(row) }
-                VStack(spacing: 0) { roles(row) }
+                HStack(spacing: 0) {
+                    player(row).fixedSize()
+                    Spacer(minLength: Theme.columnGap)
+                    collector(row).fixedSize()
+                }
+                VStack(spacing: 0) {
+                    player(row)
+                    collector(row)
+                }
             }
-            .padding(.leading, Theme.margin)
             #else
             HStack(alignment: .firstTextBaseline, spacing: Theme.columnGap) {
                 checkbox(row.name, isOn: row.profile.followed, enabled: row.canFollow, member: .followed, game: row.gameID)
@@ -140,8 +146,11 @@ struct GameProfilesView: View {
     }
 
     #if os(iOS)
-    @ViewBuilder private func roles(_ row: ProfileRow) -> some View {
+    private func player(_ row: ProfileRow) -> some View {
         checkbox("Player", isOn: row.profile.player, enabled: row.canChooseRoles, member: .player, game: row.gameID)
+    }
+
+    private func collector(_ row: ProfileRow) -> some View {
         checkbox("Collector", isOn: row.profile.collector, enabled: row.canChooseRoles, member: .collector, game: row.gameID)
     }
     #endif
@@ -162,13 +171,13 @@ struct GameProfilesView: View {
             // Its edge on the hairlines' end; its row a touch target.
             .padding(.trailing, Theme.switchOverhang)
             .frame(minHeight: CountControl.height)
+            .font(member == .followed ? Theme.panelFont.weight(.semibold) : Theme.panelFont)
+            .foregroundStyle(member == .followed ? Theme.text : Theme.muted)
             #else
             // Not the accent: as the import sheet's "Remove".
             .tint(Theme.raised)
-            #endif
             .font(Theme.panelFont)
             .foregroundStyle(member == .followed ? Theme.text : Theme.body)
-            #if os(macOS)
             .lineLimit(1)
             #endif
             .disabled(!enabled)

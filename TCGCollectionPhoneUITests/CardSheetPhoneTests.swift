@@ -176,12 +176,9 @@ final class CardSheetPhoneTests: PhoneUITestCase {
     func testOtherSheetsOpenFromTheCardSheet() {
         let app = launchLists()
         select(app, "collection-cell-722282-Foil", title: "Calm Rune (R02a)")
-        app.buttons["settings-button"].firstMatch.tap()
-        let done = app.buttons["settings-done"].firstMatch
-        XCTAssertTrue(done.waitForExistence(timeout: 5), "the gear opened nothing")
+        openProfile(app)
         XCTAssertFalse(sheet(app).exists)
-        done.tap()
-        XCTAssertTrue(waitUntil(timeout: 10) { !done.exists })
+        closeProfile(app)
         XCTAssertEqual(app.buttons["collection-cell-722282-Foil"].firstMatch.frame.minX, 16, accuracy: 1, "the list moved sideways")
 
         select(app, "collection-cell-722282-Foil", title: "Calm Rune (R02a)")
