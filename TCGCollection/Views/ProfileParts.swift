@@ -106,6 +106,11 @@ nonisolated struct ProfileFacts: Sendable {
         return EventStats.matchups(played, legends: legends, deck: deck)
     }
 
+    /// The matchup a page shows; nil once its rounds are gone.
+    static func matchup(_ route: MatchupRoute, played: [GameEvent], legends: [Legend]) -> Matchup? {
+        legends.isEmpty ? nil : EventStats.matchups(played, legends: legends, deck: route.deck, only: route.id).first
+    }
+
     /// "**1–3–0** record  first **1–0–0**  second **0–3–0**".
     static func line(_ matchup: Matchup) -> [Fact] {
         [Fact(number: matchup.record.text, after: "record"), Fact(before: "first", number: matchup.first.text),
@@ -145,12 +150,13 @@ nonisolated extension ProfileFacts.Fact {
 struct Avatar: View {
     let game: String
     let size: CGFloat
+    var fill = Theme.raised
     @Environment(AppModel.self) private var model
     @State private var product: ProductRecord?
 
     var body: some View {
         let picture = model.library.me(game: game).picture
-        AvatarPicture(product: product.flatMap { $0.productID == picture && $0.gameID == game ? $0 : nil }, size: size)
+        AvatarPicture(product: product.flatMap { $0.productID == picture && $0.gameID == game ? $0 : nil }, size: size, fill: fill)
             .productRead(picture, game: game, into: $product)
     }
 }
@@ -158,10 +164,12 @@ struct Avatar: View {
 struct AvatarPicture: View {
     let product: ProductRecord?
     let size: CGFloat
+    /// Under the person.
+    var fill = Theme.raised
 
     var body: some View {
         ZStack {
-            Theme.raised
+            fill
             // Seen until the art over it is loaded.
             Image(systemName: "person")
                 .font(.system(size: size * 0.42))

@@ -96,9 +96,10 @@ struct MacProfileView: View {
             column {
                 events("Upcoming", facts.upcoming, isPlayed: false)
                 play(facts)
-                events("Played", facts.played, isPlayed: true)
                 ProfilePlayerID(gameID: state.gameID)
                 settings
+                // Last: it grows with every event.
+                events("Played", facts.played, isPlayed: true)
             }
         }
     }
@@ -156,9 +157,10 @@ private struct MacMatchupView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let facts = ProfileFacts(Games.game(gameID) ?? Games.all[0], model: model, read: nil)
-        // Nil once its rounds are gone.
-        let matchup = facts.matchups(deck: route.deck).first { $0.id == route.id }
+        let library = model.library
+        let events = GameSections.showsEvents(model.profile(of: gameID), game: gameID) ? library.events(game: gameID) : []
+        let played = EventRules.sorted(events, today: library.today, in: library.timeZone).played
+        let matchup = ProfileFacts.matchup(route, played: played, legends: model.legends)
         GeometryReader { page in
             if let matchup {
                 ScrollView {
@@ -196,7 +198,7 @@ struct SidebarProfile: View {
             pressed()
         } label: {
             HStack(spacing: Theme.controlGap) {
-                Avatar(game: game, size: Theme.avatarSize)
+                Avatar(game: game, size: Theme.avatarSize, fill: isOn ? Theme.raisedMark : Theme.raised)
                 Text(name ?? "Profile")
                     .font(Theme.bodyFont.weight(isOn ? .semibold : .regular))
                     .foregroundStyle(isOn ? Theme.text : Theme.body)

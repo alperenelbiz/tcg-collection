@@ -44,13 +44,14 @@ nonisolated struct PlayedDeck: Sendable, Identifiable {
 
 /// What the events add up to. Every function takes the events it counts: the caller chooses them.
 nonisolated enum EventStats {
-    static func matchups(_ played: [GameEvent], legends: [Legend], deck: String? = nil) -> [Matchup] {
+    /// `only`: the id of the one matchup asked for.
+    static func matchups(_ played: [GameEvent], legends: [Legend], deck: String? = nil, only: String? = nil) -> [Matchup] {
         let folded = Legends.Folded(legends)
         var order: [String] = []
         var groups: [String: (opponent: Met, rounds: [(event: GameEvent, round: EventRound)])] = [:]
         for event in newestFirst(played) where deck == nil || event.deck?.id == deck {
             for round in event.rounds.reversed() {
-                guard let met = met(round, legends: legends, folded: folded) else { continue }
+                guard let met = met(round, legends: legends, folded: folded), only == nil || met.id == only else { continue }
                 if groups[met.id] == nil {
                     order.append(met.id)
                     groups[met.id] = (met, [])

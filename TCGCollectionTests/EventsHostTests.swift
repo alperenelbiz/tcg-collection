@@ -736,7 +736,7 @@ import Testing
         #expect((list.documentView?.frame.height ?? 0) > list.frame.height, "the list does not scroll")
     }
 
-    /// Two columns from 700 pt of the page on; under it all is in one, "Settings…" last.
+    /// Two columns from 700 pt of the page on; under it all is in one, "Played" last.
     @Test(arguments: [(700.0, false), (900, false), (1400, true)]) func theProfilesColumns(_ width: CGFloat, _ isWide: Bool) async throws {
         let (model, host) = try await openProfile(width: width, height: 900)
         defer { host.window.close() }
@@ -746,12 +746,12 @@ import Testing
         #expect(host.window.frame.width == width, "the window grew")
         #expect(host.text("profile-header-name") == "Sam")
         #expect(host.label("profile-facts") == "3–1–1 record, 2 events, best 4th of 16", "\(host.label("profile-facts") ?? "")")
-        let ids = ["profile-event-up", "profile-matchup-1", "profile-deck-rb1", "profile-event-done", "profile-player-id", "profile-settings"]
+        let ids = ["profile-event-up", "profile-matchup-1", "profile-deck-rb1", "profile-player-id", "profile-settings", "profile-event-done"]
         let frames = try ids.map { try frame($0, host) }
         for (id, frame) in zip(ids, frames) { #expect(frame.minX >= 230 && frame.maxX <= width - 15, "\(id) \(frame)") }
         if isWide {
-            #expect(frames[1].maxX < frames[0].minX && frames[3].minX == frames[0].minX, "\(frames)")
-            #expect(frames[1].maxY <= frames[2].minY && frames[2].maxY <= frames[4].minY && frames[4].maxY <= frames[5].minY, "\(frames)")
+            #expect(frames[1].maxX < frames[0].minX && frames[5].minX == frames[0].minX, "\(frames)")
+            #expect(frames[1].maxY <= frames[2].minY && frames[2].maxY <= frames[3].minY && frames[3].maxY <= frames[4].minY, "\(frames)")
         } else {
             #expect(zip(frames, frames.dropFirst()).allSatisfy { $0.maxY <= $1.minY }, "\(frames)")
         }
@@ -851,6 +851,11 @@ import Testing
         // The left column's width alone.
         let deck = try frame("profile-deck-mix", host)
         #expect(deck.maxX < 230 + (1200 - 230) / 2, "\(deck)")
+        // The circle under the person is seen on the selected row.
+        let foot = try frame("sidebar-profile", host), picture = try #require(host.picture())
+        let scale = CGFloat(picture.pixelsWide) / host.window.frame.width
+        let lights = [foot.minX + Theme.controlGap + 4, foot.maxX - 20].compactMap { picture.colorAt(x: Int($0 * scale), y: Int(foot.midY * scale))?.brightnessComponent }
+        #expect(lights.count == 2 && lights[0] > lights[1] + 0.05, "\(lights) \(foot)")
         // Refused: a sentence, no number, and no Edit.
         let file = AppPaths.userTestRoot(try #require(model.options.storeRoot)).appending(path: "yu-gi-oh.json")
         try Data(#"{"version": 99}"#.utf8).write(to: file)
@@ -884,6 +889,10 @@ import Testing
         await type("dock", host)
         #expect(await soon { host.accessible("profile-edit-card-799101") == nil && host.accessible("profile-edit-card-721334") != nil })
         #expect(sheet.frame.height == height)
+        await type("zz", host)
+        #expect(await soon { host.accessible("profile-edit-no-cards") != nil })
+        #expect(sheet.frame.height == height, "the sheet grew: \(height) \(sheet.frame.height)")
+        host.lookAtSheet("sheet-edit-nothing")
         await enter(host)
         try await Task.sleep(for: .milliseconds(400))
         #expect(host.window.attachedSheet != nil, "Return in the search saved")
@@ -892,7 +901,6 @@ import Testing
         other.playerID = "Sam#1111"
         model.library.setMe(other, game: "riftbound")
         try await Task.sleep(for: .milliseconds(400))
-        #expect(host.isSelected("profile-edit-card-721334") == false)
         host.lookAtSheet("sheet-edit-search")
         await enter(host)
         #expect(await closed(host), "Return did not save")

@@ -89,6 +89,10 @@ struct EventStatsTests {
 
     @Test func matchupsOfTheSeason() throws {
         let all = EventStats.matchups(season, legends: legends)
+        for matchup in all {
+            let one = EventStats.matchups(season, legends: legends, only: matchup.id)
+            #expect(one.map(\.id) == [matchup.id] && one.first?.record == matchup.record && one.first?.title == matchup.title)
+        }
         #expect(all.map(\.title) == ["Jinx", "Darius", "azír"])
         let against = try #require(all.first)
         #expect(against.id == "card:\(jinx.id)")

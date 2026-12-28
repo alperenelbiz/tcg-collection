@@ -16,6 +16,8 @@ nonisolated enum Theme {
     static let surface = Color(hex: "#222224")
     /// Buttons, steppers, a pressed state, the selected sidebar row.
     static let raised = Color(hex: "#3A3A3D")
+    /// A round picture without art on `raised`: the profile's row in the sidebar while it is selected.
+    static let raisedMark = Color(hex: "#5C5C61")
     /// Text fields.
     static let field = Color(hex: "#111112")
     /// A selected list row: its texts keep their colours on it.

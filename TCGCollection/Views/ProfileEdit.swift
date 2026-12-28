@@ -106,8 +106,7 @@ struct ProfileEdit: View {
             #if os(macOS)
             EventSheetFooter { dismiss() } confirm: {
                 Button("Save", action: save)
-                    // In the search Return only leaves the field.
-                    .sheetDefaultButton(onReturn: !searches)
+                    .sheetDefaultButton()
                     .disabled(locked != nil)
                     .accessibilityIdentifier("event-sheet-save")
             }
@@ -189,23 +188,23 @@ private struct ProfilePictures: View {
                 .submitLabel(.search)
                 .focused(searches)
                 #if os(macOS)
+                // Return only leaves the field: it takes the key from "Save".
                 .onSubmit { searches.wrappedValue = false }
                 #endif
                 .plainField()
                 .accessibilityIdentifier("profile-edit-search")
-            if let sentence = sentence(isEmpty: owned.isEmpty, found: products.count) {
-                Text(sentence)
-                    .font(Theme.panelLineFont)
-                    .foregroundStyle(Theme.muted)
-                    .padding(.top, Theme.controlGap)
-                    .accessibilityIdentifier("profile-edit-no-cards")
+            let sentence = sentence(isEmpty: owned.isEmpty, found: products.count).map {
+                Text($0).font(Theme.panelLineFont).foregroundStyle(Theme.muted).accessibilityIdentifier("profile-edit-no-cards")
             }
             let cards = ForEach(products, id: \.productID) { PictureChoice(form: form, product: $0) }
             #if os(iOS)
+            if let sentence { sentence.padding(.top, Theme.controlGap) }
             GalleryGrid(padded: false) { cards }.padding(.top, Theme.controlGap)
             #else
             // As high as all his cards need, up to a limit: the sheet keeps its height while he searches.
-            if !owned.isEmpty {
+            if owned.isEmpty {
+                if let sentence { sentence.padding(.top, Theme.controlGap) }
+            } else {
                 ScrollView {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.profileCardGap), count: Theme.profileCardColumns),
                               spacing: Theme.profileCardGap) { cards }
@@ -214,6 +213,7 @@ private struct ProfilePictures: View {
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(height: Self.height(cards: Set(owned.map(\.row.productID)).count))
                 .padding(-Theme.selectionRing)
+                .overlay(alignment: .topLeading) { sentence }
                 .padding(.top, Theme.controlGap)
             }
             #endif
