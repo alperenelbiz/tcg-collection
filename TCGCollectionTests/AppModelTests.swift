@@ -1804,6 +1804,46 @@ struct AppModelTests {
         #expect(notes() == "Theirs\n\nMine too" && model.eventDrafts[notes: "e1"] == nil)
     }
 
+    /// Typed back to where it began, or cleared, after another device wrote, then typed on: that device's notes stay.
+    @MainActor @Test(arguments: ["Old", ""]) func notesTypedOverAReloadKeepIt(_ between: String) async throws {
+        let model = try await eventsModel(tempRoot())
+        model.typed("OldX", notesOf: "e1", game: "riftbound")
+        model.library.changeEvent(game: "riftbound", id: "e1") { var event = $0; event.notes = "Theirs"; return event }
+        model.typed(between, notesOf: "e1", game: "riftbound")
+        model.typed("Old more", notesOf: "e1", game: "riftbound")
+        await model.saveNotes(of: "e1", game: "riftbound")?.value
+        #expect(model.library.event(game: "riftbound", id: "e1")?.notes == "Theirs\n\nOld more")
+        #expect(model.eventDrafts[notes: "e1"] == nil)
+    }
+
+    /// The field took the other device's notes: what is typed on them now is no second text.
+    @MainActor @Test func notesTypedOnTheOnesOfAReloadAreNotDoubled() async throws {
+        let model = try await eventsModel(tempRoot())
+        model.typed("OldX", notesOf: "e1", game: "riftbound")
+        model.library.changeEvent(game: "riftbound", id: "e1") { var event = $0; event.notes = "Theirs"; return event }
+        #expect(model.takeNotes(of: "e1", game: "riftbound") == "Theirs\n\nOldX" && model.eventDrafts[notes: "e1"] != nil)
+        model.typed("Old", notesOf: "e1", game: "riftbound")
+        #expect(model.takeNotes(of: "e1", game: "riftbound") == "Theirs")
+        model.typed("Theirs too", notesOf: "e1", game: "riftbound")
+        model.saveNotes(of: "e1", game: "riftbound")
+        #expect(model.library.event(game: "riftbound", id: "e1")?.notes == "Theirs too")
+    }
+
+    /// The message names another change than the notes being typed: its "Undo" takes neither back, and saves the notes.
+    @MainActor @Test func theMessagesUndoOnlySavesTypedNotes() async throws {
+        let model = try await eventsModel(tempRoot())
+        func event() -> GameEvent? { model.library.event(game: "riftbound", id: "e1") }
+        model.setPlace(PlaceDraft(place: 4, players: 16), of: "e1", game: "riftbound")
+        model.typed("Mine", notesOf: "e1", game: "riftbound")
+        model.undoChangeMessage()
+        #expect(event()?.place == 4 && event()?.notes == "Mine")
+        // Now the message is the notes' own.
+        model.undoChangeMessage()
+        #expect(event()?.place == 4 && event()?.notes == "Old")
+        model.undoChangeMessage()
+        #expect(event()?.place == nil)
+    }
+
     /// Undo while notes are typed takes the typing back, whole, and nothing of it comes back later.
     @MainActor @Test func undoTakesBackTheNotesBeingTyped() async throws {
         let model = try await eventsModel(tempRoot())

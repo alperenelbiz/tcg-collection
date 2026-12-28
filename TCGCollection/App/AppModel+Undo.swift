@@ -95,7 +95,12 @@ extension AppModel {
     }
 
     /// The message's button: `undo`, or every step the message stands for at once (`LibraryChange.steps`).
+    /// With notes being typed it only saves them: the message names another change, and the notes' own comes with "Undo".
     func undoChangeMessage() {
+        if hasUnsavedNotes, !showsSheet, !dialogIsOpen() {
+            for id in notesInWork { saveNotes(of: id, game: gameID) }
+            return
+        }
         guard let change = changeMessage, change.canUndo, change.steps > 1 else { return undo() }
         guard !showsSheet, !dialogIsOpen() else { return }
         library.undo(game: change.game, steps: change.steps, name: change.name)

@@ -126,6 +126,16 @@ extension AppModel {
     /// The notes to show in the field: the saved ones, or what was typed and never saved.
     func shownNotes(of id: String, game: String) -> String { unsavedNotes(of: id, game: game) ?? storedNotes(of: id, game: game) }
 
+    /// The text for the field to show from now on. A draft with nothing to save is then done with: what is typed next is
+    /// typed into this text.
+    func takeNotes(of id: String, game: String) -> String {
+        if let unsaved = unsavedNotes(of: id, game: game) { return unsaved }
+        let stored = storedNotes(of: id, game: game)
+        // One with the stored text may not be in the file yet.
+        if let draft = eventDrafts[notes: id], library.event(game: game, id: id) != nil, draft.text != stored { forgetNotes(of: id) }
+        return stored
+    }
+
     /// What `saveNotes` would write; nil when the event has everything that was typed.
     func unsavedNotes(of id: String, game: String) -> String? {
         eventDrafts[notes: id]?.notes(over: storedNotes(of: id, game: game))
@@ -136,8 +146,9 @@ extension AppModel {
     /// A keystroke in the notes: kept on this device until they are in the file (`saveNotes`).
     func typed(_ text: String, notesOf id: String, game: String) {
         let stored = storedNotes(of: id, game: game)
-        // A draft that is saved but not dropped yet is no base: the event's notes have moved on.
-        let base = unsavedNotes(of: id, game: game) == nil ? stored : eventDrafts[notes: id]?.base ?? stored
+        // Only a draft that is saved and not dropped yet has the stored notes under it. One typed back to its base has
+        // not: another device's notes may have come since.
+        let base = eventDrafts[notes: id].flatMap { $0.text == stored ? nil : $0.base } ?? stored
         notesInWork.insert(id)
         eventDrafts[notes: id] = NotesDraft(base: base, text: text)
     }
@@ -162,7 +173,7 @@ extension AppModel {
         return Task {
             await library.flush()
             guard library.isSaved(game: game), library.event(game: game, id: id) != nil, eventDrafts[notes: id] == draft,
-                  unsavedNotes(of: id, game: game) == nil else { return }
+                  draft.text == storedNotes(of: id, game: game) else { return }
             forgetNotes(of: id)
         }
     }
@@ -170,6 +181,11 @@ extension AppModel {
     private func forgetNotes(of id: String) {
         eventDrafts[notes: id] = nil
         notesInWork.remove(id)
+    }
+
+    /// Notes of the game on screen are typed and not in their event yet.
+    var hasUnsavedNotes: Bool {
+        notesInWork.contains { library.event(game: gameID, id: $0) != nil && unsavedNotes(of: $0, game: gameID) != nil }
     }
 
     /// Runs an undo or a redo with the notes being typed saved first, as the change they are. A draft whose text it took

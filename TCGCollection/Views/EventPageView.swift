@@ -287,7 +287,7 @@ private struct EventNotes: View {
         // Another device's notes, an undo. While something typed waits, the field is the user's. Not `stored`: an undo of
         // what is just being typed leaves that as it was.
         .onChange(of: model.library.version) {
-            if text != stored, model.unsavedNotes(of: eventID, game: gameID) == nil { text = stored }
+            if text != stored, model.unsavedNotes(of: eventID, game: gameID) == nil { text = model.takeNotes(of: eventID, game: gameID) }
         }
     }
 
@@ -300,7 +300,7 @@ private struct EventNotes: View {
 
     private func save() {
         model.saveNotes(of: eventID, game: gameID)
-        let shown = model.shownNotes(of: eventID, game: gameID)
+        let shown = model.takeNotes(of: eventID, game: gameID)
         if text != shown { text = shown }
     }
 }
