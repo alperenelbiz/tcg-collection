@@ -8,7 +8,7 @@ nonisolated struct UndoHistory: Sendable {
     static let joinInterval: TimeInterval = 1
 
     private struct Step: Sendable {
-        let before: GameUserFile
+        var before: GameUserFile
         var name: ChangeName
         /// When the last change of the step was made.
         var changed: Date
@@ -90,5 +90,27 @@ nonisolated struct UndoHistory: Sendable {
         undoSteps.append(Step(before: current, name: step.name, changed: .distantPast, serial: step.serial))
         canJoin = false
         return (step.file, step.name)
+    }
+
+    /// An event's deck copy that was not put back, and the one the event kept instead.
+    struct KeptDeck: Sendable {
+        let event: String
+        let refused: EventDeck?
+        let kept: EventDeck?
+    }
+
+    /// The steps next to the one just taken hold the refused copy too, though they are about something else: they get the
+    /// kept one, up to the first step with another copy ("Change deck…" can still be taken back).
+    mutating func keep(_ decks: [KeptDeck]) {
+        func keep(_ deck: KeptDeck, in file: inout GameUserFile) -> Bool {
+            guard let i = file.events.firstIndex(where: { $0.id == deck.event }),
+                  file.events[i].deck == deck.refused else { return false }
+            file.events[i].deck = deck.kept
+            return true
+        }
+        for deck in decks {
+            for i in undoSteps.indices.reversed() { guard keep(deck, in: &undoSteps[i].before) else { break } }
+            for i in redoSteps.indices.reversed() { guard keep(deck, in: &redoSteps[i].file) else { break } }
+        }
     }
 }

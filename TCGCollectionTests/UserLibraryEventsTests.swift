@@ -216,6 +216,65 @@ import Testing
         #expect(redo(lib) && copy(lib, event) == other)
     }
 
+    /// The steps around a deck's change hold the copy of their moment. They are not about the deck, so they must not bring
+    /// that copy back once the event is played.
+    @Test func otherStepsUndoneTheNextDayLeaveThePlayedDeck() async {
+        let (lib, deck, event) = await library()
+        lib.setCount(1, game: Self.rift, key: Self.key, name: "Anger")
+        addCalm(lib, to: deck)
+        let played = copy(lib, event)
+        clock.nextDay()
+        #expect(undo(lib) && undo(lib))
+        #expect(lib.count(game: Self.rift, key: Self.key) == 0)
+        #expect(copy(lib, event) == played)
+        #expect(redo(lib) && copy(lib, event) == played)
+        #expect(redo(lib) && copy(lib, event) == played)
+    }
+
+    @Test func otherStepsRedoneTheNextDayLeaveThePlayedDeck() async {
+        let (lib, deck, event) = await library()
+        let played = copy(lib, event)
+        addCalm(lib, to: deck)
+        lib.setCount(1, game: Self.rift, key: Self.key, name: "Anger")
+        #expect(undo(lib) && undo(lib))
+        clock.nextDay()
+        #expect(redo(lib) && copy(lib, event) == played)
+        #expect(redo(lib) && copy(lib, event) == played)
+        #expect(lib.count(game: Self.rift, key: Self.key) == 1)
+    }
+
+    /// "Change deck…" before the deck's change: its own undo still brings back the deck chosen first.
+    @Test func changeDeckUnderAKeptCopyCanStillBeUndone() async {
+        let (lib, deck, event) = await library()
+        let first = EventDeck(id: "d9", name: "Cheap", format: "standard", cards: [Self.calm])
+        let second = copy(lib, event)
+        lib.changeEvent(game: Self.rift, id: event) { var event = $0; event.deck = first; return event }
+        lib.changeEvent(game: Self.rift, id: event) { var event = $0; event.deck = second; return event }
+        addCalm(lib, to: deck)
+        let played = copy(lib, event)
+        clock.nextDay()
+        #expect(undo(lib) && copy(lib, event) == played)
+        #expect(undo(lib) && copy(lib, event) == first)
+        #expect(redo(lib) && copy(lib, event) == played)
+    }
+
+    /// A step that only put the copy to what is kept now does nothing any more; the ones under it can still be undone.
+    @Test func aStepTheKeptCopyEmptiedDoesNotBlockTheOthers() async throws {
+        let (lib, deck, event) = await library()
+        let first = try #require(copy(lib, event))
+        var second = first
+        second.cards.append(Self.calm)
+        for chosen in [second, first] {
+            lib.changeEvent(game: Self.rift, id: event) { var event = $0; event.deck = chosen; return event }
+        }
+        addCalm(lib, to: deck)
+        clock.nextDay()
+        #expect(undo(lib) && copy(lib, event) == second)
+        #expect(undo(lib) && copy(lib, event) == second)
+        #expect(undo(lib) && copy(lib, event) == first)
+        #expect(undoName(lib) == "Add Nexus Night")
+    }
+
     // MARK: The profile
 
     @Test func theShownNameComesFromTheOtherGames() async {

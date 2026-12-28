@@ -678,7 +678,11 @@ final class UserLibrary {
         guard canChange(game: game), var history = histories[game], let current = files[game],
               let step = take(&history, current) else { return nil }
         let file = EventRules.keepingPlayedDecks(step.file, of: current, today: today, in: timeZone)
-        guard change(game, records: false, { $0 = file.withProfile(of: current) }) else { return nil }
+        history.keep(zip(step.file.events, file.events).compactMap { put, kept in
+            put.deck == kept.deck ? nil : .init(event: put.id, refused: put.deck, kept: kept.deck)
+        })
+        // A step with nothing left to change once a played deck is kept is still taken: the others lie under it.
+        change(game, records: false) { $0 = file.withProfile(of: current) }
         histories[game] = history
         // An owned count that changed without a sale: only the clamp took copies off sale with it (C8).
         if current.collection != step.file.collection, current.sold == step.file.sold {
