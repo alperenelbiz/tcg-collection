@@ -272,18 +272,23 @@ private struct NumberField: View {
     @State private var typed = ""
 
     var body: some View {
-        TextField(label, text: $typed, prompt: Text(verbatim: ""))
-            .onChange(of: number, initial: true) { typed = text }
-            .onChange(of: typed) {
-                number = EventDraft.number(typed, most: most, else: number)
-                if typed != text { typed = text }
-            }
+        // Both are set in one go: a number that came a moment later would write over the next digit.
+        let text = Binding(get: { typed }, set: { new in
+            typed = new
+            number = EventDraft.number(new, most: most, else: number)
+        })
+        TextField(label, text: text, prompt: Text(verbatim: ""))
+            .onChange(of: typed) { takeNumber() }
+            .onChange(of: number, initial: true) { takeNumber() }
             .keyboardType(.numberPad)
             .foregroundStyle(Theme.text)
             .accessibilityIdentifier(identifier)
     }
 
-    private var text: String { number.map { "\($0)" } ?? "" }
+    private func takeNumber() {
+        let text = number.map { "\($0)" } ?? ""
+        if typed != text { typed = text }
+    }
 }
 
 /// The card a deck's cover is made of, small.
@@ -323,7 +328,7 @@ private struct EventPlaceSheet: View {
     var body: some View {
         let event = model.library.event(game: gameID, id: eventID)
         let shown = typed ?? PlaceDraft(place: event?.place, players: event?.players)
-        let draft = Binding(get: { shown }, set: { typed = $0 })
+        let draft = Binding(get: { typed ?? shown }, set: { typed = $0 })
         VStack(spacing: 0) {
             EventSheetHeader(title: "Place")
             ScrollView {

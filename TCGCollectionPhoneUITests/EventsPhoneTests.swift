@@ -249,13 +249,16 @@ final class EventsPhoneTests: PhoneUITestCase {
         reveal(app, notes, "Notes")
         notes.tap()
         XCTAssertTrue(app.buttons["event-notes-done"].waitForExistence(timeout: 5), "the field has no way out")
+        notes.typeText("First. ")
+        app.buttons["event-notes-done"].tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedEvents().contains { ($0["notes"] as? String ?? "").contains("First.") } })
+        let saved = notes.value as? String
+        notes.tap()
         notes.typeText(" Bring more answers.")
         shot("events-14-notes")
-        // Undo takes the typing back, in the field too.
-        let typed = notes.value as? String
+        // Undo takes the typing back, in the field too, and nothing more.
         app.buttons["event-undo"].tap()
-        XCTAssertTrue(waitUntil(timeout: 10) { notes.value as? String == "Half the room was on Jinx." }, "\(notes.value ?? "")")
-        XCTAssertNotEqual(typed, notes.value as? String)
+        XCTAssertTrue(waitUntil(timeout: 10) { notes.value as? String == saved }, "\(notes.value ?? "")")
         notes.typeText(" Bring more answers.")
         app.terminate()
         app.launch()
@@ -378,7 +381,8 @@ final class EventsPhoneTests: PhoneUITestCase {
         XCTAssertTrue(waitUntil(timeout: 10) { !app.buttons["event-place-save"].exists })
         reveal(app, app.buttons["event-round-2"], "round 2")
         shot("\(name)-06-rounds")
-        for _ in 0..<8 where !app.buttons["event-deck"].isHittable { app.swipeDown() }
+        // Not `isHittable`: it is true for a card half under the bar.
+        for _ in 0..<8 where !app.buttons["event-deck"].isHittable || app.buttons["event-deck"].frame.minY < 150 { app.swipeDown() }
         app.buttons["event-deck"].tap()
         XCTAssertTrue(element(app, "event-deck-day").waitForExistence(timeout: 10), "no deck as played")
         shot("\(name)-08-deck")
