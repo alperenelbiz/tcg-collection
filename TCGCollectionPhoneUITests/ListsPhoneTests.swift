@@ -334,8 +334,12 @@ final class ListsPhoneTests: PhoneUITestCase {
         XCTAssertTrue(sheet.waitForExistence(timeout: 30), "no share sheet")
         let close = app.buttons["Close"].firstMatch
         XCTAssertTrue(close.waitForExistence(timeout: 10), "no Close on the share sheet")
-        close.tap()
-        XCTAssertTrue(waitUntil(timeout: 10) { !sheet.exists }, "the share sheet did not close")
+        // The system's sheet, in a process of its own: a tap on its X soon after it came once did nothing (2026-12-28).
+        for _ in 0..<3 where sheet.exists {
+            if close.exists { close.tap() }
+            _ = waitUntil(timeout: 4) { !sheet.exists }
+        }
+        XCTAssertFalse(sheet.exists, "the share sheet did not close")
         app.buttons["image-export-close"].firstMatch.tap()
         XCTAssertTrue(pick.waitForExistence(timeout: 5), "a cancelled share ended the picking")
         app.buttons["image-pick-cancel"].firstMatch.tap()

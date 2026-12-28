@@ -152,7 +152,8 @@ final class EventsPhoneTests: EventsPhoneTestCase {
         shot("events-09-place")
         swipeAway(app, "Place")
         XCTAssertFalse(waitUntil(timeout: 3) { !players.exists }, "the swipe threw the number away")
-        players.typeText("0")
+        tapWhenReady(players, "of")                              // the drag took the keys away
+        players.typeText(XCUIKeyboardKey.delete.rawValue + "30")
         tapWhenReady(app.buttons["event-place-save"], "Save")
         XCTAssertTrue(waitUntil(timeout: 10) { self.storedEvents().contains { $0["players"] as? Int == 30 } }, "the place is not in the file")
 
