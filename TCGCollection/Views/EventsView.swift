@@ -89,9 +89,9 @@ struct EventsView: View {
         .navigationDestination(for: EventDeckRoute.self) { EventDeckView(gameID: game, eventID: $0.event) }
         .task(id: model.pendingEvent) {
             // The stack of the old game is still alive for a moment.
-            guard let id = model.pendingEvent, model.gameID == game, model.showsEvents(in: windowID) else { return }
+            guard let event = model.pendingEvent, model.gameID == game, event.opens(in: windowID) else { return }
             model.pendingEvent = nil
-            $state.path.kept(on: .events, in: model).wrappedValue.append(EventRoute(id: id))
+            $state.path.kept(on: .events, in: model).wrappedValue.append(EventRoute(id: event.id))
         }
     }
 

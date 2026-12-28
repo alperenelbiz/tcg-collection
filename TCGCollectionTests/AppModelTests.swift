@@ -1704,25 +1704,66 @@ struct AppModelTests {
     @MainActor @Test func anEventsSheetBelongsToTheWindowWithTheKeys() async throws {
         let model = try await eventsModel(tempRoot()), first = UUID(), second = UUID()
         model.newEvent()
-        #expect(model.showsEvents(in: nil) && model.showsEvents(in: first), "nobody has the keys")
+        #expect(model.showsEventSheet(in: nil) && model.showsEventSheet(in: first), "nobody has the keys")
+        model.eventSheet = nil
         model.windowTookKeys(first)
         model.newEvent()
         model.windowTookKeys(second)
-        model.openEvent("e1")
-        #expect(model.showsEvents(in: first) && !model.showsEvents(in: second))
+        #expect(model.showsEventSheet(in: first) && !model.showsEventSheet(in: second))
         model.windowClosed(second)
-        #expect(model.eventSheet != nil && model.pendingEvent == "e1")
+        #expect(model.eventSheet != nil)
         model.windowClosed(first)
-        #expect(model.eventSheet == nil && model.pendingEvent == nil && !model.showsSheet)
+        #expect(model.eventSheet == nil && !model.showsSheet)
+    }
+
+    /// What is typed in one window's sheet stays when another window asks for one.
+    @MainActor @Test func aSecondEventsSheetDoesNotReplaceTheOpenOne() async throws {
+        let model = try await eventsModel(tempRoot()), first = UUID(), second = UUID()
+        model.windowTookKeys(first)
+        model.openEventSheet(.round(event: "e1", round: nil, game: "riftbound"))
+        model.windowTookKeys(second)
+        for sheet in [EventSheet.form(.init(), event: nil, game: "riftbound"), .place(event: "e1", game: "riftbound")] {
+            let asked = model.eventWindowAsked
+            model.openEventSheet(sheet)
+            #expect(model.eventSheet?.id == "round|e1|" && model.eventWindow == first)
+            #expect(model.eventWindowAsked == asked + 1, "its window stays behind")
+        }
+        // The form's own way on is no second sheet.
+        model.eventSheet = nil
+        model.windowTookKeys(first)
+        model.newEvent()
+        model.windowTookKeys(second)
+        var typed = EventDraft()
+        typed.store = "Demo Cards"
+        model.openExistingEvent("e1", typed: typed, over: .init(), from: .init(), game: "riftbound")
+        #expect(model.eventSheet?.id == "form|e1" && model.eventWindow == first)
+        #expect(model.pendingEvent == PendingEvent(id: "e1", window: first))
+    }
+
+    /// A page asked for without a sheet opens where it was asked for, not where a sheet once was.
+    @MainActor @Test func anEventsPageOpensInTheWindowThatAsks() async throws {
+        let model = try await eventsModel(tempRoot()), first = UUID(), second = UUID()
+        model.windowTookKeys(first)
+        model.newEvent()
+        model.eventSheet = nil
+        model.openEvent("e1", in: second)
+        #expect(model.pendingEvent?.opens(in: second) == true && model.pendingEvent?.opens(in: first) == false)
+        model.windowClosed(first)
+        #expect(model.pendingEvent != nil)
+        model.windowClosed(second)
+        #expect(model.pendingEvent == nil)
+        // The iPhone has no windows.
+        model.openEvent("e1", in: nil)
+        #expect(model.pendingEvent?.opens(in: nil) == true)
     }
 
     @MainActor @Test func aGameSwitchLeavesTheEvents() async throws {
         let model = try await eventsModel(tempRoot())
-        model.openEvent("e1")
-        #expect(model.screen == .events && model.pendingEvent == "e1" && model.showsRoot(.events))
+        model.openEvent("e1", in: nil)
+        #expect(model.screen == .events && model.pendingEvent?.id == "e1" && model.showsRoot(.events))
         model.gameID = "yu-gi-oh"
         #expect(model.screen == .collection && model.pendingEvent == nil)
-        model.openEvent("e1")
+        model.openEvent("e1", in: nil)
         #expect(model.screen == .collection, "Yu-Gi-Oh! has no events")
     }
 
@@ -1735,6 +1776,7 @@ struct AppModelTests {
         #expect(EventRules.day(date, in: zone) == EventRules.day(Self.day1, in: zone))
         #expect(Int(date.timeIntervalSince1970) % 900 == 0)
 
+        model.eventSheet = nil
         var pasted = EventDraft()
         pasted.link = "https://playriftbound.com/en-US/events/1"
         model.newEvent(pasted)
@@ -1757,7 +1799,7 @@ struct AppModelTests {
         #expect(model.addEvent(draft, game: "riftbound"))
         let event = try #require(model.library.events(game: "riftbound").first)
         #expect(event.deck?.name == "Gale" && event.deck?.cards.count == 1)
-        #expect(model.eventLink.isEmpty && model.pendingEvent == event.id)
+        #expect(model.eventLink.isEmpty && model.pendingEvent?.id == event.id)
 
         // The link was corrected in the form: the list's field is done with too. One that never was in the form stays.
         model.eventLink = "a lnk"

@@ -308,7 +308,7 @@ import Testing
         let form = form(model.eventLink)
         form.begin(model)
         try await settled(form)
-        #expect(model.eventSheet == nil && model.pendingEvent == "old" && model.screen == .events && model.eventLink.isEmpty)
+        #expect(model.eventSheet == nil && model.pendingEvent?.id == "old" && model.screen == .events && model.eventLink.isEmpty)
         #expect(await pages.asked.isEmpty)
         #expect(model.library.events(game: Self.rift).count == 1)
     }
@@ -328,7 +328,7 @@ import Testing
             }
             guard case .form(let draft, "old", Self.rift, let opened?)? = model.eventSheet else { Issue.record("no form"); return }
             let event = try #require(model.library.event(game: Self.rift, id: "old"))
-            #expect(opened == EventDraft(event) && event.name == "Mine" && model.pendingEvent == "old")
+            #expect(opened == EventDraft(event) && event.name == "Mine" && model.pendingEvent?.id == "old")
             #expect(draft.name == "Typed" && draft.fee == "€7" && draft.store == "Here" && draft.date == event.date)
             let edit = EventFormModel(draft: draft, opened: opened, eventID: "old", gameID: Self.rift)
             #expect(edit.save(model))
@@ -346,7 +346,7 @@ import Testing
         deckOnly.draft.deck = .deck("d")
         deckOnly.setLink(link(Self.plain), model: model)
         try await settled(deckOnly)
-        #expect(model.eventSheet == nil && model.pendingEvent == "old")
+        #expect(model.eventSheet == nil && model.pendingEvent?.id == "old")
         let named = form("")
         named.draft.deck = .deck("d")
         named.draft.name = "Typed"

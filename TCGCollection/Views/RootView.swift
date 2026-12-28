@@ -118,17 +118,44 @@ extension EnvironmentValues {
 }
 
 #if os(macOS)
-/// Tells the model which window has the keys. A view of its own: the root is not drawn again for it.
+/// Tells the model which window has the keys, and brings this one to the front when its event sheet is asked for. A view of
+/// its own: the root is not drawn again for it.
 private struct WindowKeys: View {
     let window: UUID
     @Environment(AppModel.self) private var model
     @Environment(\.controlActiveState) private var activeState
+    @State private var place = WindowPlace()
 
     var body: some View {
-        Color.clear
+        WindowPlaceMark(place: place)
             .accessibilityHidden(true)
+            .onChange(of: model.eventWindowAsked) { if model.eventWindow == window { place.window?.makeKeyAndOrderFront(nil) } }
             .onChange(of: activeState, initial: true) { if activeState == .key { model.windowTookKeys(window) } }
             .onDisappear { model.windowClosed(window) }
+    }
+}
+
+/// The window a view stands in.
+final class WindowPlace { weak var window: NSWindow? }
+
+private struct WindowPlaceMark: NSViewRepresentable {
+    let place: WindowPlace
+
+    func makeNSView(context: Context) -> NSView {
+        let view = MarkView()
+        view.place = place
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    private final class MarkView: NSView {
+        var place: WindowPlace?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            place?.window = window
+        }
     }
 }
 #endif

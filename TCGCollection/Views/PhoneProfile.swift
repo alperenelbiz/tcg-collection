@@ -148,7 +148,7 @@ struct PhoneProfile: View {
         // At the largest text the day stands over the name, and nothing is cut.
         let isLarge = typeSize.isAccessibilitySize
         let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: Theme.deckRowGap))
-        return Button { model.afterProfile { model.openEvent(event.id) } } label: {
+        return Button { model.afterProfile { model.openEvent(event.id, in: nil) } } label: {
             EventCard {
                 layout {
                     if isLarge {

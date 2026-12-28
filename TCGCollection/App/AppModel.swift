@@ -409,14 +409,14 @@ final class AppModel {
     var showsSharing = false
     /// The sheet of the events that is open (`RootSheets`); set through `openEventSheet`.
     var eventSheet: EventSheet?
-    /// The Mac's window with the keys, and the one that asked for `eventSheet` and `pendingEvent`: no other shows them. Nil on the
-    /// iPhone.
+    /// The Mac's window with the keys, and the one that asked for `eventSheet`: no other shows it. Nil on the iPhone.
     @ObservationIgnored private var keyWindow: UUID?
     private(set) var eventWindow: UUID?
+    /// Goes up when `eventWindow` is asked to come to the front (`WindowKeys`).
+    private(set) var eventWindowAsked = 0
     /// Reads the page of an event's link (`readEventLink`), and nothing else.
     @ObservationIgnored let eventFetcher: any DataFetching
-    /// The event whose page the events' list opens next (`openEvent`).
-    var pendingEvent: String?
+    var pendingEvent: PendingEvent?
     /// What is typed in "Paste an event link", until its event is added.
     var eventLink = ""
     /// The legends of the catalog, for the rounds' opponents (`readLegends`).
@@ -1172,14 +1172,16 @@ final class AppModel {
     /// The event sheet asked for now belongs to the window with the keys.
     func takeEventWindow() { eventWindow = keyWindow }
 
-    func showsEvents(in window: UUID?) -> Bool { eventWindow == nil || eventWindow == window }
+    func askForEventWindow() { eventWindowAsked += 1 }
+
+    func showsEventSheet(in window: UUID?) -> Bool { eventWindow == nil || eventWindow == window }
 
     /// What it asked for goes with it.
     func windowClosed(_ window: UUID) {
         if keyWindow == window { keyWindow = nil }
+        if pendingEvent?.window == window { pendingEvent = nil }
         guard eventWindow == window else { return }
         eventSheet = nil
-        pendingEvent = nil
         eventWindow = nil
     }
 

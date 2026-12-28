@@ -309,6 +309,50 @@ import Testing
         }
     }
 
+    /// A second window's "New event…" leaves the first one's form as it is, and that window comes to the front.
+    @Test func aSecondWindowDoesNotTakeTheOpenSheetAway() async throws {
+        let (model, front, hosts) = try await openTwo()
+        defer { hosts.forEach { $0.closeSheet() } }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(hosts[0].pressAccessible("events-new"))
+        try #require(await soon { hosts[0].window.attachedSheet != nil && hosts[0].accessible("event-form-name") != nil })
+        try await Task.sleep(for: .milliseconds(700))
+        hosts[0].accessible("event-form-name")?.setValue(true, forKey: "accessibilityFocused")
+        try await Task.sleep(for: .milliseconds(300))
+        await type("Friday", hosts[0])
+        front.window = 1
+        try await Task.sleep(for: .milliseconds(300))
+        hosts[1].window.orderFront(nil)
+        #expect(hosts[1].pressAccessible("events-new"))
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(hosts[1].window.attachedSheet == nil, "a second sheet")
+        #expect(hosts[0].text("event-form-name") == "Friday", "\(hosts[0].text("event-form-name") ?? "no form")")
+        #expect(model.eventWindowAsked == 1)
+        #expect(hosts[0].window.orderedIndex < hosts[1].window.orderedIndex, "its window stays behind")
+    }
+
+    /// Without a sheet: the window that asks opens the page, not the one that had the last sheet.
+    @Test func aPageOpensInTheWindowThatAsks() async throws {
+        let (model, front, hosts) = try await openTwo()
+        defer { hosts.forEach { $0.closeSheet() } }
+        #expect(hosts[0].pressAccessible("events-new"))
+        try #require(await soon { hosts[0].window.attachedSheet != nil })
+        let first = try #require(model.eventWindow)
+        await hosts[0].pressInSheet("\u{1B}", code: 53)
+        #expect(await closed(hosts[0]))
+        front.window = 1
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(hosts[1].pressAccessible("events-new"))
+        try #require(await soon { hosts[1].window.attachedSheet != nil })
+        let second = try #require(model.eventWindow)
+        #expect(first != second)
+        await hosts[1].pressInSheet("\u{1B}", code: 53)
+        #expect(await closed(hosts[1]))
+        model.openEvent("done", in: first)
+        #expect(await soon { hosts[0].accessible("event-page") != nil }, "no page")
+        #expect(hosts[1].accessible("event-page") == nil, "it opened where the last sheet was")
+    }
+
     /// The notes one window has go into the event when another one gets the keys, and that one types into them.
     @Test func twoWindowsLoseNoNotes() async throws {
         let (model, front, hosts) = try await openTwo()

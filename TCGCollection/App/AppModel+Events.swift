@@ -35,6 +35,14 @@ enum EventSheet: Identifiable {
 /// nothing came.
 nonisolated enum LinkResult: Sendable { case filled(EventDraft), existing(String), failed(String) }
 
+/// The event whose page the events' list opens next, and the Mac's window that asked for it: no other opens it.
+nonisolated struct PendingEvent: Equatable, Sendable {
+    let id: String
+    let window: UUID?
+
+    func opens(in window: UUID?) -> Bool { self.window == nil || self.window == window }
+}
+
 /// The pages the events' stack opens.
 nonisolated struct EventRoute: Hashable, Sendable { let id: String }
 /// The deck as it was played in an event.
@@ -47,10 +55,10 @@ extension AppModel {
         GameSections.showsEvents(profile(of: game), game: game) && decksWritable(game: game)
     }
 
-    /// Opens the event's page on the events' list, whatever page was open there; on the Mac in the window whose sheet asked.
-    func openEvent(_ id: String) {
+    /// Opens the event's page on the events' list, whatever page was open there. `window`: the Mac's that asks (`windowID`).
+    func openEvent(_ id: String, in window: UUID?) {
         guard GameSections.showsEvents(profile(of: gameID), game: gameID) else { return }
-        pendingEvent = id
+        pendingEvent = PendingEvent(id: id, window: window)
         showRoot(of: .events)
     }
 
@@ -61,10 +69,12 @@ extension AppModel {
         openEventSheet(.form(draft, event: nil, game: gameID))
     }
 
+    /// While one is open another window opens none: what is typed in the open one would be gone. Its window comes to the front.
     func openEventSheet(_ sheet: EventSheet) {
         let game = gameID
         guard sheet.hasView, eventsWritable(game: game) else { return }
         afterCardSheet {
+            guard self.eventSheet == nil else { return self.askForEventWindow() }
             self.takeEventWindow()
             self.eventSheet = sheet
         }
@@ -104,7 +114,7 @@ extension AppModel {
     func openExistingEvent(_ id: String, typed: EventDraft, over base: EventDraft, from opened: EventDraft, game: String) {
         guard game == gameID, let event = library.event(game: game, id: id) else { return }
         if [typed.link, opened.link].contains(eventLink) { eventLink = "" }
-        openEvent(id)
+        openEvent(id, in: eventWindow)
         var typed = typed
         // Nor is the deck the event follows already a change.
         if !EventRules.followsDeck(event, today: library.today, in: library.timeZone) || typed.deck == event.deck.map({ .deck($0.id) }) {
@@ -125,7 +135,7 @@ extension AppModel {
         guard eventsWritable(game: game), let event = draft.event(id: "", deck: chosenDeck(draft.deck, game: game)),
               let id = library.addEvent(event, game: game) else { return false }
         if [draft.link, opened.link].contains(eventLink) { eventLink = "" }
-        if game == gameID { openEvent(id) }
+        if game == gameID { openEvent(id, in: eventWindow) }
         return true
     }
 
