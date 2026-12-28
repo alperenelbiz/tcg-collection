@@ -63,10 +63,10 @@ extension Theme {
 
     /// Events: a row's date column at the standard text size and the space after it, the row's height; the deck card's corners,
     /// inside it, and its picture; a round's number; a row of a played deck.
-    static let eventDateWidth: CGFloat = 34
+    static let eventDateColumnWidth: CGFloat = 34
     static let eventDateGap: CGFloat = 14
-    static let eventRowHeight: CGFloat = 66
-    static let eventCardHeight = eventRowHeight
+    static let eventDateRowHeight: CGFloat = 66
+    static let eventCardHeight = eventDateRowHeight
     static let eventRoundHeight = phoneRowHeight
     /// The sides of an event's sheet.
     static let eventSheetMargin = margin
@@ -75,7 +75,7 @@ extension Theme {
     static let eventPictureWidth: CGFloat = 38
     static let eventNumberWidth: CGFloat = 16
     static let eventDeckRowHeight: CGFloat = 36
-    static let eventDayFont = Font.headline
+    static let eventDateDayFont = Font.headline
     /// A row "Store   Sample Game Shop": the label's column at the standard text size, and the row's height in the form.
     static let formLabelWidth: CGFloat = 106
     static let formRowHeight: CGFloat = 50

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The pages inside the iPhone's profile.
+/// The pages inside the profile; those of Settings are the iPhone's.
 nonisolated enum ProfileRoute: Hashable, Sendable {
     case matchup(MatchupRoute)
     case settings(SettingsPage)
@@ -58,7 +58,9 @@ nonisolated struct ProfileFacts: Sendable {
     /// Why a game without events shows no number and no deck: its file cannot be read, or not yet.
     let locked: String?
 
-    private let played: [GameEvent]
+    /// The soonest first; the newest first.
+    let upcoming: [GameEvent]
+    let played: [GameEvent]
     private let legends: [Legend]
 
     /// `name`: the one to show (`UserLibrary.shownName`). `legends` empty: the catalog is not read yet, and there are no matchups.
@@ -71,6 +73,7 @@ nonisolated struct ProfileFacts: Sendable {
         self.cards = cards
         self.legends = legends
         played = sorted.played
+        upcoming = sorted.upcoming
         next = sorted.upcoming.first
         self.events = played.count
         record = played.isEmpty ? nil : EventRecord(played.flatMap(\.rounds))
@@ -113,6 +116,22 @@ nonisolated struct ProfileFacts: Sendable {
     static func idLabel(game: String, inForm: Bool) -> String { game == "riftbound" ? "Riot ID" : inForm ? "Player ID" : "ID" }
 }
 
+extension ProfileFacts {
+    /// `read`: the join of the active decks, for what they miss.
+    init(_ game: GameDefinition, model: AppModel, read: DeckRead?) {
+        let library = model.library, decks = library.decks(game: game.id)
+        let needs = DeckPage.needs(decks: model.decksInPlay(game: game.id), sharing: library.sharing(game: game.id), read: read)
+        let missing = decks.compactMap { deck in
+            DeckPage.sidebarCount(deck, read: read, available: DeckPage.available(to: deck, needs: needs, read: read)).flatMap { Int($0) }.map { (deck.id, $0) }
+        }
+        self.init(game: game, profile: model.profile(of: game.id), me: library.me(game: game.id),
+                  name: library.shownName(game: game.id), events: library.events(game: game.id), decks: decks,
+                  legends: model.legends, cards: library.rows(game: game.id).reduce(0) { $0 + $1.count },
+                  missing: Dictionary(missing, uniquingKeysWith: { first, _ in first }), today: library.today, zone: library.timeZone,
+                  locked: library.countsLocked(game: game.id))
+    }
+}
+
 nonisolated extension ProfileFacts.Fact {
     init(_ count: Int, _ one: String, _ many: String) {
         let fact = ListFacts.fact(count, one, many)
@@ -143,13 +162,13 @@ struct AvatarPicture: View {
     var body: some View {
         ZStack {
             Theme.raised
+            // Seen until the art over it is loaded.
+            Image(systemName: "person")
+                .font(.system(size: size * 0.42))
+                .foregroundStyle(Theme.text)
             if let product {
                 // Wider than round: no art is as high as wide, and under it stands the card's text.
                 CoverPicture(product: product, band: CGSize(width: size * 1.4, height: size))
-            } else {
-                Image(systemName: "person")
-                    .font(.system(size: size * 0.42))
-                    .foregroundStyle(Theme.text)
             }
         }
         .frame(width: size, height: size)
@@ -213,7 +232,164 @@ struct ProfileHeader: View {
     }
 }
 
+// MARK: Sections
+
+/// "Matchups  15 rounds      Deck **All** ⌄", then a row for each opponent, which opens its page.
+struct ProfileMatchups: View {
+    let facts: ProfileFacts
+    /// The deck whose matchups are shown; nil: all.
+    @Binding var deck: String?
+
+    var body: some View {
+        if !facts.matchups.isEmpty {
+            // A deck whose last round is gone is no choice any more.
+            let chosen = facts.playedDecks.first { $0.id == deck }, shown = facts.matchups(deck: chosen?.id)
+            let rounds = shown.reduce(0) { $0 + $1.record.rounds }
+            SectionHeading(title: "Matchups", count: rounds == 1 ? "1 round" : "\(rounds) rounds") {
+                #if os(iOS)
+                PhoneToolMenu(name: "Deck", value: chosen?.name ?? "All", id: "profile-matchups-deck") { choices(chosen?.id) }
+                    .lineLimit(1)
+                #else
+                ToolMenu(name: "Deck", value: chosen?.name ?? "All", showsName: true, id: "profile-matchups-deck") { choices(chosen?.id) }
+                #endif
+            }
+            ForEach(Array(shown.enumerated()), id: \.element.id) { index, matchup in
+                NavigationLink(value: ProfileRoute.matchup(MatchupRoute(id: matchup.id, deck: chosen?.id))) { MatchupRow(matchup: matchup) }
+                    .rowButton()
+                    .accessibilityIdentifier("profile-matchup-\(index + 1)")
+            }
+        }
+    }
+
+    @ViewBuilder private func choices(_ chosen: String?) -> some View {
+        choice("All", nil, chosen: chosen)
+        ForEach(facts.playedDecks) { choice($0.name, $0.id, chosen: chosen) }
+    }
+
+    private func choice(_ title: String, _ id: String?, chosen: String?) -> some View {
+        Toggle(title, isOn: Binding(get: { chosen == id }, set: { if $0 { deck = id } }))
+    }
+}
+
+/// The played decks with their record, or in a game without events his decks with what they miss.
+struct ProfileDecks: View {
+    let facts: ProfileFacts
+    let gameID: String
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if !facts.playedDecks.isEmpty {
+            SectionHeading(title: "Decks")
+            ForEach(facts.playedDecks) { played in
+                let row = ProfileDeckRow(played, gameID: gameID, legends: model.legends)
+                if played.isGone {
+                    row.accessibilityIdentifier("profile-deck-\(played.id)")
+                } else {
+                    button(played.id) { row }
+                }
+            }
+        }
+        if let locked = facts.locked {
+            Text(locked)
+                .font(Theme.panelFont)
+                .foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("profile-locked")
+        }
+        if !facts.ownDecks.isEmpty {
+            SectionHeading(title: "Decks")
+            ForEach(facts.ownDecks) { own in button(own.id) { ProfileDeckRow(own, gameID: gameID) } }
+        }
+    }
+
+    private func button(_ id: String, @ViewBuilder _ row: () -> some View) -> some View {
+        Button { model.openProfileDeck(id) } label: { row() }
+            .rowButton()
+            .accessibilityIdentifier("profile-deck-\(id)")
+    }
+}
+
+struct ProfilePlayerID: View {
+    let gameID: String
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let id = model.library.me(game: gameID).playerID {
+            SectionHeading(title: "Player ID")
+            PlayerIDRow(gameID: gameID, playerID: id)
+        }
+    }
+}
+
+/// In place of the record and the matchups before the first event.
+struct ProfileNoEvents: View {
+    let asksForMe: Bool
+    let gameID: String
+    let edit: () -> Void
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let library = model.library
+        // A file that cannot be read, a missing folder: "no events" would not be true.
+        let locked = library.countsLocked(game: gameID), unreadable = EventTexts.unreadable(library.unreadableEvents(game: gameID))
+        VStack(alignment: .leading, spacing: Theme.sheetSpacing) {
+            Text(locked ?? unreadable ?? "No events yet. Your record and matchups come here after your first event.")
+                .font(Theme.panelFont)
+                .foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("profile-no-events")
+            if locked == nil {
+                SheetButtons {
+                    Button("New event…") { model.afterProfile { model.newEvent() } }
+                        .sheetDefaultButton(onReturn: false)
+                        .accessibilityIdentifier("profile-new-event")
+                    if asksForMe {
+                        Button("Add name and ID", action: edit)
+                            .buttonStyle(.sheet)
+                            .accessibilityIdentifier("profile-add-me")
+                    }
+                }
+            }
+        }
+    }
+}
+
 // MARK: Rows
+
+extension View {
+    /// A row that is pressed: on the Mac a fill shows it under the pointer.
+    func rowButton() -> some View {
+        #if os(iOS)
+        buttonStyle(.plain)
+        #else
+        buttonStyle(HoverRowStyle())
+        #endif
+    }
+}
+
+#if os(macOS)
+private struct HoverRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Row(label: configuration.label, isPressed: configuration.isPressed) }
+
+    private struct Row<Label: View>: View {
+        let label: Label
+        let isPressed: Bool
+        @State private var hovering = false
+
+        var body: some View {
+            label
+                .background {
+                    if hovering || isPressed {
+                        RoundedRectangle(cornerRadius: Theme.pictureRadius)
+                            .fill(isPressed ? Theme.raised : Theme.surface)
+                            .padding(.horizontal, -Theme.deckRowInset)
+                    }
+                }
+                .onHover { hovering = $0 }
+        }
+    }
+}
+#endif
 
 /// The last results, the oldest first: filled for a win, hollow for a loss, grey for a draw.
 struct ResultSquares: View {
@@ -333,7 +509,7 @@ struct ProfileDeckRow: View {
                 Text(value).fontWeight(.semibold).foregroundStyle(isMissing ? Theme.riskText : Theme.text).fixedSize()
             }
         }
-        .profileRow()
+        .profileRow(padding: Theme.profileDeckPadding)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([name, about, value].compactMap { $0 }.joined(separator: ", "))
     }
@@ -390,11 +566,11 @@ struct PlayerIDRow: View {
 
 extension View {
     /// A row of the profile, on a hairline.
-    func profileRow() -> some View {
+    func profileRow(padding: CGFloat = 2) -> some View {
         font(Theme.panelFont)
             .monospacedDigit()
             .multilineTextAlignment(.leading)
-            .padding(.vertical, 2)
+            .padding(.vertical, padding)
             .frame(maxWidth: .infinity, minHeight: Theme.profileRowHeight, alignment: .leading)
             .overlay(alignment: .bottom) { Theme.rule.frame(height: 1).accessibilityHidden(true) }
             .contentShape(Rectangle())

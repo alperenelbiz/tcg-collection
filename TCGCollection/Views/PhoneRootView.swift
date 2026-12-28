@@ -123,7 +123,7 @@ struct PhoneRootView: View {
         case .allCards: path = Bindable(catalog.state(game: game, search: model.options.search)).path
         case .deck(let id): path = Bindable(decks.state(game: game, deck: id)).path
         // The deck list and the events show no card.
-        case .decks, .events: return
+        case .decks, .events, .profile: return
         }
         path.kept(on: screen, in: model).wrappedValue.append(page)
     }
@@ -150,7 +150,7 @@ struct PhoneRootView: View {
     private func stacks(of screen: Screen) -> some View {
         let game = model.gameID
         switch screen {
-        case .collection:
+        case .collection, .profile:
             let state = collection.state(game: game)
             ListStack(path: Bindable(state).path.kept(on: .collection, in: model)) {
                 CollectionView(state: state).phoneRootToolbar()

@@ -198,18 +198,17 @@ private struct EventLinkField: View {
     }
 }
 
-#if os(iOS)
 /// "JAN" over "**9**".
 struct EventDateColumn: View {
     let date: Date
     @Environment(AppModel.self) private var model
-    @ScaledMetric(relativeTo: .headline) private var width = Theme.eventDateWidth
+    @ScaledMetric(relativeTo: .headline) private var width = Theme.eventDateColumnWidth
 
     var body: some View {
         let zone = model.library.timeZone
         VStack(spacing: 0) {
             Text(EventTexts.month(date, in: zone)).font(Theme.labelFont).foregroundStyle(Theme.muted)
-            Text(EventTexts.dayNumber(date, in: zone)).font(Theme.eventDayFont).foregroundStyle(Theme.text)
+            Text(EventTexts.dayNumber(date, in: zone)).font(Theme.eventDateDayFont).foregroundStyle(Theme.text)
         }
         .fixedSize()
         .frame(width: width)
@@ -217,8 +216,9 @@ struct EventDateColumn: View {
 }
 
 /// One event of the list: its day, its name over the deck and the store, and at the right the time and the fee, or once it is
-/// played the record and the place. At the accessibility text sizes these stand under each other.
-private struct EventRow: View {
+/// played the record and the place. At the accessibility text sizes these stand under each other. The Mac's profile has it too;
+/// its list has `MacEventRow`.
+struct EventRow: View {
     let event: GameEvent
     let isPlayed: Bool
     @Environment(AppModel.self) private var model
@@ -259,7 +259,7 @@ private struct EventRow: View {
             }
         }
         .monospacedDigit()
-        .frame(maxWidth: .infinity, minHeight: Theme.eventRowHeight, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: Theme.eventDateRowHeight, alignment: .leading)
         .overlay(alignment: .bottom) { Theme.rule.frame(height: 1) }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
@@ -280,7 +280,8 @@ private struct EventRow: View {
         Text(text).font(Theme.panelLineFont).foregroundStyle(Theme.muted)
     }
 }
-#else
+
+#if os(macOS)
 /// One event of the Mac's list: "Dec **28**", its name, its deck, its store, the place and the record; before it is played the
 /// time after the store and the fee for the place. In a narrow list the deck and the store stand under the name.
 private struct MacEventRow: View {
@@ -359,9 +360,11 @@ private struct MacEventRow: View {
 }
 
 /// Views beside each other, each with its part of the width: the columns of all rows stand under each other.
-private struct SharedWidths: Layout {
+struct SharedWidths: Layout {
     let parts: [CGFloat]
     let spacing: CGFloat
+    /// Else about one middle.
+    var isAtTop = false
 
     private func width(_ index: Int, of width: CGFloat) -> CGFloat { max(width - spacing * CGFloat(parts.count - 1), 0) * parts[index] }
 
@@ -375,7 +378,8 @@ private struct SharedWidths: Layout {
         var x = bounds.minX
         for index in subviews.indices {
             let width = width(index, of: bounds.width)
-            subviews[index].place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(width: width, height: nil))
+            subviews[index].place(at: CGPoint(x: x, y: isAtTop ? bounds.minY : bounds.midY), anchor: isAtTop ? .topLeading : .leading,
+                                  proposal: ProposedViewSize(width: width, height: nil))
             x += width + spacing
         }
     }

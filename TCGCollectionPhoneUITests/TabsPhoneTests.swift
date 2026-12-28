@@ -33,6 +33,16 @@ final class TabsPhoneTests: PhoneUITestCase {
         try Data(json.utf8).write(to: folder.appending(path: "\(game).json"))
     }
 
+    /// The Mac's profile screen, stored or launched, is no screen here.
+    func testAStoredProfileOpensTheCollection() {
+        let app = launch(extra: ["-screen", "profile"])
+        XCTAssertTrue(element(app, "collection-screen").waitForExistence(timeout: 20), "no Collection")
+        tab(app, "Wanted").tap()
+        XCTAssertTrue(element(app, "wanted-screen").waitForExistence(timeout: 10))
+        tab(app, "Collection").tap()
+        XCTAssertTrue(element(app, "collection-screen").waitForExistence(timeout: 10), "the tab does not come back")
+    }
+
     /// The four tabs and the search button; the game menu lists the four games; Yu-Gi-Oh! shows its Collection.
     func testTheTabsAndTheGameMenu() {
         let app = launch()

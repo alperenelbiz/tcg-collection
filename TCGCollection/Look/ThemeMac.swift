@@ -54,8 +54,27 @@ extension Theme {
     static let eventPictureWidth: CGFloat = 36
     static let eventRoundHeight: CGFloat = 38
     static let eventNumberWidth: CGFloat = 12
-    /// What an event's name leaves at its right for "…".
+    /// What a page's name leaves at its right for "…", and the profile's for "Edit".
     static let eventMoreWidth: CGFloat = 44
+    static let profileEditWidth: CGFloat = 64
+    /// The profile: from this width of the page on it has two columns; an event's row there with the day under the month; the
+    /// row at the sidebar's foot with his picture; the columns of a matchup's rounds: the day, the event's part of what is left
+    /// and the note's, the result.
+    nonisolated static let profileWideWidth: CGFloat = 700
+    static let eventDateColumnWidth: CGFloat = 34
+    static let eventDateGap: CGFloat = 14
+    static let eventDateRowHeight: CGFloat = 62
+    static let eventDateDayFont = Font.system(size: 19, weight: .bold)
+    static let sidebarProfileHeight: CGFloat = 42
+    static let avatarSize: CGFloat = 26
+    static let matchupDayWidth: CGFloat = 66
+    static let matchupParts: [CGFloat] = [0.38, 0.62]
+    static let matchupResultWidth: CGFloat = 72
+    /// "Edit profile": the picture, the cards to choose from in a row and how high they are before they scroll.
+    static let profileEditPicture: CGFloat = 80
+    static let profileCardColumns = 6
+    static let profileCardGap: CGFloat = 8
+    static let profileCardsMaxHeight: CGFloat = 208
     /// The events' sheets, and a labelled row in them and on the page.
     static let eventSheetWidth: CGFloat = 460
     static let eventSheetMargin = sheetPadding

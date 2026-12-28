@@ -33,7 +33,7 @@ import Testing
     """#
 
     /// One upcoming event, then "done", "open" (rounds are missing) and `more` older ones.
-    private static func file(more: Int = 0, profile: String = "{}") -> String {
+    private static func file(more: Int = 0, profile: String = "{}", me: String = "{}") -> String {
         let events = [
             event("up", "Radiance Summoner Skirmish II", days: 12,
                   #", "store": "Sample Game Shop", "address": "Musterdorf (Wald), Germany", "format": "Constructed, 1v1, Swiss", "fee": "€10", "bestOf": 3, "plannedRounds": 4"# + copy()),
@@ -43,7 +43,7 @@ import Testing
             event("open", "Monday Nexus Night", days: -8, #", "store": "X.Y. Spielesammler", "bestOf": 3, "plannedRounds": 4"# + copy("gone", "Viktor Control"),
                   rounds: #"[{"id": "a", "result": "bye"}, {"id": "b", "result": "draw"}]"#),
         ] + (0..<more).map { event("old\($0)", "Summoner Skirmish \($0)", days: -20 - $0) }
-        return #"{"version": 1, "collection": [], "decks": [{"id": "rb1", "name": "Kai'Sa Burn", "format": "standard", "active": true, "cards": \#(deckCards)}], "events": [\#(events.joined(separator: ","))], "profile": \#(profile)}"#
+        return #"{"version": 1, "collection": [], "decks": [{"id": "rb1", "name": "Kai'Sa Burn", "format": "standard", "active": true, "cards": \#(deckCards)}], "events": [\#(events.joined(separator: ","))], "profile": \#(profile), "me": \#(me)}"#
     }
 
     /// The fixtures with three legends, and `more`.
@@ -671,6 +671,248 @@ import Testing
         #expect(host.pressAccessible("event-deck-choice-rb1"))
         #expect(await closed(host))
         #expect(model.library.event(game: "riftbound", id: "open")?.deck?.name == "Kai'Sa Burn")
+    }
+
+    // MARK: The profile
+
+    private static let me = #"{"name": "Sam", "playerID": "Sam#0000", "picture": 799101}"#
+
+    /// Riftbound with the events, a name, an ID and a picture.
+    private func openProfile(_ user: String = file(me: me), game: String = "riftbound", category: Int = 89, width: CGFloat = 900,
+                             height: CGFloat = 700) async throws -> (model: AppModel, host: Host) {
+        let (model, host) = try await open(user, game: game, category: category, screen: "profile", width: width, height: height)
+        try #require(await soon { host.accessible("profile-settings") != nil }, "no profile")
+        return (model, host)
+    }
+
+    @Test func theRowAtTheFootOpensTheProfile() async throws {
+        let (model, host) = try await open(Self.file(me: Self.me), screen: "wanted")
+        defer { host.window.close() }
+        #expect(host.isSelected("sidebar-profile") != true)
+        #expect(host.label("sidebar-profile") == "Profile, Sam")
+        host.look("sidebar-foot")
+        #expect(host.pressAccessible("sidebar-profile"))
+        #expect(await soon { host.accessible("profile-settings") != nil }, "no profile")
+        #expect(model.screen == .profile)
+        #expect(host.isSelected("sidebar-profile") == true)
+        let table = try #require(sidebar(host))
+        #expect(await soon { table.selectedRow == -1 }, "a row of the list is selected too: \(table.selectedRow)")
+        let foot = try frame("sidebar-profile", host), status = try frame("status-line", host)
+        #expect(foot.maxY <= status.minY && foot.minY >= table.enclosingScrollView!.frame.height - 1, "\(foot) \(status)")
+        // Every row of the list is still there to choose.
+        let rows = try await rows(host, model)
+        #expect(rows.filter { $0 != .profile } == [.collection, .wanted, .forSale, .sets, .events, .deck("rb1"), .allCards], "\(rows)")
+        #expect(host.isSelected("sidebar-profile") != true)
+    }
+
+    @Test func theArrowsGoOnFromTheRowAtTheFoot() async throws {
+        let (model, host) = try await open(Self.file(me: Self.me), screen: "wanted")
+        defer { host.window.close() }
+        await host.wake()
+        #expect(host.pressAccessible("sidebar-profile"))
+        try #require(await soon { model.screen == .profile })
+        try await Task.sleep(for: .milliseconds(500))
+        host.window.makeFirstResponder(try #require(sidebar(host)))
+        await host.down()
+        #expect(await soon { model.screen == .collection }, "\(model.screen)")
+        await host.down()
+        #expect(await soon { model.screen == .wanted }, "\(model.screen)")
+        await host.up()
+        #expect(await soon { model.screen == .collection }, "\(model.screen)")
+    }
+
+    /// A short window with many decks: the list scrolls, the row, the message and the status keep their places.
+    @Test func manyDecksScrollAboveTheRow() async throws {
+        let decks = (0..<30).map { #"{"id": "d\#($0)", "name": "Deck \#($0)", "format": "standard", "active": false, "cards": []}"# }
+        let (model, host) = try await open(#"{"version": 1, "collection": [], "decks": [\#(decks.joined(separator: ","))]}"#, screen: "collection", height: 450)
+        defer { host.window.close() }
+        model.library.setMe(Me(name: "Sam"), game: "riftbound")
+        try #require(await soon { host.accessible("change-message") != nil }, "no message")
+        try await Task.sleep(for: .milliseconds(500))
+        host.look("sidebar-many-decks")
+        let list = try #require(sidebar(host)?.enclosingScrollView)
+        let foot = try frame("sidebar-profile", host), message = try frame("change-message", host), status = try frame("status-line", host)
+        #expect(foot.maxY <= message.minY && message.maxY <= status.minY && status.maxY <= 450, "\(foot) \(message) \(status)")
+        #expect((list.documentView?.frame.height ?? 0) > list.frame.height, "the list does not scroll")
+    }
+
+    /// Two columns from 700 pt of the page on; under it all is in one, "Settings…" last.
+    @Test(arguments: [(700.0, false), (900, false), (1400, true)]) func theProfilesColumns(_ width: CGFloat, _ isWide: Bool) async throws {
+        let (model, host) = try await openProfile(width: width, height: 900)
+        defer { host.window.close() }
+        try #require(await soon { host.accessible("profile-matchup-1") != nil }, "no matchups")
+        try await Task.sleep(for: .milliseconds(500))
+        host.look("profile-\(Int(width))")
+        #expect(host.window.frame.width == width, "the window grew")
+        #expect(host.text("profile-header-name") == "Sam")
+        #expect(host.label("profile-facts") == "3–1–1 record, 2 events, best 4th of 16", "\(host.label("profile-facts") ?? "")")
+        let ids = ["profile-event-up", "profile-matchup-1", "profile-deck-rb1", "profile-event-done", "profile-player-id", "profile-settings"]
+        let frames = try ids.map { try frame($0, host) }
+        for (id, frame) in zip(ids, frames) { #expect(frame.minX >= 230 && frame.maxX <= width - 15, "\(id) \(frame)") }
+        if isWide {
+            #expect(frames[1].maxX < frames[0].minX && frames[3].minX == frames[0].minX, "\(frames)")
+            #expect(frames[1].maxY <= frames[2].minY && frames[2].maxY <= frames[4].minY && frames[4].maxY <= frames[5].minY, "\(frames)")
+        } else {
+            #expect(zip(frames, frames.dropFirst()).allSatisfy { $0.maxY <= $1.minY }, "\(frames)")
+        }
+        #expect(model.inspectorsShown.isEmpty && host.accessible("inspector-toggle") == nil)
+        #expect(host.accessible("profile-edit") != nil)
+        // Its deck was deleted: a row, no button.
+        #expect(host.accessible("profile-deck-gone") != nil)
+        _ = host.pressAccessible("profile-deck-gone")
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(model.screen == .profile)
+    }
+
+    @Test func aMatchupsPage() async throws {
+        let (model, host) = try await openProfile(width: 1200)
+        defer { host.window.close() }
+        try #require(await soon { host.accessible("profile-matchup-1") != nil })
+        #expect(host.pressAccessible("profile-matchup-1"))
+        try #require(await soon { host.accessible("matchup-round-1") != nil }, "no page")
+        try await Task.sleep(for: .milliseconds(700))
+        host.look("matchup-1200")
+        #expect(host.text("matchup-header-name") == "Jinx")
+        #expect(host.label("matchup-facts") == "0–1–0 record, first 0–0–0, second 0–1–0")
+        #expect(host.accessible("sidebar-profile") != nil && host.isSelected("sidebar-profile") == true)
+        // The Player role goes: so does the page.
+        model.library.setProfile(GameProfile(player: false), game: "riftbound")
+        #expect(await soon { host.accessible("matchup-round-1") == nil && host.accessible("profile-settings") != nil }, "the matchup is still open")
+        #expect(host.accessible("profile-facts") == nil && host.accessible("profile-event-done") == nil)
+        #expect(model.screen == .profile)
+        model.library.setProfile(.all, game: "riftbound")
+        #expect(await soon { host.accessible("profile-matchup-1") != nil })
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(host.pressAccessible("profile-matchup-1"))
+        try #require(await soon { host.accessible("matchup-round-1") != nil })
+        // Its event, in the events' stack.
+        #expect(host.pressAccessible("matchup-round-1"))
+        #expect(await soon { host.accessible("event-page") != nil }, "no event")
+        #expect(host.text("event-header-name") == "Nexus Night" && model.screen == .events)
+        // Another game has no matchup open.
+        // In a host test the pages of a stack made again are lost, of every screen.
+        model.screen = .profile
+        try #require(await soon { host.accessible("profile-settings") != nil })
+        model.gameID = "yu-gi-oh"
+        #expect(await soon { host.text("profile-facts") != nil || host.label("profile-facts") == "Yu-Gi-Oh!, 0 cards, 0 decks" }, "no Yu-Gi-Oh! profile")
+        #expect(host.accessible("matchup-round-1") == nil && model.screen == .profile)
+    }
+
+    /// The window that asks opens the event.
+    @Test func anEventOfTheProfileOpensInItsWindow() async throws {
+        let (model, front, hosts) = try await openTwo()
+        defer { hosts.forEach { $0.closeSheet() } }
+        #expect(hosts[0].pressAccessible("events-new"))
+        try #require(await soon { hosts[0].window.attachedSheet != nil })
+        await hosts[0].pressInSheet("\u{1B}", code: 53)
+        #expect(await closed(hosts[0]))
+        front.window = 1
+        model.screen = .profile
+        try #require(await soon { hosts[1].accessible("profile-event-done") != nil })
+        #expect(hosts[1].pressAccessible("profile-event-done"))
+        #expect(await soon { hosts[1].accessible("event-page") != nil }, "no page")
+        #expect(hosts[0].accessible("event-page") == nil, "it opened in the other window")
+    }
+
+    @Test func aDeckOfTheProfileOpensItsPage() async throws {
+        let (model, host) = try await openProfile()
+        defer { host.window.close() }
+        try #require(await soon { host.accessible("profile-deck-rb1") != nil })
+        #expect(host.pressAccessible("profile-deck-rb1"))
+        #expect(await soon { model.screen == .deck("rb1") })
+        #expect(model.deckFromEvent == nil)
+    }
+
+    @Test func aProfileWithoutEvents() async throws {
+        let (_, host) = try await openProfile(#"{"version": 1, "collection": []}"#)
+        defer { host.closeSheet() }
+        host.look("profile-empty")
+        #expect(host.text("profile-header-name") == "Profile" && host.label("sidebar-profile") == "Profile")
+        #expect(host.accessible("profile-no-events") != nil && host.accessible("profile-matchups-deck") == nil && host.accessible("profile-facts") == nil)
+        #expect(host.pressAccessible("profile-add-me"))
+        #expect(await soon { host.accessible("profile-edit-name") != nil }, "no Edit")
+    }
+
+    @Test func anotherGamesProfile() async throws {
+        let user = #"""
+        {"version": 1, "collection": [{"productID": 719834, "finish": "Normal", "count": 2, "condition": "", "name": "Swiftwind Panther Warrior"}],
+         "decks": [{"id": "mix", "name": "Mix", "format": "standard", "active": true, "cards":
+          [{"cardKey": "swiftwind panther warrior", "name": "Swiftwind Panther Warrior", "section": "main", "count": 3}]}],
+         "me": {"name": "Sam", "playerID": "0000000000"}}
+        """#
+        let (model, host) = try await openProfile(user, game: "yu-gi-oh", category: 2, width: 1200)
+        defer { host.window.close() }
+        #expect(await soon { host.label("profile-deck-mix") == "Mix, 3 cards, 1 missing" }, "\(host.label("profile-deck-mix") ?? "")")
+        try await Task.sleep(for: .milliseconds(500))
+        host.look("profile-yu-gi-oh")
+        #expect(host.label("profile-facts") == "Yu-Gi-Oh!, 2 cards, 1 deck")
+        #expect(host.text("profile-player-id") == "0000000000")
+        for id in ["profile-no-events", "profile-new-event", "profile-matchups-deck"] { #expect(host.accessible(id) == nil, "\(id)") }
+        // The left column's width alone.
+        let deck = try frame("profile-deck-mix", host)
+        #expect(deck.maxX < 230 + (1200 - 230) / 2, "\(deck)")
+        // Refused: a sentence, no number, and no Edit.
+        let file = AppPaths.userTestRoot(try #require(model.options.storeRoot)).appending(path: "yu-gi-oh.json")
+        try Data(#"{"version": 99}"#.utf8).write(to: file)
+        await model.library.fileChanged(file)?.value
+        #expect(await soon { host.accessible("collection-problem") != nil }, "no sentence")
+        #expect(host.accessible("profile-locked") == nil, "it is said twice")
+        host.look("profile-locked")
+        #expect(host.label("profile-facts") == "Yu-Gi-Oh!" && host.accessible("profile-deck-mix") == nil)
+        #expect(host.accessible("profile-edit")?.value(forKey: "isAccessibilityEnabled") as? Bool == false)
+    }
+
+    /// Three owned cards, so that there is something to choose.
+    private static let owning = file(me: #"{"name": "Sam", "playerID": "Sam#0000"}"#).replacingOccurrences(of: #""collection": []"#, with: #"""
+        "collection": [{"productID": 721334, "finish": "Normal", "count": 1, "condition": "", "name": "Dockside Lock-Up"},
+         {"productID": 721337, "finish": "Normal", "count": 1, "condition": "", "name": "Kai'Sa, Rebel"},
+         {"productID": 799101, "finish": "Normal", "count": 1, "condition": "", "name": "Kai'Sa, Daughter of the Void"}]
+        """#)
+
+    @Test func editWritesWhatWasChanged() async throws {
+        let (model, host) = try await openProfile(Self.owning)
+        defer { host.closeSheet() }
+        let sheet = try await sheet("profile-edit", host, has: "profile-edit-card-799101")
+        host.lookAtSheet("sheet-edit")
+        #expect(sheet.frame.height <= 600, "\(sheet.frame)")
+        #expect(host.pressAccessible("profile-edit-card-799101"))
+        #expect(await soon { host.isSelected("profile-edit-card-799101") == true })
+        // The search leaves the sheet as high as it was, and Return only leaves the field.
+        host.accessible("profile-edit-search")?.setValue(true, forKey: "accessibilityFocused")
+        try #require(await soon { typed(sheet) == "" }, "the search takes no keys")
+        let height = sheet.frame.height
+        await type("dock", host)
+        #expect(await soon { host.accessible("profile-edit-card-799101") == nil && host.accessible("profile-edit-card-721334") != nil })
+        #expect(sheet.frame.height == height)
+        await enter(host)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(host.window.attachedSheet != nil, "Return in the search saved")
+        // Another device changes the ID and the game's file is read again: what is chosen here stays, and the ID is theirs.
+        var other = model.library.me(game: "riftbound")
+        other.playerID = "Sam#1111"
+        model.library.setMe(other, game: "riftbound")
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(host.isSelected("profile-edit-card-721334") == false)
+        host.lookAtSheet("sheet-edit-search")
+        await enter(host)
+        #expect(await closed(host), "Return did not save")
+        #expect(model.library.me(game: "riftbound") == Me(name: "Sam", picture: 799101, playerID: "Sam#1111"))
+        try await Task.sleep(for: .milliseconds(500))
+        host.look("profile-with-picture")
+    }
+
+    @Test func escapeDropsTheEdit() async throws {
+        let (model, host) = try await openProfile(Self.owning)
+        defer { host.closeSheet() }
+        let before = model.library.me(game: "riftbound")
+        let sheet = try await sheet("profile-edit", host, has: "profile-edit-name")
+        host.accessible("profile-edit-name")?.setValue(true, forKey: "accessibilityFocused")
+        try #require(await soon { typed(sheet) != nil })
+        await type("X", host)
+        #expect(host.window.attachedSheet != nil)
+        await host.pressInSheet("\u{1B}", code: 53)
+        #expect(await closed(host), "Escape did not cancel")
+        #expect(model.library.me(game: "riftbound") == before)
     }
 
     // MARK: Helpers

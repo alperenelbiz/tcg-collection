@@ -31,6 +31,11 @@ struct PhoneTabsTests {
         #expect(PhoneTabs.tab(of: .decks) == .decks)
     }
 
+    /// The Mac's screen, stored: until the launch checks it, the Collection's tab.
+    @Test func aStoredProfileIsInTheCollectionTab() {
+        #expect(PhoneTabs.selection(of: .profile, tabs: PhoneTabs.tabs(profile: .all)) == .collection)
+    }
+
     @Test func eventsAreInTheDecksTab() {
         #expect(PhoneTabs.tab(of: .events) == .decks)
         #expect(PhoneTabs.screen(for: .decks, last: [.decks: .events]) == .events)

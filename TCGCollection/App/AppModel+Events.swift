@@ -9,16 +9,8 @@ enum EventSheet: Identifiable {
     case round(event: String, round: String?, game: String)
     case place(event: String, game: String)
     case deck(event: String, game: String)
-    /// The Mac's; the iPhone's stands in the profile.
+    /// The Mac's "Edit profile", of any game; the iPhone's stands in the profile.
     case editMe(game: String)
-
-    /// The profile's own sheet has no view yet: it must not be opened.
-    var hasView: Bool {
-        switch self {
-        case .form, .round, .place, .deck: true
-        case .editMe: false
-        }
-    }
 
     var id: String {
         switch self {
@@ -71,8 +63,8 @@ extension AppModel {
 
     /// While one is open another window opens none: what is typed in the open one would be gone. Its window comes to the front.
     func openEventSheet(_ sheet: EventSheet) {
-        let game = gameID
-        guard sheet.hasView, eventsWritable(game: game) else { return }
+        let canWrite = if case .editMe(let game) = sheet { meLocked(game: game) == nil } else { eventsWritable(game: gameID) }
+        guard canWrite else { return }
         afterCardSheet {
             guard self.eventSheet == nil else { return self.askForEventWindow() }
             self.takeEventWindow()

@@ -35,6 +35,8 @@ nonisolated enum Screen: Hashable, Sendable {
     case decks
     /// The game's events (Riftbound only); on the iPhone in the Decks tab, on the Mac under Sets.
     case events
+    /// The Mac's profile, of every game and with any roles; the iPhone's is a sheet.
+    case profile
 
     private static let deckPrefix = "deck:"
 
@@ -47,6 +49,7 @@ nonisolated enum Screen: Hashable, Sendable {
         case "all-cards": self = .allCards
         case "decks": self = .decks
         case "events": self = .events
+        case "profile": self = .profile
         case _ where storedValue.hasPrefix(Self.deckPrefix) && storedValue.count > Self.deckPrefix.count:
             self = .deck(String(storedValue.dropFirst(Self.deckPrefix.count)))
         default: return nil
@@ -63,6 +66,7 @@ nonisolated enum Screen: Hashable, Sendable {
         case .deck(let id): Self.deckPrefix + id
         case .decks: "decks"
         case .events: "events"
+        case .profile: "profile"
         }
     }
 
@@ -72,10 +76,12 @@ nonisolated enum Screen: Hashable, Sendable {
 
     /// `screen` as a launch may show it once the folder is read (`GameSections.screen`): a deck that `deckIDs` (the game's
     /// decks) lacks, a deck without the player role, Sets without the collector role and the events of a game that has
-    /// none open the Collection; so does the deck list (`decks`) where there is none (`hasDeckList` false: the Mac).
+    /// none open the Collection; so does the deck list (`decks`) where there is none (`hasDeckList` false: the Mac), and
+    /// the profile where it is no screen (the iPhone).
     static func checked(_ screen: Screen, profile: GameProfile = .all, game: String, deckIDs: [String],
                         hasDeckList: Bool = Screen.hasDeckList) -> Screen {
         if screen == .decks, !hasDeckList { return .collection }
+        if screen == .profile, hasDeckList { return .collection }
         return GameSections.screen(screen, profile: profile, game: game, deckExists: deckIDs.contains)
     }
 
@@ -887,7 +893,8 @@ final class AppModel {
         if newDeckGame != nil { newDeckGame = nil }
         pendingPaste = nil
         if renamingDeck { renamingDeck = false }
-        if eventSheet != nil { eventSheet = nil }
+        // "Edit profile" is no player's: it stays, and says why it cannot save.
+        if case .editMe = eventSheet {} else if eventSheet != nil { eventSheet = nil }
     }
 
     /// Applies a profile change (the library's version moved; the model observes it, `watchProfiles`, and Settings or

@@ -152,4 +152,59 @@ final class EventsFlowTests: UITestCase {
         XCTAssertEqual(app.state, .runningForeground)
         XCTAssertEqual(notes(app).value as? String, "Half the room was on Jinx.")
     }
+
+    /// The row at the sidebar's foot, Edit, a matchup and Back, an event, the Settings window, and ↑ ↓ after it.
+    func testTheProfile() throws {
+        let day = Date(timeIntervalSinceNow: -86400).formatted(.iso8601)
+        let app = try launchEvents(#"""
+        {"version": 1, "collection": [], "events": [{"id": "e1", "name": "Nexus Night", "date": "\#(day)", "rounds": [
+         {"id": "r1", "result": "won", "opponent": {"name": "Somebody"}, "wentFirst": true, "note": "Close."}]}]}
+        """#)
+        XCTAssertEqual(element(app, "sidebar-profile").label, "Profile")
+        press(app, "sidebar-profile")
+        XCTAssertTrue(element(app, "profile-settings").waitForExistence(timeout: 10), "no profile")
+        XCTAssertFalse(element(app, "inspector-toggle").exists, "the card panel's button is on the profile")
+        shot("profile-01")
+
+        press(app, "profile-edit")
+        press(app, "profile-edit-name")
+        app.typeText("Sam")
+        shot("profile-02-edit", of: app.sheets.firstMatch)
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(waitUntil { !app.sheets.firstMatch.exists }, "Return did not save")
+        XCTAssertTrue(waitUntil { self.element(app, "sidebar-profile").label == "Profile, Sam" })
+        XCTAssertEqual(text(element(app, "profile-header-name")), "Sam")
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(waitUntil { self.element(app, "sidebar-profile").label == "Profile" }, "the name is still there")
+
+        press(app, "profile-matchup-1")
+        XCTAssertTrue(element(app, "matchup-round-1").waitForExistence(timeout: 5))
+        shot("profile-03-matchup")
+        app.toolbars.buttons["Back"].firstMatch.click()
+        press(app, "profile-event-e1")
+        XCTAssertTrue(element(app, "event-page").waitForExistence(timeout: 10), "the event did not open")
+
+        press(app, "sidebar-profile")
+        press(app, "profile-settings")
+        XCTAssertTrue(element(app, "settings-games").waitForExistence(timeout: 5), "no Settings window")
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(waitUntil { !self.element(app, "settings-games").exists })
+
+        press(app, "sidebar-profile")
+        app.typeKey(.downArrow, modifierFlags: [])
+        XCTAssertTrue(element(app, "collection-screen").waitForExistence(timeout: 5), "the arrows do nothing after the row")
+    }
+
+    /// The profile stays through a game switch; another game has no word about events.
+    func testTheProfileOfAnotherGame() throws {
+        let app = try launchEvents(Self.file)
+        press(app, "sidebar-profile")
+        XCTAssertTrue(element(app, "profile-facts").waitForExistence(timeout: 10))
+        element(app, "game-picker").click()
+        app.menuItems["Yu-Gi-Oh!"].firstMatch.click()
+        XCTAssertTrue(waitUntil { self.element(app, "profile-facts").label.hasPrefix("Yu-Gi-Oh!") }, "the profile left with the game")
+        XCTAssertFalse(element(app, "profile-no-events").exists)
+        XCTAssertTrue(element(app, "profile-settings").exists)
+        shot("profile-04-yu-gi-oh")
+    }
 }

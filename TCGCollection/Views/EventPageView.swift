@@ -27,7 +27,7 @@ struct EventPageView: View {
             .accessibilityIdentifier("event-page")
             #if os(macOS)
             .eventPage((stored ?? leaving).map { event in
-                EventHeader(name: event.name, cover: cover(content), identifier: "event", hasMore: true, press: { hasKeys = true }) { EventFacts(event: event, gameID: gameID) }
+                EventHeader(name: event.name, cover: cover(content), identifier: "event", trailing: Theme.eventMoreWidth, press: { hasKeys = true }) { EventFacts(event: event, gameID: gameID) }
             })
             #endif
             .navigationTitle(stored?.name ?? "Event")

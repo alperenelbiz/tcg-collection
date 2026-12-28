@@ -48,6 +48,7 @@ struct ProfileTests {
         #expect(facts.events == 2)
         #expect(facts.best?.place == 3); #expect(facts.best?.players == 22)
         #expect(facts.next?.id == "Next")
+        #expect(facts.upcoming.map(\.id) == ["Next", "Later"] && facts.played.map(\.id) == ["Nexus Night", "Skirmish"])
         #expect(facts.matchups.map(\.title) == ["Jinx"])
         #expect(facts.matchups.first?.record.text == "1–1–1")
         #expect(facts.playedDecks.map(\.id) == ["burn", "gone"])

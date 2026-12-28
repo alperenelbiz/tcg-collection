@@ -11,7 +11,11 @@ struct EventSheetView: View {
             case .place(let event, let game): EventPlaceSheet(eventID: event, gameID: game)
             case .deck(let event, let game): EventDeckSheet(eventID: event, gameID: game)
             case .round(let event, let round, let game): RoundSheet(key: RoundKey(event: event, round: round), gameID: game)
+            #if os(macOS)
+            case .editMe(let game): ProfileEditSheet(gameID: game)
+            #else
             case .editMe: EmptyView()
+            #endif
             }
         }
         // The form of a link gives way to that of the event it means.

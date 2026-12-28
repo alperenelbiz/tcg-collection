@@ -1,15 +1,20 @@
 #if os(macOS)
 import SwiftUI
 
-/// The top of an event's page and of its deck's, as a deck's (`DeckHeader`): the name beside the system's Back, a line of facts
-/// under it, and the art of the deck's cover card. In a narrow page the art goes, then the facts take two lines.
+/// The top of an event's page, of its deck's, of the profile and of a matchup, as a deck's (`DeckHeader`): the name beside the
+/// system's Back, a line of facts under it, and the art of a card (the deck's cover, the user's picture). In a narrow page the art goes, then the
+/// facts take two lines.
 struct EventHeader<Facts: View>: View {
     let name: String
     var cover: ProductRecord?
     /// Of its parts: `<identifier>-header`, `-header-name`.
     let identifier: String
-    /// Room at the right for "…".
-    var hasMore = false
+    /// Room at the right for "…" or "Edit".
+    var trailing: CGFloat = 0
+    /// Pushed on a list: room for Back.
+    var hasBack = true
+    /// Beside the name.
+    var domains: [Domain] = []
     var press: () -> Void = {}
     @ViewBuilder let facts: Facts
     @Environment(AppModel.self) private var model
@@ -18,20 +23,23 @@ struct EventHeader<Facts: View>: View {
     var body: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
-            let leading = max(Theme.deckMargin, Theme.windowButtonsWidth - geometry.frame(in: .global).minX) + Theme.backWidth
+            let leading = max(Theme.deckMargin, Theme.windowButtonsWidth - geometry.frame(in: .global).minX) + (hasBack ? Theme.backWidth : 0)
             let room = max(width - leading - Theme.deckMargin, 0)
             let besideArt = width * Theme.deckHeaderTextPart - leading
             let showsArt = cover != nil && factsWidth <= besideArt
             VStack(alignment: .leading, spacing: 0) {
-                Text(name)
-                    .font(Theme.deckTitleFont)
-                    .foregroundStyle(Theme.text)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .help(name)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("\(identifier)-header-name")
-                    .frame(maxWidth: max(showsArt ? besideArt : room - (hasMore ? Theme.eventMoreWidth : 0), 0), alignment: .leading)
+                HStack(spacing: Theme.deckRowGap) {
+                    Text(name)
+                        .font(Theme.deckTitleFont)
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .help(name)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("\(identifier)-header-name")
+                    if !domains.isEmpty { DomainDots(domains: domains) }
+                }
+                .frame(maxWidth: max(showsArt ? besideArt : room - trailing, 0), alignment: .leading)
                 // On two lines before anything is cut.
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: Theme.deckFactSpacing) { facts }

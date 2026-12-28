@@ -17,6 +17,13 @@ struct RootView: View {
     @State private var events = EventsMemory()
     /// Each deck page's search, pages and last join, for the life of this window.
     @State private var decks = DeckMemory()
+    #if os(macOS)
+    /// The profile's open matchup and its chosen deck, for the life of this window.
+    @State private var profile = ProfileMemory()
+    #endif
+    /// The catalog read of every active deck of the game, for what they miss (A14, D7): one join for the sidebar's rows and the
+    /// profile.
+    @State private var activeDecks = DeckJoin()
     /// Whether the sidebar shows: the message after a change stands in it.
     @State private var columns = NavigationSplitViewVisibility.automatic
 
@@ -40,7 +47,7 @@ struct RootView: View {
     private var splitView: some View {
         @Bindable var model = model
         return NavigationSplitView(columnVisibility: $columns) {
-            Sidebar(screen: model.screen, showsMessage: columns != .detailOnly)
+            Sidebar(screen: model.screen, activeDecks: activeDecks, showsMessage: columns != .detailOnly)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
         } detail: {
             // One screen at a time: a hidden screen would still have its shortcuts and the window's title.
@@ -73,6 +80,14 @@ struct RootView: View {
                 let state = events.state(game: model.gameID)
                 ListStack(path: Bindable(state).path.kept(on: .events, in: model)) { EventsView(state: state) }
                     .id(model.gameID)
+            case .profile:
+                #if os(macOS)
+                let state = profile.state(game: model.gameID)
+                ListStack(path: Bindable(state).path.kept(on: .profile, in: model)) { MacProfileView(state: state, activeDecks: activeDecks) }
+                    .id(model.gameID)
+                #else
+                EmptyView()
+                #endif
             case .allCards:
                 CatalogStack(gameID: model.gameID, state: catalog.state(game: model.gameID, search: model.options.search),
                              confirmRebuild: $confirmRebuild)
@@ -94,11 +109,17 @@ struct RootView: View {
             sets.keep(game: game)
             events.keep(game: game)
             decks.keep(game: game)
+            #if os(macOS)
+            profile.keep(game: game)
+            #endif
         }
         // A deck deleted (here, or on another device) drops its kept state at once. A view of its own reads the decks, so a
         // change of the library does not compute this body again.
         .background { DeckMemoryKeeper(memory: decks) }
+        // Not in the sidebar, which may be hidden; a view of its own, as above.
+        .background { ActiveDecksReader(join: activeDecks) }
         #if os(macOS)
+        .background { ProfileMemoryKeeper(memory: profile) }
         // Undo changes cards only from such a window (`TextUndoWatcher`).
         .background { MainWindowMark() }
         #endif
@@ -248,17 +269,21 @@ private struct Sidebar: View {
     /// Optional, as the split view wants it: on the iPhone, going back to the sidebar clears it. The screen itself stays
     /// in the model, which keeps it.
     @State private var selection: Screen?
-    /// The catalog read of every active deck of the game, for the rows' missing counts (A14, D7): one join for all rows.
-    @State private var activeDecks = DeckJoin()
+    /// The root's one join of the active decks, for the rows' missing counts.
+    private let activeDecks: DeckJoin
     @FocusState private var focused: Bool
 
     /// Whether the message after a change stands here (the sidebar shows).
     private let showsMessage: Bool
 
-    init(screen: Screen, showsMessage: Bool) {
-        _selection = State(initialValue: screen)
+    init(screen: Screen, activeDecks: DeckJoin, showsMessage: Bool) {
+        _selection = State(initialValue: Self.row(of: screen))
+        self.activeDecks = activeDecks
         self.showsMessage = showsMessage
     }
+
+    /// The profile has no row in the list: with it on show none is selected.
+    private static func row(of screen: Screen) -> Screen? { screen == .profile ? nil : screen }
 
     var body: some View {
         // The status area has its own room under the list: the list scrolls above it, so with many decks in a short
@@ -269,6 +294,10 @@ private struct Sidebar: View {
                 #if DEBUG && os(macOS)
                 .capturableSidebar()
                 #endif
+            #if os(macOS)
+            // The list has the keys after it, as after a row of its own: ↑ and ↓ go on from here.
+            SidebarProfile { Task { focused = true } }
+            #endif
             if showsMessage { ChangeMessageView(inSidebar: true) }
             // A view of its own: a status change redraws only it, not the list and its decks (final fix B9).
             SidebarStatus()
@@ -337,8 +366,7 @@ private struct Sidebar: View {
             // and takes the focus this list just got along: the arrow keys were dead (macOS 27).
             Task { focused = true }
         }
-        .activeDecksJoin(activeDecks, model: model)
-        .onChange(of: model.screen) { _, new in selection = new }
+        .onChange(of: model.screen) { _, new in selection = Self.row(of: new) }
     }
 
     /// "Wanted" with the copies on it, as a deck's row.
@@ -394,7 +422,7 @@ private struct WantedCount: View {
 
 extension View {
     /// The one join of every active deck of the game on screen (the deck rows' missing counts and E8's pending count):
-    /// run again whenever its key changes. The Mac's sidebar and the iPhone's root each keep one.
+    /// run again whenever its key changes. Each root keeps one.
     func activeDecksJoin(_ join: DeckJoin, model: AppModel) -> some View {
         task(id: DeckJoin.deckKey(game: model.gameID, model: model)) {
             let key = DeckJoin.deckKey(game: model.gameID, model: model)
@@ -404,6 +432,18 @@ extension View {
             guard !active.isEmpty else { return }
             await join.run(key, cardKeys: Set(active.flatMap { $0.cards.map(\.cardKey) }), model: model)
         }
+    }
+}
+
+/// Runs the Mac's join of the active decks. A view of its own: the root is not drawn again for it.
+private struct ActiveDecksReader: View {
+    let join: DeckJoin
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Color.clear
+            .accessibilityHidden(true)
+            .activeDecksJoin(join, model: model)
     }
 }
 
@@ -529,7 +569,7 @@ private extension View {
         frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .background {
                 if selected {
-                    RoundedRectangle(cornerRadius: 9)
+                    RoundedRectangle(cornerRadius: Theme.sidebarRowRadius)
                         .fill(Theme.raised)
                         // The content stands 16 pt in, and a title alone is 8 pt short of the row. Half a point more on
                         // each side and a tighter corner: else the system's blue fill shows as a rim around a grey one.

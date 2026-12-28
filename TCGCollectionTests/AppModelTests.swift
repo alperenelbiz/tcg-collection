@@ -1672,9 +1672,46 @@ struct AppModelTests {
         #expect(!model.showsProfile)
         model.eventSheet = nil
         #expect(!model.showsSheet)
-        // A sheet without a view would only block the others.
+    }
+
+    /// "Edit profile" is every game's, whatever its roles; not while the file cannot be written.
+    @MainActor @Test func editProfileIsASheetOfEveryGame() async throws {
+        let root = tempRoot(), model = try await eventsModel(root, profile: #"{"player":false,"collector":false}"#)
+        for game in ["riftbound", "yu-gi-oh"] {
+            model.gameID = game
+            model.openEventSheet(.editMe(game: game))
+            #expect(model.eventSheet?.id == "editMe" && model.showsSheet, "\(game)")
+            // A role that goes meanwhile takes nothing he typed.
+            model.profilesChanged()
+            #expect(model.eventSheet != nil, "\(game)")
+            model.eventSheet = nil
+        }
+        let file = AppPaths.userTestRoot(root).appending(path: "riftbound.json")
+        try Data(#"{"version":99}"#.utf8).write(to: file)
+        await model.library.fileChanged(file)?.value
+        model.gameID = "riftbound"
         model.openEventSheet(.editMe(game: "riftbound"))
-        #expect(model.eventSheet == nil && !model.showsSheet)
+        #expect(model.eventSheet == nil)
+    }
+
+    /// The Mac's profile is every game's screen, with any roles, and stays through a game switch.
+    @MainActor @Test func theProfileStaysThroughAGameSwitch() async throws {
+        let root = tempRoot(), model = try await eventsModel(root, profile: #"{"player":false,"collector":false}"#)
+        model.screen = .profile
+        model.profilesChanged()
+        for game in ["yu-gi-oh", "cyberpunk", "magic-the-gathering", "riftbound"] {
+            model.gameID = game
+            #expect(model.screen == .profile, "\(game)")
+        }
+        #expect(model.defaults.string(forKey: "screen") == "profile")
+        // One of its decks: its page has no way back to an event.
+        try writeUserFile(root, "riftbound", Self.riftboundDeck(profile: "{}"))
+        await model.library.load()
+        model.openEventDeck("rb1")
+        #expect(model.deckFromEvent == "rb1")
+        model.screen = .profile
+        model.openProfileDeck("rb1")
+        #expect(model.screen == .deck("rb1") && model.deckFromEvent == nil)
     }
 
     @MainActor @Test func anEventsSheetClosesWithTheRoleOrTheGame() async throws {

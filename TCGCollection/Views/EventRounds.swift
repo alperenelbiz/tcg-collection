@@ -7,7 +7,7 @@ struct EventRounds: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let takesRounds = EventSheet.round(event: event.id, round: nil, game: gameID).hasView && model.library.canChange(game: gameID)
+        let takesRounds = model.library.canChange(game: gameID)
         VStack(alignment: .leading, spacing: 0) {
             SectionHeading(title: "Rounds", count: EventTexts.rounds(event.rounds.count, of: event.plannedRounds),
                                 trailing: EventTexts.roundsKind(format: event.format, bestOf: event.bestOf))

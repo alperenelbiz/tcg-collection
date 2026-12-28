@@ -28,7 +28,7 @@ nonisolated enum GameSections {
         case .decks: showsDecks(profile) ? asked : .collection
         case .events: showsEvents(profile, game: game) ? asked : .collection
         case .sets: showsSets(profile) ? asked : .collection
-        case .collection, .wanted, .forSale, .allCards: asked
+        case .collection, .wanted, .forSale, .allCards, .profile: asked
         }
     }
 

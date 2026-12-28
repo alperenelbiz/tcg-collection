@@ -11,7 +11,8 @@ nonisolated enum PhoneTabs {
     /// The tab a screen belongs to.
     static func tab(of screen: Screen) -> PhoneTab {
         switch screen {
-        case .collection, .forSale: .collection
+        // The profile is the Mac's screen: a stored one, until the launch checks it (`Screen.checked`).
+        case .collection, .forSale, .profile: .collection
         case .wanted: .wanted
         case .deck, .decks, .events: .decks
         case .sets: .sets

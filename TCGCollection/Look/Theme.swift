@@ -118,6 +118,8 @@ nonisolated enum Theme {
     static let ruleSpacing: CGFloat = 14
     /// The height of a gap between two groups of the sidebar's rows.
     static let sidebarGap: CGFloat = 6
+    /// The corners of the selected row's fill.
+    static let sidebarRowRadius: CGFloat = 9
     /// The padding of a sheet's content.
     static let sheetPadding: CGFloat = 24
     /// The import sheet at its smallest, and the size it opens at.
@@ -308,12 +310,14 @@ nonisolated enum Theme {
     static let pageRowInset: CGFloat = 8
     static let pageTextLineSpacing: CGFloat = 3
     static let pageDetailsMaxWidth: CGFloat = 640
-    /// The profile: a row, between its parts, the label of the player's ID, a deck's picture; between two facts under the name;
+    /// The profile: a row, between its parts, the label of the player's ID, a deck's picture and the space over and under it; between two facts under the name;
     /// a round's square in a matchup.
     #if os(iOS)
     static let profileRowHeight: CGFloat = 48
+    static let profileDeckPadding: CGFloat = 2
     #else
     static let profileRowHeight: CGFloat = 36
+    static let profileDeckPadding: CGFloat = 9
     #endif
     static let profileRowGap: CGFloat = 12
     static let profileLabelWidth: CGFloat = 90

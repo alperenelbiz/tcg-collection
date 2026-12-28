@@ -49,6 +49,18 @@ struct GameSectionsTests {
     }
 
     /// Events are Riftbound's, with the player role; anywhere else the screen opens the Collection, also a stored one.
+    /// The profile is every game's, with any roles; on the iPhone it is no screen.
+    @Test func theProfileIsEveryGamesScreen() {
+        #expect(Screen(storedValue: "profile") == .profile && Screen.profile.storedValue == "profile" && Screen.profile.isList)
+        for game in Games.all.map(\.id) {
+            for profile in [GameProfile.all, GameProfile(player: false, collector: false)] {
+                #expect(GameSections.screen(.profile, profile: profile, game: game, deckExists: { _ in false }) == .profile)
+                #expect(Screen.checked(.profile, profile: profile, game: game, deckIDs: [], hasDeckList: false) == .profile)
+                #expect(Screen.checked(.profile, profile: profile, game: game, deckIDs: [], hasDeckList: true) == .collection)
+            }
+        }
+    }
+
     @Test func eventsAreRiftboundsWithThePlayerRole() {
         func shown(_ profile: GameProfile, _ game: String) -> Screen {
             GameSections.screen(.events, profile: profile, game: game, deckExists: { _ in false })

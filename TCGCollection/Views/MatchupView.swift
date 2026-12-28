@@ -16,22 +16,59 @@ struct RoundResultText: View {
     }
 }
 
-/// Every round against one opponent, the newest first: its event and result, the day, the deck and who began, and the note.
+/// Every round against one opponent, the newest first: its event and result, the day, the deck and who began, and the note. In a
+/// wide page of the Mac these are columns, and there a press opens the event.
 struct MatchupRounds: View {
     let matchup: Matchup
+    var isWide = false
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.windowID) private var windowID
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            #if os(iOS)
             Theme.ruleStrong.frame(height: 1).accessibilityHidden(true)
+            #endif
             ForEach(Array(matchup.rounds.enumerated()), id: \.offset) { index, played in
-                row(played.event, played.round)
-                    .accessibilityElement(children: .combine)
+                line(played.event, played.round)
                     .accessibilityIdentifier("matchup-round-\(index + 1)")
             }
         }
     }
+
+    @ViewBuilder private func line(_ event: GameEvent, _ round: EventRound) -> some View {
+        #if os(iOS)
+        row(event, round).accessibilityElement(children: .combine)
+        #else
+        Button { model.openEvent(event.id, in: windowID) } label: {
+            Group { if isWide { columns(event, round) } else { row(event, round) } }.accessibilityElement(children: .combine)
+        }
+        .rowButton()
+        #endif
+    }
+
+    #if os(macOS)
+    private func columns(_ event: GameEvent, _ round: EventRound) -> some View {
+        HStack(alignment: .top, spacing: Theme.profileRowGap) {
+            Text(EventTexts.day(event.date, today: model.library.today, in: model.library.timeZone))
+                .foregroundStyle(Theme.muted)
+                .frame(width: Theme.matchupDayWidth, alignment: .leading)
+            SharedWidths(parts: Theme.matchupParts, spacing: Theme.eventPageGap, isAtTop: true) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(event.name).fontWeight(.semibold).foregroundStyle(Theme.text)
+                    Text([event.deck?.name, EventTexts.turn(round)].compactMap { $0 }.joined(separator: ", "))
+                        .font(Theme.panelLineFont)
+                        .foregroundStyle(Theme.muted)
+                }
+                Text(round.note ?? "").foregroundStyle(Theme.body)
+            }
+            RoundResultText(round: round).frame(width: Theme.matchupResultWidth, alignment: .trailing)
+        }
+        .padding(.vertical, 9)
+        .profileRow()
+    }
+    #endif
 
     private func row(_ event: GameEvent, _ round: EventRound) -> some View {
         let isLarge = typeSize.isAccessibilitySize

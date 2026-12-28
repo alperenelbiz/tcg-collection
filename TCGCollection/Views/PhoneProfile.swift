@@ -20,7 +20,7 @@ struct PhoneProfile: View {
 
     var body: some View {
         @Bindable var model = model
-        let game = model.game, facts = facts(game)
+        let game = model.game, facts = ProfileFacts(game, model: model, read: activeDecks.read(game: game.id))
         NavigationStack(path: $path) {
             page(facts, game: game)
                 .navigationDestination(for: ProfileRoute.self) { route in
@@ -61,19 +61,6 @@ struct PhoneProfile: View {
         .accessibilityIdentifier("profile-sheet")
     }
 
-    private func facts(_ game: GameDefinition) -> ProfileFacts {
-        let library = model.library, decks = library.decks(game: game.id), read = activeDecks.read(game: game.id)
-        let needs = DeckPage.needs(decks: model.decksInPlay(game: game.id), sharing: library.sharing(game: game.id), read: read)
-        let missing = decks.compactMap { deck in
-            DeckPage.sidebarCount(deck, read: read, available: DeckPage.available(to: deck, needs: needs, read: read)).flatMap { Int($0) }.map { (deck.id, $0) }
-        }
-        return ProfileFacts(game: game, profile: model.profile(of: game.id), me: library.me(game: game.id),
-                            name: library.shownName(game: game.id), events: library.events(game: game.id), decks: decks,
-                            legends: model.legends, cards: library.rows(game: game.id).reduce(0) { $0 + $1.count },
-                            missing: Dictionary(missing, uniquingKeysWith: { first, _ in first }), today: library.today, zone: library.timeZone,
-                            locked: library.countsLocked(game: game.id))
-    }
-
     private func page(_ facts: ProfileFacts, game: GameDefinition) -> some View {
         let cover = cover.flatMap { $0.gameID == game.id && $0.productID == model.library.me(game: game.id).picture ? $0 : nil }
         return PhoneArtPage(name: facts.name, cover: cover, identifier: "profile", keepsArtRoom: cover != nil, isPerson: true) {
@@ -81,10 +68,7 @@ struct PhoneProfile: View {
         } content: {
             VStack(alignment: .leading, spacing: 0) {
                 player(facts, game: game.id)
-                if let id = model.library.me(game: game.id).playerID {
-                    SectionHeading(title: "Player ID")
-                    PlayerIDRow(gameID: game.id, playerID: id)
-                }
+                ProfilePlayerID(gameID: game.id)
                 settings(game: game.id)
             }
             .padding(.horizontal, Theme.margin)
@@ -111,36 +95,9 @@ struct PhoneProfile: View {
 
     @ViewBuilder private func player(_ facts: ProfileFacts, game: String) -> some View {
         if let next = facts.next { nextEvent(next) }
-        if facts.saysNoEvents { noEvents(facts, game: game) }
-        if !facts.matchups.isEmpty { matchups(facts) }
-        if !facts.playedDecks.isEmpty {
-            SectionHeading(title: "Decks")
-            ForEach(facts.playedDecks) { played in
-                let row = ProfileDeckRow(played, gameID: game, legends: model.legends)
-                if played.isGone {
-                    row.accessibilityIdentifier("profile-deck-\(played.id)")
-                } else {
-                    deckButton(played.id) { row }
-                }
-            }
-        }
-        if let locked = facts.locked {
-            Text(locked)
-                .font(Theme.panelFont)
-                .foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("profile-locked")
-        }
-        if !facts.ownDecks.isEmpty {
-            SectionHeading(title: "Decks")
-            ForEach(facts.ownDecks) { own in deckButton(own.id) { ProfileDeckRow(own, gameID: game) } }
-        }
-    }
-
-    private func deckButton(_ id: String, @ViewBuilder _ row: () -> some View) -> some View {
-        Button { model.openProfileDeck(id) } label: { row() }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("profile-deck-\(id)")
+        if facts.saysNoEvents { ProfileNoEvents(asksForMe: facts.asksForMe, gameID: game) { edit(game) } }
+        ProfileMatchups(facts: facts, deck: $deck)
+        ProfileDecks(facts: facts, gameID: game)
     }
 
     private func nextEvent(_ event: GameEvent) -> some View {
@@ -172,53 +129,6 @@ struct PhoneProfile: View {
         .buttonStyle(.plain)
         .padding(.top, Theme.controlGap)
         .accessibilityIdentifier("profile-next")
-    }
-
-    @ViewBuilder private func noEvents(_ facts: ProfileFacts, game: String) -> some View {
-        let library = model.library
-        // A file that cannot be read, a missing folder: "no events" would not be true.
-        let locked = library.countsLocked(game: game), unreadable = EventTexts.unreadable(library.unreadableEvents(game: game))
-        VStack(alignment: .leading, spacing: Theme.sheetSpacing) {
-            Text(locked ?? unreadable ?? "No events yet. Your record and matchups come here after your first event.")
-                .font(Theme.panelFont)
-                .foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("profile-no-events")
-            if locked == nil {
-                SheetButtons {
-                    Button("New event…") { model.afterProfile { model.newEvent() } }
-                        .sheetDefaultButton(onReturn: false)
-                        .accessibilityIdentifier("profile-new-event")
-                    if facts.asksForMe {
-                        Button("Add name and ID") { edit(game) }
-                            .buttonStyle(.sheet)
-                            .accessibilityIdentifier("profile-add-me")
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private func matchups(_ facts: ProfileFacts) -> some View {
-        // A deck whose last round is gone is no choice any more.
-        let chosen = facts.playedDecks.first { $0.id == deck }, shown = facts.matchups(deck: chosen?.id)
-        let rounds = shown.reduce(0) { $0 + $1.record.rounds }
-        SectionHeading(title: "Matchups", count: rounds == 1 ? "1 round" : "\(rounds) rounds") {
-            PhoneToolMenu(name: "Deck", value: chosen?.name ?? "All", id: "profile-matchups-deck") {
-                choice("All", nil, chosen: chosen?.id)
-                ForEach(facts.playedDecks) { choice($0.name, $0.id, chosen: chosen?.id) }
-            }
-            .lineLimit(1)
-        }
-        ForEach(Array(shown.enumerated()), id: \.element.id) { index, matchup in
-            NavigationLink(value: ProfileRoute.matchup(MatchupRoute(id: matchup.id, deck: chosen?.id))) { MatchupRow(matchup: matchup) }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("profile-matchup-\(index + 1)")
-        }
-    }
-
-    private func choice(_ title: String, _ id: String?, chosen: String?) -> some View {
-        Toggle(title, isOn: Binding(get: { chosen == id }, set: { if $0 { deck = id } }))
     }
 
     // MARK: Settings

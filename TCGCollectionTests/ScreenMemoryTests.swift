@@ -32,4 +32,17 @@ struct ScreenMemoryTests {
         memory.keep(game: "yu-gi-oh")
         #expect(memory.state(game: "riftbound").path.isEmpty)
     }
+
+    /// The profile's open matchup stays while the game does, and goes with the Player role (`startAfresh`).
+    @Test func theProfileKeepsItsMatchup() {
+        let memory = ProfileMemory(), state = memory.state(game: "riftbound")
+        state.path.append(ProfileRoute.matchup(MatchupRoute(id: "jinx", deck: nil)))
+        state.deck = "rb1"
+        #expect(memory.state(game: "riftbound").path.count == 1)
+        state.startAfresh()
+        #expect(state.path.isEmpty && state.deck == nil)
+        state.deck = "rb1"
+        memory.keep(game: "yu-gi-oh")
+        #expect(memory.state(game: "riftbound").deck == nil)
+    }
 }
