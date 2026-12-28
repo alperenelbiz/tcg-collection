@@ -36,19 +36,22 @@ nonisolated struct ChangeName: Equatable, Sendable {
     }
 
     /// The order of the checks matters: a sale also lowers the owned and for-sale counts, and a lowered owned count may
-    /// lower the for-sale one with it (C8), so the cause is looked for before what follows from it.
+    /// lower the for-sale one with it (C8), so the cause is looked for before what follows from it. A deck's change also
+    /// changes its copies in the upcoming events.
     static func of(before: GameUserFile, after: GameUserFile) -> ChangeName {
         if after.sold.count == before.sold.count + 1, let sale = after.sold.last {
             let cards = counted(sale.count, sale.name)
             return ChangeName(menu: "Sell \(cards.menu)", done: "Sold \(cards.done)")
         }
         if before.decks != after.decks { return decks(before.decks, after.decks) }
+        if before.events != after.events { return events(before.events, after.events) }
         if before.collection != after.collection, let name = collection(before.collection, after.collection) {
             return name
         }
         if before.forSale != after.forSale, let name = forSale(before.forSale, after.forSale) { return name }
         if before.wanted != after.wanted, let name = wanted(before.wanted, after.wanted) { return name }
         if before.sharing != after.sharing { return ChangeName(menu: "Change Sharing", done: "Changed sharing") }
+        if before.me != after.me { return ChangeName(menu: "Change Profile", done: "Changed profile") }
         return ChangeName(menu: "Change", done: "Changed")
     }
 
@@ -101,6 +104,48 @@ nonisolated struct ChangeName: Equatable, Sendable {
                          subject: subject)
             : ChangeName(menu: "Remove \(cards.menu) from \(new.name)", done: "Removed \(cards.done) from \(new.name)",
                          subject: subject)
+    }
+
+    private static func events(_ before: [GameEvent], _ after: [GameEvent]) -> ChangeName {
+        let several = ChangeName(menu: "Change Events", done: "Changed events")
+        if let (_, added) = extra(in: after, over: before) {
+            return ChangeName(menu: "Add \(added.name)", done: "Added \(added.name)")
+        }
+        if let (_, removed) = extra(in: before, over: after) {
+            return ChangeName(menu: "Delete \(removed.name)", done: "Deleted \(removed.name)")
+        }
+        guard before.map(\.id) == after.map(\.id) else { return several }
+        let changed = zip(before, after).filter { $0 != $1 }
+        guard changed.count == 1, let (old, new) = changed.first else { return several }
+        return event(old, new)
+    }
+
+    /// One event that is not the same as before.
+    private static func event(_ old: GameEvent, _ new: GameEvent) -> ChangeName {
+        let other = ChangeName(menu: "Change \(new.name)", done: "Changed \(new.name)")
+        var onlyRounds = old
+        onlyRounds.rounds = new.rounds
+        guard onlyRounds == new else { return other }
+        if let (i, _) = extra(in: old.rounds, over: new.rounds) {
+            return ChangeName(menu: "Delete Round \(i + 1) of \(new.name)", done: "Deleted round \(i + 1) of \(new.name)")
+        }
+        var saved = extra(in: new.rounds, over: old.rounds)?.index
+        if saved == nil, old.rounds.map(\.id) == new.rounds.map(\.id) {
+            let changed = new.rounds.indices.filter { old.rounds[$0] != new.rounds[$0] }
+            if changed.count == 1 { saved = changed[0] }
+        }
+        guard let saved else { return other }
+        return ChangeName(menu: "Round \(saved + 1) of \(new.name)", done: "Saved round \(saved + 1) of \(new.name)")
+    }
+
+    /// The one entry `longer` has and `shorter` does not, when the others are equal and in the same order.
+    private static func extra<Entry: Identifiable & Equatable>(in longer: [Entry], over shorter: [Entry])
+        -> (index: Int, entry: Entry)? {
+        guard longer.count == shorter.count + 1,
+              let i = longer.indices.first(where: { i in !shorter.contains { $0.id == longer[i].id } }) else { return nil }
+        var rest = longer
+        let entry = rest.remove(at: i)
+        return rest == shorter ? (i, entry) : nil
     }
 
     /// Nil when no owned count differs.

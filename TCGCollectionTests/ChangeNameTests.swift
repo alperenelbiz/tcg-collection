@@ -185,6 +185,77 @@ struct ChangeNameTests {
                "Change Sharing", "Changed sharing")
     }
 
+    private func event(_ name: String = "Nexus Night", id: String = "e", rounds results: [RoundResult] = []) -> GameEvent {
+        GameEvent(id: id, name: name, date: Date(timeIntervalSince1970: 1_798_477_200),
+                  rounds: results.enumerated().map { EventRound(id: "r\($0.offset)", result: $0.element) })
+    }
+
+    @Test func anEventAddedOrDeletedIsNamed() {
+        let other = event("Other", id: "o")
+        let one = file { $0.events = [other] }, two = file { $0.events = [event(), other] }
+        expect(one, two, "Add Nexus Night", "Added Nexus Night")
+        expect(two, one, "Delete Nexus Night", "Deleted Nexus Night")
+    }
+
+    @Test func aRoundIsNamedByItsNumber() {
+        let one = file { $0.events = [event(rounds: [.won])] }, two = file { $0.events = [event(rounds: [.won, .lost])] }
+        let changed = file { $0.events = [event(rounds: [.won, .draw])] }
+        expect(one, two, "Round 2 of Nexus Night", "Saved round 2 of Nexus Night")
+        expect(two, changed, "Round 2 of Nexus Night", "Saved round 2 of Nexus Night")
+        expect(two, one, "Delete Round 2 of Nexus Night", "Deleted round 2 of Nexus Night")
+        // The first of three: the others move up.
+        var three = event(rounds: [.won, .lost, .draw])
+        let before = file { $0.events = [three] }
+        three.rounds.remove(at: 0)
+        expect(before, file { $0.events = [three] },
+               "Delete Round 1 of Nexus Night", "Deleted round 1 of Nexus Night")
+    }
+
+    @Test func anyOtherChangeOfAnEventNamesTheEvent() {
+        let before = event(rounds: [.won, .lost])
+        var place = before, both = before, rounds = before, order = before
+        place.place = 1
+        both.place = 1
+        both.rounds[0].result = .draw
+        rounds.rounds[0].result = .draw
+        rounds.rounds[1].result = .draw
+        order.rounds.swapAt(0, 1)
+        for after in [place, both, rounds, order] {
+            expect(file { $0.events = [before] }, file { $0.events = [after] }, "Change Nexus Night", "Changed Nexus Night")
+        }
+    }
+
+    @Test func severalEventsAreAnEventsChange() {
+        let a = event("A", id: "a"), b = event("B", id: "b")
+        let before = file { $0.events = [a, b] }
+        expect(before, GameUserFile(), "Change Events", "Changed events")
+        expect(before, file { $0.events = [b, a] }, "Change Events", "Changed events")
+        expect(before, file { $0.events = [event("C", id: "a"), event("D", id: "b")] }, "Change Events", "Changed events")
+        expect(before, file { $0.events = [event("C", id: "a"), b, event("E", id: "e")] }, "Change Events", "Changed events")
+    }
+
+    /// The copies in the upcoming events follow their deck in the same change: it stays the deck's, so clicks still join.
+    @Test func aDeckChangeWithItsCopiesIsTheDecks() {
+        func with(_ count: Int) -> GameUserFile {
+            file {
+                $0.decks = [deck(cards: [card("anger", "deck", count)])]
+                $0.events = [event()]
+                $0.events[0].deck = EventDeck($0.decks[0])
+            }
+        }
+        expect(with(1), with(2), "Add Anger to Wind", "Added Anger to Wind",
+               .deckCard(deck: "d", card: DeckCardKey(cardKey: "anger", section: "deck")))
+    }
+
+    @Test func meIsAProfileChange() {
+        expect(GameUserFile(), file { $0.me.name = "Al" }, "Change Profile", "Changed profile")
+        let more = file {
+            $0.me.name = "Al"
+            $0.collection = [row(normal, 1)]
+        }
+        expect(GameUserFile(), more, "Add Anger", "Added Anger", .owned(normal))
+    }
+
     @Test func anythingElseIsAChange() {
         expect(GameUserFile(), file { $0.profile.player = false }, "Change", "Changed")
         let two = file {

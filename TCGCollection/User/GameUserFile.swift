@@ -5,7 +5,7 @@ nonisolated enum GameUserFileError: Error, Equatable {
     case notAnObject
     case malformedVersion
     case malformedCollection
-    /// `wanted`, `forSale`, `sold`, `decks` or `sharing` (the name) is neither an array nor null.
+    /// `wanted`, `forSale`, `sold`, `decks`, `sharing` or `events` (the name) is neither an array nor null.
     case malformedList(String)
 }
 
@@ -57,12 +57,15 @@ nonisolated private final class JSONObjectBox: @unchecked Sendable {
     /// The file's `profile` is there and this build cannot read all of it (not an object, or a member that is not a JSON
     /// boolean, G1): it is written back as it was until the profile is set (`setProfile`).
     let profileIsUnreadable: Bool
+    /// Each parsed event's whole object by its id (its rounds, deck and cards are looked up in it), and the events that
+    /// could not be parsed.
+    let events: RawList<String>
 
     init(_ object: [String: Any], collection: RawList<PrintingKey> = .init(), wanted: RawList<String> = .init(),
          unreadablePins: Set<String> = [], forSale: RawList<PrintingKey> = .init(),
          sold: [(record: SoldRecord, object: [String: Any])] = [], soldUnparseable: [Any] = [],
          decks: RawList<String> = .init(), deckCards: [String: RawCards] = [:], hasUnreadablePrintings: Bool = false,
-         sharing: RawList<String> = .init(), profileIsUnreadable: Bool = false) {
+         sharing: RawList<String> = .init(), profileIsUnreadable: Bool = false, events: RawList<String> = .init()) {
         self.object = object
         self.collection = collection
         self.wanted = wanted
@@ -75,13 +78,14 @@ nonisolated private final class JSONObjectBox: @unchecked Sendable {
         self.hasUnreadablePrintings = hasUnreadablePrintings
         self.sharing = sharing
         self.profileIsUnreadable = profileIsUnreadable
+        self.events = events
     }
 }
 
 /// One game's user file (`<game id>.json`): `version`, `collection`, `wanted`, `forSale`, `sold`, `decks`, `sharing`,
-/// `profile`, and whatever else a newer app wrote. The version stays 1 (C1, D1, E1, G1): a phase 2B build keeps the three
-/// lists, a phase 2B or 2C build keeps `decks`, a phase 2B–3A build keeps `sharing`, and a phase 2B–4A build keeps
-/// `profile`, as unknown keys.
+/// `profile`, `events`, `me`, and whatever else a newer app wrote. The version stays 1 (C1, D1, E1, G1): a phase 2B
+/// build keeps the three lists, a phase 2B or 2C build keeps `decks`, a phase 2B–3A build keeps `sharing`, a phase 2B–4A
+/// build keeps `profile`, and every build before events keeps `events` and `me`, as unknown keys.
 /// - A list key the file has (even `[]` or null) is written back; one it does not have is written only once its list
 ///   has an entry, so a phase 2B file keeps its bytes through a read and a rewrite.
 /// - Each entry keeps the keys this app does not know; entries that cannot be parsed are kept, in their order, after
@@ -103,6 +107,11 @@ nonisolated private final class JSONObjectBox: @unchecked Sendable {
 ///   the profile changes; then it is written over the object read (its unknown keys kept), also when it is all on again.
 ///   A `profile` that is not an object, or a member that is not a JSON boolean, reads as `true` and is written back as it
 ///   was until the profile is set (`setProfile`, also to the same value: the half pin's rule).
+/// - An event is nested as a deck is: the event, its rounds, their opponents, its deck and the deck's cards each keep their
+///   own unknown keys. An event with anything unreadable in it (`GameEvent`'s decoder) is kept whole, as written, after the
+///   parsed events; so is a second event of one id, which goes when the first is deleted (the rule of a second deck).
+/// - `me` is written back as the file had it until it changes, also a member this build cannot read (it reads as nil);
+///   then it is written over the object read. An undo changes it, unlike the profile.
 nonisolated struct GameUserFile: Sendable, Equatable {
     static let currentVersion = 1
 
@@ -124,6 +133,12 @@ nonisolated struct GameUserFile: Sendable, Equatable {
     var profile: GameProfile {
         didSet { if profile != oldValue { profileChanged = true } }
     }
+    /// In file order.
+    var events: [GameEvent]
+    /// The user's name, picture and player ID in this game.
+    var me: Me {
+        didSet { if me != oldValue { meChanged = true } }
+    }
     private let raw: JSONObjectBox
     /// The cards of `raw.unreadablePins` whose pin was set or cleared since the read: their old pin keys are not written.
     private var pinsChanged: Set<String> = []
@@ -135,6 +150,8 @@ nonisolated struct GameUserFile: Sendable, Equatable {
     private var sharingRemoved: Set<String> = []
     /// The profile was changed (or set over an unreadable one) since the read: it is written from `profile`, not as read.
     private var profileChanged = false
+    /// `me` was changed since the read: it is written from `me`, not as read.
+    private var meChanged = false
 
     init() {
         collection = []
@@ -144,6 +161,8 @@ nonisolated struct GameUserFile: Sendable, Equatable {
         decks = []
         sharing = []
         profile = .all
+        events = []
+        me = Me()
         raw = JSONObjectBox([:])
     }
 
@@ -161,6 +180,7 @@ nonisolated struct GameUserFile: Sendable, Equatable {
         let sold = Self.split(try Self.array(object, "sold", else: .malformedList("sold")), Self.soldRecord)
         let deckElements = try Self.array(object, "decks", else: .malformedList("decks"))
         let sharingElements = try Self.array(object, "sharing", else: .malformedList("sharing"))
+        let eventElements = try Self.array(object, "events", else: .malformedList("events"))
 
         let (cleanRows, rowObjects) = Self.merged(rows.parsed, key: \.key, count: \.count) { first, later in
             first.count += later.count
@@ -208,6 +228,20 @@ nonisolated struct GameUserFile: Sendable, Equatable {
         self.sharing = sharing
         let (profile, profileIsUnreadable) = Self.profile(object["profile"])
         self.profile = profile
+        me = Self.me(object["me"])
+        // A second event of one id is not parsed, as a second deck of one id is not.
+        var events: [GameEvent] = [], eventObjects: [String: [String: Any]] = [:], unparseableEvents: [Any] = []
+        let decoder = JSONDecoder()
+        for element in eventElements {
+            guard let eventObject = element as? [String: Any], let event = Self.event(eventObject, decoder: decoder),
+                  eventObjects[event.id] == nil else {
+                unparseableEvents.append(element)
+                continue
+            }
+            events.append(event)
+            eventObjects[event.id] = eventObject
+        }
+        self.events = events
         let unreadablePins = Set(cleanWanted.compactMap { entry -> String? in
             let object = wantedObjects[entry.cardKey] ?? [:]
             // A `null` pin key is no pin key (B3): such an entry has no pin, and its next write leaves no pin key.
@@ -225,7 +259,8 @@ nonisolated struct GameUserFile: Sendable, Equatable {
                             deckCards: deckCards,
                             hasUnreadablePrintings: deckCards.values.contains { $0.objects.contains { Self.hasUnreadablePrinting($0.object) } },
                             sharing: RawList(objects: sharingObjects, unparseable: unparseableSharing),
-                            profileIsUnreadable: profileIsUnreadable)
+                            profileIsUnreadable: profileIsUnreadable,
+                            events: RawList(objects: eventObjects, unparseable: unparseableEvents))
     }
 
     /// UTF-8, pretty-printed, sorted keys, ending with a newline.
@@ -255,6 +290,7 @@ nonisolated struct GameUserFile: Sendable, Equatable {
             ("decks", try decks.map { try deckObject($0, encoder: encoder) } + unparseableDecksKept),
             ("sharing", try Self.objects(sharing.map { ($0, raw.sharing.objects[$0.cardKey]) }, owned: SharingEntry.storedKeys,
                                          encoder: encoder) + unparseableSharingKept),
+            ("events", try events.map { try eventObject($0, encoder: encoder) } + unparseableEventsKept),
         ]
         // A key the file did not have stays out while its list is empty.
         for (key, elements) in lists where !elements.isEmpty || raw.object[key] != nil {
@@ -269,6 +305,14 @@ nonisolated struct GameUserFile: Sendable, Equatable {
             written["collector"] = profile.collector
             object["profile"] = written
         }
+        if meChanged {
+            var written = (raw.object["me"] as? [String: Any] ?? [:]).filter { !Me.storedKeys.contains($0.key) }
+            written["name"] = me.name
+            written["picture"] = me.picture
+            written["playerID"] = me.playerID
+            // An empty `me` makes no key the file did not have.
+            if !written.isEmpty || raw.object["me"] != nil { object["me"] = written }
+        }
         var out = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         out.append(0x0A)
         return out
@@ -277,13 +321,25 @@ nonisolated struct GameUserFile: Sendable, Equatable {
     /// The decks read that could not be parsed, minus each second deck of an id whose parsed deck was deleted since the
     /// read: the duplicate goes with its deck, so a deleted deck cannot come back at the next read (final fix B9).
     private var unparseableDecksKept: [Any] {
-        let deleted = Set(raw.decks.objects.keys).subtracting(decks.map(\.id))
-        guard !deleted.isEmpty else { return raw.decks.unparseable }
-        return raw.decks.unparseable.filter { element in
+        Self.unparseableKept(raw.decks, ids: decks.map(\.id))
+    }
+
+    /// The same for the events.
+    private var unparseableEventsKept: [Any] {
+        Self.unparseableKept(raw.events, ids: events.map(\.id))
+    }
+
+    private static func unparseableKept(_ list: RawList<String>, ids: [String]) -> [Any] {
+        let deleted = Set(list.objects.keys).subtracting(ids)
+        guard !deleted.isEmpty else { return list.unparseable }
+        return list.unparseable.filter { element in
             guard let id = (element as? [String: Any])?["id"] as? String else { return true }
             return !deleted.contains(id)
         }
     }
+
+    /// How many events of the file this build could not read (kept as written).
+    func hasUnreadableEvents() -> Int { unparseableEventsKept.count }
 
     /// The sharing entries read that could not be parsed, minus each second answer of a card whose parsed answer was
     /// removed since the read (`sharingRemoved`, also when the card was answered again since): it goes with that answer, so
@@ -354,11 +410,12 @@ nonisolated struct GameUserFile: Sendable, Equatable {
         return file
     }
 
-    /// The lists, the decks, the sharing answers and the profile are equal (what the app reads and changes); keys it does
-    /// not know are not compared.
+    /// The lists, the decks, the sharing answers, the profile, the events and `me` are equal (what the app reads and
+    /// changes); keys it does not know are not compared.
     func hasSameLists(as other: GameUserFile) -> Bool {
         collection == other.collection && wanted == other.wanted && forSale == other.forSale && sold == other.sold
             && decks == other.decks && sharing == other.sharing && profile == other.profile
+            && events == other.events && me == other.me
     }
 
     /// `other` was parsed from the bytes this file wrote: whether this one can stay in its place, now and for every later
@@ -374,9 +431,9 @@ nonisolated struct GameUserFile: Sendable, Equatable {
             Set(objects.keys).isSubset(of: keys)
         }
         let lists = [("wanted", wanted.isEmpty), ("forSale", forSale.isEmpty), ("sold", sold.isEmpty),
-                     ("decks", decks.isEmpty), ("sharing", sharing.isEmpty)]
+                     ("decks", decks.isEmpty), ("sharing", sharing.isEmpty), ("events", events.isEmpty)]
         return hasSameLists(as: other)
-            && !raw.hasUnreadablePrintings && pinsChanged.isEmpty && sharingRemoved.isEmpty && !profileChanged
+            && !raw.hasUnreadablePrintings && pinsChanged.isEmpty && sharingRemoved.isEmpty && !profileChanged && !meChanged
             && lists.allSatisfy { key, isEmpty in isEmpty || raw.object[key] != nil }
             && allThere(raw.collection.objects, collection.map(\.key))
             && allThere(raw.wanted.objects, wanted.map(\.cardKey))
@@ -387,6 +444,15 @@ nonisolated struct GameUserFile: Sendable, Equatable {
             && decks.allSatisfy { deck in
                 Set(raw.deckCards[deck.id]?.objects.map(\.key) ?? []) == Set(deck.cards.map(\.key))
             }
+            && allThere(raw.events.objects, events.map(\.id))
+            && events.allSatisfy { event in
+                guard let read = raw.events.objects[event.id] else { return true }
+                let rounds = Self.roundObjects(read), deck = read["deck"] as? [String: Any]
+                return allThere(rounds, event.rounds.map(\.id))
+                    && event.rounds.allSatisfy { $0.opponent != nil || !(rounds[$0.id]?["opponent"] is [String: Any]) }
+                    && (deck == nil || deck?["id"] as? String == event.deck?.id)
+                    && allThere(Self.cardObjects(deck), event.deck?.cards.map(\.key) ?? [])
+            }
     }
 
     /// Equal lists, and equal keys this app does not know. A copy of one read file differs only by its lists (and by the
@@ -394,7 +460,8 @@ nonisolated struct GameUserFile: Sendable, Equatable {
     static func == (lhs: GameUserFile, rhs: GameUserFile) -> Bool {
         lhs.hasSameLists(as: rhs)
             && ((lhs.raw === rhs.raw && lhs.pinsChanged == rhs.pinsChanged && lhs.printingsChanged == rhs.printingsChanged
-                 && lhs.sharingRemoved == rhs.sharingRemoved && lhs.profileChanged == rhs.profileChanged)
+                 && lhs.sharingRemoved == rhs.sharingRemoved && lhs.profileChanged == rhs.profileChanged
+                 && lhs.meChanged == rhs.meChanged)
                 || (try? lhs.data()) == (try? rhs.data()))
     }
 
@@ -462,6 +529,53 @@ nonisolated struct GameUserFile: Sendable, Equatable {
             return try Self.objects([(card, source?.object)], owned: owned, encoder: encoder)[0]
         } + rawCards.unparseable
         return object
+    }
+
+    /// An event as a JSON object: the event, its deck, the deck's cards, its rounds and their opponents, each over the
+    /// object it was read from. The deck's object is only used while the event has the same deck.
+    private func eventObject(_ event: GameEvent, encoder: JSONEncoder) throws -> Any {
+        func over<Entry: Encodable>(_ read: [String: Any]?, _ entry: Entry, _ owned: Set<String>) throws -> [String: Any] {
+            try Self.objects([(entry, read)], owned: owned, encoder: encoder)[0] as? [String: Any] ?? [:]
+        }
+        let read = raw.events.objects[event.id] ?? [:], rounds = Self.roundObjects(read)
+        var object = try over(read, event, GameEvent.storedKeys)
+        object["rounds"] = try event.rounds.map { round in
+            let readRound = rounds[round.id]
+            var written = try over(readRound, round, EventRound.storedKeys)
+            if let opponent = round.opponent {
+                written["opponent"] = try over(readRound?["opponent"] as? [String: Any], opponent, Opponent.storedKeys)
+            }
+            return written
+        }
+        if let deck = event.deck {
+            var readDeck = read["deck"] as? [String: Any]
+            if readDeck?["id"] as? String != deck.id { readDeck = nil }
+            let cards = Self.cardObjects(readDeck)
+            var written = try over(readDeck, deck, EventDeck.storedKeys)
+            written["cards"] = try deck.cards.map { try over(cards[$0.key], $0, DeckCard.storedKeys) }
+            object["deck"] = written
+        }
+        return object
+    }
+
+    /// The rounds' objects in the object of a parsed event, by their ids.
+    private static func roundObjects(_ event: [String: Any]) -> [String: [String: Any]] {
+        var objects: [String: [String: Any]] = [:]
+        for case let round as [String: Any] in event["rounds"] as? [Any] ?? [] {
+            if let id = round["id"] as? String { objects[id] = round }
+        }
+        return objects
+    }
+
+    /// The cards' objects in the object of a parsed event's deck, by their keys.
+    private static func cardObjects(_ deck: [String: Any]?) -> [DeckCardKey: [String: Any]] {
+        var objects: [DeckCardKey: [String: Any]] = [:]
+        for case let card as [String: Any] in deck?["cards"] as? [Any] ?? [] {
+            if let cardKey = card["cardKey"] as? String, let section = card["section"] as? String {
+                objects[DeckCardKey(cardKey: cardKey, section: section)] = card
+            }
+        }
+        return objects
     }
 
     /// Each entry as a JSON object: the object it was read from (the keys this app does not know) with the entry's own
@@ -644,6 +758,18 @@ nonisolated struct GameUserFile: Sendable, Equatable {
         }
         let profile = GameProfile(followed: member("followed"), player: member("player"), collector: member("collector"))
         return (profile, unreadable)
+    }
+
+    /// Nil for an event with anything unreadable in it.
+    private static func event(_ object: [String: Any], decoder: JSONDecoder) -> GameEvent? {
+        (try? JSONSerialization.data(withJSONObject: object)).flatMap { try? decoder.decode(GameEvent.self, from: $0) }
+    }
+
+    /// A member that is missing or of another type is nil.
+    private static func me(_ value: Any?) -> Me {
+        let object = value as? [String: Any] ?? [:]
+        return Me(name: object["name"] as? String, picture: object["picture"].flatMap(integer),
+                  playerID: object["playerID"] as? String)
     }
 
     /// A deck card's `productID` this build cannot read: there, not `null`, not a whole number (A18).

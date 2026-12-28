@@ -19,7 +19,7 @@ private struct SeededGenerator: RandomNumberGenerator {
 /// echoes: what is written must be what a file read afresh at every echo writes, byte for byte. This found what a list
 /// of cases did not: an object of the read file handed to another line of its card much later.
 struct EchoRandomTests {
-    /// Unknown keys at every level, an unreadable pin, and doubles; the second file also has an unreadable printing.
+    /// Unknown keys at every level, an unreadable pin and picture, and doubles; the second file also has an unreadable printing.
     private static let files = [#""productID":3"#, #""productID":"y""#].map { printing in
         Data(#"""
             {"version":1,"later":1,"profile":{"player":true,"theme":"x"},
@@ -31,7 +31,15 @@ struct EchoRandomTests {
                        "cards":[{"cardKey":"a","name":"A","section":"main","count":2,\#(printing),"foil":true},
                                 {"cardKey":"b","name":"B","section":"side","count":1,"foil":false},{"odd":2}]},
                       {"id":"d1","name":"Second"},{"id":"d2","name":"Cheap","tag":1}],
-             "sharing":[{"cardKey":"a","shared":true,"by":"me"},{"cardKey":"a","shared":false}]}
+             "sharing":[{"cardKey":"a","shared":true,"by":"me"},{"cardKey":"a","shared":false}],
+             "me":{"name":"Al","picture":"x","since":2026},
+             "events":[{"id":"e1","name":"N","date":"2026-12-28T17:00:00Z","place":2,"judge":"J",
+                        "deck":{"id":"d1","name":"Wind","format":"f","colour":"red",
+                                "cards":[{"cardKey":"a","name":"A","section":"main","count":2,"foil":true},
+                                         {"cardKey":"b","name":"B","section":"side","count":1,"foil":false}]},
+                        "rounds":[{"id":"a","result":"won","opponent":{"name":"X","seat":1},"table":1},
+                                  {"id":"b","result":"lost","table":2}]},
+                       {"id":"e1","name":"Second","date":"2026-12-28T17:00:00Z"},{"id":"e2","date":5}]}
             """#.utf8)
     }
 
@@ -42,7 +50,7 @@ struct EchoRandomTests {
         let printing = [nil, 5].randomElement(using: &random)!, count = Int.random(in: 0...3, using: &random)
         let key = PrintingKey(productID: card == "a" ? 1 : 2, finish: "Normal")
         let id = ["d1", "d1", "d2", "new"].randomElement(using: &random)!, flag = Bool.random(using: &random)
-        let kind = Int.random(in: 0..<18, using: &random)
+        let kind = Int.random(in: 0..<24, using: &random)
         for f in files.indices {
             func deck(_ edit: (Deck) -> Deck) {
                 guard let i = files[f].decks.firstIndex(where: { $0.id == id }) else { return }
@@ -78,7 +86,30 @@ struct EchoRandomTests {
                 } else {
                     files[f].sharing.append(SharingEntry(cardKey: card, shared: flag))
                 }
-            default: files[f].setProfile(GameProfile(player: flag))
+            case 17: files[f].setProfile(GameProfile(player: flag))
+            case 18:
+                let event = flag ? "e1" : "e3"
+                if let i = files[f].events.firstIndex(where: { $0.id == event }) {
+                    if count == 0 { files[f].events.remove(at: i) } else { files[f].events[i].place = count }
+                } else {
+                    files[f].events.append(GameEvent(id: event, name: name, date: .distantPast, rounds: []))
+                }
+            case 19:                                                            // add a round, or change it
+                guard !files[f].events.isEmpty else { break }
+                let round = EventRound(id: card, result: flag ? .won : .bye, opponent: flag ? Opponent(name: name) : nil)
+                if let i = files[f].events[0].rounds.firstIndex(where: { $0.id == card }) {
+                    files[f].events[0].rounds[i] = round
+                } else {
+                    files[f].events[0].rounds.append(round)
+                }
+            case 20:
+                guard !files[f].events.isEmpty else { break }
+                files[f].events[0].rounds.removeAll { $0.id == card }
+            case 21, 22:                                                        // another deck, none, or the deck as it is now
+                guard !files[f].events.isEmpty else { break }
+                files[f].events[0].deck = files[f].decks.first { $0.id == id }.map(EventDeck.init)
+            default:
+                files[f].me = Me(name: flag ? name : nil, picture: printing, playerID: files[f].me.playerID)
             }
             files[f].forSale = ListRules.clamped(files[f].forSale, to: files[f].collection).list
         }

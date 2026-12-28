@@ -1181,4 +1181,239 @@ struct GameUserFileTests {
             """#.utf8)
         #expect(try !GameUserFile(data: printing).isSame(readBack: GameUserFile(data: printing)))
     }
+
+    // MARK: Events and the profile's name and picture
+
+    /// Unknown keys at every level of the event, and every field this build knows.
+    private let eventsJSON = #"""
+        {"version":1,"collection":[],"events":[
+          {"id":"e1","name":"Nexus Night","date":"2026-12-28T17:00:00Z","store":"Shop","address":"Street 1","type":"Nexus",
+           "format":"Constructed","fee":"300 TL","linkID":"100000000000000001","notes":"Bring sleeves","bestOf":3,
+           "plannedRounds":4,"place":2,"players":16,"judge":"kept",
+           "deck":{"id":"d1","name":"Wind","format":"standard","colour":"red","cards":[
+             {"cardKey":"a","name":"A","section":"main","count":3,"productID":7,"foil":true},
+             {"cardKey":"a","name":"A","section":"side","count":1}]},
+           "rounds":[
+             {"id":"r1","result":"won","opponent":{"cardKey":"jinx","name":"Jinx, Rebel","seat":4},"gamesWon":2,"gamesLost":1,
+              "wentFirst":false,"note":"close","table":9},
+             {"id":"r2","result":"bye","table":10}]}]}
+        """#
+
+    private func top(_ file: GameUserFile) throws -> [String: Any] {
+        try #require(try JSONSerialization.jsonObject(with: file.data()) as? [String: Any])
+    }
+
+    private func eventObjects(_ file: GameUserFile) throws -> [[String: Any]] {
+        try #require(try top(file)["events"] as? [[String: Any]])
+    }
+
+    @Test func aFileWithoutEventsKeepsItsBytes() throws {
+        for text in [phase2CText, String(decoding: try parsed(phase4AJSON).data(), as: UTF8.self)] {
+            let file = try parsed(text)
+            #expect(file.events.isEmpty)
+            #expect(file.me == Me())
+            #expect(file.hasUnreadableEvents() == 0)
+            #expect(try file.data() == Data(text.utf8))
+        }
+    }
+
+    @Test func anEventRoundTrips() throws {
+        let event = GameEvent(
+            id: "e1", name: "Nexus Night", date: Date(timeIntervalSince1970: 1_798_477_200), store: "Shop",
+            address: "Street 1", type: "Nexus", format: "Constructed", fee: "300 TL", linkID: "100000000000000001",
+            notes: "Bring sleeves", bestOf: 3, plannedRounds: 4, place: 2, players: 16,
+            deck: EventDeck(Deck(id: "d1", name: "Wind", format: "standard", active: true, cards: [
+                DeckCard(cardKey: "a", name: "A", section: "main", count: 3, productID: 7),
+                DeckCard(cardKey: "a", name: "A", section: "side", count: 1)])),
+            rounds: [EventRound(id: "r1", result: .won, opponent: Opponent(cardKey: "jinx", name: "Jinx, Rebel"),
+                                gamesWon: 2, gamesLost: 1, wentFirst: false, note: "close"),
+                     EventRound(id: "r2", result: .bye)])
+        #expect(try parsed(eventsJSON).events == [event])
+        var file = GameUserFile()
+        file.events = [event]
+        let data = try file.data(), read = try GameUserFile(data: data)
+        #expect(read.events == [event])
+        #expect(read == file)
+        #expect(try read.data() == data)
+        let written = try #require(try eventObjects(file).first)
+        #expect(written["date"] as? String == "2026-12-28T17:00:00Z")
+        #expect(written["linkID"] as? String == "100000000000000001")
+        // The deck is a copy without `active`; what is nil leaves no key.
+        #expect(Set(try #require(written["deck"] as? [String: Any]).keys) == ["id", "name", "format", "cards"])
+        #expect(Set(try #require(written["rounds"] as? [[String: Any]])[1].keys) == ["id", "result"])
+        file.events = [GameEvent(id: "e2", name: "Bare", date: event.date, rounds: [])]
+        #expect(Set(try #require(try eventObjects(file).first).keys) == ["id", "name", "date", "rounds"])
+    }
+
+    /// A null optional is none, and its next write leaves no key. A fraction of a second is not written.
+    @Test func anEventsNullsAndFractions() throws {
+        var file = try parsed(#"{"events":[{"id":"e","name":"N","date":"2026-12-28T17:00:00Z","store":null,"bestOf":null,"deck":null}]}"#)
+        let event = try #require(file.events.first)
+        #expect(event.store == nil && event.bestOf == nil && event.deck == nil && event.rounds.isEmpty)
+        #expect(Set(try #require(try eventObjects(file).first).keys) == ["id", "name", "date", "rounds"])
+        file.events[0].date += 0.9
+        #expect(try eventObjects(file)[0]["date"] as? String == "2026-12-28T17:00:00Z")
+    }
+
+    @Test func unknownKeysOfAnEventStay() throws {
+        var file = try parsed(eventsJSON)
+        file.events[0].notes = "Changed"
+        file.events[0].deck?.cards[0].count = 2
+        file.events[0].rounds[0].opponent?.name = "Jinx"
+        let event = try eventObjects(file)[0]
+        #expect(event["notes"] as? String == "Changed")
+        #expect(event["judge"] as? String == "kept")
+        let rounds = try #require(event["rounds"] as? [[String: Any]])
+        #expect(rounds.map { $0["table"] as? Int } == [9, 10])
+        let opponent = try #require(rounds[0]["opponent"] as? [String: Any])
+        #expect(opponent["seat"] as? Int == 4)
+        #expect(opponent["name"] as? String == "Jinx")
+        let deck = try #require(event["deck"] as? [String: Any])
+        #expect(deck["colour"] as? String == "red")
+        let cards = try #require(deck["cards"] as? [[String: Any]])
+        #expect(cards[0]["foil"] as? Bool == true)
+        #expect(cards[0]["count"] as? Int == 2)
+        #expect(cards[1]["foil"] == nil)
+        // Another deck has nothing of the one it replaces.
+        file.events[0].deck?.id = "d2"
+        let other = try #require(try eventObjects(file)[0]["deck"] as? [String: Any])
+        #expect(other["colour"] == nil)
+        #expect((other["cards"] as? [[String: Any]])?[0]["foil"] == nil)
+    }
+
+    @Test func aRoundRemovedTakesItsUnknownKeysWithIt() throws {
+        var file = try parsed(eventsJSON)
+        file.events[0].rounds.remove(at: 0)
+        file.events[0].rounds.append(EventRound(id: "r3", result: .lost, opponent: Opponent(name: "Jinx")))
+        let rounds = try #require(try eventObjects(file)[0]["rounds"] as? [[String: Any]])
+        #expect(rounds.map { $0["id"] as? String } == ["r2", "r3"])
+        #expect(rounds.map { $0["table"] as? Int } == [10, nil])
+        #expect((rounds[1]["opponent"] as? [String: Any])?["seat"] == nil)
+    }
+
+    @Test func anUnreadableEventIsKeptWhole() throws {
+        func event(_ change: String) -> String {
+            #"{"id":"e","name":"N","date":"2026-12-28T17:00:00Z","x":[1.5],"rounds":[],\#(change)}"#
+                .replacingOccurrences(of: #""rounds":[],"rounds""#, with: #""rounds""#)
+        }
+        func card(_ rest: String) -> String {
+            event(#""deck":{"id":"d","name":"D","format":"f","cards":[{"cardKey":"a","name":"A","section":"main",\#(rest)}]}"#)
+        }
+        let elements = [
+            event(#""rounds":[{"id":"r","result":"forfeit"}]"#), event(#""rounds":[{"result":"won"}]"#),
+            event(#""rounds":[{"id":"r","result":"won"},{"id":"r","result":"lost"}]"#), event(#""rounds":{}"#),
+            event(#""rounds":[{"id":"r","result":"won","wentFirst":1}]"#),
+            event(#""rounds":[{"id":"r","result":"won","gamesWon":1.5}]"#),
+            event(#""rounds":[{"id":"r","result":"won","opponent":{"cardKey":"jinx"}}]"#),
+            event(#""place":"first""#), event(#""players":true"#), event(#""linkID":100000000000000001"#),
+            event(#""deck":{"id":"d"}"#), card(#""count":"2""#), card(#""count":0"#), card(#""count":1,"productID":"y""#),
+            event(#""deck":{"id":"d","name":"D","format":"f","cards":[{"cardKey":"a","name":"A","section":"m","count":1},{"cardKey":"a","name":"A","section":"m","count":1}]}"#),
+            #"{"id":"e","name":"N","date":5,"rounds":[]}"#, #"{"id":"e","name":"N","date":"2026-12-28","rounds":[]}"#,
+            #"{"id":"e","name":"N","date":"2026-12-28T17:00:00.5Z"}"#, #"{"id":"e","name":"N","date":"2026-12-28T17:00:00+03:00"}"#,
+            #"{"id":"e","name":"N","date":"2026-02-30T17:00:00Z"}"#, #"{"name":"N","date":"2026-12-28T17:00:00Z"}"#, "3",
+        ]
+        for element in elements {
+            var file = try parsed(#"{"version":1,"collection":[],"events":[\#(element)]}"#)
+            #expect(file.events.isEmpty, "\(element)")
+            #expect(file.hasUnreadableEvents() == 1, "\(element)")
+            file.events = [GameEvent(id: "new", name: "New", date: .distantPast, rounds: [])]
+            let kept = try #require(try top(file)["events"] as? [Any])
+            let was = try JSONSerialization.jsonObject(with: Data(element.utf8), options: .fragmentsAllowed)
+            #expect(kept.count == 2, "\(element)")
+            #expect((kept[1] as? NSObject) == (was as? NSObject), "\(element)")
+        }
+    }
+
+    /// The first event of an id is read, a later one is kept as written, and goes when the first is deleted.
+    @Test func aSecondEventOfOneIDIsKeptWhole() throws {
+        let one = #"{"id":"e","name":"N","date":"2026-12-28T17:00:00Z","rounds":[]}"#
+        var file = try parsed(#"{"version":1,"events":[\#(one),{"id":"e","name":"Second","date":"2026-12-28T17:00:00Z"},{"odd":1}]}"#)
+        #expect(file.events.map(\.name) == ["N"])
+        #expect(file.hasUnreadableEvents() == 2)
+        file.events[0].name = "M"
+        #expect(try eventObjects(file).map { $0["name"] as? String } == ["M", "Second", nil])
+        file.events = []
+        #expect(try eventObjects(file).map { $0["odd"] as? Int } == [1])
+        #expect(file.hasUnreadableEvents() == 1)
+    }
+
+    @Test func eventsOfTheWrongTypeRefuseTheFile() throws {
+        #expect(throws: GameUserFileError.malformedList("events")) { try parsed(#"{"events":{}}"#) }
+        #expect(throws: GameUserFileError.malformedList("events")) { try parsed(#"{"events":3}"#) }
+        #expect(try parsed(#"{"events":null}"#).events.isEmpty)
+    }
+
+    @Test func meRoundTrips() throws {
+        var file = try parsed(#"{"version":1,"collection":[],"me":{"name":"Al","picture":"x","playerID":"99","note":"kept"}}"#)
+        #expect(file.me == Me(name: "Al", picture: nil, playerID: "99"))
+        func me() throws -> [String: Any] { try #require(try top(file)["me"] as? [String: Any]) }
+        file.collection = [CollectionRow(productID: 1, finish: "Normal", count: 1, condition: "", name: "A")]
+        #expect(try me()["picture"] as? String == "x")
+        file.me.name = nil
+        #expect(Set(try me().keys) == ["playerID", "note"])
+        file.me.picture = 7
+        #expect(try me()["picture"] as? Int == 7)
+        #expect(try me()["note"] as? String == "kept")
+        let data = try file.data(), read = try GameUserFile(data: data)
+        #expect(read.me == Me(name: nil, picture: 7, playerID: "99"))
+        #expect(try read.data() == data)
+        // Not an object: nothing is read, and it stays until `me` changes.
+        file = try parsed(#"{"version":1,"me":"Al"}"#)
+        #expect(file.me == Me())
+        #expect(try top(file)["me"] as? String == "Al")
+        file.me.name = "Bo"
+        #expect(try me()["name"] as? String == "Bo")
+    }
+
+    @Test func anEmptyMeWritesNoKey() throws {
+        var file = GameUserFile()
+        #expect(try top(file)["me"] == nil)
+        file.me.name = "Al"
+        #expect(try top(file)["me"] != nil)
+        file.me.name = nil
+        #expect(try top(file)["me"] == nil)
+    }
+
+    @Test func anUndoKeepsTheFollowedStateButNotMe() throws {
+        let old = try parsed(#"{"version":1,"me":{"name":"Al"}}"#)
+        var now = old
+        now.me.name = "Bo"
+        now.profile.player = false
+        let result = try GameUserFile(data: old.withProfile(of: now).data())
+        #expect(result.me.name == "Al")
+        #expect(!result.profile.player)
+    }
+
+    @Test func anEventOrMeMakesTheFileDifferent() throws {
+        let file = try parsed(eventsJSON)
+        var other = file
+        other.events[0].place = 1
+        #expect(!file.hasSameLists(as: other)); #expect(file != other)
+        other = file
+        other.me.name = "Al"
+        #expect(!file.hasSameLists(as: other)); #expect(file != other)
+    }
+
+    /// The rule of `whetherAFileReadBackAddsNothing` for events: an object whose entry is gone must not stay in memory.
+    @Test func whetherEventsReadBackAddNothing() throws {
+        func addsNothing(_ edit: (inout GameUserFile) -> Void) throws -> Bool {
+            var file = try parsed(eventsJSON)
+            edit(&file)
+            return try file.isSame(readBack: GameUserFile(data: file.data()))
+        }
+        #expect(try addsNothing { _ in })
+        #expect(try addsNothing { $0.events[0].notes = nil })
+        #expect(try addsNothing { $0.events[0].rounds.append(EventRound(id: "r3", result: .draw)) })
+        #expect(try addsNothing { $0.events[0].deck?.cards.append(DeckCard(cardKey: "b", name: "B", section: "main", count: 1)) })
+        #expect(try !addsNothing { $0.events = [] })
+        #expect(try !addsNothing { $0.events[0].rounds.remove(at: 1) })
+        #expect(try !addsNothing { $0.events[0].rounds[0].opponent = nil })
+        #expect(try !addsNothing { $0.events[0].deck = nil })
+        #expect(try !addsNothing { $0.events[0].deck?.id = "d2" })
+        #expect(try !addsNothing { $0.events[0].deck?.cards.remove(at: 1) })
+        #expect(try !addsNothing { $0.me.name = "Al" })
+        var file = try parsed("{}")
+        file.events = [GameEvent(id: "e", name: "N", date: .distantPast, rounds: [])]
+        #expect(try !file.isSame(readBack: GameUserFile(data: file.data())))
+    }
 }

@@ -206,11 +206,12 @@ nonisolated enum UserFiles {
         return best
     }
 
-    /// The top-level keys of a game file that are not data (final fix A1): its `version` and its `profile`.
-    static let notData: Set<String> = ["version", "profile"]
+    /// The top-level keys of a game file that are not data (final fix A1): its `version`, its `profile`
+    /// and `me` (a name typed on a new device never beats the full file).
+    static let notData: Set<String> = ["version", "profile", "me"]
 
-    /// Whether bytes that read as a game file of this app's version hold data: true when any top-level key but `version`
-    /// and `profile` has content (a non-empty array or object, or any other value that is not null), also a key this
+    /// Whether bytes that read as a game file of this app's version hold data: true when any top-level key but those
+    /// of `notData` has content (a non-empty array or object, or any other value that is not null), also a key this
     /// build does not know (a later build may add a list at version 1). An entry this build cannot parse, or one with a
     /// count under 1, is still content. False when every such key is null, `[]` or `{}`. Nil for bytes that do not read
     /// as such a file: they keep the rule by date.

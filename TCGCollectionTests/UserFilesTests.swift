@@ -131,6 +131,22 @@ struct UserFilesTests {
         #expect(UserFiles.conflictPlan([at(60, empty), at(0, unknownList)]) == .settle(winner: 1))
     }
 
+    /// A name typed on a new device never beats the full file.
+    @Test func aFileWithOnlyMeHoldsNoData() {
+        let t = Date(timeIntervalSince1970: 1_800_000_000)
+        let me = Data(#"{"version":1,"collection":[],"me":{"name":"Al","picture":7}}"#.utf8)
+        let full = Data(#"{"version":1,"collection":[{"productID":7,"finish":"Normal","count":2,"name":"x"}]}"#.utf8)
+        #expect(UserFiles.holdsData(me) == false)
+        #expect(UserFiles.conflictPlan([(t.addingTimeInterval(60), me), (t, full)]) == .settle(winner: 1))
+        #expect(UserFiles.conflictPlan([(t, full), (t.addingTimeInterval(60), me)]) == .settle(winner: 0))
+    }
+
+    @Test func aFileWithOneEventHoldsData() {
+        let event = #"{"id":"e","name":"N","date":"2026-12-28T17:00:00Z","rounds":[]}"#
+        #expect(UserFiles.holdsData(Data(#"{"version":1,"events":[\#(event)]}"#.utf8)) == true)
+        #expect(UserFiles.holdsData(Data(#"{"version":1,"events":[]}"#.utf8)) == false)
+    }
+
     @Test func theBackupName() throws {
         let date = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 12, hour: 10, minute: 15, second: 0)))
         let file = URL(fileURLWithPath: "/x/riftbound.json")
