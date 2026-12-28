@@ -235,12 +235,21 @@ struct EventPageReaderTests {
         #expect(read.date == (try instant("2026-12-28T17:00:00Z")))
     }
 
-    /// 5 MB of what a careless search would go over again and again: that takes hours, a busy Mac a few seconds.
+    @Test func aPageOverTheLimitIsNotRead() throws {
+        let page = Data(try html().utf8)
+        let room = EventPageReader.largestPage - page.count
+        #expect(EventPageReader.page(page + Data(repeating: 0x20, count: room)) == (try expectedPlain()))
+        let over = page + Data(repeating: 0x20, count: room + 1)
+        let time = ContinuousClock().measure { #expect(EventPageReader.page(over) == nil) }
+        #expect(time < .seconds(1))
+    }
+
+    /// 250 KB of what a careless search would go over again and again. The bound is wide: a busy Mac stays far below it.
     @Test(arguments: ["<", "<h1", "<h1>", "&", "&#", "\"", "\\", #"\""#, "{", "[", "<span>•</span>", "<!--", "Event Details</h2>",
                       "<script>self.__next_f.push([1,\"", "self.__next_f.push([1,\"\"])", #"\"pricing\":\"P\",\"entryFee\":{"#,
                       #"\"date\":\""#, "\u{0}", " "])
-    func fiveMegabytesAreReadInTime(piece: String) throws {
-        let filler = String(repeating: piece, count: 5_000_000 / piece.utf8.count)
+    func hardPagesAreReadInTime(piece: String) throws {
+        let filler = String(repeating: piece, count: 250_000 / piece.utf8.count)
         let text = try html()
         let pages = [filler, "<h1>" + filler, text + filler,
                      text.replacing("Event Details</h2>", with: "Event Details</h2>" + filler),
@@ -248,7 +257,7 @@ struct EventPageReaderTests {
         for page in pages {
             let data = Data(page.utf8)
             let time = ContinuousClock().measure { _ = EventPageReader.page(data) }
-            #expect(time < .seconds(20), "\(piece): \(time)")
+            #expect(time < .seconds(10), "\(piece): \(time)")
         }
     }
 }

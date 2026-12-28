@@ -16,8 +16,12 @@ nonisolated struct EventPage: Sendable, Equatable {
 /// - the page's script data: the `date`, `entryFee` and `address` of that block.
 /// The page is anything the network brought: every search goes forward once, without regular expressions.
 nonisolated enum EventPageReader {
+    /// The pages seen have about 230 KB; one over this is not read.
+    static let largestPage = 2_000_000
+
     /// nil: no event on this page.
     static func page(_ data: Data) -> EventPage? {
+        guard data.count <= largestPage else { return nil }
         // Through a String: bytes that are not UTF-8 become a replacement character, which the JSON reader takes.
         let html = Array(String(decoding: data, as: UTF8.self).utf8)
         guard let title = find("<h1", in: html[...]), let titleEnd = find("</h1>", in: html[title.upperBound...]),
