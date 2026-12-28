@@ -1,4 +1,3 @@
-#if os(iOS)
 import SwiftUI
 
 /// The rounds of an event, and "Add round".
@@ -10,7 +9,7 @@ struct EventRounds: View {
     var body: some View {
         let takesRounds = EventSheet.round(event: event.id, round: nil, game: gameID).hasView && model.library.canChange(game: gameID)
         VStack(alignment: .leading, spacing: 0) {
-            PhoneSectionHeading(title: "Rounds", count: EventTexts.rounds(event.rounds.count, of: event.plannedRounds),
+            SectionHeading(title: "Rounds", count: EventTexts.rounds(event.rounds.count, of: event.plannedRounds),
                                 trailing: EventTexts.roundsKind(format: event.format, bestOf: event.bestOf))
             ForEach(Array(event.rounds.enumerated()), id: \.element.id) { index, round in
                 Button { open(round.id) } label: { EventRoundRow(number: index + 1, round: round, legends: model.legends) }
@@ -19,6 +18,7 @@ struct EventRounds: View {
                     .accessibilityIdentifier("event-round-\(index + 1)")
             }
             Group {
+                #if os(iOS)
                 if EventTexts.wantsRound(event.rounds.count, of: event.plannedRounds) {
                     Button { open(nil) } label: { Text("Add round").frame(maxWidth: .infinity) }
                         .sheetDefaultButton(onReturn: false)
@@ -26,6 +26,17 @@ struct EventRounds: View {
                 } else {
                     Button("Add round") { open(nil) }.buttonStyle(.messageLink)
                 }
+                #else
+                let add = Button("Add round") { open(nil) }
+                Group {
+                    if EventTexts.wantsRound(event.rounds.count, of: event.plannedRounds) {
+                        add.sheetDefaultButton(onReturn: false)
+                    } else {
+                        add.buttonStyle(.sheet)
+                    }
+                }
+                .padding(.top, Theme.sheetSpacing)
+                #endif
             }
             .disabled(!takesRounds)
             .accessibilityIdentifier("event-add-round")
@@ -80,7 +91,7 @@ private struct EventRoundRow: View {
         .monospacedDigit()
         .multilineTextAlignment(.leading)
         .padding(.vertical, 11)
-        .frame(maxWidth: .infinity, minHeight: Theme.phoneRowHeight, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: Theme.eventRoundHeight, alignment: .leading)
         .overlay(alignment: .bottom) { Theme.rule.frame(height: 1).accessibilityHidden(true) }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -99,4 +110,3 @@ private struct EventRoundRow: View {
         EventTexts.turn(round).map { Text($0).font(Theme.panelLineFont).foregroundStyle(Theme.muted) }
     }
 }
-#endif

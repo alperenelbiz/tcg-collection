@@ -10,6 +10,9 @@ struct RoundSheet: View {
 }
 
 /// Every change is kept on the device until the round is saved or cancelled: a sheet swiped away has it again.
+///
+/// The Mac: Return saves the round, but in the opponent's field it takes the first legend found, or only leaves the field, and in
+/// the note it makes a new line.
 private struct RoundForm: View {
     let eventID: String
     let gameID: String
@@ -19,6 +22,10 @@ private struct RoundForm: View {
     /// The round's number when the sheet was done with: the event has changed while the sheet goes away.
     @State private var lastNumber: Int?
     @FocusState private var field: Field?
+    #if os(macOS)
+    /// The opponent was typed in: the field has the keys when the sheet opens, and a name chosen before is no search.
+    @State private var searches = false
+    #endif
 
     private enum Field { case opponent, note }
 
@@ -33,45 +40,41 @@ private struct RoundForm: View {
         let isStored = event?.rounds.contains { $0.id == kept.id } ?? false
         let locked = library.countsLocked(game: gameID) ?? (event == nil ? "This event was removed." : nil)
         VStack(spacing: 0) {
-            EventSheetHeader(title: "Round \(lastNumber ?? number(in: event))") {
-                model.cancelRound(kept, of: eventID)
-                close()
-            }
-            ScrollViewReader { scroll in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Theme.roundGap) {
-                        opponent
-                        RoundChoice(label: "Result", choices: [(.won, "Won"), (.lost, "Lost"), (.draw, "Draw")], chosen: draft.result,
-                                    identifier: "round-result") { result in
-                            field = nil
-                            edit { $0.result = result }
-                        }
-                        if draft.result != .bye {
-                            let games = RoundDraft.games(for: draft.result, bestOf: event?.bestOf)
-                            if !games.isEmpty {
-                                RoundChoice(label: "Games", choices: games.map { ($0, $0.text) }, chosen: draft.games,
-                                            identifier: "round-games") { games in edit { $0.games = $0.games == games ? nil : games } }
-                            }
-                            RoundChoice(label: "You went", choices: [(true, "First"), (false, "Second")], chosen: draft.wentFirst,
-                                        identifier: "round-went") { first in edit { $0.wentFirst = $0.wentFirst == first ? nil : first } }
-                        }
-                        note(in: scroll).id(Field.note)
-                        if isStored {
-                            Button("Delete round") {
-                                let number = number(in: event)
-                                guard model.deleteRound(kept, of: eventID, game: gameID) else { return }
-                                lastNumber = number
-                                close()
-                            }
-                            .buttonStyle(.messageLink)
-                            .disabled(locked != nil)
-                            .accessibilityIdentifier("round-delete")
-                        }
+            EventSheetHeader(title: "Round \(lastNumber ?? number(in: event))", cancel: cancel)
+            scrolls { scroll in
+                VStack(alignment: .leading, spacing: Theme.roundGap) {
+                    opponent
+                    RoundChoice(label: "Result", choices: [(.won, "Won"), (.lost, "Lost"), (.draw, "Draw")], chosen: draft.result,
+                                identifier: "round-result") { result in
+                        field = nil
+                        edit { $0.result = result }
                     }
-                    .padding(.horizontal, Theme.margin)
-                    .padding(.bottom, Theme.margin)
+                    if draft.result != .bye {
+                        let games = RoundDraft.games(for: draft.result, bestOf: event?.bestOf)
+                        if !games.isEmpty {
+                            RoundChoice(label: "Games", choices: games.map { ($0, $0.text) }, chosen: draft.games,
+                                        identifier: "round-games") { games in edit { $0.games = $0.games == games ? nil : games } }
+                        }
+                        RoundChoice(label: "You went", choices: [(true, "First"), (false, "Second")], chosen: draft.wentFirst,
+                                    identifier: "round-went") { first in edit { $0.wentFirst = $0.wentFirst == first ? nil : first } }
+                    }
+                    note(in: scroll).id(Field.note)
+                    if isStored {
+                        Button("Delete round") {
+                            let number = number(in: event)
+                            guard model.deleteRound(kept, of: eventID, game: gameID) else { return }
+                            lastNumber = number
+                            close()
+                        }
+                        .buttonStyle(.messageLink)
+                        .disabled(locked != nil)
+                        .accessibilityIdentifier("round-delete")
+                    }
                 }
-                .scrollDismissesKeyboard(.interactively)
+                .padding(.horizontal, Theme.eventSheetMargin)
+                #if os(iOS)
+                .padding(.bottom, Theme.margin)
+                #endif
             }
             VStack(alignment: .leading, spacing: Theme.controlGap) {
                 if let locked {
@@ -81,22 +84,33 @@ private struct RoundForm: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("round-locked")
                 }
-                Button {
-                    let number = number(in: event)
-                    guard lastNumber == nil, model.saveRound(kept, of: eventID, game: gameID) != nil else { return }
-                    lastNumber = number
-                    close()
-                } label: {
-                    Text("Save round").frame(maxWidth: .infinity)
-                }
+                #if os(iOS)
+                Button { save(in: event) } label: { Text("Save round").frame(maxWidth: .infinity) }
                 // Return belongs to the text fields.
                 .sheetDefaultButton(onReturn: false)
                 .disabled(draft.result == nil || locked != nil)
                 .accessibilityIdentifier("round-save")
+                #endif
             }
+            #if os(iOS)
             .padding(.horizontal, Theme.margin)
             .padding(.vertical, Theme.sheetBottom)
+            #else
+            .padding(.horizontal, Theme.eventSheetMargin)
+            .padding(.top, locked == nil ? 0 : Theme.sheetSpacing)
+            #endif
+            #if os(macOS)
+            EventSheetFooter(cancel: cancel) {
+                Button("Save round") { save(in: event) }
+                    .sheetDefaultButton(onReturn: field == nil)
+                    .disabled(draft.result == nil || locked != nil)
+                    .accessibilityIdentifier("round-save")
+            }
+            #endif
         }
+        #if os(macOS)
+        .defaultFocus($field, .opponent)
+        #endif
         .onAppear { model.forgetSavedRounds(of: eventID, game: gameID) }
         .task(id: model.catalogVersion) { await model.readLegends() }
         .onChange(of: model.legends, initial: true) {
@@ -119,6 +133,28 @@ private struct RoundForm: View {
         guard new != kept, lastNumber == nil else { return }
         kept = new
         model.typed(new, roundOf: eventID)
+    }
+
+    private func scrolls(@ViewBuilder _ content: @escaping (ScrollViewProxy) -> some View) -> some View {
+        ScrollViewReader { scroll in
+            #if os(iOS)
+            ScrollView { content(scroll) }.scrollDismissesKeyboard(.interactively)
+            #else
+            content(scroll)
+            #endif
+        }
+    }
+
+    private func cancel() {
+        model.cancelRound(kept, of: eventID)
+        close()
+    }
+
+    private func save(in event: GameEvent?) {
+        let number = number(in: event)
+        guard lastNumber == nil, model.saveRound(kept, of: eventID, game: gameID) != nil else { return }
+        lastNumber = number
+        close()
     }
 
     private func close() {
@@ -154,11 +190,21 @@ private struct RoundForm: View {
             if !isBye {
                 HStack(spacing: 0) {
                     // Not `text`, which is of the last drawing: the field would take back what was typed fast since.
-                    TextField("Opponent", text: Binding(get: { kept.draft.opponent }, set: { new in edit { $0.type(new, legends: model.legends) } }),
+                    TextField("Opponent", text: Binding(get: { kept.draft.opponent }, set: type),
                               prompt: Text("Search legends or type a name").foregroundStyle(Theme.faint))
                         .textFieldStyle(.plain)
                         .autocorrectionDisabled()
+                        #if os(iOS)
                         .submitLabel(.done)
+                        #else
+                        .onSubmit {
+                            if searches, let legend = RoundDraft.found(kept.draft.opponent, in: model.legends).first {
+                                choose(Opponent(cardKey: legend.id, name: legend.name))
+                            } else {
+                                field = nil
+                            }
+                        }
+                        #endif
                         .font(Theme.panelFont)
                         .foregroundStyle(Theme.text)
                         .focused($field, equals: .opponent)
@@ -179,9 +225,22 @@ private struct RoundForm: View {
                 }
                 .padding(.horizontal, Theme.controlPadding)
                 .textBox(focused: field == .opponent) { field = .opponent }
-                if field == .opponent, EventDraft.text(text) != nil { found } else { met }
+                #if os(iOS)
+                let isSearching = field == .opponent
+                #else
+                let isSearching = field == .opponent && searches
+                #endif
+                if isSearching, EventDraft.text(text) != nil { found } else { met }
             }
         }
+    }
+
+    private func type(_ new: String) {
+        #if os(macOS)
+        // The field also writes its own text back.
+        if new != kept.draft.opponent { searches = true }
+        #endif
+        edit { $0.type(new, legends: model.legends) }
     }
 
     /// The legends the text finds.
@@ -242,6 +301,9 @@ private struct RoundForm: View {
 
     private func choose(_ opponent: Opponent) {
         field = nil
+        #if os(macOS)
+        searches = false
+        #endif
         edit { $0.choose(opponent) }
     }
 
@@ -250,8 +312,24 @@ private struct RoundForm: View {
     private func note(in scroll: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: Theme.roundLabelGap) {
             RoundLabel("Note")
-            TextField("Note", text: Binding(get: { kept.draft.note }, set: { new in edit { $0.note = new } }), prompt: Text(verbatim: ""),
-                      axis: .vertical)
+            let text = Binding(get: { kept.draft.note }, set: { new in edit { $0.note = new } })
+            #if os(macOS)
+            ScrollView {
+                NoteEditor(label: "Note", text: text)
+                    .font(Theme.panelFont)
+                    .foregroundStyle(Theme.text)
+                    .focused($field, equals: .note)
+                    .accessibilityIdentifier("round-note")
+                    .padding(.horizontal, Theme.controlPadding)
+                    .padding(.vertical, Theme.textBoxPadding)
+            }
+            .defaultScrollAnchor(.bottom, for: .sizeChanges)
+            .frame(maxHeight: Theme.roundNoteMaxHeight)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(minHeight: Theme.roundNoteHeight, alignment: .top)
+            .textBox(focused: field == .note) { field = .note }
+            #else
+            TextField("Note", text: text, prompt: Text(verbatim: ""), axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(Theme.panelFont)
                 .foregroundStyle(Theme.text)
@@ -265,6 +343,7 @@ private struct RoundForm: View {
                 .frame(minHeight: Theme.roundNoteHeight, alignment: .top)
                 .textBox(focused: field == .note) { field = .note }
                 .accessibilityIdentifier("round-note")
+            #endif
         }
     }
 }

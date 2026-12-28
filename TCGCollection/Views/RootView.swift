@@ -13,6 +13,8 @@ struct RootView: View {
     @State private var forSale = ForSaleMemory()
     /// The Sets list's scope, sort, search, rows and pages, for the life of this window.
     @State private var sets = SetsMemory()
+    /// The events' open pages, for the life of this window.
+    @State private var events = EventsMemory()
     /// Each deck page's search, pages and last join, for the life of this window.
     @State private var decks = DeckMemory()
     /// Whether the sidebar shows: the message after a change stands in it.
@@ -41,8 +43,8 @@ struct RootView: View {
             // game: a game switch drops the kept state of every screen (`keep(game:)` below; `.id` makes new stacks).
             switch model.screen {
             // `decks` is the iPhone's deck list; the Mac shows it only for a moment before the launch checks the screen
-            // (`Screen.checked`: the Collection). So are the events, for now.
-            case .collection, .decks, .events:
+            // (`Screen.checked`: the Collection).
+            case .collection, .decks:
                 let state = collection.state(game: model.gameID)
                 ListStack(path: Bindable(state).path.kept(on: .collection, in: model)) { CollectionView(state: state) }
                     .id(model.gameID)
@@ -60,6 +62,10 @@ struct RootView: View {
             case .sets:
                 let state = sets.state(game: model.gameID)
                 ListStack(path: Bindable(state).path.kept(on: .sets, in: model)) { SetsView(state: state) }
+                    .id(model.gameID)
+            case .events:
+                let state = events.state(game: model.gameID)
+                ListStack(path: Bindable(state).path.kept(on: .events, in: model)) { EventsView(state: state) }
                     .id(model.gameID)
             case .allCards:
                 CatalogStack(gameID: model.gameID, state: catalog.state(game: model.gameID, search: model.options.search),
@@ -80,6 +86,7 @@ struct RootView: View {
             wanted.keep(game: game)
             forSale.keep(game: game)
             sets.keep(game: game)
+            events.keep(game: game)
             decks.keep(game: game)
         }
         // A deck deleted (here, or on another device) drops its kept state at once. A view of its own reads the decks, so a
@@ -236,7 +243,7 @@ private struct Sidebar: View {
             // A control, not a selection: it does not take the accent.
             .tint(Theme.text)
             .accessibilityIdentifier("game-picker")
-            // Collection, Wanted, For Sale, Sets, in this order.
+            // Collection, Wanted, For Sale, Sets, Events, in this order.
             Section {
                 row(.collection, title: "Collection")
                     .accessibilityIdentifier("sidebar-collection")
@@ -247,6 +254,10 @@ private struct Sidebar: View {
                 if GameSections.showsSets(profile) {
                     row(.sets, title: "Sets")
                         .accessibilityIdentifier("sidebar-sets")
+                }
+                if GameSections.showsEvents(profile, game: model.gameID) {
+                    row(.events, title: "Events")
+                        .accessibilityIdentifier("sidebar-events")
                 }
             } header: {
                 SidebarGap(heading: "Lists")

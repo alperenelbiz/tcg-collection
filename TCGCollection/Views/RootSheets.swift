@@ -83,14 +83,12 @@ struct RootSheets: ViewModifier {
                 .environment(model)
                 .preferredColorScheme(.dark)
         }
-        #if os(iOS)
         .sheet(item: $model.eventSheet) { sheet in
             EventSheetView(sheet: sheet)
                 .launchPhoneWidth(model)
                 .environment(model)
                 .preferredColorScheme(.dark)
         }
-        #endif
         // "Paste…" of a deck page, and "Paste a deck…" of the New Deck sheet.
         .sheet(item: $model.pasting) { paste in
             PasteDeckSheet(paste: paste)

@@ -82,7 +82,7 @@ struct PhoneProfile: View {
             VStack(alignment: .leading, spacing: 0) {
                 player(facts, game: game.id)
                 if let id = model.library.me(game: game.id).playerID {
-                    PhoneSectionHeading(title: "Player ID")
+                    SectionHeading(title: "Player ID")
                     PlayerIDRow(gameID: game.id, playerID: id)
                 }
                 settings(game: game.id)
@@ -114,7 +114,7 @@ struct PhoneProfile: View {
         if facts.saysNoEvents { noEvents(facts, game: game) }
         if !facts.matchups.isEmpty { matchups(facts) }
         if !facts.playedDecks.isEmpty {
-            PhoneSectionHeading(title: "Decks")
+            SectionHeading(title: "Decks")
             ForEach(facts.playedDecks) { played in
                 let row = ProfileDeckRow(played, gameID: game, legends: model.legends)
                 if played.isGone {
@@ -132,7 +132,7 @@ struct PhoneProfile: View {
                 .accessibilityIdentifier("profile-locked")
         }
         if !facts.ownDecks.isEmpty {
-            PhoneSectionHeading(title: "Decks")
+            SectionHeading(title: "Decks")
             ForEach(facts.ownDecks) { own in deckButton(own.id) { ProfileDeckRow(own, gameID: game) } }
         }
     }
@@ -203,7 +203,7 @@ struct PhoneProfile: View {
         // A deck whose last round is gone is no choice any more.
         let chosen = facts.playedDecks.first { $0.id == deck }, shown = facts.matchups(deck: chosen?.id)
         let rounds = shown.reduce(0) { $0 + $1.record.rounds }
-        PhoneSectionHeading(title: "Matchups", count: rounds == 1 ? "1 round" : "\(rounds) rounds") {
+        SectionHeading(title: "Matchups", count: rounds == 1 ? "1 round" : "\(rounds) rounds") {
             PhoneToolMenu(name: "Deck", value: chosen?.name ?? "All", id: "profile-matchups-deck") {
                 choice("All", nil, chosen: chosen?.id)
                 ForEach(facts.playedDecks) { choice($0.name, $0.id, chosen: chosen?.id) }
@@ -225,7 +225,7 @@ struct PhoneProfile: View {
 
     @ViewBuilder private func settings(game: String) -> some View {
         let games = model.followedGames.count
-        PhoneSectionHeading(title: "Settings")
+        SectionHeading(title: "Settings")
         link("Games and roles", games == 1 ? "1 game" : "\(games) games", to: .games)
         link("Collection folder", UserFolder.place(model.library.folder?.path)?.short ?? "Not chosen", to: .folder)
         link("Catalog and prices", model.prices.day(game: game).map(PriceChart.label) ?? "No prices", to: .catalog)

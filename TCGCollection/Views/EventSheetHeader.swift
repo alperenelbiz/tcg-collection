@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// "Cancel", the sheet's title in the middle, and "Save" where the sheet has it up here.
+/// "Cancel", the sheet's title in the middle, and "Save" where the sheet has it up here. The Mac's is the title alone: its buttons
+/// stand at the foot (`EventSheetFooter`).
 struct EventSheetHeader: View {
     let title: String
     var save: (() -> Void)?
@@ -8,6 +9,19 @@ struct EventSheetHeader: View {
     let cancel: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    #if os(macOS)
+    var body: some View {
+        Text(title)
+            .font(Theme.panelTitleFont)
+            .foregroundStyle(Theme.text)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("event-sheet-title")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Theme.eventSheetMargin)
+            .padding(.top, Theme.sheetPadding)
+            .padding(.bottom, Theme.sheetSpacing)
+    }
+    #else
     var body: some View {
         let button = Button("Cancel", action: cancel)
             .buttonStyle(.messageLink)
@@ -38,4 +52,5 @@ struct EventSheetHeader: View {
         .padding(.top, Theme.sheetTop)
         .padding(.bottom, Theme.controlGap)
     }
+    #endif
 }

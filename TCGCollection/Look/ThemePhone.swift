@@ -23,6 +23,9 @@ extension Theme {
     static let toolFieldRadius: CGFloat = 8
     static let phoneRowHeight: CGFloat = 44
     static let phoneHeadingGap: CGFloat = 14
+    /// A page's `SectionHeading`, and the space above it.
+    static let sectionHeadingHeight = phoneRowHeight
+    static let sectionHeadingGap = phoneHeadingGap
     /// The column of the count, at the standard text size (a heading's arrow is as wide), and the space between two parts of a row.
     static let deckRowCountWidth: CGFloat = 20
     static let deckRowSpacing: CGFloat = 8
@@ -63,6 +66,10 @@ extension Theme {
     static let eventDateWidth: CGFloat = 34
     static let eventDateGap: CGFloat = 14
     static let eventRowHeight: CGFloat = 66
+    static let eventCardHeight = eventRowHeight
+    static let eventRoundHeight = phoneRowHeight
+    /// The sides of an event's sheet.
+    static let eventSheetMargin = margin
     static let eventCardRadius: CGFloat = 12
     static let eventCardPadding: CGFloat = 11
     static let eventPictureWidth: CGFloat = 38

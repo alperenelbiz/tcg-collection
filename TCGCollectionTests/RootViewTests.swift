@@ -66,6 +66,19 @@ struct RootViewTests {
         #expect(path.wrappedValue.isEmpty)
     }
 
+    /// So do the events.
+    @Test func theEventsKeepTheirPages() {
+        let model = model(["app", "-store", tempRoot().path, "-offline", "YES", "-game", "riftbound", "-screen", "events"])
+        #expect(model.screen == .events)
+        let stored = Stored()
+        let path = Binding(get: { stored.path }, set: { stored.path = $0 }).kept(on: .events, in: model)
+        path.wrappedValue.append(EventRoute(id: "e1"))
+        model.screen = .deck("rb1")                              // the event's deck
+        path.wrappedValue = NavigationPath()                     // the stack leaving: not taken
+        model.screen = .events
+        #expect(path.wrappedValue.count == 1)
+    }
+
     /// Final fix wave item 4: the iPhone's Delete Deck returns to the deck list without marking it as showing its root
     /// (`rootShown`): the deck list has no kept path, so nothing would clear the mark.
     @Test func theDeckListAfterADeleteLeavesNoRootMark() {
@@ -88,6 +101,12 @@ struct RootViewTests {
         #expect(Screen.checked(.sets, profile: playerOff, game: "riftbound", deckIDs: []) == .sets)
         #expect(Screen.checked(.deck("a"), profile: collectorOff, game: "riftbound", deckIDs: ["a"]) == .deck("a"))
         #expect(Screen.checked(.wanted, profile: GameProfile(player: false, collector: false), game: "riftbound", deckIDs: []) == .wanted)
+        // The events: a player's, of a game that has them, with or without the iPhone's deck list.
+        for hasDeckList in [true, false] {
+            #expect(Screen.checked(.events, profile: .all, game: "riftbound", deckIDs: [], hasDeckList: hasDeckList) == .events)
+            #expect(Screen.checked(.events, profile: playerOff, game: "riftbound", deckIDs: [], hasDeckList: hasDeckList) == .collection)
+            #expect(Screen.checked(.events, profile: .all, game: "yu-gi-oh", deckIDs: [], hasDeckList: hasDeckList) == .collection)
+        }
     }
 
     /// The import shows the imported game's Collection at its root (fix round 2), not a page kept on it: a page opened on

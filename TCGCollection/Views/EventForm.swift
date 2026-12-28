@@ -1,4 +1,3 @@
-#if os(iOS)
 import SwiftUI
 
 /// The sheet of `AppModel.eventSheet`.
@@ -19,6 +18,11 @@ struct EventSheetView: View {
         .id(sheet.id)
         .tint(Theme.text)
         .presentationBackground(Theme.surface)
+        #if os(macOS)
+        .frame(width: Theme.eventSheetWidth)
+        // Escape is Cancel's: AppKit's own would close the sheet past it, and a cancelled round would come back.
+        .interactiveDismissDisabled()
+        #endif
     }
 }
 
@@ -31,6 +35,10 @@ struct EventForm: View {
     @State private var form: EventFormModel
     /// The picker open under its row.
     @State private var picks: Pick?
+
+    #if os(macOS)
+    @FocusState private var typesLink: Bool
+    #endif
 
     private enum Pick { case date, time }
 
@@ -49,11 +57,8 @@ struct EventForm: View {
         let canSave = !form.isClosed && !isGone && library.canChange(game: gameID) && model.eventsWritable(game: gameID)
             && draft.event(id: "", deck: nil) != nil
         VStack(spacing: 0) {
-            EventSheetHeader(title: eventID == nil ? "New event" : "Edit event") {
-                form.close()
-                model.eventSheet = nil
-            }
-            ScrollView {
+            EventSheetHeader(title: eventID == nil ? "New event" : "Edit event", cancel: cancel)
+            scrolls {
                 VStack(alignment: .leading, spacing: 0) {
                     if eventID == nil { link }
                     let note = isGone ? "This event was removed." : library.countsLocked(game: gameID)
@@ -69,22 +74,48 @@ struct EventForm: View {
                     if eventID == nil || note != nil { Color.clear.frame(height: Theme.controlGap) }
                     rows
                 }
-                .padding(.horizontal, Theme.margin)
+                .padding(.horizontal, Theme.eventSheetMargin)
+                #if os(iOS)
                 .padding(.bottom, Theme.margin)
+                #endif
             }
-            .scrollDismissesKeyboard(.interactively)
+            #if os(iOS)
             Button(action: save) { Text(eventID == nil ? "Add event" : "Save").frame(maxWidth: .infinity) }
                 .sheetDefaultButton()
                 .disabled(!canSave)
                 .accessibilityIdentifier("event-form-add")
                 .padding(.horizontal, Theme.margin)
                 .padding(.vertical, Theme.sheetBottom)
+            #else
+            EventSheetFooter(cancel: cancel) {
+                Button(eventID == nil ? "Add event" : "Save", action: save)
+                    // In the link's field Return reads the link.
+                    .sheetDefaultButton(onReturn: !typesLink || EventDraft.text(draft.link) == nil)
+                    .disabled(!canSave)
+                    .accessibilityIdentifier("event-form-add")
+            }
+            #endif
         }
         .onAppear { form.begin(model) }
         .onDisappear { form.stop() }
+        #if os(iOS)
         .presentationDetents([.large])
+        #endif
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("event-form")
+    }
+
+    @ViewBuilder private func scrolls(@ViewBuilder _ content: () -> some View) -> some View {
+        #if os(iOS)
+        ScrollView(content: content).scrollDismissesKeyboard(.interactively)
+        #else
+        content()
+        #endif
+    }
+
+    private func cancel() {
+        form.close()
+        model.eventSheet = nil
     }
 
     private func save() {
@@ -97,10 +128,15 @@ struct EventForm: View {
             Image(systemName: "link").font(Theme.panelLineFont).foregroundStyle(Theme.muted).accessibilityHidden(true)
             TextField("Event link", text: Binding(get: { form.draft.link }, set: { form.setLink($0, model: model) }),
                       prompt: Text("Paste an event link").foregroundStyle(Theme.faint))
+                #if os(iOS)
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
                 .submitLabel(.go)
+                #else
+                .textFieldStyle(.plain)
+                .focused($typesLink)
+                #endif
+                .autocorrectionDisabled()
                 .onSubmit { form.read(model) }
                 .font(Theme.panelFont)
                 .foregroundStyle(Theme.text)
@@ -108,7 +144,11 @@ struct EventForm: View {
                 .accessibilityIdentifier("event-form-link")
         }
         .padding(.horizontal, Theme.controlPadding)
+        #if os(iOS)
         .textBox()
+        #else
+        .textBox(focused: typesLink) { typesLink = true }
+        #endif
     }
 
     @ViewBuilder private var rows: some View {
@@ -126,6 +166,7 @@ struct EventForm: View {
             } label: {
                 menuLabel { value(draft.bestOf.map { "\($0)" }) }
             }
+            .formMenu()
             .accessibilityLabel("Best of")
             .accessibilityValue(draft.bestOf.map { "\($0)" } ?? "Not set")
             .accessibilityIdentifier("event-form-bestof")
@@ -141,6 +182,9 @@ struct EventForm: View {
     private func text(_ label: String, _ text: Binding<String>, id: String) -> some View {
         LabelledRow(label: label) {
             TextField(label, text: text, prompt: Text(verbatim: ""))
+                #if os(macOS)
+                .textFieldStyle(.plain)
+                #endif
                 .foregroundStyle(Theme.text)
                 .frame(minHeight: Theme.formRowHeight)
                 .contentShape(Rectangle())
@@ -153,7 +197,9 @@ struct EventForm: View {
         let isOpen = picks == pick, id = pick == .date ? "date" : "time", library = model.library
         LabelledRow(label: label) {
             Button {
+                #if os(iOS)
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                #endif
                 form.offerDate(EventDraft.nextHour(model.now(), in: library.timeZone))
                 picks = isOpen ? nil : pick
             } label: {
@@ -163,16 +209,32 @@ struct EventForm: View {
             .accessibilityLabel(label)
             .accessibilityValue(shown ?? "Not set")
             .accessibilityIdentifier("event-form-\(id)")
+            #if os(macOS)
+            .popover(isPresented: Binding(get: { isOpen }, set: { if !$0, picks == pick { picks = nil } }), arrowEdge: .bottom) {
+                picker(label, pick, id: id).padding(Theme.controlPadding)
+            }
+            #endif
         }
-        if isOpen, let date = draft.date {
+        #if os(iOS)
+        if isOpen { picker(label, pick, id: id) }
+        #endif
+    }
+
+    @ViewBuilder private func picker(_ label: String, _ pick: Pick, id: String) -> some View {
+        let library = model.library
+        if let date = draft.date {
             let binding = Binding(get: { date }, set: { form.draft.date = $0 })
             Group {
                 if pick == .date {
                     DatePicker(label, selection: binding, displayedComponents: .date).datePickerStyle(.graphical)
                         .tint(Theme.accent)
                 } else {
+                    #if os(iOS)
                     DatePicker(label, selection: binding, displayedComponents: .hourAndMinute).datePickerStyle(.wheel)
                         .frame(maxWidth: .infinity)
+                    #else
+                    DatePicker(label, selection: binding, displayedComponents: .hourAndMinute).datePickerStyle(.stepperField)
+                    #endif
                 }
             }
             .labelsHidden()
@@ -180,7 +242,9 @@ struct EventForm: View {
             .environment(\.locale, Locale(identifier: "en_GB"))
             .environment(\.calendar, Calendar(identifier: .gregorian))
             .environment(\.timeZone, library.timeZone)
+            #if os(iOS)
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            #endif
             .accessibilityIdentifier("event-form-\(id)-picker")
         }
     }
@@ -216,6 +280,7 @@ struct EventForm: View {
                 }
                 .padding(.vertical, chosen == nil ? 0 : Theme.controlGap)
             }
+            .formMenu()
             .accessibilityLabel("Deck")
             .accessibilityValue(chosen?.name ?? "No deck")
             .accessibilityIdentifier("event-form-deck")
@@ -242,6 +307,17 @@ struct EventForm: View {
     }
 }
 
+private extension View {
+    /// A menu drawn as its label, over the row's width.
+    @ViewBuilder func formMenu() -> some View {
+        #if os(iOS)
+        self
+        #else
+        menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        #endif
+    }
+}
+
 /// A whole number up to `most`; empty is none.
 private struct NumberField: View {
     let label: String
@@ -261,7 +337,11 @@ private struct NumberField: View {
         TextField(label, text: text, prompt: Text(verbatim: ""))
             .onChange(of: typed) { takeNumber() }
             .onChange(of: number, initial: true) { takeNumber() }
+            #if os(iOS)
             .keyboardType(.numberPad)
+            #else
+            .textFieldStyle(.plain)
+            #endif
             .foregroundStyle(Theme.text)
             .accessibilityIdentifier(identifier)
     }
@@ -303,35 +383,57 @@ private struct EventPlaceSheet: View {
         let draft = Binding(get: { typed ?? shown }, set: { typed = $0 })
         VStack(spacing: 0) {
             EventSheetHeader(title: "Place") { model.eventSheet = nil }
+            #if os(iOS)
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.sheetSpacing) {
-                    SheetButtons {
-                        field("Place", draft.place, id: "event-place-number")
-                        field("of", draft.players, id: "event-place-players")
-                    }
-                    if !shown.isValid {
-                        Text("The place is over the number of players.")
-                            .font(Theme.panelLineFont)
-                            .foregroundStyle(Theme.muted)
-                            .accessibilityIdentifier("event-place-note")
-                    }
-                    Button {
-                        model.setPlace(shown, of: eventID, game: gameID)
-                        model.eventSheet = nil
-                    } label: {
-                        Text("Save").frame(maxWidth: .infinity)
-                    }
-                    .sheetDefaultButton()
-                    .disabled(!shown.isValid || event == nil || !model.library.canChange(game: gameID))
-                    .accessibilityIdentifier("event-place-save")
+                    numbers(draft)
+                    save(shown, event: event)
                 }
                 .padding(.horizontal, Theme.margin)
             }
             .scrollBounceBehavior(.basedOnSize)
+            #else
+            VStack(alignment: .leading, spacing: Theme.sheetSpacing) { numbers(draft) }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Theme.eventSheetMargin)
+            EventSheetFooter { model.eventSheet = nil } confirm: { save(shown, event: event) }
+            #endif
         }
+        #if os(iOS)
         .presentationDetents([typeSize.isAccessibilitySize ? .large : .medium])
+        #endif
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("event-place-sheet")
+    }
+
+    @ViewBuilder private func numbers(_ draft: Binding<PlaceDraft>) -> some View {
+        SheetButtons {
+            field("Place", draft.place, id: "event-place-number")
+            field("of", draft.players, id: "event-place-players")
+        }
+        if !draft.wrappedValue.isValid {
+            Text("The place is over the number of players.")
+                .font(Theme.panelLineFont)
+                .foregroundStyle(Theme.muted)
+                .accessibilityIdentifier("event-place-note")
+        }
+    }
+
+    private func save(_ shown: PlaceDraft, event: GameEvent?) -> some View {
+        Button {
+            // Not `shown`: Return can come before this button is drawn again with the last digit.
+            model.setPlace(typed ?? shown, of: eventID, game: gameID)
+            model.eventSheet = nil
+        } label: {
+            #if os(iOS)
+            Text("Save").frame(maxWidth: .infinity)
+            #else
+            Text("Save")
+            #endif
+        }
+        .sheetDefaultButton()
+        .disabled(!shown.isValid || event == nil || !model.library.canChange(game: gameID))
+        .accessibilityIdentifier("event-place-save")
     }
 
     private func field(_ label: String, _ number: Binding<Int?>, id: String) -> some View {
@@ -370,12 +472,25 @@ private struct EventDeckSheet: View {
                         model.setEventDeck(nil, of: eventID, game: gameID)
                     }
                 }
-                .padding(.horizontal, Theme.margin)
+                .padding(.horizontal, Theme.eventSheetMargin)
+                #if os(iOS)
                 .padding(.bottom, Theme.margin)
+                #endif
             }
             .disabled(event == nil || !library.canChange(game: gameID))
+            #if os(macOS)
+            // As high as its decks, up to a limit.
+            .frame(maxHeight: Theme.eventDecksMaxHeight)
+            .fixedSize(horizontal: false, vertical: true)
+            .scrollBounceBehavior(.basedOnSize)
+            #endif
+            #if os(macOS)
+            EventSheetFooter { model.eventSheet = nil } confirm: { EmptyView() }
+            #endif
         }
+        #if os(iOS)
         .presentationDetents([.medium, .large])
+        #endif
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("event-deck-sheet")
     }
@@ -404,4 +519,3 @@ private struct EventDeckSheet: View {
         .accessibilityIdentifier("event-deck-choice-\(id)")
     }
 }
-#endif

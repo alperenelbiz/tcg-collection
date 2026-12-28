@@ -1,4 +1,3 @@
-#if os(iOS)
 import SwiftUI
 
 /// One event: its header over its deck's art, the deck, the rounds, the notes and the details.
@@ -10,6 +9,9 @@ struct EventPageView: View {
     @Environment(\.openURL) private var openURL
     /// The catalog's read of the deck's cards, as a deck's page makes it.
     @State private var join = DeckJoin()
+    #if os(macOS)
+    @FocusState private var hasKeys: Bool
+    #endif
     @State private var confirmsDelete = false
     /// The event just deleted here, while its page goes away.
     @State private var leaving: GameEvent?
@@ -23,7 +25,13 @@ struct EventPageView: View {
         page(stored ?? leaving, deck: deck, content: content, game: game)
             .listScreen("event", note: nil)
             .accessibilityIdentifier("event-page")
+            #if os(macOS)
+            .eventPage((stored ?? leaving).map { event in
+                EventHeader(name: event.name, cover: cover(content), identifier: "event", hasMore: true) { EventFacts(event: event, gameID: gameID) }
+            })
+            #endif
             .navigationTitle(stored?.name ?? "Event")
+            #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { UndoButton(identifier: "event-undo") }
@@ -32,6 +40,19 @@ struct EventPageView: View {
                         .disabled(stored == nil)
                 }
             }
+            #else
+            .toolbar {
+                // Alone at the right, over the art.
+                ToolbarSpacer(.flexible)
+                ToolbarItem {
+                    Menu("More", systemImage: "ellipsis") { if let stored { items(stored) } }
+                        .menuIndicator(.hidden)
+                        .help("More")
+                        .disabled(stored == nil)
+                        .accessibilityIdentifier("event-more")
+                }
+            }
+            #endif
             .task(id: key) {
                 if let deck { await join.run(key, cardKeys: Set(deck.deck.cards.map(\.cardKey)), model: model) }
             }
@@ -47,6 +68,12 @@ struct EventPageView: View {
             } message: {
                 Text("Its rounds and notes go with it. You can undo this.")
             }
+    }
+
+    /// None under the library's lines, as on a deck's page.
+    private func cover(_ content: DeckContent?) -> ProductRecord? {
+        guard model.library.problem(game: gameID) == nil, model.library.notice == nil else { return nil }
+        return content.flatMap { DeckCover.product($0.sections) }
     }
 
     @ViewBuilder private func items(_ event: GameEvent) -> some View {
@@ -71,25 +98,46 @@ struct EventPageView: View {
 
     @ViewBuilder private func page(_ event: GameEvent?, deck: EventDeckShown?, content: DeckContent?, game: GameDefinition) -> some View {
         if let event {
-            // None under the library's lines, as on a deck's page.
-            let hasLines = model.library.problem(game: gameID) != nil || model.library.notice != nil
-            let cover = content.flatMap { DeckCover.product($0.sections) }
-            PhoneArtPage(name: event.name, cover: hasLines ? nil : cover, identifier: "event") {
+            let card = EventDeckCard(event: event, shown: deck, cover: content.flatMap { DeckCover.product($0.sections) }, gameID: gameID,
+                                     missing: content.map { DeckPage.summary($0, deck: deck?.deck, game: game) } ?? 0)
+            let notes = EventNotes(eventID: event.id, stored: event.notes ?? "", gameID: gameID)
+                // Another event's page starts afresh.
+                .id(event.id)
+            #if os(iOS)
+            PhoneArtPage(name: event.name, cover: cover(content), identifier: "event") {
                 EventFacts(event: event, gameID: gameID)
             } content: {
                 VStack(alignment: .leading, spacing: 0) {
-                    EventDeckCard(event: event, shown: deck, cover: cover, gameID: gameID,
-                                  missing: content.map { DeckPage.summary($0, deck: deck?.deck, game: game) } ?? 0)
-                        .padding(.top, Theme.controlGap)
+                    card.padding(.top, Theme.controlGap)
                     EventRounds(event: event, gameID: gameID)
-                    EventNotes(eventID: event.id, stored: event.notes ?? "", gameID: gameID)
-                        // Another event's page starts afresh.
-                        .id(event.id)
+                    notes
                     EventDetails(event: event)
                 }
                 .padding(.horizontal, Theme.margin)
             }
             .scrollDismissesKeyboard(.interactively)
+            #else
+            GeometryReader { page in
+                ScrollView {
+                    EventColumns(isWide: page.size.width >= Theme.eventPageWideWidth) {
+                        card.padding(.top, Theme.sectionHeadingGap)
+                        VStack(alignment: .leading, spacing: 0) {
+                            EventRounds(event: event, gameID: gameID)
+                            notes
+                        }
+                        EventDetails(event: event)
+                    }
+                    .padding(.horizontal, Theme.deckMargin)
+                    .padding(.bottom, Theme.deckMargin)
+                    .frame(minHeight: page.size.height, alignment: .top)
+                    // A press beside the notes leaves them.
+                    .background { Color.clear.contentShape(Rectangle()).onTapGesture { hasKeys = true } }
+                }
+                // The page has the keys when it opens, not the notes: a key pressed by mistake would be typed there.
+                .background { KeysRest().focused($hasKeys) }
+                .defaultFocus($hasKeys, true)
+            }
+            #endif
         } else if model.library.canChange(game: gameID) {
             EmptyMessage(sentence: "This event was removed.", identifier: "event-gone") {
                 Button("Events") { dismiss() }
@@ -138,10 +186,14 @@ private struct EventFacts: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        #if os(iOS)
         FlowLayout(spacing: Theme.listTitleGap, lineSpacing: 2) { facts }
             .font(Theme.panelFont)
             .monospacedDigit()
             .foregroundStyle(Theme.muted)
+        #else
+        facts
+        #endif
     }
 
     @ViewBuilder private var facts: some View {
@@ -163,12 +215,17 @@ private struct EventFacts: View {
     /// The text alone has a place in the line; the touch target reaches past it.
     private var place: some View {
         let text = placeText
+        #if os(iOS)
+        let target = Theme.toolHeight
+        #else
+        let target = Theme.controlHeight
+        #endif
         return text.hidden()
             .fixedSize()
             .accessibilityHidden(true)
             .overlay {
                 Button { model.openEventSheet(.place(event: event.id, game: gameID)) } label: {
-                    text.frame(minWidth: Theme.toolHeight, minHeight: Theme.toolHeight).contentShape(Rectangle())
+                    text.frame(minWidth: target, minHeight: target).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .fixedSize()
@@ -247,7 +304,7 @@ struct EventCard<Content: View>: View {
             Image(systemName: "chevron.right").font(Theme.panelLineFont.weight(.semibold)).foregroundStyle(Theme.muted)
         }
         .padding(Theme.eventCardPadding)
-        .frame(maxWidth: .infinity, minHeight: Theme.eventRowHeight, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: Theme.eventCardHeight, alignment: .leading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.eventCardRadius))
         .contentShape(RoundedRectangle(cornerRadius: Theme.eventCardRadius))
     }
@@ -266,7 +323,7 @@ private struct EventNotes: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PhoneSectionHeading(title: "Notes")
+            SectionHeading(title: "Notes")
                 .overlay(alignment: .bottomTrailing) {
                     // Return makes a new line, so the field needs a way out.
                     if focused {
@@ -275,13 +332,27 @@ private struct EventNotes: View {
                             .accessibilityIdentifier("event-notes-done")
                     }
                 }
-            TextField("Add a note", text: Binding(get: { text }, set: { typed($0) }),
-                      prompt: Text("Add a note").foregroundStyle(Theme.faint), axis: .vertical)
+            let shown = Binding(get: { text }, set: { typed($0) })
+            Group {
+                #if os(iOS)
+                TextField("Add a note", text: shown, prompt: Text("Add a note").foregroundStyle(Theme.faint), axis: .vertical)
+                #else
+                NoteEditor(label: "Notes", prompt: "Add a note", text: shown)
+                    .onKeyPress(.escape) {
+                        focused = false
+                        return .handled
+                    }
+                #endif
+            }
                 .font(Theme.panelFont)
                 .foregroundStyle(Theme.body)
                 .focused($focused)
                 .padding(.vertical, 11)
-                .frame(minHeight: Theme.phoneRowHeight, alignment: .top)
+                .frame(minHeight: Theme.sectionHeadingHeight, alignment: .top)
+                #if os(macOS)
+                // Also the space around the text takes a press.
+                .background { Color.clear.contentShape(Rectangle()).onTapGesture { focused = true } }
+                #endif
                 .disabled(!model.library.canChange(game: gameID))
                 .accessibilityIdentifier("event-notes")
         }
@@ -310,16 +381,26 @@ private struct EventNotes: View {
     }
 }
 
-/// What the header does not say.
+/// What the header does not say; on the Mac also the day and the store.
 private struct EventDetails: View {
     let event: GameEvent
+    @Environment(AppModel.self) private var model
+
+    private var first: [(String, String?)] {
+        #if os(iOS)
+        []
+        #else
+        let library = model.library, zone = library.timeZone
+        return [("Date", "\(EventTexts.day(event.date, today: library.today, in: zone)), \(EventTexts.time(event.date, in: zone))"), ("Store", event.store)]
+        #endif
+    }
 
     var body: some View {
-        let rows = [("Address", event.address), ("Format", EventTexts.format(event.format).rest), ("Fee", event.fee)]
+        let rows = (first + [("Address", event.address), ("Format", EventTexts.format(event.format).rest), ("Fee", event.fee)])
             .compactMap { label, value in value.map { (label: label, value: $0) } }
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                PhoneSectionHeading(title: "Details")
+                SectionHeading(title: "Details")
                 ForEach(rows, id: \.label) { row in
                     LabelledRow(label: row.label) {
                         Text(row.value).foregroundStyle(Theme.text).textSelection(.enabled).padding(.vertical, 6)
@@ -327,7 +408,8 @@ private struct EventDetails: View {
                     .accessibilityElement(children: .combine)
                 }
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("event-details")
         }
     }
 }
-#endif

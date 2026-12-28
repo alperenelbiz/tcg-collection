@@ -1,4 +1,3 @@
-#if os(iOS)
 import SwiftUI
 
 /// What the events show: their open pages. The window keeps it (`ScreenMemory`).
@@ -6,38 +5,52 @@ import SwiftUI
 final class EventsScreenState: GameScreenState {
     let gameID: String
     var path = NavigationPath()
+    #if os(macOS)
+    /// The row or heading at the top of the list.
+    var scrolledTo: String?
+    #endif
 
     init(gameID: String) { self.gameID = gameID }
 }
 
-/// The iPhone's events: what they add up to, the field for a link, then the upcoming and the played ones.
+/// The window's Events state.
+typealias EventsMemory = ScreenMemory<EventsScreenState>
+
+/// The events: what they add up to, the field for a link, then the upcoming and the played ones.
 struct EventsView: View {
     @Bindable var state: EventsScreenState
     @Environment(AppModel.self) private var model
+    #if os(macOS)
+    @State private var isWide = true
+    #endif
 
     var body: some View {
         let library = model.library, game = state.gameID
         let events = library.events(game: game), unreadable = EventTexts.unreadable(library.unreadableEvents(game: game))
         let sorted = EventRules.sorted(events, today: library.today, in: library.timeZone)
+        let facts = sorted.played.isEmpty ? [] : [ListFact(number: "\(sorted.played.count)", word: "played"),
+                                                  ListFact(number: EventRecord(sorted.played.flatMap(\.rounds)).text, word: "record")]
         ScrollView {
             // A refused file, a missing folder: the problem line says why. Before the first read: nothing.
             if library.canChange(game: game) || !events.isEmpty {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    if !sorted.played.isEmpty {
-                        PhoneListFacts(facts: [ListFact(number: "\(sorted.played.count)", word: "played"),
-                                               ListFact(number: EventRecord(sorted.played.flatMap(\.rounds)).text, word: "record")],
-                                       identifier: "events-totals")
+                    #if os(iOS)
+                    if !facts.isEmpty {
+                        PhoneListFacts(facts: facts, identifier: "events-totals")
                             .padding(.bottom, Theme.phoneHeadingGap)
                     }
                     EventLinkField(gameID: game)
                         .padding(.top, sorted.played.isEmpty ? Theme.controlGap : 0)
+                    #else
+                    EventLinkField(gameID: game).id("link")
+                    #endif
                     section("Upcoming", sorted.upcoming, isPlayed: false)
                     section("Played", sorted.played, isPlayed: true)
                     if let unreadable {
                         Text(unreadable)
                             .font(Theme.panelLineFont)
                             .foregroundStyle(Theme.muted)
-                            .frame(minHeight: Theme.phoneRowHeight)
+                            .frame(minHeight: Theme.sectionHeadingHeight)
                             .accessibilityIdentifier("events-unreadable")
                     } else if events.isEmpty {
                         EmptyMessage(sentence: "No events yet. Paste a link from playriftbound.com or enter one by hand.",
@@ -49,13 +62,27 @@ struct EventsView: View {
                         .containerRelativeFrame(.vertical, alignment: .center) { height, _ in height * 0.7 }
                     }
                 }
+                #if os(iOS)
                 .padding(.horizontal, Theme.margin)
                 .padding(.bottom, Theme.margin)
+                #else
+                .scrollTargetLayout()
+                .padding(.horizontal, Theme.deckMargin)
+                .padding(.top, Theme.deckToolsTop)
+                .padding(.bottom, Theme.deckMargin)
+                .onGeometryChange(for: Bool.self) { $0.size.width - 2 * Theme.deckMargin >= Theme.eventRowWideWidth } action: { isWide = $0 }
+                #endif
             }
         }
+        #if os(iOS)
         .scrollDismissesKeyboard(.interactively)
         .listScreen("events", note: nil)
         .deckWords(true)
+        #else
+        .scrollPosition(id: $state.scrolledTo, anchor: .top)
+        .listScreen("events", note: nil)
+        .listPage(ListHeader(name: "Events", facts: library.canChange(game: game) || !events.isEmpty ? facts : []))
+        #endif
         .navigationTitle("Events")
         .navigationDestination(for: EventRoute.self) { EventPageView(gameID: game, eventID: $0.id) }
         .navigationDestination(for: EventDeckRoute.self) { EventDeckView(gameID: game, eventID: $0.event) }
@@ -69,18 +96,27 @@ struct EventsView: View {
 
     @ViewBuilder private func section(_ title: String, _ events: [GameEvent], isPlayed: Bool) -> some View {
         if !events.isEmpty {
-            PhoneSectionHeading(title: title, count: "\(events.count)")
+            SectionHeading(title: title, count: "\(events.count)")
             ForEach(events) { event in
-                NavigationLink(value: EventRoute(id: event.id)) { EventRow(event: event, isPlayed: isPlayed) }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("event-row-\(event.id)")
+                row(event, isPlayed: isPlayed)
                     // With one id in both sections the lazy stack keeps the upcoming row of an event that is played now.
                     .id("\(title) \(event.id)")
             }
         }
     }
+
+    private func row(_ event: GameEvent, isPlayed: Bool) -> some View {
+        #if os(iOS)
+        NavigationLink(value: EventRoute(id: event.id)) { EventRow(event: event, isPlayed: isPlayed) }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("event-row-\(event.id)")
+        #else
+        MacEventRow(event: event, isPlayed: isPlayed, isWide: isWide)
+        #endif
+    }
 }
 
+#if os(iOS)
 /// The white `+` in the bar.
 struct NewEventButton: View {
     let gameID: String
@@ -98,9 +134,10 @@ struct NewEventButton: View {
         .accessibilityIdentifier("events-new")
     }
 }
+#endif
 
 /// "Paste an event link". A paste, Return, or "New event" beside it, opens the form with the text; the text stays
-/// here until its event is added.
+/// here until its event is added. The Mac's "New event…" is always there: with a text in the field it takes that.
 private struct EventLinkField: View {
     let gameID: String
     @Environment(AppModel.self) private var model
@@ -113,19 +150,15 @@ private struct EventLinkField: View {
             model.eventLink = new
             if EventLink.isPaste(new, over: old) { open() }
         })
+        #if os(iOS)
         let hasText = EventDraft.text(model.eventLink) != nil
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.controlGap))
                                                   : AnyLayout(HStackLayout(spacing: Theme.controlGap))
         layout {
-            TextField("Paste an event link", text: text, prompt: Text("Paste an event link").foregroundStyle(Theme.faint))
+            field(text)
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
                 .submitLabel(.go)
-                .onSubmit(open)
-                .focused($isFocused)
-                .plainField()
-                .accessibilityIdentifier("events-link")
             if hasText {
                 Button("New event", action: open)
                     .buttonStyle(.sheet)
@@ -134,6 +167,25 @@ private struct EventLinkField: View {
             }
         }
         .disabled(!model.library.canChange(game: gameID))
+        #else
+        HStack(spacing: Theme.controlGap) {
+            field(text).frame(maxWidth: Theme.deckFieldMaxWidth)
+            Button("New event…") { if EventDraft.text(model.eventLink) == nil { model.newEvent() } else { open() } }
+                .buttonStyle(.sheet)
+                .fixedSize()
+                .accessibilityIdentifier("events-new")
+        }
+        .disabled(!model.library.canChange(game: gameID))
+        #endif
+    }
+
+    private func field(_ text: Binding<String>) -> some View {
+        TextField("Paste an event link", text: text, prompt: Text("Paste an event link").foregroundStyle(Theme.faint))
+            .autocorrectionDisabled()
+            .onSubmit(open)
+            .focused($isFocused)
+            .plainField()
+            .accessibilityIdentifier("events-link")
     }
 
     private func open() {
@@ -145,6 +197,7 @@ private struct EventLinkField: View {
     }
 }
 
+#if os(iOS)
 /// "JAN" over "**9**".
 struct EventDateColumn: View {
     let date: Date
@@ -224,6 +277,106 @@ private struct EventRow: View {
 
     private func line(_ text: String) -> some View {
         Text(text).font(Theme.panelLineFont).foregroundStyle(Theme.muted)
+    }
+}
+#else
+/// One event of the Mac's list: "Dec **28**", its name, its deck, its store, the place and the record; before it is played the
+/// time after the store and the fee for the place. In a narrow list the deck and the store stand under the name.
+private struct MacEventRow: View {
+    let event: GameEvent
+    let isPlayed: Bool
+    let isWide: Bool
+    @Environment(AppModel.self) private var model
+    @State private var hovering = false
+
+    var body: some View {
+        let zone = model.library.timeZone
+        let time = isPlayed ? nil : EventTexts.time(event.date, in: zone)
+        let store = [event.store, time].compactMap { $0 }.joined(separator: ", ")
+        let place = isPlayed ? event.place.map { EventStats.placeText(place: $0, players: event.players) } : event.fee
+        let record = isPlayed ? EventRecord(event.rounds).text : nil
+        HStack(spacing: Theme.eventColumnGap) {
+            Text("\(EventTexts.monthName(event.date, in: zone)) \(Text(EventTexts.dayNumber(event.date, in: zone)).font(Theme.eventDayFont).foregroundStyle(Theme.text))")
+                .foregroundStyle(Theme.muted)
+                .fixedSize()
+                .frame(width: Theme.eventDateWidth, alignment: .leading)
+                .accessibilityIdentifier("event-date-\(event.id)")
+            if isWide {
+                SharedWidths(parts: [0.42, 0.24, 0.34], spacing: Theme.eventColumnGap) {
+                    name.lineLimit(2)
+                    deck.lineLimit(2)
+                    text(store, Theme.muted, "store").lineLimit(2)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    name.lineLimit(1)
+                    HStack(spacing: Theme.eventColumnGap) {
+                        deck.lineLimit(1).layoutPriority(1)
+                        text(store, Theme.muted, "store").lineLimit(1)
+                    }
+                    .font(Theme.lineFont)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            text(place ?? "", Theme.muted, "place")
+                .lineLimit(1)
+                .minimumScaleFactor(Theme.setPriceScale)
+                .frame(width: Theme.eventPlaceWidth, alignment: .trailing)
+            // In a narrow list its room is the store's as long as there is none.
+            if isWide || record != nil {
+                text(record ?? "", Theme.text, "record")
+                    .fontWeight(.semibold)
+                    .fixedSize()
+                    .frame(width: Theme.eventRecordWidth, alignment: .trailing)
+            }
+        }
+        .font(Theme.bodyFont)
+        .monospacedDigit()
+        .frame(minHeight: Theme.eventRowHeight)
+        .overlay(alignment: .bottom) { Theme.rule.frame(height: 1) }
+        .padding(.horizontal, Theme.deckRowInset)
+        .background { if hovering { RoundedRectangle(cornerRadius: Theme.pictureRadius).fill(Theme.surface) } }
+        // Over the texts, which keep their own identifiers for the tests.
+        .overlay {
+            NavigationLink(value: EventRoute(id: event.id)) { Color.clear.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .help([event.name, event.deck?.name, store].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n"))
+                .accessibilityLabel([event.name, EventTexts.day(event.date, today: model.library.today, in: zone), event.deck?.name ?? "",
+                                     store, place ?? "", record ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
+                .accessibilityIdentifier("event-row-\(event.id)")
+        }
+        .onHover { hovering = $0 }
+        .padding(.horizontal, -Theme.deckRowInset)
+    }
+
+    private var name: some View { text(event.name, Theme.text, "name").fontWeight(.semibold) }
+    private var deck: some View { text(event.deck?.name ?? "", Theme.body, "deck") }
+
+    private func text(_ text: String, _ color: Color, _ part: String) -> some View {
+        Text(text).foregroundStyle(color).accessibilityHidden(text.isEmpty).accessibilityIdentifier("event-\(part)-\(event.id)")
+    }
+}
+
+/// Views beside each other, each with its part of the width: the columns of all rows stand under each other.
+private struct SharedWidths: Layout {
+    let parts: [CGFloat]
+    let spacing: CGFloat
+
+    private func width(_ index: Int, of width: CGFloat) -> CGFloat { max(width - spacing * CGFloat(parts.count - 1), 0) * parts[index] }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? Theme.eventRowWideWidth
+        let height = subviews.indices.map { subviews[$0].sizeThatFits(ProposedViewSize(width: self.width($0, of: width), height: nil)).height }.max()
+        return CGSize(width: width, height: height ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        for index in subviews.indices {
+            let width = width(index, of: bounds.width)
+            subviews[index].place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(width: width, height: nil))
+            x += width + spacing
+        }
     }
 }
 #endif

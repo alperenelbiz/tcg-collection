@@ -11,7 +11,9 @@ nonisolated enum EventTexts {
     static func time(_ date: Date, in zone: TimeZone) -> String { text(date, "HH:mm", in: zone) }
     /// "Saturday 15:00".
     static func weekday(_ date: Date, in zone: TimeZone) -> String { text(date, "EEEE HH:mm", in: zone) }
-    static func month(_ date: Date, in zone: TimeZone) -> String { text(date, "MMM", in: zone).uppercased() }
+    /// "Dec", and "DEC" over the iPhone's number.
+    static func monthName(_ date: Date, in zone: TimeZone) -> String { text(date, "MMM", in: zone) }
+    static func month(_ date: Date, in zone: TimeZone) -> String { monthName(date, in: zone).uppercased() }
     static func dayNumber(_ date: Date, in zone: TimeZone) -> String { text(date, "d", in: zone) }
 
     private static func text(_ date: Date, _ format: String, in zone: TimeZone) -> String {

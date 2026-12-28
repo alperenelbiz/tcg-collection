@@ -65,7 +65,7 @@ struct GameSectionsTests {
         #expect(launched(.all, "riftbound") == .events)
         #expect(launched(playerOff, "riftbound") == .collection)
         #expect(launched(.all, "yu-gi-oh") == .collection)
-        #expect(launched(.all, "riftbound", onIPhone: false) == .collection)
+        #expect(launched(.all, "riftbound", onIPhone: false) == .events)
     }
 
     /// Without the player role no deck is in play; with it, every deck of the file, in its order.

@@ -33,7 +33,7 @@ nonisolated enum Screen: Hashable, Sendable {
     /// Phase 6A: the iPhone's deck list (the Decks tab's root). The Mac's sidebar lists the decks itself and never shows
     /// it: a stored "decks" read on the Mac opens the Collection (`checked`).
     case decks
-    /// The game's events (Riftbound only); on the iPhone in the Decks tab.
+    /// The game's events (Riftbound only); on the iPhone in the Decks tab, on the Mac under Sets.
     case events
 
     private static let deckPrefix = "deck:"
@@ -66,16 +66,16 @@ nonisolated enum Screen: Hashable, Sendable {
         }
     }
 
-    /// A list of the user's (the Collection, Wanted, For Sale, Sets, a deck): it shows the library's lines (a problem, a settled
+    /// A list of the user's (the Collection, Wanted, For Sale, Sets, the events, a deck): it shows the library's lines (a problem, a settled
     /// conflict) itself, on the screen and its pages. On any other screen the sidebar shows them.
     var isList: Bool { self != .allCards }
 
     /// `screen` as a launch may show it once the folder is read (`GameSections.screen`): a deck that `deckIDs` (the game's
-    /// decks) lacks, a deck without the player role and Sets without the collector role open the Collection. The deck
-    /// list (`decks`) and the events open the Collection where there are none (`hasDeckList` false: the Mac).
+    /// decks) lacks, a deck without the player role, Sets without the collector role and the events of a game that has
+    /// none open the Collection; so does the deck list (`decks`) where there is none (`hasDeckList` false: the Mac).
     static func checked(_ screen: Screen, profile: GameProfile = .all, game: String, deckIDs: [String],
                         hasDeckList: Bool = Screen.hasDeckList) -> Screen {
-        if screen == .decks || screen == .events, !hasDeckList { return .collection }
+        if screen == .decks, !hasDeckList { return .collection }
         return GameSections.screen(screen, profile: profile, game: game, deckExists: deckIDs.contains)
     }
 

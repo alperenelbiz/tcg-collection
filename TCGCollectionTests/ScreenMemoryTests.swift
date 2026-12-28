@@ -23,4 +23,13 @@ struct ScreenMemoryTests {
         let fresh = catalog.state(game: "riftbound", search: "rune")
         #expect(fresh !== cards && fresh.text == "rune")         // afresh, with the `-search` text as before
     }
+
+    /// The events' open pages stay while the game does.
+    @Test func theEventsKeepTheirPages() {
+        let memory = EventsMemory(), state = memory.state(game: "riftbound")
+        state.path.append(EventRoute(id: "e1"))
+        #expect(memory.state(game: "riftbound").path.count == 1)
+        memory.keep(game: "yu-gi-oh")
+        #expect(memory.state(game: "riftbound").path.isEmpty)
+    }
 }
