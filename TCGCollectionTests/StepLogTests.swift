@@ -32,13 +32,15 @@ struct StepLogTests {
         .backgroundSaveEnd(seconds: 0.04),
         .background(syncCut: true, backfillCut: false),
         .resume,
+        .eventPage(status: 404),
+        .eventPage(status: nil),
     ]
 
     private static func sampleCovers(_ event: StepLogEvent) -> Bool {
         switch event {
         case .launch, .folderRead, .folderMissing, .fileNotDownloaded, .fileArrived, .catalogStart, .catalogEnd,
              .priceStart, .priceEnd, .migrationStart, .migrationEnd, .backfillStart, .backfillProgress, .backfillEnd,
-             .backgroundSaveStart, .backgroundSaveExpired, .backgroundSaveEnd, .background, .resume:
+             .backgroundSaveStart, .backgroundSaveExpired, .backgroundSaveEnd, .background, .resume, .eventPage:
             true
         }
     }
@@ -69,6 +71,8 @@ struct StepLogTests {
         #expect(StepLog.line(.backfillProgress(done: 20, total: 90)) == "tcg: backfill-progress done=20 total=90")
         #expect(StepLog.line(.backfillEnd(done: 90, total: 90, result: .done)) == "tcg: backfill-end done=90 total=90 result=done")
         #expect(StepLog.line(.background(syncCut: true, backfillCut: false)) == "tcg: background sync=cut backfill=idle")
+        #expect(StepLog.line(.eventPage(status: 404)) == "tcg: event-page status=404")
+        #expect(StepLog.line(.eventPage(status: nil)) == "tcg: event-page status=none")
     }
 
     /// Review Focus 4: a value that is not a known game id or a day string is never printed.

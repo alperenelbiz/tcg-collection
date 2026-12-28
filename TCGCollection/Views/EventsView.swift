@@ -99,25 +99,31 @@ struct NewEventButton: View {
     }
 }
 
-/// "Paste an event link". Return, or "New event" beside it, opens the form with the text; the text stays here until its event
-/// is added.
+/// "Paste an event link". A paste, Return, or "New event" beside it, opens the form with the text; the text stays
+/// here until its event is added.
 private struct EventLinkField: View {
     let gameID: String
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
+    @FocusState private var isFocused: Bool
 
     var body: some View {
-        @Bindable var model = model
+        let text = Binding(get: { model.eventLink }, set: { new in
+            let old = model.eventLink
+            model.eventLink = new
+            if EventLink.isPaste(new, over: old) { open() }
+        })
         let hasText = EventDraft.text(model.eventLink) != nil
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.controlGap))
                                                   : AnyLayout(HStackLayout(spacing: Theme.controlGap))
         layout {
-            TextField("Paste an event link", text: $model.eventLink, prompt: Text("Paste an event link").foregroundStyle(Theme.faint))
+            TextField("Paste an event link", text: text, prompt: Text("Paste an event link").foregroundStyle(Theme.faint))
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.go)
                 .onSubmit(open)
+                .focused($isFocused)
                 .plainField()
                 .accessibilityIdentifier("events-link")
             if hasText {
@@ -132,6 +138,7 @@ private struct EventLinkField: View {
 
     private func open() {
         guard EventDraft.text(model.eventLink) != nil else { return }
+        isFocused = false
         var draft = EventDraft()
         draft.link = model.eventLink
         model.newEvent(draft)

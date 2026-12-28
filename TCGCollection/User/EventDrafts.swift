@@ -40,6 +40,20 @@ nonisolated struct EventDraft: Sendable, Equatable {
         deck = event.deck == nil ? .none : .kept
     }
 
+    init(_ page: EventPage, link: String, linkID: String) {
+        self.link = link
+        self.linkID = linkID
+        name = page.name
+        date = page.date
+        store = page.store ?? ""
+        address = page.address ?? ""
+        type = page.type ?? ""
+        format = page.format ?? ""
+        fee = page.fee ?? ""
+        bestOf = page.bestOf
+        plannedRounds = page.plannedRounds
+    }
+
     /// A new event with a copy of `deck`; nil without a name or a date.
     func event(id: String, deck: Deck?) -> GameEvent? {
         guard let date else { return nil }
@@ -73,6 +87,42 @@ nonisolated struct EventDraft: Sendable, Equatable {
             }
         }
         return event
+    }
+
+    /// Takes the fields of `page`, also the empty ones, but for those that differ from `base`: these he changed.
+    mutating func fill(from page: EventDraft, base: inout EventDraft) {
+        func take<Value: Equatable>(_ field: WritableKeyPath<EventDraft, Value>) {
+            guard self[keyPath: field] == base[keyPath: field] else { return }
+            self[keyPath: field] = page[keyPath: field]
+            base[keyPath: field] = page[keyPath: field]
+        }
+        take(\.name)
+        take(\.date)
+        take(\.store)
+        take(\.address)
+        take(\.type)
+        take(\.format)
+        take(\.fee)
+        take(\.bestOf)
+        take(\.plannedRounds)
+    }
+
+    /// `event` with what he changed here since `base`.
+    func laid(on event: EventDraft, from base: EventDraft) -> EventDraft {
+        var draft = event
+        func take<Value: Equatable>(_ field: WritableKeyPath<EventDraft, Value>) {
+            if self[keyPath: field] != base[keyPath: field] { draft[keyPath: field] = self[keyPath: field] }
+        }
+        take(\.name)
+        take(\.date)
+        take(\.store)
+        take(\.address)
+        take(\.format)
+        take(\.fee)
+        take(\.bestOf)
+        take(\.plannedRounds)
+        take(\.deck)
+        return draft
     }
 
     /// Without the space around it; nil when nothing is left.

@@ -98,7 +98,7 @@ nonisolated enum EventPageReader {
             if let games = bestOf(text) {
                 details.bestOf = [1, 3].contains(games) ? games : nil
             } else if let count = rounds(text) {
-                details.plannedRounds = (1...99).contains(count) ? count : nil
+                details.plannedRounds = (1...EventDraft.mostRounds).contains(count) ? count : nil
             } else {
                 break   // the fee
             }

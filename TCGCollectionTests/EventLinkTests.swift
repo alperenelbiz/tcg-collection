@@ -53,6 +53,20 @@ struct EventLinkTests {
         #expect(EventLink.id(in: "playriftbound.com/en-US/events/12345678901234567890") == "12345678901234567890")
     }
 
+    /// Only a paste is read at once; typing brings one character, or a few by a correction.
+    @Test func aPasteIsManyCharactersAtOnce() {
+        let link = "https://playriftbound.com/en-US/events/100000000000000001"
+        let other = "https://playriftbound.com/en-US/events/200000000000000002"
+        #expect(EventLink.isPaste(link, over: "") && EventLink.isPaste(link, over: "h") && EventLink.isPaste(link + " ", over: "a "))
+        #expect(EventLink.isPaste(other, over: link))
+        #expect(!EventLink.isPaste(link, over: link) && !EventLink.isPaste(link, over: String(link.dropLast())))
+        #expect(!EventLink.isPaste("", over: link) && !EventLink.isPaste(String(link.dropLast(20)), over: link))
+        #expect(EventLink.isPaste(String(link.dropLast(3)) + "124", over: link))
+        #expect(EventLink.isPaste("https://example.org/", over: ""))
+        #expect(!EventLink.isPaste("playriftbound.com", over: "playriftbound"))
+        #expect(!EventLink.isPaste("aaaa", over: "aaaaaaaaaaaa") && !EventLink.isPaste("aaaaaaaaaaaaa", over: "aaaaaaaaaaaa"))
+    }
+
     @Test func theAddressIsTheEnglishOne() {
         #expect(EventLink.url("100000000000000001").absoluteString
             == "https://playriftbound.com/en-US/events/100000000000000001")

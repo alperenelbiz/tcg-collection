@@ -3,7 +3,8 @@ import Foundation
 /// The sheet of the events that is open, with the game it was opened for: it writes to that game or not at all.
 enum EventSheet: Identifiable {
     /// `event` nil: a new one.
-    case form(EventDraft, event: String?, game: String)
+    /// `opened`: what an edit began with, when the draft differs from it already.
+    case form(EventDraft, event: String?, game: String, opened: EventDraft? = nil)
     /// `round` nil: a new one.
     case round(event: String, round: String?, game: String)
     case place(event: String, game: String)
@@ -21,7 +22,7 @@ enum EventSheet: Identifiable {
 
     var id: String {
         switch self {
-        case .form(_, let event, _): "form|\(event ?? "")"
+        case .form(_, let event, _, _): "form|\(event ?? "")"
         case .round(let event, let round, _): "round|\(event)|\(round ?? "")"
         case .place(let event, _): "place|\(event)"
         case .deck(let event, _): "deck|\(event)"
@@ -29,6 +30,10 @@ enum EventSheet: Identifiable {
         }
     }
 }
+
+/// What an event's link gave: the page as a draft, the id of the event that is there already, or the sentence that says why
+/// nothing came.
+nonisolated enum LinkResult: Sendable { case filled(EventDraft), existing(String), failed(String) }
 
 /// The pages the events' stack opens.
 nonisolated struct EventRoute: Hashable, Sendable { let id: String }
@@ -60,6 +65,44 @@ extension AppModel {
         let game = gameID
         guard sheet.hasView, eventsWritable(game: game) else { return }
         afterCardSheet { self.eventSheet = sheet }
+    }
+
+    // MARK: Its link
+
+    /// One request for the page of the event `text` links to; none for an event that is there, or when `text` is no event's
+    /// link. The page is read and forgotten.
+    func readEventLink(_ text: String, game: String) async -> LinkResult {
+        let notRead = LinkResult.failed("The page could not be read. You can fill in the event by hand.")
+        guard eventsWritable(game: game) else { return notRead }
+        guard let id = EventLink.id(in: text) else { return .failed("This is not a playriftbound.com event link.") }
+        if let there = event(ofLink: id, game: game) { return .existing(there) }
+        let (status, page) = await Self.eventPage(id, fetcher: eventFetcher)
+        guard !Task.isCancelled else { return notRead }
+        StepLog.note(.eventPage(status: status))
+        // Another device may have added it meanwhile.
+        if let there = event(ofLink: id, game: game) { return .existing(there) }
+        if status == 404 { return .failed("This event was not found.") }
+        return page.map { .filled(EventDraft($0, link: text, linkID: id)) } ?? notRead
+    }
+
+    @concurrent nonisolated private static func eventPage(_ id: String, fetcher: any DataFetching) async -> (status: Int?, page: EventPage?) {
+        guard let (data, status) = try? await fetcher.data(from: EventLink.url(id)) else { return (nil, nil) }
+        return (status, status == 200 ? EventPageReader.page(data) : nil)
+    }
+
+    /// The event with this number in its link.
+    func event(ofLink id: String, game: String) -> String? {
+        library.events(game: game).first { $0.linkID == id }?.id
+    }
+
+    /// The form's link is an event that is there: its page opens. What he typed in the form (`typed` over `base`) lies over
+    /// the event in its own form, not saved yet. `opened`: as for `addEvent`.
+    func openExistingEvent(_ id: String, typed: EventDraft, over base: EventDraft, from opened: EventDraft, game: String) {
+        guard game == gameID, let event = library.event(game: game, id: id) else { return }
+        if [typed.link, opened.link].contains(eventLink) { eventLink = "" }
+        openEvent(id)
+        let now = EventDraft(event), draft = typed.laid(on: now, from: base)
+        eventSheet = draft == now ? nil : .form(draft, event: id, game: game, opened: now)
     }
 
     // MARK: Writing

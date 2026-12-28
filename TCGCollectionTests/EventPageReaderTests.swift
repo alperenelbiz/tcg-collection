@@ -90,6 +90,9 @@ struct EventPageReaderTests {
         expected.plannedRounds = nil
         #expect(try page(Self.plain, (#"<span>3 Rounds</span><span aria-hidden="true">•</span>"#, "")) == expected)
         #expect(try page(Self.plain, ("3 Rounds", "0 Rounds")) == expected)
+        // The form's bound.
+        #expect(try page(Self.plain, ("3 Rounds", "\(EventDraft.mostRounds + 1) Rounds")) == expected)
+        #expect(try page(Self.plain, ("3 Rounds", "\(EventDraft.mostRounds) Rounds"))?.plannedRounds == EventDraft.mostRounds)
         expected.plannedRounds = 1
         #expect(try page(Self.plain, ("3 Rounds", "1 Round")) == expected)
         // React puts a comment between two texts of one element.

@@ -19,6 +19,14 @@ nonisolated enum EventLink {
         return String(parts[3])
     }
 
+    /// Whether a field's text came from `old` by a paste: several characters at once, in one place. The keyboard's ".com" is
+    /// none. Over another event's link a paste may bring only a few new digits.
+    static func isPaste(_ text: String, over old: String) -> Bool {
+        let start = zip(text, old).prefix { $0 == $1 }.count
+        let end = zip(text.dropFirst(start).reversed(), old.dropFirst(start).reversed()).prefix { $0 == $1 }.count
+        return text.count - start - end >= (id(in: text) == nil ? 8 : 2)
+    }
+
     /// The English page of the event.
     static func url(_ id: String) -> URL {
         URL(string: "https://playriftbound.com/en-US/events")!.appending(path: id)

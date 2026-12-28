@@ -406,6 +406,8 @@ final class AppModel {
     var showsSharing = false
     /// The sheet of the events that is open (`RootSheets`); set through `openEventSheet`.
     var eventSheet: EventSheet?
+    /// Reads the page of an event's link (`readEventLink`), and nothing else.
+    @ObservationIgnored let eventFetcher: any DataFetching
     /// The event whose page the events' list opens next (`openEvent`).
     var pendingEvent: String?
     /// What is typed in "Paste an event link", until its event is added.
@@ -677,7 +679,7 @@ final class AppModel {
     @ObservationIgnored private(set) var pictureCleaning: Task<[String], Never>?
 
     init(options: LaunchOptions, catalogClient: any TCGCSVFetching, archiveClient: any ArchiveFetching,
-         fetcher: any DataFetching, now: @escaping () -> Date = { Date() },
+         fetcher: any DataFetching, eventFetcher: any DataFetching = NoNetwork(), now: @escaping () -> Date = { Date() },
          availableCapacity: @Sendable (URL) -> Int? = StoreFile.availableCapacity) {
         self.options = options
         self.now = now
@@ -711,6 +713,7 @@ final class AppModel {
         #endif
         reader = CatalogStore(modelContainer: store.modelContainer)
         pictures = PictureStore(directory: paths.pictures, fetcher: options.offline ? NoNetwork() : fetcher)
+        self.eventFetcher = options.offline ? NoNetwork() : eventFetcher
         ygoLoader = YGOIndexLoader(paths: paths, fetcher: fetcher)
         // A47 (review round 1, finding 2): the days downloaded with a 200, ever, are kept in the preferences.
         priceSync = PriceSync(paths: paths, client: archiveClient, record: PriceDaysRecord(defaults))

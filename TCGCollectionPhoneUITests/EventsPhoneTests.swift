@@ -538,16 +538,16 @@ final class EventsPhoneTests: PhoneUITestCase {
         words.buttons["Events"].tap()
         let link = app.textFields["events-link"]
         tapWhenReady(link, "the link field")
-        link.typeText("playriftbound.com/en-US/events/117")
+        link.typeText("playriftbound.com/en-US/events/118")
         XCTAssertTrue(app.buttons["events-link-open"].waitForExistence(timeout: 5), "no New event beside the link")
         shot("events-19-link")
         link.typeText("\n")
         XCTAssertTrue(element(app, "event-form").waitForExistence(timeout: 10), "no form")
-        XCTAssertEqual(app.textFields["event-form-link"].value as? String, "playriftbound.com/en-US/events/117")
+        XCTAssertEqual(app.textFields["event-form-link"].value as? String, "playriftbound.com/en-US/events/118")
         shot("events-20-link-form")
         app.buttons["event-sheet-cancel"].tap()
         XCTAssertTrue(waitUntil(timeout: 10) { !self.element(app, "event-form").exists })
-        XCTAssertEqual(link.value as? String, "playriftbound.com/en-US/events/117", "the link's text is lost")
+        XCTAssertEqual(link.value as? String, "playriftbound.com/en-US/events/118", "the link's text is lost")
 
         element(app, "game-menu").tap()
         tapWhenReady(app.buttons["game-menu-yu-gi-oh"], "Yu-Gi-Oh!")
@@ -556,6 +556,122 @@ final class EventsPhoneTests: PhoneUITestCase {
         XCTAssertTrue(element(app, "decks-screen").waitForExistence(timeout: 10), "no deck list")
         XCTAssertFalse(words.exists, "Yu-Gi-Oh! has events")
         shot("events-21-yugioh")
+    }
+
+    // MARK: The link
+
+    private static let plain = "100000000000000001"
+    private static let deckFile = #"{"version": 1, "collection": [], "decks": [{"id": "rb1", "name": "Kai'Sa Burn", "format": "standard", "active": true, "cards": \#(deckCards)}]}"#
+
+    /// Typed, and read at Return: a test does not write the pasteboard.
+    private func enterLink(_ app: XCUIApplication, _ text: String, line: UInt = #line) {
+        let link = app.textFields["events-link"]
+        tapWhenReady(link, "the link field", line: line)
+        link.typeText(text + "\n")
+        XCTAssertTrue(element(app, "event-form").waitForExistence(timeout: 10), "no form", line: line)
+    }
+
+    func testAnEventFromItsLink() throws {
+        let app = launchEvents(Self.deckFile)
+        enterLink(app, "https://playriftbound.com/de-DE/events/\(Self.plain)")
+        let name = app.textFields["event-form-name"]
+        XCTAssertTrue(waitUntil(timeout: 10) { name.value as? String == "Nexus Night" }, "\(name.value ?? "")")
+        XCTAssertFalse(element(app, "event-form-note").exists)
+        XCTAssertEqual(app.textFields["event-form-store"].value as? String, "Demo Cards")
+        XCTAssertEqual(app.textFields["event-form-rounds"].value as? String, "3")
+        XCTAssertEqual(app.textFields["event-form-fee"].value as? String, "€7")
+        XCTAssertTrue(storedEvents().isEmpty, "saved before Add event")
+        let deck = app.buttons["event-form-deck"]
+        reveal(app, deck, "Deck")
+        deck.tap()
+        tapWhenReady(app.buttons["Kai'Sa Burn"].firstMatch, "the deck")
+        XCTAssertTrue(waitUntil(timeout: 5) { deck.value as? String == "Kai'Sa Burn" })
+        _ = waitUntil(timeout: 0.6) { false }
+        shot("link-02-filled")
+        tapWhenReady(app.buttons["event-form-add"], "Add event")
+        XCTAssertTrue(element(app, "event-page").waitForExistence(timeout: 10), "the new event's page did not open")
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedEvents().count == 1 })
+        let event = try XCTUnwrap(storedEvents().first)
+        XCTAssertEqual(event["linkID"] as? String, Self.plain)
+        XCTAssertEqual(event["date"] as? String, "2026-12-28T17:00:00Z")
+        XCTAssertEqual((event["deck"] as? [String: Any])?["id"] as? String, "rb1")
+
+        // The same event in another language: its page, and no second one.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let link = app.textFields["events-link"]
+        tapWhenReady(link, "the link field")
+        link.typeText("playriftbound.com/en-US/events/\(Self.plain)\n")
+        XCTAssertTrue(element(app, "event-page").waitForExistence(timeout: 10), "the event did not open")
+        XCTAssertTrue(waitUntil(timeout: 10) { !self.element(app, "event-form").exists }, "the form stayed")
+        XCTAssertEqual(storedEvents().count, 1)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        // By hand, with the link in the form: what was typed lies over the event, not saved yet.
+        tapWhenReady(app.buttons["events-new"], "+")
+        tapWhenReady(name, "Name")
+        name.typeText("Typed")
+        app.textFields["event-form-link"].tap()
+        app.textFields["event-form-link"].typeText("playriftbound.com/en-US/events/\(Self.plain)\n")
+        XCTAssertTrue(app.staticTexts["Edit event"].waitForExistence(timeout: 10), "the typed name is lost")
+        XCTAssertTrue(waitUntil(timeout: 5) { name.value as? String == "Typed" }, "\(name.value ?? "")")
+        XCTAssertEqual(app.textFields["event-form-store"].value as? String, "Demo Cards")
+        XCTAssertEqual(storedEvents().first?["name"] as? String, "Nexus Night")
+        shot("link-04-existing")
+        app.buttons["event-sheet-cancel"].tap()
+        XCTAssertTrue(element(app, "event-page").waitForExistence(timeout: 10), "the event did not open")
+    }
+
+    func testALinkThatGivesNothing() throws {
+        let app = launchEvents(Self.deckFile)
+        enterLink(app, "https://playriftbound.com/en-US/events/5")
+        let note = element(app, "event-form-note")
+        XCTAssertTrue(waitUntil(timeout: 10) { note.exists && self.text(note) == "This event was not found." })
+        let add = app.buttons["event-form-add"]
+        XCTAssertFalse(add.isEnabled)
+        shot("link-03-failed")
+        let name = app.textFields["event-form-name"]
+        tapWhenReady(name, "Name")
+        name.typeText("By hand")
+        XCTAssertFalse(add.isEnabled, "an event without a date can be added")
+        app.buttons["event-form-date"].tap()
+        XCTAssertTrue(waitUntil(timeout: 5) { add.isEnabled })
+        app.buttons["event-form-date"].tap()
+        add.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { self.storedEvents().first?["linkID"] as? String == "5" }, "not added with its number")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        enterLink(app, "https://example.org/en-US/events/5")
+        XCTAssertTrue(waitUntil(timeout: 10) { note.exists && self.text(note) == "This is not a playriftbound.com event link." })
+    }
+
+    func testReadingALink() throws { try checkReading([], name: "402") }
+
+    func testReadingALinkAtTheLargestText() throws { try checkReading(Self.largestText, name: "largest") }
+
+    private func checkReading(_ extra: [String], name shots: String) throws {
+        let app = launchEvents(Self.deckFile, extra: ["-fixtureDelay", "6000"] + extra)
+        enterLink(app, "https://playriftbound.com/en-US/events/\(Self.plain)")
+        let note = element(app, "event-form-note"), name = app.textFields["event-form-name"]
+        XCTAssertTrue(note.waitForExistence(timeout: 5))
+        XCTAssertEqual(text(note), "Reading the page…")
+        assertInside(note, "the note")
+        shot("\(shots)-link-01-reading")
+        tapWhenReady(name, "Name")
+        name.typeText("Mine")
+        XCTAssertTrue(waitUntil(timeout: 20) { !note.exists }, "still reading")
+        XCTAssertEqual(name.value as? String, "Mine", "the typed name was replaced")
+        XCTAssertEqual(app.textFields["event-form-store"].value as? String, "Demo Cards")
+        app.staticTexts["New event"].firstMatch.tap()
+        shot("\(shots)-link-02-filled")
+        let fee = app.textFields["event-form-fee"]
+        reveal(app, fee, "Fee")
+        assertInside(fee, "Fee")
+        shot("\(shots)-link-02-filled-end")
+        app.terminate()
+        app.launch()
+        enterLink(app, "https://playriftbound.com/en-US/events/5")
+        XCTAssertTrue(waitUntil(timeout: 20) { note.exists && self.text(note) == "This event was not found." })
+        assertInside(note, "the note")
+        shot("\(shots)-link-03-failed")
     }
 
     /// Everything stays inside the screen and in reach at the largest text size.

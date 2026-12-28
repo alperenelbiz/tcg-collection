@@ -72,6 +72,8 @@ nonisolated enum StepLogEvent: Sendable, Equatable {
     case background(syncCut: Bool, backfillCut: Bool)
     /// The app is active again after the background.
     case resume
+    /// The answer to an event's link: the HTTP status, nil without one. Never the link or anything of the page.
+    case eventPage(status: Int?)
 }
 
 /// Phase 6B (A65): the step log. One line per event, `tcg: <step>[ key=value]…`, to standard output in every build of
@@ -151,6 +153,8 @@ nonisolated enum StepLog {
             ("background", [("sync", syncCut ? "cut" : "idle"), ("backfill", backfillCut ? "cut" : "idle")])
         case .resume:
             ("resume", [])
+        case .eventPage(let status):
+            ("event-page", [("status", status.map(count) ?? "none")])
         }
     }
 

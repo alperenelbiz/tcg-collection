@@ -75,9 +75,12 @@ nonisolated struct FileFetcher: DataFetching {
     let directory: URL
     /// `-pictureDelay`: each picture answer waits this long first.
     var picturesDelay: Duration = .zero
+    /// `-fixtureDelay`: each event's page waits this long first, so a UI test can act while it is read.
+    var eventsDelay: Duration = .zero
 
     func data(from url: URL) async throws -> (Data, Int) {
         if url.deletingLastPathComponent().lastPathComponent == "events" {
+            if eventsDelay > .zero { try await Task.sleep(for: eventsDelay) }
             let page = directory.appending(path: "event-\(url.lastPathComponent).html")
             guard FileManager.default.fileExists(atPath: page.path) else { return (Data(), 404) }
             return (try Data(contentsOf: page), 200)

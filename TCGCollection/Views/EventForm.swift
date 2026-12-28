@@ -8,13 +8,15 @@ struct EventSheetView: View {
     var body: some View {
         Group {
             switch sheet {
-            case .form(let draft, let event, let game): EventForm(draft: draft, eventID: event, gameID: game)
+            case .form(let draft, let event, let game, let opened): EventForm(draft: draft, opened: opened, eventID: event, gameID: game)
             case .place(let event, let game): EventPlaceSheet(eventID: event, gameID: game)
             case .deck(let event, let game): EventDeckSheet(eventID: event, gameID: game)
             case .round(let event, let round, let game): RoundSheet(key: RoundKey(event: event, round: round), gameID: game)
             case .editMe: EmptyView()
             }
         }
+        // The form of a link gives way to that of the event it means.
+        .id(sheet.id)
         .tint(Theme.text)
         .presentationBackground(Theme.surface)
     }
@@ -26,20 +28,20 @@ struct EventForm: View {
     let eventID: String?
     let gameID: String
     @Environment(AppModel.self) private var model
-    @State private var draft: EventDraft
-    /// The draft the form began with: "Save" writes what differs from it.
-    @State private var opened: EventDraft
+    @State private var form: EventFormModel
     /// The picker open under its row.
     @State private var picks: Pick?
     @State private var done = false
 
     private enum Pick { case date, time }
 
-    init(draft: EventDraft, eventID: String?, gameID: String) {
+    private var draft: EventDraft { form.draft }
+    private var fields: Binding<EventDraft> { Bindable(form).draft }
+
+    init(draft: EventDraft, opened: EventDraft?, eventID: String?, gameID: String) {
         self.eventID = eventID
         self.gameID = gameID
-        _draft = State(initialValue: draft)
-        _opened = State(initialValue: draft)
+        _form = State(initialValue: EventFormModel(draft: draft, opened: opened, eventID: eventID, gameID: gameID))
     }
 
     var body: some View {
@@ -52,7 +54,8 @@ struct EventForm: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if eventID == nil { link }
-                    if let note = isGone ? "This event was removed." : library.countsLocked(game: gameID) ?? draft.note {
+                    if let note = isGone ? "This event was removed." : library.countsLocked(game: gameID)
+                        ?? (form.isReading ? "Reading the page…" : draft.note) {
                         Text(note)
                             .font(Theme.panelLineFont)
                             .foregroundStyle(Theme.muted)
@@ -60,6 +63,7 @@ struct EventForm: View {
                             .padding(.top, Theme.controlGap)
                             .accessibilityIdentifier("event-form-note")
                     }
+                    if eventID == nil { Color.clear.frame(height: Theme.controlGap) }
                     rows
                 }
                 .padding(.horizontal, Theme.margin)
@@ -73,16 +77,15 @@ struct EventForm: View {
                 .padding(.horizontal, Theme.margin)
                 .padding(.vertical, Theme.sheetBottom)
         }
+        .onAppear { form.begin(model) }
+        .onDisappear { form.stop() }
         .presentationDetents([.large])
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("event-form")
     }
 
     private func save() {
-        guard !done else { return }
-        let saved = eventID.map { model.saveEvent(draft, from: opened, id: $0, game: gameID) }
-            ?? model.addEvent(draft, from: opened, game: gameID)
-        guard saved else { return }
+        guard !done, form.save(model) else { return }
         done = true
         model.eventSheet = nil
     }
@@ -90,10 +93,13 @@ struct EventForm: View {
     private var link: some View {
         HStack(spacing: Theme.controlGap) {
             Image(systemName: "link").font(Theme.panelLineFont).foregroundStyle(Theme.muted).accessibilityHidden(true)
-            TextField("Event link", text: $draft.link, prompt: Text("Paste an event link").foregroundStyle(Theme.faint))
+            TextField("Event link", text: Binding(get: { form.draft.link }, set: { form.setLink($0, model: model) }),
+                      prompt: Text("Paste an event link").foregroundStyle(Theme.faint))
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+                .submitLabel(.go)
+                .onSubmit { form.read(model) }
                 .font(Theme.panelFont)
                 .foregroundStyle(Theme.text)
                 .frame(minHeight: Theme.controlHeight)
@@ -105,16 +111,16 @@ struct EventForm: View {
 
     @ViewBuilder private var rows: some View {
         let zone = model.library.timeZone
-        text("Name", $draft.name, id: "name")
+        text("Name", fields.name, id: "name")
         moment("Date", .date, draft.date.map { EventTexts.fullDay($0, in: zone) })
         moment("Time", .time, draft.date.map { EventTexts.time($0, in: zone) })
-        text("Store", $draft.store, id: "store")
-        text("Address", $draft.address, id: "address")
-        text("Format", $draft.format, id: "format")
+        text("Store", fields.store, id: "store")
+        text("Address", fields.address, id: "address")
+        text("Format", fields.format, id: "format")
         LabelledRow(label: "Best of") {
             Menu {
-                ForEach([1, 3], id: \.self) { number in choice("\(number)", isOn: draft.bestOf == number) { draft.bestOf = number } }
-                choice("Not set", isOn: draft.bestOf == nil) { draft.bestOf = nil }
+                ForEach([1, 3], id: \.self) { number in choice("\(number)", isOn: draft.bestOf == number) { form.draft.bestOf = number } }
+                choice("Not set", isOn: draft.bestOf == nil) { form.draft.bestOf = nil }
             } label: {
                 menuLabel { value(draft.bestOf.map { "\($0)" }) }
             }
@@ -123,10 +129,10 @@ struct EventForm: View {
             .accessibilityIdentifier("event-form-bestof")
         }
         LabelledRow(label: "Rounds") {
-            NumberField(label: "Rounds", number: $draft.plannedRounds, most: EventDraft.mostRounds, identifier: "event-form-rounds")
+            NumberField(label: "Rounds", number: fields.plannedRounds, most: EventDraft.mostRounds, identifier: "event-form-rounds")
                 .frame(minHeight: Theme.formRowHeight)
         }
-        text("Fee", $draft.fee, id: "fee")
+        text("Fee", fields.fee, id: "fee")
         deck
     }
 
@@ -146,7 +152,7 @@ struct EventForm: View {
         LabelledRow(label: label) {
             Button {
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                if draft.date == nil { draft.date = EventDraft.nextHour(model.now(), in: library.timeZone) }
+                form.offerDate(EventDraft.nextHour(model.now(), in: library.timeZone))
                 picks = isOpen ? nil : pick
             } label: {
                 value(shown).frame(maxWidth: .infinity, minHeight: Theme.formRowHeight, alignment: .leading).contentShape(Rectangle())
@@ -157,7 +163,7 @@ struct EventForm: View {
             .accessibilityIdentifier("event-form-\(id)")
         }
         if isOpen, let date = draft.date {
-            let binding = Binding(get: { date }, set: { draft.date = $0 })
+            let binding = Binding(get: { date }, set: { form.draft.date = $0 })
             Group {
                 if pick == .date {
                     DatePicker(label, selection: binding, displayedComponents: .date).datePickerStyle(.graphical)
@@ -192,10 +198,10 @@ struct EventForm: View {
         }
         return LabelledRow(label: "Deck") {
             Menu {
-                if let copy { choice(follows ? copy.name : "\(copy.name), as played", isOn: draft.deck == .kept) { draft.deck = .kept } }
-                ForEach(others) { deck in choice(deck.name, isOn: draft.deck == .deck(deck.id)) { draft.deck = .deck(deck.id) } }
+                if let copy { choice(follows ? copy.name : "\(copy.name), as played", isOn: draft.deck == .kept) { form.draft.deck = .kept } }
+                ForEach(others) { deck in choice(deck.name, isOn: draft.deck == .deck(deck.id)) { form.draft.deck = .deck(deck.id) } }
                 Divider()
-                choice("No deck", isOn: chosen == nil) { draft.deck = .none }
+                choice("No deck", isOn: chosen == nil) { form.draft.deck = .none }
             } label: {
                 menuLabel {
                     if let chosen {

@@ -1714,7 +1714,7 @@ struct AppModelTests {
     @MainActor @Test func aNewEventStartsAtTheNextFullHour() async throws {
         let model = try await eventsModel(tempRoot())
         model.newEvent()
-        guard case .form(let draft, nil, "riftbound")? = model.eventSheet else { Issue.record("no form"); return }
+        guard case .form(let draft, nil, "riftbound", _)? = model.eventSheet else { Issue.record("no form"); return }
         let date = try #require(draft.date), zone = model.library.timeZone
         #expect(EventRules.day(date, in: zone) == EventRules.day(Self.day1, in: zone))
         #expect(Int(date.timeIntervalSince1970) % 900 == 0)
@@ -1722,7 +1722,7 @@ struct AppModelTests {
         var pasted = EventDraft()
         pasted.link = "https://playriftbound.com/en-US/events/1"
         model.newEvent(pasted)
-        guard case .form(let kept, nil, _)? = model.eventSheet else { Issue.record("no form"); return }
+        guard case .form(let kept, nil, _, _)? = model.eventSheet else { Issue.record("no form"); return }
         #expect(kept.link == pasted.link && kept.date == nil)
     }
 
