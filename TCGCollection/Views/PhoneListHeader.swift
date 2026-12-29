@@ -115,7 +115,7 @@ private struct PhoneListTools<Tools: View>: View {
     }
 }
 
-/// "**1,284** cards  **906** printings", "**187** owned  **225 missing** $1,240.50", on more lines where they do not fit.
+/// "**1,284** cards  **906** printings", "**187/412**  **$1,240.50 to complete**", on more lines where they do not fit.
 struct PhoneListFacts: View {
     let facts: [ListFact]
     let identifier: String
@@ -159,7 +159,7 @@ struct PhoneListFacts: View {
     }
 
     private func missing(_ fact: ListFact, press: @escaping () -> Void) -> some View {
-        let text = Text("\(Text("\(fact.number) \(fact.word)").fontWeight(.semibold))\(fact.cost.map { " \($0)" } ?? "")")
+        let text = Text([fact.number, fact.word].filter { !$0.isEmpty }.joined(separator: " ")).fontWeight(.semibold)
         // The text alone has a place in the line; the touch target reaches past it.
         return text.hidden()
             .fixedSize()

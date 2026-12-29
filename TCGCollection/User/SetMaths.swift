@@ -184,17 +184,13 @@ nonisolated enum SetMaths {
         }.map(\.row)
     }
 
-    /// `1,187 owned`.
-    static func ownedText(_ n: SetNumbers) -> String { "\(ListFacts.grouped(n.owned)) owned" }
+    /// `187/412`: owned of all.
+    static func countText(_ n: SetNumbers) -> String { "\(ListFacts.grouped(n.owned))/\(ListFacts.grouped(n.total))" }
 
-    /// `225 missing`; a complete set says `Complete`.
-    static func missingText(_ n: SetNumbers) -> String {
-        n.isComplete ? "Complete" : "\(ListFacts.grouped(n.missing)) missing"
-    }
-
-    /// What VoiceOver reads of a set in the Mac's list: `Radiance, 1 owned, 3 missing, $10.50 to complete + 1 without a price`.
+    /// What VoiceOver reads of a set in the list: `Radiance, 1 of 4 owned, $10.50 to complete + 1 without a price`.
     static func label(name: String, _ n: SetNumbers) -> String {
-        [name, ownedText(n), missingText(n), costText(n)].compactMap { $0 }.joined(separator: ", ")
+        [name, "\(ListFacts.grouped(n.owned)) of \(ListFacts.grouped(n.total)) owned", n.isComplete ? "Complete" : costText(n)]
+            .compactMap { $0 }.joined(separator: ", ")
     }
 
     /// The tooltip of a set in the Mac's list: its name, which a narrow window cuts, and the whole cost.

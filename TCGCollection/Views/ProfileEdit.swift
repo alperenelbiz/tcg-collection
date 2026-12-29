@@ -87,8 +87,8 @@ struct ProfileEdit: View {
                             .accessibilityIdentifier("profile-edit-note")
                     }
                     // Another game's name is what shows until he gives one here.
-                    let name = field("Name", $form.name, prompt: model.library.otherName(game: gameID) ?? "", id: "name")
-                    let id = field(ProfileFacts.idLabel(game: gameID, inForm: true), $form.playerID, prompt: "", id: "id")
+                    let name = field("Name", $form.name, prompt: model.library.otherName(game: gameID) ?? "Your name", id: "name")
+                    let id = field(ProfileFacts.idLabel(game: gameID, inForm: true), $form.playerID, prompt: ProfileFacts.idPrompt(game: gameID), id: "id")
                     #if os(iOS)
                     name.textContentType(.name)
                     id.textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -134,17 +134,15 @@ struct ProfileEdit: View {
     }
 
     private func field(_ label: String, _ text: Binding<String>, prompt: String, id: String) -> some View {
-        LabelledRow(label: label) {
+        LabelledRow(label: label, isRuled: false) {
             TextField(label, text: text, prompt: Text(prompt).foregroundStyle(Theme.faint))
-                .textFieldStyle(.plain)
                 // Not in the binding: the field goes on showing a text that its binding refuses. A longer one from the file
                 // stays until it is changed.
                 .onChange(of: text.wrappedValue) { _, new in text.wrappedValue = MeDraft.limited(new) }
-                .foregroundStyle(Theme.text)
-                .frame(minHeight: Theme.formRowHeight)
-                .contentShape(Rectangle())
+                .plainField()
                 .accessibilityIdentifier("profile-edit-\(id)")
         }
+        .padding(.bottom, Theme.controlGap)
     }
 }
 

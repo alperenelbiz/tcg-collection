@@ -1213,12 +1213,10 @@ final class RealCollectionTests: UITestCase {
             + "BEGINSWITH 'set-cell-minus-' AND NOT identifier BEGINSWITH 'set-cell-plus-'"))
     }
 
-    /// What a row says is owned and missing ("1,234 owned", "56 missing"; "Complete": 0).
+    /// What a row says is owned, and what is missing from it ("1,234/1,290": 1,234 and 56).
     private func setRowNumbers(_ app: XCUIApplication, _ id: Int) -> (owned: Int, missing: Int) {
-        func number(_ identifier: String) -> Int {
-            Int(text(element(app, identifier)).filter(\.isNumber)) ?? 0
-        }
-        return (number("sets-count-\(id)"), number("sets-missing-\(id)"))
+        let parts = text(element(app, "sets-count-\(id)")).split(separator: "/").map { Int($0.filter(\.isNumber)) ?? 0 }
+        return parts.count == 2 ? (parts[0], parts[1] - parts[0]) : (0, 0)
     }
 
     /// Every cell of the set page on screen, scrolled through from the top (a lazy grid makes a cell near the window only).

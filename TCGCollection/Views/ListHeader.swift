@@ -51,7 +51,7 @@ struct ListHeader: View {
     }
 }
 
-/// "1,284 cards   906 printings", "187 owned   225 missing $1,240.50".
+/// "1,284 cards   906 printings", "187/412   $1,240.50 to complete".
 private struct ListFactsLine: View {
     let facts: [ListFact]
     let showsMissing: Bool
@@ -99,7 +99,7 @@ private struct ListFactsLine: View {
     }
 
     private func missingText(_ fact: ListFact) -> some View {
-        Text("\(Text("\(fact.number) \(fact.word)").fontWeight(.semibold))\(fact.cost.map { " \($0)" } ?? "")")
+        Text([fact.number, fact.word].filter { !$0.isEmpty }.joined(separator: " ")).fontWeight(.semibold)
             .foregroundStyle(Theme.riskText)
             .help(fact.note.map { "+ \($0)" } ?? "")
     }

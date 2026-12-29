@@ -50,6 +50,8 @@ private struct OneHeader: ViewModifier {
 /// "Store   Sample Game Shop" on a hairline; at the accessibility text sizes the value stands under its label.
 struct LabelledRow<Value: View>: View {
     let label: String
+    /// On a hairline; not a row whose value has an edge of its own.
+    var isRuled = true
     @ViewBuilder let value: Value
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .subheadline) private var width = Theme.formLabelWidth
@@ -66,6 +68,6 @@ struct LabelledRow<Value: View>: View {
         }
         .font(Theme.panelFont)
         .frame(maxWidth: .infinity, minHeight: Theme.formRowHeight, alignment: .leading)
-        .overlay(alignment: .bottom) { Theme.rule.frame(height: 1).accessibilityHidden(true) }
+        .overlay(alignment: .bottom) { if isRuled { Theme.rule.frame(height: 1).accessibilityHidden(true) } }
     }
 }

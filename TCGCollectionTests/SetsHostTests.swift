@@ -73,7 +73,7 @@ import Testing
         #expect(page.host.accessible("inspector-toggle") == nil)
         #expect(page.host.accessible("sets-more") == nil)
         #expect(abs(try #require(page.host.frame("sets-sort")).maxX - (size.width - Theme.deckMargin)) < 2, "not at the margin")
-        try expectWhole(["sets-date-\(Self.radiance)", "sets-count-\(Self.radiance)", "sets-missing-\(Self.radiance)"], in: page, size)
+        try expectWhole(["sets-date-\(Self.radiance)", "sets-count-\(Self.radiance)"], in: page, size)
     }
 
     @Test func theLongestSortLeavesRoomInANarrowList() async throws {
@@ -96,21 +96,21 @@ import Testing
         }
         #expect(width("$9,999,999.99") * Theme.setPriceScale <= Theme.setPriceWidth)
         #expect(width("$99,999.99") <= Theme.setPriceWidth, "a price of five figures is set smaller")
-        #expect(width("9,999 owned") <= Theme.setOwnedWidth && width("9,999 missing") <= Theme.setMissingWidth)
+        #expect(width("9,999/9,999") <= Theme.setCountWidth)
     }
 
     @Test func aRowSaysOwnedAndMissing() async throws {
         let page = try await page()
         defer { page.host.window.close() }
-        #expect(page.host.text("sets-count-\(Self.radiance)") == "2 owned")
-        #expect(page.host.text("sets-missing-\(Self.radiance)") == "2 missing")
+        #expect(page.host.text("sets-count-\(Self.radiance)") == "2/4")
         let row = try #require(page.host.accessible("sets-row-\(Self.radiance)"))
-        #expect(row.value(forKey: "accessibilityLabel") as? String == "Radiance, 2 owned, 2 missing, 2 without a price")
+        #expect(row.value(forKey: "accessibilityLabel") as? String == "Radiance, 2 of 4 owned, 2 without a price")
         #expect(try #require(page.host.frame("sets-row-\(Self.radiance)")).height == Theme.setRowHeight)
         for key in [Self.kaisa, PrintingKey(productID: 721334, finish: "Normal")] {
             page.model.library.setCount(1, game: "riftbound", key: key, name: "x")
         }
-        #expect(await soon { page.host.text("sets-missing-\(Self.radiance)") == "Complete" })
+        #expect(await soon { page.host.text("sets-cost-\(Self.radiance)") == "Complete" })
+        #expect(page.host.text("sets-count-\(Self.radiance)") == "4/4")
         page.host.look("sets-complete")
     }
 
@@ -147,7 +147,7 @@ import Testing
         defer { page.host.window.close() }
         page.host.look("set-\(Int(size.width))")
         #expect(page.host.text("list-header-name") == "Radiance")
-        #expect(page.host.text("list-header-facts") == "2 owned")
+        #expect(page.host.text("list-header-facts") == "2/4")
         #expect(page.host.window.title == "Radiance" && page.host.window.subtitle == "2 of 4", "\(page.host.window.subtitle)")
         try expectWhole(["list-header-facts", "set-missing"], in: page, size)
         try expectWhole(["set-field", "set-filter", "inspector-toggle"], in: page, size)
@@ -188,7 +188,7 @@ import Testing
         await page.host.click(missing.midX, missing.midY)
         #expect(page.set.filter == .missing)
         #expect(await soon { page.host.accessible("set-cell-722282-Normal") == nil && page.host.accessible("set-cell-721337-Normal") != nil })
-        #expect(page.host.text("list-header-facts") == "2 owned", "the facts are the set's, whatever is on show")
+        #expect(page.host.text("list-header-facts") == "2/4", "the facts are the set's, whatever is on show")
         page.host.look("set-missing")
         await page.host.click(missing.midX, missing.midY)
         #expect(page.set.filter == .all)
@@ -211,7 +211,7 @@ import Testing
         await page.host.click(plus.midX, plus.midY, times: 2)
         #expect(page.model.library.count(game: "riftbound", key: Self.kaisa) == 2)
         #expect(page.set.selected == nil && page.state.path.count == 1)
-        #expect(await soon { page.host.text("list-header-facts") == "3 owned" })
+        #expect(await soon { page.host.text("list-header-facts") == "3/4" })
     }
 
     @Test func afterTheLastMissingCardThePageSaysSo() async throws {
@@ -222,7 +222,7 @@ import Testing
             page.model.library.setCount(1, game: "riftbound", key: key, name: "x")
         }
         #expect(await soon { page.host.text("empty-state") == "This set is complete." })
-        #expect(page.host.text("list-header-facts") == "4 owned · Complete")
+        #expect(page.host.text("list-header-facts") == "4/4 · Complete")
         #expect(page.host.accessible("set-missing") == nil)
         page.host.look("set-complete")
     }

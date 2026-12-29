@@ -69,21 +69,21 @@ struct ListFactsTests {
 
     @Test func aSetSaysWhatIsOwnedAndMissing() {
         let facts = ListFacts.set(numbers(owned: 187, total: 412, sum: 1240.5))
-        #expect(facts == [ListFact(number: "187", word: "owned"),
-                          ListFact(number: "225", word: "missing", isMissing: true, cost: "$1,240.50")])
-        #expect(ListFacts.text(facts) == "187 owned · 225 missing $1,240.50")
+        #expect(facts == [ListFact(number: "187/412", word: ""),
+                          ListFact(number: "$1,240.50", word: "to complete", isMissing: true)])
+        #expect(ListFacts.text(facts) == "187/412 · $1,240.50 to complete")
     }
 
     @Test func aSetsMissingCardsWithoutAPriceAreANote() {
         let some = ListFacts.set(numbers(owned: 1, total: 5, sum: 3, unpriced: 2)), none = ListFacts.set(numbers(owned: 0, total: 4, unpriced: 4))
-        #expect(some.last == ListFact(number: "4", word: "missing", isMissing: true, cost: "$3.00", note: "2 without a price"))
-        #expect(none.last == ListFact(number: "4", word: "missing", isMissing: true, note: "4 without a price"))
-        #expect(ListFacts.text(none) == "0 owned · 4 missing")
+        #expect(some.last == ListFact(number: "$3.00", word: "to complete", isMissing: true, note: "2 without a price"))
+        #expect(none.last == ListFact(number: "", word: "Show missing", isMissing: true, note: "4 without a price"))
+        #expect(ListFacts.text(none) == "0/4 · Show missing")
     }
 
     @Test func aCompleteSetSaysSo() {
         let facts = ListFacts.set(numbers(owned: 412, total: 412))
-        #expect(ListFacts.text(facts) == "412 owned · Complete")
+        #expect(ListFacts.text(facts) == "412/412 · Complete")
         #expect(!facts.contains { $0.isMissing })
     }
 

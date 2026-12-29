@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreImage
 
 /// The card whose art stands in the deck page's header, and which part of its picture the art is. Pure.
 nonisolated enum DeckCover {
@@ -42,9 +43,19 @@ nonisolated enum DeckCover {
         }
     }
 
-    /// The most the picture is enlarged, in pixels of the screen to one of its own: past that it looks coarse. The sources have
-    /// no larger one than about 716 × 1000.
-    static let mostEnlarged: CGFloat = 1.5
+    /// The most the picture is enlarged, in pixels of the screen to one of its own: past that it looks soft. The sources have
+    /// no larger one than about 716 × 1000. Only a band too high for that (the iPhone's) enlarges it more.
+    static let mostEnlarged: CGFloat = 1
+
+    /// The picture with its edges a little stronger, for a band: the sources are soft JPEGs, and a high band enlarges them.
+    static func sharpened(_ picture: CGImage) -> CGImage {
+        let source = CIImage(cgImage: picture)
+        let sharp = source.clampedToExtent().applyingFilter("CIUnsharpMask", parameters: [kCIInputRadiusKey: 1.2, kCIInputIntensityKey: 0.6])
+        return sharpener.createCGImage(sharp, from: source.extent) ?? picture
+    }
+
+    /// One for all: making one is slow.
+    private static let sharpener = CIContext(options: [.cacheIntermediates: false])
 
     /// How wide the art stands in a band, at its right: the whole band where the picture has the pixels for it, else as much as
     /// it can fill sharply, but never lower than the band.

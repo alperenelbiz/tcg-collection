@@ -96,8 +96,8 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
         }
     }
 
-    /// Sets → "My sets" (Radiance alone, 1 owned, 3 missing under its name) → Radiance's page → "3 missing" → `+` on Kai'Sa's
-    /// faded cell → 2 missing, and the list says so too.
+    /// Sets → "My sets" (Radiance alone, 1/4 under its name) → Radiance's page → "missing" → `+` on Kai'Sa's
+    /// faded cell → 2/4, and the list says so too.
     func testTheSetsTab() {
         let app = launchSets(owning: [Self.calmRuneRow])
         let sets = tab(app, "Sets")
@@ -109,12 +109,10 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
         let totals = element(app, "sets-totals")
         XCTAssertTrue(waitUntil(timeout: 20) { totals.exists && self.text(totals) == "1 set" }, text(totals))
         let count = element(app, "sets-count-\(Self.radiance)")
-        XCTAssertTrue(waitUntil(timeout: 20) { count.exists && self.text(count) == "1 owned" }, text(count))
+        XCTAssertTrue(waitUntil(timeout: 20) { count.exists && self.text(count) == "1/4" }, text(count))
         // Two lines: the name and the cost on line 1, the date and the counts on line 2.
         let date = element(app, "sets-date-\(Self.radiance)"), cost = element(app, "sets-cost-\(Self.radiance)")
-        let missing = element(app, "sets-missing-\(Self.radiance)")
-        XCTAssertTrue(date.exists && cost.exists && missing.exists, "no date, cost or missing count")
-        XCTAssertEqual(text(missing), "3 missing")
+        XCTAssertTrue(date.exists && cost.exists, "no date or cost")
         XCTAssertEqual(text(cost), "$15.62 to complete")
         XCTAssertGreaterThanOrEqual(date.frame.minY, cost.frame.maxY - 0.5, "the date is not under the name's line")
         XCTAssertGreaterThanOrEqual(count.frame.minY, cost.frame.maxY - 0.5, "the counts are not under the cost")
@@ -136,10 +134,10 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
         row.tap()
         XCTAssertTrue(element(app, "set-screen").waitForExistence(timeout: 10), "no set page")
         let pageTotals = element(app, "set-totals")
-        XCTAssertTrue(waitUntil(timeout: 20) { pageTotals.exists && self.text(pageTotals) == "1 owned · 3 missing $15.62" }, text(pageTotals))
+        XCTAssertTrue(waitUntil(timeout: 20) { pageTotals.exists && self.text(pageTotals) == "1/4 · $15.62 to complete" }, text(pageTotals))
         let filter = app.buttons["set-filter"].firstMatch, onlyMissing = app.buttons["set-missing"].firstMatch
         XCTAssertEqual(filter.value as? String, "All")
-        XCTAssertGreaterThanOrEqual(onlyMissing.frame.height, 43.5, "3 missing is no touch target")
+        XCTAssertGreaterThanOrEqual(onlyMissing.frame.height, 43.5, "missing is no touch target")
         XCTAssertFalse(element(app, "set-cost").exists, "the cost stands twice")
         shot("sets-05-page-all")
         let calm = app.buttons["set-cell-\(Self.calmRune)-Normal"]
@@ -164,14 +162,13 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
         XCTAssertFalse(app.buttons["set-cell-minus-\(Self.kaisa)-Normal"].exists, "a stepper under the picture")
         shot("sets-02-page")
         plus.tap()
-        XCTAssertTrue(waitUntil(timeout: 10) { self.text(pageTotals) == "2 owned · 2 missing $14.62" }, text(pageTotals))
+        XCTAssertTrue(waitUntil(timeout: 10) { self.text(pageTotals) == "2/4 · $14.62 to complete" }, text(pageTotals))
         XCTAssertTrue(waitUntil(timeout: 10) { !app.buttons["set-cell-\(Self.kaisa)-Normal"].exists },
                       "Kai'Sa stays under Missing")
         shot("sets-03-page-after-plus")
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(waitUntil(timeout: 10) { self.text(count) == "2 owned" }, text(count))
-        XCTAssertEqual(text(missing), "2 missing")
+        XCTAssertTrue(waitUntil(timeout: 10) { self.text(count) == "2/4" }, text(count))
     }
 
     /// The search tab: type "rune" → Calm Rune's cell → its card page → back: the text is kept. Rarity → Epic, while
@@ -234,13 +231,12 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 30), "no long-named row")
         XCTAssertTrue(row.label.hasPrefix(Self.longName), row.label)
         let count = element(app, "sets-count-\(Self.origins)"), cost = element(app, "sets-cost-\(Self.origins)")
-        XCTAssertTrue(waitUntil(timeout: 20) { count.exists && self.text(count) == "0 owned" }, text(count))
+        XCTAssertTrue(waitUntil(timeout: 20) { count.exists && self.text(count) == "0/1" }, text(count))
         let name = element(app, "sets-name-\(Self.origins)")
         XCTAssertTrue(name.exists, "no set name")
         let screen = app.windows.firstMatch.frame
         XCTAssertLessThanOrEqual(name.frame.maxX, cost.frame.minX,
                                  "the name \(name.frame) runs into the cost \(cost.frame)")
-        XCTAssertEqual(text(element(app, "sets-missing-\(Self.origins)")), "1 missing")
         XCTAssertTrue(screen.contains(name.frame), "the name leaves the screen: \(name.frame) in \(screen)")
         XCTAssertTrue(screen.contains(row.frame), "the row leaves the screen: \(row.frame) in \(screen)")
         XCTAssertTrue(screen.contains(count.frame), "the count leaves the screen: \(count.frame)")
@@ -255,12 +251,9 @@ final class SetsAndSearchPhoneTests: PhoneUITestCase {
         tab(app, "Sets").tap()
         XCTAssertTrue(app.buttons["sets-row-\(Self.radiance)"].firstMatch.waitForExistence(timeout: 30), "no Radiance row")
         let screen = app.windows.firstMatch.frame
-        let count = element(app, "sets-count-\(Self.radiance)"), missing = element(app, "sets-missing-\(Self.radiance)")
-        XCTAssertTrue(waitUntil(timeout: 20) { count.exists && self.text(count) == "1 owned" && missing.exists }, text(count))
-        for part in [count, missing] {
-            XCTAssertTrue(part.frame.minX >= screen.minX + 15 && part.frame.maxX <= screen.maxX - 15, "\(part.frame)")
-        }
-        XCTAssertGreaterThanOrEqual(missing.frame.minY, count.frame.maxY - 1, "owned and missing share a line")
+        let count = element(app, "sets-count-\(Self.radiance)")
+        XCTAssertTrue(waitUntil(timeout: 20) { count.exists && self.text(count) == "1/4" }, text(count))
+        XCTAssertTrue(count.frame.minX >= screen.minX + 15 && count.frame.maxX <= screen.maxX - 15, "\(count.frame)")
         shot("sets-06-largest-text")
     }
 }

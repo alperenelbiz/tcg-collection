@@ -73,15 +73,12 @@ nonisolated enum ExportImage {
     private static func draw(_ deck: DeckImage, pictures: [URL: Data]) -> Data? {
         let layout = layout(deck)
         guard let canvas = Canvas(layout.size) else { return nil }
-        if let data = deck.cover.flatMap({ pictures[$0] }), let picture = canvas.image(data, points: 1000) {
+        if let data = deck.cover.flatMap({ pictures[$0] }), let picture = canvas.image(data, points: 1000).map(DeckCover.sharpened) {
             // On whole pixels: a band that begins inside one leaves a line there.
             let left = (layout.size.width * (1 - coverPart) / 2).rounded() * 2
             let band = CGRect(x: left, y: 0, width: layout.size.width - left, height: bandHeight)
             let sharp = DeckCover.sharpWidth(game: deck.gameID, picture: CGSize(width: picture.width, height: picture.height), band: band.size,
                                              displayScale: canvas.scale)
-            if sharp < band.width, let blurred = canvas.image(data, points: 100).flatMap(canvas.blurred) {
-                canvas.art(blurred, card: DeckCover.card(game: deck.gameID, band: band.size), band: band, isFaded: false)
-            }
             let place = CGRect(x: band.maxX - sharp, y: 0, width: sharp, height: band.height)
             canvas.art(picture, card: DeckCover.card(game: deck.gameID, band: place.size), band: place, isFaded: sharp < band.width)
             canvas.shade(band)
@@ -241,12 +238,6 @@ nonisolated enum ExportImage {
                 context.restoreGState()
                 text([(name, .text)], font: Face(size: frame.width < 100 ? 9 : 13), x: frame.minX + 6, top: frame.minY + 6, width: frame.width - 12)
             }
-        }
-
-        /// The picture without its details, for the ground beside the art.
-        func blurred(_ picture: CGImage) -> CGImage? {
-            let source = CIImage(cgImage: picture)
-            return CIContext().createCGImage(source.clampedToExtent().applyingGaussianBlur(sigma: Double(picture.height) / 40), from: source.extent)
         }
 
         /// The art of a card in `band`; `card`: the whole card's frame there. `isFaded`: its left runs out over what lies there.

@@ -122,6 +122,9 @@ nonisolated struct ProfileFacts: Sendable {
         let name = Games.game(game)?.playerIDName ?? "ID"
         return inForm && name == "ID" ? "Player ID" : name
     }
+
+    /// In the empty field: what such an ID looks like.
+    static func idPrompt(game: String) -> String { game == "riftbound" ? "Name#TAG" : "Your player ID" }
 }
 
 extension ProfileFacts {
@@ -179,7 +182,7 @@ struct AvatarPicture: View {
                 .foregroundStyle(Theme.text)
             if let product {
                 // Wider than round: no art is as high as wide, and under it stands the card's text.
-                CoverPicture(product: product, band: CGSize(width: size * 1.4, height: size))
+                CoverPicture(product: product, band: CGSize(width: size * 1.4, height: size), fills: true)
             }
         }
         .frame(width: size, height: size)
@@ -504,7 +507,7 @@ struct ProfileDeckRow: View {
                     ZStack {
                         Theme.raised
                         if let domains, !domains.isEmpty { DomainDots(domains: domains) }
-                        if let product { CoverPicture(product: product, band: CGSize(width: side * 1.4, height: side)) }
+                        if let product { CoverPicture(product: product, band: CGSize(width: side * 1.4, height: side), fills: true) }
                     }
                     .frame(width: side, height: side)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.pictureRadius))

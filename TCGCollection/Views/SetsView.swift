@@ -246,10 +246,8 @@ private struct LoadingSetRows: View {
                             block(width: 80, height: 11)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    } owned: {
+                    } count: {
                         block(width: 56, height: 13)
-                    } missing: {
-                        block(width: 72, height: 13)
                     } price: {
                         block(width: 64, height: 13)
                     }

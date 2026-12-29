@@ -153,8 +153,8 @@ extension View {
     }
 }
 
-/// One set of the list, in two lines with a hairline under them: its name and what the missing cards cost; its month, how many
-/// are owned and how many are missing. At the accessibility text sizes each has a line of its own. A tap opens the set.
+/// One set of the list, in two lines with a hairline under them: its name and what the missing cards cost; its month and how
+/// many of its cards are owned. At the accessibility text sizes each has a line of its own. A tap opens the set.
 struct SetListRow: View {
     let row: SetRow
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -163,8 +163,8 @@ struct SetListRow: View {
     private static let above: CGFloat = 10 - Theme.tableRowSpacing
 
     var body: some View {
-        let id = row.id, facts = ListFacts.set(row.numbers)
-        texts(facts, date: SetMaths.releaseText(row.set.publishedOn))
+        let id = row.id
+        texts(date: SetMaths.releaseText(row.set.publishedOn))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, Self.above)
             .padding(.bottom, 10)
@@ -175,13 +175,12 @@ struct SetListRow: View {
                     Color.clear.contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(([row.set.name] + facts.map { ListFacts.text([ListFact(number: $0.number, word: $0.word)]) }
-                                     + [SetMaths.costText(row.numbers)]).compactMap { $0 }.joined(separator: ", "))
+                .accessibilityLabel(SetMaths.label(name: row.set.name, row.numbers))
                 .accessibilityIdentifier("sets-row-\(id)")
             }
     }
 
-    private func texts(_ facts: [ListFact], date: String) -> some View {
+    private func texts(date: String) -> some View {
         let isLarge = typeSize.isAccessibilitySize
         let line = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
                            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.columnGap))
@@ -210,7 +209,7 @@ struct SetListRow: View {
                         .accessibilityIdentifier("sets-date-\(row.id)")
                 }
                 if !isLarge { Spacer(minLength: 0) }
-                counts(facts, isLarge: isLarge)
+                count
             }
             .font(Theme.panelLineFont)
             .lineLimit(1)
@@ -218,19 +217,13 @@ struct SetListRow: View {
         .monospacedDigit()
     }
 
-    /// "187 owned · 225 missing", "412 owned · Complete"; one under the other at the accessibility text sizes.
-    private func counts(_ facts: [ListFact], isLarge: Bool) -> some View {
-        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 0))
-        return layout {
-            ForEach(Array(facts.enumerated()), id: \.offset) { index, fact in
-                if index > 0, !isLarge { Text(" · ").accessibilityHidden(true) }
-                Text([fact.number, fact.word].filter { !$0.isEmpty }.joined(separator: " "))
-                    .foregroundStyle(row.numbers.isComplete ? Theme.text : Theme.muted)
-                    .accessibilityIdentifier("sets-\(index == 0 ? "count" : "missing")-\(row.id)")
-            }
-        }
-        .foregroundStyle(Theme.muted)
-        .fixedSize()
+    /// "187/412", "412/412 · Complete".
+    private var count: some View {
+        let numbers = row.numbers
+        return Text(SetMaths.countText(numbers) + (numbers.isComplete ? " · Complete" : ""))
+            .foregroundStyle(numbers.isComplete ? Theme.text : Theme.muted)
+            .fixedSize()
+            .accessibilityIdentifier("sets-count-\(row.id)")
     }
 }
 

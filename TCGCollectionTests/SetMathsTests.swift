@@ -242,16 +242,15 @@ struct SetMathsTests {
     @Test func ownedAndMissing() {
         let some = numbers(owned: 187, total: 412, sum: 1240.5, unpriced: 0), all = numbers(owned: 412, total: 412, sum: nil, unpriced: 0)
         #expect(some.missing == 225 && all.missing == 0)
-        #expect(SetMaths.ownedText(some) == "187 owned" && SetMaths.missingText(some) == "225 missing")
-        #expect(SetMaths.ownedText(all) == "412 owned" && SetMaths.missingText(all) == "Complete")
+        #expect(SetMaths.countText(some) == "187/412" && SetMaths.countText(all) == "412/412")
         let large = numbers(owned: 1200, total: 5794, sum: nil, unpriced: 0)
-        #expect(SetMaths.ownedText(large) == "1,200 owned" && SetMaths.missingText(large) == "4,594 missing")
+        #expect(SetMaths.countText(large) == "1,200/5,794")
     }
 
     @Test func aRowsLabel() {
         #expect(SetMaths.label(name: "Radiance", numbers(owned: 1, total: 4, sum: 10.5, unpriced: 1))
-                == "Radiance, 1 owned, 3 missing, $10.50 to complete + 1 without a price")
-        #expect(SetMaths.label(name: "Radiance", numbers(owned: 4, total: 4, sum: nil, unpriced: 0)) == "Radiance, 4 owned, Complete")
+                == "Radiance, 1 of 4 owned, $10.50 to complete + 1 without a price")
+        #expect(SetMaths.label(name: "Radiance", numbers(owned: 4, total: 4, sum: nil, unpriced: 0)) == "Radiance, 4 of 4 owned, Complete")
     }
 
     @Test func aRowsTooltip() {

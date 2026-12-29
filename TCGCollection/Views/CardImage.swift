@@ -5,6 +5,8 @@ import SwiftUI
 /// side, so a cell's memory does not grow with the source.
 nonisolated enum PictureSize: Sendable {
     case cell, page
+    /// The art in a band (`CoverPicture`): the whole source, sharpened.
+    case cover
     /// A list row's small picture (the iPhone's deck list, A57): 40 pt tall.
     case row
     /// The deck gallery: a card of a pile, up to 201 pt wide, and one of the grid, up to 118 pt.
@@ -15,7 +17,7 @@ nonisolated enum PictureSize: Sendable {
     var maxPixels: Int {
         switch self {
         case .cell: 960
-        case .page: 1200
+        case .page, .cover: 1200
         // 40 pt at 3×.
         case .row: 128
         #if os(iOS)
@@ -37,7 +39,7 @@ nonisolated enum PictureSize: Sendable {
     var cornerRadius: CGFloat {
         switch self {
         case .cell, .pile, .tile: Theme.pictureRadius
-        case .page: Theme.largePictureRadius
+        case .page, .cover: Theme.largePictureRadius
         case .row: Theme.deckRowPictureRadius
         }
     }
@@ -113,7 +115,7 @@ struct CardImage: View {
     /// From memory, else from `PictureStore`, decoded; nil when there is none.
     static func picture(at url: URL, size: PictureSize, model: AppModel) async -> CGImage? {
         if let hit = cached(at: url, size: size) { return hit }
-        guard let data = await model.pictures.data(for: url), let decoded = await decode(data, maxPixels: size.maxPixels) else { return nil }
+        guard let data = await model.pictures.data(for: url), let decoded = await decode(data, size: size) else { return nil }
         cache.setObject(Entry(decoded.image), forKey: key(url, size), cost: cost(of: decoded.image))
         return decoded.image
     }
@@ -125,15 +127,16 @@ struct CardImage: View {
     static func forgetPictures() { cache.removeAllObjects() }
     #endif
 
-    private static func key(_ url: URL, _ size: PictureSize) -> NSString { "\(url.absoluteString)@\(size.maxPixels)" as NSString }
+    private static func key(_ url: URL, _ size: PictureSize) -> NSString { "\(url.absoluteString)@\(size)" as NSString }
 
     /// Off the main actor and off the `PictureStore` actor.
-    @concurrent private nonisolated static func decode(_ data: Data, maxPixels: Int) async -> DecodedPicture? {
+    @concurrent private nonisolated static func decode(_ data: Data, size: PictureSize) async -> DecodedPicture? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
                                         kCGImageSourceCreateThumbnailWithTransform: true,
-                                        kCGImageSourceThumbnailMaxPixelSize: maxPixels]
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map(DecodedPicture.init)
+                                        kCGImageSourceThumbnailMaxPixelSize: size.maxPixels]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return DecodedPicture(image: size == .cover ? DeckCover.sharpened(image) : image)
     }
 }
 

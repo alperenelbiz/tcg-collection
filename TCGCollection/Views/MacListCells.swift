@@ -122,11 +122,10 @@ struct SetTargetCell: View {
     }
 }
 
-/// The columns of a set in the list, also while it loads. In a narrow list the price stands under what is missing.
-struct SetRowColumns<Name: View, Owned: View, Missing: View, Price: View>: View {
+/// The columns of a set in the list, also while it loads. In a narrow list the price stands under the count.
+struct SetRowColumns<Name: View, Count: View, Price: View>: View {
     @ViewBuilder let name: Name
-    @ViewBuilder let owned: Owned
-    @ViewBuilder let missing: Missing
+    @ViewBuilder let count: Count
     @ViewBuilder let price: Price
 
     var body: some View {
@@ -134,16 +133,14 @@ struct SetRowColumns<Name: View, Owned: View, Missing: View, Price: View>: View 
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Theme.columnGap) {
                 name
-                owned.frame(width: Theme.setOwnedWidth, alignment: .trailing)
-                missing.frame(width: Theme.setMissingWidth, alignment: .trailing)
+                count.frame(width: Theme.setCountWidth, alignment: .trailing)
                 price.frame(width: Theme.setPriceWidth, alignment: .trailing)
             }
             .frame(minWidth: Theme.setRowWideWidth, idealWidth: Theme.setRowWideWidth, maxWidth: .infinity)
             HStack(spacing: Theme.columnGap) {
                 name
-                owned.frame(width: Theme.setOwnedWidth, alignment: .trailing)
                 VStack(alignment: .trailing, spacing: 2) {
-                    missing
+                    count
                     price
                 }
                 .frame(width: Theme.setPriceWidth, alignment: .trailing)
@@ -152,15 +149,15 @@ struct SetRowColumns<Name: View, Owned: View, Missing: View, Price: View>: View 
     }
 }
 
-/// One set of the list: its name and release month; right of them, in fixed columns, what is owned, what is missing (or
-/// "Complete") and the price of the missing ones. A press opens the set. The tooltip has the whole name and cost.
+/// One set of the list: its name and release month; right of them, in fixed columns, how many of its cards are owned
+/// ("187/412") and the price of the missing ones, or "Complete". A press opens the set. The tooltip has the whole name and cost.
 struct SetListRow: View {
     let row: SetRow
     @State private var hovering = false
 
     var body: some View {
         let numbers = row.numbers
-        SetRowColumns { name } owned: { owned(numbers) } missing: { missing(numbers) } price: { price(numbers) }
+        SetRowColumns { name } count: { count(numbers) } price: { price(numbers) }
         .monospacedDigit()
         .lineLimit(1)
         .frame(height: Theme.setRowHeight)
@@ -198,29 +195,20 @@ struct SetListRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func owned(_ numbers: SetNumbers) -> some View {
-        Text(SetMaths.ownedText(numbers))
+    private func count(_ numbers: SetNumbers) -> some View {
+        Text(SetMaths.countText(numbers))
             .font(Theme.bodyFont)
-            .foregroundStyle(Theme.muted)
+            .foregroundStyle(numbers.isComplete ? Theme.text : Theme.muted)
             .accessibilityIdentifier("sets-count-\(row.id)")
     }
 
-    private func missing(_ numbers: SetNumbers) -> some View {
-        Text(SetMaths.missingText(numbers))
-            .font(Theme.bodyFont)
-            .foregroundStyle(numbers.isComplete ? Theme.text : Theme.muted)
-            .accessibilityIdentifier("sets-missing-\(row.id)")
-    }
-
     /// A dash for missing cards without any price, as a card has it.
-    @ViewBuilder private func price(_ numbers: SetNumbers) -> some View {
-        if !numbers.isComplete {
-            Text(SetMaths.toCompleteText(numbers) ?? CardFacts.priceText(nil))
-                .font(Theme.bodyFont)
-                .foregroundStyle(Theme.faint)
-                .minimumScaleFactor(Theme.setPriceScale)
-                .accessibilityIdentifier("sets-cost-\(row.id)")
-        }
+    private func price(_ numbers: SetNumbers) -> some View {
+        Text(numbers.isComplete ? "Complete" : SetMaths.toCompleteText(numbers) ?? CardFacts.priceText(nil))
+            .font(Theme.bodyFont)
+            .foregroundStyle(numbers.isComplete ? Theme.text : Theme.faint)
+            .minimumScaleFactor(Theme.setPriceScale)
+            .accessibilityIdentifier("sets-cost-\(row.id)")
     }
 }
 

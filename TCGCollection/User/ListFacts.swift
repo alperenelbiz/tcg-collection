@@ -5,9 +5,8 @@ import Foundation
 nonisolated struct ListFact: Equatable, Sendable {
     let number: String
     let word: String
-    /// What a set still misses; `cost` is the price of it.
+    /// What a set still misses: the price of it, or without one what a press does.
     var isMissing = false
-    var cost: String?
     /// For the tooltip only: "2 without a price".
     var note: String?
 }
@@ -35,10 +34,10 @@ nonisolated enum ListFacts {
 
     static func set(_ numbers: SetNumbers) -> [ListFact] {
         guard numbers.total > 0 else { return [] }
-        let owned = ListFact(number: grouped(numbers.owned), word: "owned")
+        let owned = ListFact(number: SetMaths.countText(numbers), word: "")
         guard !numbers.isComplete else { return [owned, ListFact(number: "", word: "Complete")] }
-        return [owned, ListFact(number: grouped(numbers.missing), word: "missing", isMissing: true,
-                                cost: CollectionList.priceTail(sum: numbers.missingSum, unpriced: 0),
+        let cost = CollectionList.priceTail(sum: numbers.missingSum, unpriced: 0)
+        return [owned, ListFact(number: cost ?? "", word: cost == nil ? "Show missing" : "to complete", isMissing: true,
                                 note: without(numbers.missingUnpriced))]
     }
 
@@ -47,9 +46,9 @@ nonisolated enum ListFacts {
         return [hasMore ? ListFact(number: grouped(count) + "+", word: "cards") : fact(count, "card", "cards")] + foundFact(found)
     }
 
-    /// The facts in one line, without the notes: "187 owned · 225 missing $1,240.50".
+    /// The facts in one line, without the notes: "187/412 · $1,240.50 to complete".
     static func text(_ facts: [ListFact]) -> String {
-        facts.map { [$0.number, $0.word, $0.cost ?? ""].filter { !$0.isEmpty }.joined(separator: " ") }.joined(separator: " · ")
+        facts.map { [$0.number, $0.word].filter { !$0.isEmpty }.joined(separator: " ") }.joined(separator: " · ")
     }
 
     /// The copies and what they cost together; the note stands on the price, or on the count when nothing has one.

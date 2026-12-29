@@ -86,14 +86,35 @@ struct DeckCoverTests {
         }
     }
 
+    /// The sharpened art keeps its size, and an edge in it gets stronger.
+    @Test func theArtIsSharpened() throws {
+        func edge(_ image: CGImage) throws -> Int {
+            var row = [UInt8](repeating: 0, count: image.width * 4)
+            let context = try #require(CGContext(data: &row, width: image.width, height: 1, bitsPerComponent: 8, bytesPerRow: row.count,
+                                                 space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            let greys = stride(from: 0, to: row.count, by: 4).map { Int(row[$0]) }
+            return greys.max()! - greys.min()!
+        }
+        let context = try #require(CGContext(data: nil, width: 40, height: 20, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(srgbRed: 0.4, green: 0.4, blue: 0.4, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 40, height: 20))
+        context.setFillColor(CGColor(srgbRed: 0.6, green: 0.6, blue: 0.6, alpha: 1))
+        context.fill(CGRect(x: 20, y: 0, width: 20, height: 20))
+        let soft = try #require(context.makeImage()), sharp = DeckCover.sharpened(soft)
+        #expect(sharp.width == 40 && sharp.height == 20)
+        #expect(try edge(sharp) > edge(soft) + 5)
+    }
+
     /// The art is never enlarged past what looks sharp, unless the band would stay open under it.
     @Test func theArtIsOnlyAsWideAsItIsSharp() {
         let picture = CGSize(width: 716, height: 1000)
         // The Mac's header: a wide, low band.
         let mac = DeckCover.sharpWidth(game: "magic-the-gathering", picture: picture, band: CGSize(width: 800, height: 92), displayScale: 2)
-        #expect(mac < 450 && mac > 400, "\(mac)")
+        #expect(mac < 290 && mac > 280, "\(mac)")
         // A small band has the pixels.
-        #expect(DeckCover.sharpWidth(game: "magic-the-gathering", picture: picture, band: CGSize(width: 300, height: 92), displayScale: 2) == 300)
+        #expect(DeckCover.sharpWidth(game: "magic-the-gathering", picture: picture, band: CGSize(width: 280, height: 92), displayScale: 2) == 280)
         for game in Games.all {
             for band in [CGSize(width: 402, height: 230), CGSize(width: 800, height: 92), CGSize(width: 1700, height: 92)] {
                 let width = DeckCover.sharpWidth(game: game.id, picture: picture, band: band, displayScale: 3)
