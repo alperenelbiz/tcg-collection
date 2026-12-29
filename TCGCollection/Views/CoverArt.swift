@@ -21,11 +21,11 @@ struct CoverArt: View {
 }
 
 /// The art of a card, cut out of its picture to fill `band`. Where the picture has too few pixels for that, the art stands at the
-/// right, as large as it is sharp (`DeckCover.sharpWidth`), and runs out into the ground behind it. Nothing while the picture loads or when there is none.
+/// right, as large as it is sharp (`DeckCover.sharpWidth`), and runs out into itself blurred. Nothing while the picture loads or when there is none.
 struct CoverPicture: View {
     let product: ProductRecord
     let band: CGSize
-    /// The art always fills `band`: a small round or square picture, which has no ground for it to run out into.
+    /// The art always fills `band`: a small round or square picture, where a blurred part would show.
     var fills = false
     @Environment(AppModel.self) private var model
     @Environment(\.displayScale) private var displayScale
@@ -40,6 +40,7 @@ struct CoverPicture: View {
                 let width = fills ? band.width : DeckCover.sharpWidth(game: product.gameID, picture: CGSize(width: picture.width, height: picture.height),
                                                                               band: band, displayScale: displayScale)
                 if width < band.width {
+                    art(picture, band).blur(radius: 24, opaque: true).clipped()
                     art(picture, CGSize(width: width, height: band.height))
                         .mask { LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: UnitPoint(x: 0.4, y: 0.5)) }
                 } else {
