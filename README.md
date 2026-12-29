@@ -130,7 +130,7 @@ The app was built in 8 days (November 11–18, 2026) by one developer directing 
 agents, in seven phases: the catalog, the collection and its lists, decks, sets and roles, price history, the iPhone,
 and the retirement of an earlier version. Version 2.0.0 (December 23–25, 2026) followed after a month of use: undo, the
 card panel, Quick Add, the table, and a new look for every screen on both devices. Version 2.1.0 (December 28–29, 2026)
-added events and the profile.
+added events and the profile; 2.1.1 (December 29, 2026) sharpened the deck banners.
 
 - **Design first.** A written design came before any code. Every open product question went back to the owner as an
   explicit decision, recorded with its reason.
@@ -142,7 +142,7 @@ added events and the profile.
 - **Checked on the real thing.** Every phase ended with the full UI test suite, an install, and a check by the owner
   on his own Mac and iPhone; the iPhone build was run on a real device with a step log read over the cable.
 
-The result: 2,079 unit tests, 176 Mac UI tests and 119 iPhone UI tests, and no third-party dependency.
+The result: 2,081 unit tests, 176 Mac UI tests and 119 iPhone UI tests, and no third-party dependency.
 
 ## License
 
