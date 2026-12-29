@@ -38,6 +38,9 @@ The pictures show sample cards and decks.
   Legends), a card search beside the deck, rule warnings, a deck text paste with suggestions for misspelt names, an export of a deck as text or as a picture, and a
   gallery or list view grouped by type. When two active decks need the same copies, you decide per card whether they share them or you buy more; the missing copies
   go to Wanted.
+- **Events (Riftbound).** Paste a playriftbound.com event link and the form fills itself, or type the event. Each event keeps its rounds,
+  your record and place, notes, and the deck as you played it.
+- **Profile.** One per game: a name and a card as the picture; for Riftbound also your record, your matchups and the decks you played.
 - **Sets.** Every set counted as a master set (each printing in each finish), with the cost to complete it.
 - **Prices and history.** The day's TCGplayer market prices for every printing, and a 90-day price chart per printing
   from tcgcsv's daily archives (downloaded only after you say yes).
@@ -52,10 +55,12 @@ The interface is English and always dark.
 - [tcgcsv.com](https://tcgcsv.com): the catalog and prices of all four games (a mirror of TCGplayer), and its daily
   price archives. The app follows its usage rules: the data changes once a day, so a set is never fetched twice in one
   UTC day, an archive is never downloaded twice, nothing polls, and at most 4 requests run at a time.
+- [playriftbound.com](https://playriftbound.com): the public page of an event, asked for only when you give its link. The
+  registered players on it are never read.
 - Card pictures: TCGplayer's product pictures, and [YGOPRODeck](https://ygoprodeck.com) for Yu-Gi-Oh! (clean renders
   instead of scans). Every picture is downloaded once and kept on the device.
 
-This project is not affiliated with TCGplayer, tcgcsv, YGOPRODeck or the publishers of the games. Card names,
+This project is not affiliated with TCGplayer, tcgcsv, YGOPRODeck, playriftbound.com or the publishers of the games. Card names,
 pictures and game names belong to their owners.
 
 ## Requirements
@@ -116,7 +121,7 @@ docs/screenshots/           the pictures in this README
 The app was built in 8 days (November 11–18, 2026) by one developer directing [Claude Code](https://claude.com/claude-code)
 agents, in seven phases: the catalog, the collection and its lists, decks, sets and roles, price history, the iPhone,
 and the retirement of an earlier version. Version 2.0.0 (December 23–25, 2026) followed after a month of use: undo, the
-card panel, Quick Add, the table, and a new look for every screen on both devices.
+card panel, Quick Add, the table, and a new look for every screen on both devices. Events and the profile came next (December 28–29, 2026).
 
 - **Design first.** A written design came before any code. Every open product question went back to the owner as an
   explicit decision, recorded with its reason.
@@ -128,7 +133,7 @@ card panel, Quick Add, the table, and a new look for every screen on both device
 - **Checked on the real thing.** Every phase ended with the full UI test suite, an install, and a check by the owner
   on his own Mac and iPhone; the iPhone build was run on a real device with a step log read over the cable.
 
-The result: 1,789 unit tests, 167 Mac UI tests and 81 iPhone UI tests, and no third-party dependency.
+The result: 2,079 unit tests, 176 Mac UI tests and 119 iPhone UI tests, and no third-party dependency.
 
 ## License
 
