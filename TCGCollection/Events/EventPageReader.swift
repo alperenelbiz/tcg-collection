@@ -14,6 +14,8 @@ nonisolated struct EventPage: Sendable, Equatable {
 /// - the block "Event Details": the type, the address, the format's line, the line "Best of 1 • 3 Rounds • €7". Reading
 ///   stops at the fee: the store's contacts and the registered players come after it;
 /// - the page's script data: the `date`, `entryFee` and `address` of that block.
+/// Once the event has begun the page shows its rounds and has no such block; its script data then holds all of it
+/// (`Config`, `tournamentLocation`).
 /// The page is anything the network brought: every search goes forward once, without regular expressions.
 nonisolated enum EventPageReader {
     /// The pages seen have about 230 KB; one over this is not read.
@@ -34,8 +36,9 @@ nonisolated enum EventPageReader {
         let details = Self.details(block ?? [])
         func field(_ text: String?) -> String? { text.flatMap { $0.count <= longestField ? $0 : nil } }
         return EventPage(name: name, store: field(Self.store(html[..<title.lowerBound])), address: field(facts?.address),
-                         type: field(details.type), format: field(details.format), fee: facts?.fee, date: facts?.date,
-                         bestOf: details.bestOf, plannedRounds: details.plannedRounds)
+                         type: field(details.type ?? facts?.config?.type), format: field(details.format ?? facts?.config?.format),
+                         fee: facts?.fee, date: facts?.date, bestOf: details.bestOf ?? facts?.config?.bestOf,
+                         plannedRounds: details.plannedRounds ?? facts?.config?.plannedRounds)
     }
 
     // MARK: The visible text
@@ -194,14 +197,16 @@ nonisolated enum EventPageReader {
     private struct Facts: Decodable {
         var date: Date?
         var fee, address: String?
+        var config: Config?
 
         private struct Amount: Decodable {
             var currency: String
             var minorUnits: Int
         }
-        private enum CodingKeys: String, CodingKey { case entryFee, address }
+        private struct Location: Decodable { var formattedAddress: String }
+        private enum CodingKeys: String, CodingKey { case entryFee, address, tournamentLocation }
 
-        init(date: Date?) { self.date = date }
+        init() {}
 
         /// A member of another kind than expected is none.
         init(from decoder: Decoder) throws {
@@ -210,8 +215,35 @@ nonisolated enum EventPageReader {
                 fee = EventPageReader.fee(amount.minorUnits, amount.currency)
             }
             // A leading "$" is a mark of the page's data ("$undefined", a reference), not an address.
-            address = (try? members.decode(String.self, forKey: .address)).flatMap { $0.hasPrefix("$") ? nil : EventPageReader.clean($0) }
+            address = ((try? members.decode(String.self, forKey: .address))
+                ?? (try? members.decode(Location.self, forKey: .tournamentLocation))?.formattedAddress)
+                .flatMap { $0.hasPrefix("$") ? nil : EventPageReader.clean($0) }
         }
+    }
+
+    /// How the event is played, in the site's code words: `"format":"CONSTRUCTED","matchFormat":"BO3","roundCount":3`….
+    private struct Config: Decodable {
+        var type, format: String?
+        var bestOf, plannedRounds: Int?
+
+        private enum CodingKeys: String, CodingKey { case tournamentType, format, playerFormat, structure, matchFormat, roundCount }
+
+        init(from decoder: Decoder) throws {
+            let members = try decoder.container(keyedBy: CodingKeys.self)
+            func text(_ key: CodingKeys) -> String? { try? members.decode(String.self, forKey: key) }
+            type = text(.tournamentType).flatMap(EventPageReader.words)
+            let parts = [text(.format), text(.playerFormat), text(.structure)].compactMap { $0.flatMap(EventPageReader.words) }
+            format = parts.isEmpty ? nil : parts.joined(separator: ", ")
+            bestOf = ["BO1": 1, "BO3": 3][text(.matchFormat) ?? ""]
+            plannedRounds = (try? members.decode(Int.self, forKey: .roundCount)).flatMap { (1...EventDraft.mostRounds).contains($0) ? $0 : nil }
+        }
+    }
+
+    /// A code word as the site writes it before the event: "CONSTRUCTED" is "Constructed", "ONE_V_ONE" is "1v1".
+    private static func words(_ code: String) -> String? {
+        if let known = ["NEXUS_NIGHT": "Nexus Nights", "ONE_V_ONE": "1v1", "TWO_V_TWO": "2v2"][code] { return known }
+        guard !code.isEmpty, code.utf8.allSatisfy({ (0x41...0x5A).contains($0) || (0x30...0x39).contains($0) || $0 == 0x5F }) else { return nil }
+        return clean(code.split(separator: "_").map { $0.prefix(1) + $0.dropFirst().lowercased() }.joined(separator: " "))
     }
 
     /// Next.js writes its data as the string literals of `self.__next_f.push([1,"…"])`, cut anywhere: here in one piece.
@@ -228,26 +260,45 @@ nonisolated enum EventPageReader {
     }
 
     /// The event's `…"date":"<instant>","pricing":"PAID","entryFee":{…},"address":"…"…}`. "pricing" finds it, because each
-    /// of the others may be missing. The last one counts: a long text of the organiser, which may hold anything, is written
+    /// of the others may be missing. Of an event that has begun: `…"date":"<instant>","config":{…},"pricing":"PAID",
+    /// "entryFee":{…},"tournamentLocation":{…}}`. The last one counts: a long text of the organiser, which may hold anything, is written
     /// as a raw line before the data that uses it (a short one is a JSON string, whose quotes have a backslash).
     private static func facts(_ data: [UInt8]) -> Facts? {
         let key = #""pricing":""#
-        var found: (at: Int, date: Date?)?, at = 0
+        var found: (at: Int, date: Date?, config: Config?)?, at = 0
         while let match = find(key, in: data[at...]) {
             at = match.upperBound
-            let date = Self.date(before: match.lowerBound, in: data)
+            let config = Self.config(before: match.lowerBound, in: data)
+            let date = Self.date(before: config?.start ?? match.lowerBound, in: data)
             let value = data[at...].prefix(longestValue)
             let follows = value.firstIndex(of: UInt8(ascii: "\"")).map { data[($0 + 1)...] }
             let isEvent = follows.map { $0.starts(with: #","entryFee":"#.utf8) || $0.starts(with: #","address":"#.utf8) } ?? false
-            if date != nil || isEvent { found = (match.lowerBound, date) }
+            if date != nil || isEvent { found = (match.lowerBound, date, config?.value) }
         }
         guard let found else { return nil }
-        guard let end = objectEnd(data, from: found.at),
-              var facts = try? JSONDecoder().decode(Facts.self, from: Data("{".utf8) + data[found.at...end])
-        else { return Facts(date: found.date) }
+        let read = objectEnd(data, from: found.at)
+            .flatMap { try? JSONDecoder().decode(Facts.self, from: Data("{".utf8) + data[found.at...$0]) }
+        var facts = read ?? Facts()
         facts.date = found.date
+        facts.config = found.config
         return facts
     }
+
+    /// The `"config":{…},` that ends at `end`, and where it starts.
+    private static func config(before end: Int, in data: [UInt8]) -> (start: Int, value: Config?)? {
+        guard data[..<end].suffix(2).elementsEqual("},".utf8) else { return nil }
+        let key = #""config":{"#
+        var start: Int?, near = data[..<end].suffix(longestConfig)
+        while let match = find(key, in: near) {
+            start = match.lowerBound
+            near = near[match.upperBound...]
+        }
+        guard let start, objectEnd(data, from: start + key.utf8.count) == end - 2 else { return nil }
+        return (start, try? JSONDecoder().decode(Config.self, from: Data(data[(start + key.utf8.count - 1)..<(end - 1)])))
+    }
+
+    /// About four times one seen.
+    private static let longestConfig = 2_000
 
     /// Longer than any instant and any kind of price.
     private static let longestValue = 40

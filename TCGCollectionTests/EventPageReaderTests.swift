@@ -3,8 +3,10 @@ import Testing
 @testable import TCGCollection2
 
 struct EventPageReaderTests {
-    /// The two fixtures are cut from pages of the site; their numbers, stores and addresses, and the organiser's text on the second one, are made up.
-    static let plain = "event-100000000000000001.html", described = "event-200000000000000002.html"
+    /// Two fixtures are cut from pages of the site, the third is written after one of an event that had begun; their numbers,
+    /// stores and addresses, the organiser's texts and the players are made up.
+    static let plain = "event-100000000000000001.html", described = "event-200000000000000002.html",
+               begun = "event-300000000000000003.html"
 
     private func html(_ name: String = plain) throws -> String {
         try String(contentsOf: fixturesDirectory().appending(path: name), encoding: .utf8)
@@ -38,6 +40,47 @@ struct EventPageReaderTests {
             address: "Lange Beispielstraße 267, 54321 Musterstadt am Bach-Innenstadt II, Germany",
             type: "Nexus Nights", format: "Constructed, 1v1, Swiss", fee: "€6",
             date: try instant("2026-12-28T16:00:00Z"), bestOf: 3, plannedRounds: 3))
+    }
+
+    // MARK: An event that has begun
+
+    private func expectedBegun() throws -> EventPage {
+        EventPage(name: "Friday Nexus Night", store: "Demo Cards", address: "Musterstraße 16C, 12345 Beispielstadt, Germany",
+                  type: "Nexus Nights", format: "Constructed, 1v1, Swiss", fee: "$7.80",
+                  date: try instant("2026-12-25T16:15:00Z"), bestOf: 3, plannedRounds: 3)
+    }
+
+    /// Its page shows the rounds in the place of the details; the script has them.
+    @Test func anEventThatHasBegun() throws {
+        #expect(try page(Self.begun) == expectedBegun())
+    }
+
+    @Test func aPartOfTheConfigThatIsMissingOrUnknownIsEmpty() throws {
+        func read(_ old: String, _ new: String, _ change: (inout EventPage) -> Void) throws {
+            var expected = try expectedBegun()
+            change(&expected)
+            #expect(try page(Self.begun, (old, new)) == expected, "\(new)")
+        }
+        try read(#"\"matchFormat\":\"BO3\""#, #"\"matchFormat\":\"BO5\""#) { $0.bestOf = nil }
+        try read(#"\"matchFormat\":\"BO3\""#, #"\"matchFormat\":3"#) { $0.bestOf = nil }
+        try read(#"\"roundCount\":3,\"structure"#, #"\"roundCount\":null,\"structure"#) { $0.plannedRounds = nil }
+        try read(#"\"roundCount\":3,\"structure"#, #"\"roundCount\":900,\"structure"#) { $0.plannedRounds = nil }
+        try read(#"\"structure\":\"SWISS\""#, #"\"structure\":\"SWISS_TOP_CUT\""#) { $0.format = "Constructed, 1v1, Swiss Top Cut" }
+        try read(#"\"playerFormat\":\"ONE_V_ONE\","#, "") { $0.format = "Constructed, Swiss" }
+        try read(#"\"NEXUS_NIGHT\""#, #"\"<b>x\""#) { $0.type = nil }
+        try read(#"\"formattedAddress\""#, #"\"other\""#) { $0.address = nil }
+        try read(#"\"entryFee\":{\"__typename\":\"CompeteEntryFee\",\"currency\":\"USD\",\"minorUnits\":780},\"tour"#,
+                 #"\"entryFee\":null,\"tour"#) { $0.fee = nil }
+    }
+
+    /// The organiser's long text stands as a raw line before the event's data, and may look like it.
+    @Test func aConfigInTheOrganisersTextDoesNotWin() throws {
+        let fake = #"\"date\":\"2030-01-01T10:00:00Z\",\"config\":{\"matchFormat\":\"BO1\"},\"pricing\":\"PAID\",\"entryFee\":null}"#
+        #expect(try page(Self.begun, (#"\n2:[["#, #"\n3:T99,"# + fake + #"\n2:[["#)) == expectedBegun())
+        let undated = try page(Self.begun, (#"\n2:[["#, #"\n3:T99,"# + fake + #"\n2:[["#),
+                               (#"\"date\":\"2026-12-25T16:15:00Z\","#, ""))
+        #expect(undated?.date == nil)
+        #expect(undated?.bestOf == 3)
     }
 
     // MARK: One field missing leaves that field alone empty
@@ -286,8 +329,8 @@ struct EventPageReaderTests {
 
     // MARK: Any bytes
 
-    @Test func brokenBytesDoNotCrash() throws {
-        let whole = Data(try html(Self.described).utf8)
+    @Test(arguments: [described, begun]) func brokenBytesDoNotCrash(name: String) throws {
+        let whole = Data(try html(name).utf8)
         for end in 0...whole.count { _ = EventPageReader.page(whole.prefix(end)) }
         // A slice's indices do not start at 0.
         #expect(EventPageReader.page(whole.dropFirst(15)) == EventPageReader.page(whole))
@@ -325,7 +368,7 @@ struct EventPageReaderTests {
     /// 250 KB of what a careless search would go over again and again. The bound is wide: a busy Mac stays far below it.
     @Test(arguments: ["<", "<h1", "<h1>", "&", "&#", "\"", "\\", #"\""#, "{", "[", "<span>•</span>", "<!--", "Event Details</h2>",
                       "<script>self.__next_f.push([1,\"", "self.__next_f.push([1,\"\"])", #"\"pricing\":\"P\",\"entryFee\":{"#,
-                      #"\"date\":\""#, "\u{0}", " "])
+                      #"\"config\":{"#, #"\"config\":{},\"pricing\":\"P\","#, #"\"date\":\""#, "\u{0}", " "])
     func hardPagesAreReadInTime(piece: String) throws {
         let filler = String(repeating: piece, count: 250_000 / piece.utf8.count)
         let text = try html()
