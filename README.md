@@ -21,7 +21,15 @@ the Mac and the iPhone share it.
   <img src="docs/screenshots/iphone-card.jpg" width="250" alt="A card's counts over a deck on the iPhone">
 </p>
 
-The pictures show sample cards and decks.
+<p align="center">
+  <img src="docs/screenshots/iphone-events.jpg" width="250" alt="Riftbound events on the iPhone">
+  &nbsp;
+  <img src="docs/screenshots/iphone-event.jpg" width="250" alt="An event with its rounds on the iPhone">
+  &nbsp;
+  <img src="docs/screenshots/iphone-profile.jpg" width="250" alt="The profile with its matchups on the iPhone">
+</p>
+
+The pictures show sample cards, decks and events.
 
 ## What it does
 
@@ -121,7 +129,8 @@ docs/screenshots/           the pictures in this README
 The app was built in 8 days (November 11–18, 2026) by one developer directing [Claude Code](https://claude.com/claude-code)
 agents, in seven phases: the catalog, the collection and its lists, decks, sets and roles, price history, the iPhone,
 and the retirement of an earlier version. Version 2.0.0 (December 23–25, 2026) followed after a month of use: undo, the
-card panel, Quick Add, the table, and a new look for every screen on both devices. Events and the profile came next (December 28–29, 2026).
+card panel, Quick Add, the table, and a new look for every screen on both devices. Version 2.1.0 (December 28–29, 2026)
+added events and the profile.
 
 - **Design first.** A written design came before any code. Every open product question went back to the owner as an
   explicit decision, recorded with its reason.
