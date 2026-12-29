@@ -79,10 +79,10 @@ nonisolated enum ExportImage {
             let band = CGRect(x: left, y: 0, width: layout.size.width - left, height: bandHeight)
             let sharp = DeckCover.sharpWidth(game: deck.gameID, picture: CGSize(width: picture.width, height: picture.height), band: band.size,
                                              displayScale: canvas.scale)
-            if sharp < band.width, let blurred = canvas.image(data, points: 100).flatMap(canvas.blurred) {
-                canvas.art(blurred, card: DeckCover.card(game: deck.gameID, band: band.size), band: band, isFaded: false)
-            }
             let place = CGRect(x: band.maxX - sharp, y: 0, width: sharp, height: band.height)
+            if sharp < band.width, let ground = mirrored(picture, art: place.size, band: band.size, game: deck.gameID) {
+                canvas.art(ground, card: CGRect(origin: .zero, size: band.size), band: band, isFaded: false)
+            }
             canvas.art(picture, card: DeckCover.card(game: deck.gameID, band: place.size), band: place, isFaded: sharp < band.width)
             canvas.shade(band)
         }
@@ -103,6 +103,16 @@ nonisolated enum ExportImage {
             if line.card.count > 1 { canvas.count(line.card.count, in: tile.frame, size: 11) }
         }
         return canvas.png()
+    }
+
+    /// The ground beside the art: the art going on to the left, every second time mirrored, blurred as one.
+    private static func mirrored(_ picture: CGImage, art: CGSize, band: CGSize, game: String) -> CGImage? {
+        guard let canvas = Canvas(band) else { return nil }
+        for index in 0..<DeckCover.mirrors(art: art.width, band: band.width) {
+            let place = CGRect(origin: CGPoint(x: band.width - art.width * CGFloat(index + 1), y: 0), size: art)
+            canvas.art(picture, card: DeckCover.card(game: game, band: art), band: place, isFaded: false, isMirrored: !index.isMultiple(of: 2))
+        }
+        return canvas.context.makeImage().flatMap { canvas.blurred($0, radius: 24) }
     }
 
     // MARK: Picked cards
@@ -243,14 +253,14 @@ nonisolated enum ExportImage {
             }
         }
 
-        /// The picture without its details, for the ground beside the art.
-        func blurred(_ picture: CGImage) -> CGImage? {
+        /// The picture without its details; `radius` in points.
+        func blurred(_ picture: CGImage, radius: CGFloat) -> CGImage? {
             let source = CIImage(cgImage: picture)
-            return CIContext().createCGImage(source.clampedToExtent().applyingGaussianBlur(sigma: Double(picture.height) / 40), from: source.extent)
+            return CIContext().createCGImage(source.clampedToExtent().applyingGaussianBlur(sigma: Double(radius * scale)), from: source.extent)
         }
 
         /// The art of a card in `band`; `card`: the whole card's frame there. `isFaded`: its left runs out over what lies there.
-        func art(_ picture: CGImage, card: CGRect, band: CGRect, isFaded: Bool) {
+        func art(_ picture: CGImage, card: CGRect, band: CGRect, isFaded: Bool, isMirrored: Bool = false) {
             context.saveGState()
             context.clip(to: band)
             context.beginTransparencyLayer(auxiliaryInfo: nil)
@@ -259,13 +269,18 @@ nonisolated enum ExportImage {
                 context.restoreGState()
             }
             context.saveGState()
+            if isMirrored {
+                context.translateBy(x: 2 * band.midX, y: 0)
+                context.scaleBy(x: -1, y: 1)
+            }
             let place = card.offsetBy(dx: band.minX, dy: band.minY)
             context.translateBy(x: place.minX, y: place.maxY)
             context.scaleBy(x: 1, y: -1)
             context.draw(picture, in: CGRect(origin: .zero, size: place.size))
             context.restoreGState()
             if isFaded, let space = CGColorSpace(name: CGColorSpace.sRGB),
-               let fade = CGGradient(colorsSpace: space, colors: [Self.color("#000000", alpha: 0), Self.color("#000000")] as CFArray, locations: [0, 0.4]) {
+               let fade = CGGradient(colorsSpace: space, colors: DeckCover.fade.map { Self.color("#000000", alpha: $0.shows) } as CFArray,
+                                     locations: DeckCover.fade.map { CGFloat($0.at) }) {
                 context.setBlendMode(.destinationIn)
                 context.drawLinearGradient(fade, start: CGPoint(x: band.minX, y: 0), end: CGPoint(x: band.maxX, y: 0), options: [.drawsAfterEndLocation])
             }

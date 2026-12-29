@@ -107,6 +107,16 @@ struct DeckCoverTests {
         #expect(try edge(sharp) > edge(soft) + 5)
     }
 
+    /// The mirrored art fills every band, and its fade only grows.
+    @Test func theArtGoesOnToTheBandsLeft() {
+        #expect(DeckCover.mirrors(art: 284, band: 284) == 1)
+        #expect(DeckCover.mirrors(art: 284, band: 285) == 2)
+        #expect(DeckCover.mirrors(art: 284, band: 1700) == 6)
+        #expect(DeckCover.mirrors(art: 0, band: 800) == 1)
+        #expect(DeckCover.fade.first?.shows == 0 && DeckCover.fade.last?.shows == 1)
+        #expect(zip(DeckCover.fade, DeckCover.fade.dropFirst()).allSatisfy { $0.shows < $1.shows && $0.at < $1.at })
+    }
+
     /// The art is never enlarged past what looks sharp, unless the band would stay open under it.
     @Test func theArtIsOnlyAsWideAsItIsSharp() {
         let picture = CGSize(width: 716, height: 1000)

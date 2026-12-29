@@ -67,6 +67,12 @@ nonisolated enum DeckCover {
         return min(band.width, max(sharp, covering).rounded(.up))
     }
 
+    /// How the art's left runs out over the blurred part of a wide band, slowly at both ends: how much of it shows, and where in its width.
+    static let fade: [(shows: Double, at: Double)] = [(0, 0), (0.1, 0.1), (0.5, 0.26), (0.9, 0.42), (1, 0.52)]
+
+    /// How many times the art, every second time mirrored, stands side by side to fill a band from its right.
+    static func mirrors(art: CGFloat, band: CGFloat) -> Int { art > 0 ? max(1, Int((band / art).rounded(.up))) : 1 }
+
     /// The whole card's frame in a band's space, so that the art's width fills the band and its faces are in it.
     static func card(game: String, band: CGSize) -> CGRect {
         let art = art(game: game).insetBy(dx: sideInset, dy: 0), width = band.width / art.width, height = width / CGFloat((Games.game(game) ?? Games.all[0]).cardShape)

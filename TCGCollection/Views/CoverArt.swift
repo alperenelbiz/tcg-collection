@@ -40,9 +40,19 @@ struct CoverPicture: View {
                 let width = fills ? band.width : DeckCover.sharpWidth(game: product.gameID, picture: CGSize(width: picture.width, height: picture.height),
                                                                               band: band, displayScale: displayScale)
                 if width < band.width {
+                    let sharp = CGSize(width: width, height: band.height)
+                    #if os(iOS)
+                    // Nearly as wide as the band: the art enlarged to the band has the same colours behind it.
                     art(picture, band).blur(radius: 24, opaque: true).clipped()
-                    art(picture, CGSize(width: width, height: band.height))
+                    art(picture, sharp)
                         .mask { LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: UnitPoint(x: 0.4, y: 0.5)) }
+                    #else
+                    // Much wider than the art: it goes on mirrored, so that the colours meet where the sharp part ends.
+                    mirrored(picture, sharp).blur(radius: 24, opaque: true).clipped()
+                    art(picture, sharp)
+                        .mask { LinearGradient(stops: DeckCover.fade.map { .init(color: .black.opacity($0.shows), location: $0.at) },
+                                               startPoint: .leading, endPoint: .trailing) }
+                    #endif
                 } else {
                     art(picture, band)
                 }
@@ -56,6 +66,19 @@ struct CoverPicture: View {
             loaded = (url, picture)
         }
     }
+
+    #if os(macOS)
+    /// The art at the band's right, and from there to its left again and again, every second one mirrored.
+    private func mirrored(_ picture: CGImage, _ size: CGSize) -> some View {
+        HStack(spacing: 0) {
+            ForEach((0..<DeckCover.mirrors(art: size.width, band: band.width)).reversed(), id: \.self) { index in
+                art(picture, size).scaleEffect(x: index.isMultiple(of: 2) ? 1 : -1)
+            }
+        }
+        .frame(width: band.width, height: band.height, alignment: .trailing)
+        .clipped()
+    }
+    #endif
 
     private func art(_ picture: CGImage, _ band: CGSize) -> some View {
         let card = DeckCover.card(game: product.gameID, band: band)
